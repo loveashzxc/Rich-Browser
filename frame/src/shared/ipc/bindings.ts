@@ -256,6 +256,7 @@ export const commands = {
 	tabsActivate: (id: string) => __TAURI_INVOKE<OperationAdmission>("tabs_activate", { id }),
 	tabsClose: (id: string) => __TAURI_INVOKE<OperationAdmission>("tabs_close", { id }),
 	tabsSetEssential: (id: string, essential: boolean, before: string | null) => __TAURI_INVOKE<OperationAdmission>("tabs_set_essential", { id, essential, before }),
+	tabsSetPinned: (id: string, pinned: boolean, before: string | null) => __TAURI_INVOKE<OperationAdmission>("tabs_set_pinned", { id, pinned, before }),
 	/**
 	 *  Onboarding keeps a site by its catalog id; native owns the address and
 	 *  the mark, so chrome can never pin an arbitrary URL through this path.
@@ -560,6 +561,19 @@ export const commands = {
 	sidebarSetWidth: (width: number | null, animate: boolean, revision: number | null) => __TAURI_INVOKE<void>("sidebar_set_width", { width, animate, revision }),
 	/**  Puts the sidebar away, the page taking the window, or brings it back. */
 	sidebarSetHidden: (hidden: boolean) => __TAURI_INVOKE<void>("sidebar_set_hidden", { hidden }),
+	/**
+	 *  The window's tab layout: the sidebar column, or the top chrome band whose
+	 *  measured height the frame publishes. `animate` marks a deliberate switch
+	 *  the content travels with, rather than the restored first shape.
+	 */
+	tabLayoutSet: (horizontal: boolean, chromeTopHeight: number | null, animate: boolean) => __TAURI_INVOKE<void>("tab_layout_set", { horizontal, chromeTopHeight, animate }),
+	/**
+	 *  A panel hanging from the top band, cut over the page while it is open:
+	 *  the frame measures it and publishes its rect in window coordinates, and
+	 *  the engine stacks the chrome over the content there. No pane geometry
+	 *  changes for it, so the page keeps its rect behind the panel.
+	 */
+	panelOverlaySet: (open: boolean, x: number | null, y: number | null, width: number | null, height: number | null) => __TAURI_INVOKE<void>("panel_overlay_set", { open, x, y, width, height }),
 	/**
 	 *  Brings a hidden sidebar over the page while the pointer wants it, or puts
 	 *  it back beneath. The window controls show with the card, and leave the
@@ -3376,6 +3390,8 @@ export type TabMenuContext = {
 	page: boolean,
 	can_split: boolean,
 	essential: boolean,
+	/**  The tab already stands in its space's pinned section. */
+	pinned: boolean,
 	/**  Other open tabs exist to close. */
 	others: boolean,
 	/**  Open tabs follow this one. */

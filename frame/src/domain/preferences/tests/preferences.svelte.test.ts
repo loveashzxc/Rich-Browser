@@ -59,6 +59,18 @@ describe("preference observation lifecycle", () => {
       preferences.dispose();
     },
   );
+  it.each([null, "vertical", "horizontal"])(
+    "defaults the tab layout to the sidebar while preserving the stored choice %s",
+    async (choice) => {
+      native.get.mockImplementation(async (key: string) =>
+        key === "ui.tab-layout" ? choice : null,
+      );
+      const preferences = await import("../preferences.svelte");
+      await preferences.init();
+      expect(preferences.value("ui.tab-layout")).toBe(choice ?? "vertical");
+      preferences.dispose();
+    },
+  );
   it("initializes once and keeps a live update ahead of an older startup read", async () => {
     const preferences = await import("../preferences.svelte");
     let finish!: (value: string) => void;

@@ -42,7 +42,18 @@ export const sidebarResizeSettlement = () => resizeSettlement;
 
 export const sidebarMode = () => mode;
 export const isCompact = () => mode === "compact";
-export const isHidden = () => mode === "hidden" && !held && !fullColumnShown();
+export const isHidden = () => layoutHoldsAway || (mode === "hidden" && !held && !fullColumnShown());
+
+/** The top-bar tab layout puts the column away for good while it stands: the
+ *  strip carries the tabs, and the column only comes out as the card over the
+ *  page. It holds no preference of its own — the shape the person chose for
+ *  the sidebar returns with the vertical layout, untouched. */
+let layoutHoldsAway = $state.raw(false);
+export function holdLayoutAway(away: boolean, publishNow = true) {
+  if (layoutHoldsAway === away) return;
+  layoutHoldsAway = away;
+  if (publishNow) publish(true);
+}
 
 let fullColumnHolds = $state(0);
 export const fullColumnShown = () => fullColumnHolds > 0;

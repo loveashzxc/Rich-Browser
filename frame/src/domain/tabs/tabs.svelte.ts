@@ -172,6 +172,7 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
     page: (tab?.content ?? "web") === "web" && (tab?.url ?? null) !== null,
     can_split: canSplitWith(id),
     essential: state.nodes.some((node) => tabOf(node) === id && node.section === "favorites"),
+    pinned: state.nodes.some((node) => tabOf(node) === id && node.section === "pinned"),
     others: open.some((candidate) => candidate !== id),
     below: at >= 0 && at < open.length - 1,
     muted: tab?.audio?.muted ?? false,
@@ -244,3 +245,7 @@ export const reorderSpace = (id: string, before: string | null) =>
   settle(commands.spacesReorder(id, before));
 export const moveTabToSpace = (tab: string, space: string) =>
   settle(commands.spacesMoveTab(tab, space));
+/** Pins a tab at the head of its space, or lets it go back among the open
+ *  tabs; native refuses a kept site, which has its own place. */
+export const setPinned = (id: string, pinned: boolean, before: string | null = null) =>
+  settle(commands.tabsSetPinned(id, pinned, before));

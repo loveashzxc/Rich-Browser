@@ -13,6 +13,11 @@ const native = vi.hoisted(() => ({
   toolsMenu: vi.fn(async () => true),
   profiles: vi.fn(async () => ({ status: "ok" as const, data: null as ProfilesView | null })),
   switchTo: vi.fn(async () => ({ accepted: true, operation_id: null })),
+  closeWindow: vi.fn(async () => undefined),
+}));
+
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => ({ close: native.closeWindow }),
 }));
 
 const names = (root: HTMLElement) =>
@@ -219,4 +224,38 @@ test("a press on the page, which takes focus away, puts the stack away", async (
   await expect.poll(() => stack.inert).toBe(false);
   window.dispatchEvent(new FocusEvent("blur"));
   await expect.poll(() => stack.inert).toBe(true);
+});
+
+test("the wide menu names its places, then the extra tools and the foot", async () => {
+  const ontabs = vi.fn();
+  const screen = await render(ToolShelf, { props: { menu: true, roomy: true, ontabs } });
+  screen.container.style.paddingBlockStart = "480px";
+  const stack = screen.container.querySelector<HTMLElement>(".shelf-stack")!;
+  const tools = screen.getByRole("button", { name: /^Tools/ });
+  await tools.click();
+  await expect.poll(() => stack.inert).toBe(false);
+  expect(names(screen.container)).toEqual([
+    "Open tabs",
+    "Bookmarks",
+    "History",
+    "Downloads",
+    "Extensions",
+    "Ask Zephium",
+    "Notes",
+    "Tasks",
+    "Time",
+    "Help",
+    "Settings",
+    "Quit Zephium",
+  ]);
+  expect(screen.container.textContent).toContain("More tools");
+
+  await screen.getByRole("menuitem", { name: "Open tabs" }).click();
+  expect(ontabs).toHaveBeenCalledOnce();
+  await tools.click();
+  await screen.getByRole("menuitem", { name: "Extensions" }).click();
+  expect(native.run).toHaveBeenLastCalledWith("extensions.manage");
+  await tools.click();
+  await screen.getByRole("menuitem", { name: "Quit Zephium" }).click();
+  expect(native.closeWindow).toHaveBeenCalledOnce();
 });

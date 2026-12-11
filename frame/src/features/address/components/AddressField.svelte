@@ -35,10 +35,14 @@
   let {
     compact = false,
     sidebarVisible = true,
+    bottomGap = true,
     trailing,
   }: {
     compact?: boolean;
     sidebarVisible?: boolean;
+    /** Keep the field's own bottom gap in a column. The top band sizes its
+     *  row itself, so its field sits flush in the row instead. */
+    bottomGap?: boolean;
     /** Controls that act on the page, at the far end of the field. Told which
      *  page it is, or null where there is no site to describe. */
     trailing?: Snippet<[SitePage | null]>;
@@ -332,7 +336,13 @@
   compact mode it is present and correct but unpainted, and the launcher is the
   visible way to reach it.
 -->
-<form bind:this={form} class="shrink-0" class:pb-2={!compact} onsubmit={submit} role="search">
+<form
+  bind:this={form}
+  class="shrink-0"
+  class:pb-2={!compact && bottomGap}
+  onsubmit={submit}
+  role="search"
+>
   <!--
     A refused navigation rings the field, following the shared Field
     convention. The message is announced rather than drawn: a block of text

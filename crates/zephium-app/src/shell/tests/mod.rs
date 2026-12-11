@@ -319,6 +319,7 @@ pub(crate) struct FakeEngine {
     held_picker: Mutex<Option<zephium_core::blocker::ElementPickerCompletion>>,
     calls: Mutex<Vec<String>>,
     chrome_raises: Mutex<Vec<ChromeRaise>>,
+    panel_overlays: Mutex<Vec<(WindowId, Option<Rect>)>>,
     proxies: Mutex<Vec<Option<String>>>,
     previews: Mutex<Vec<Option<zephium_core::ports::engine::DropPreview>>>,
     extension_browser_surfaces: Mutex<Vec<ExtensionBrowserSurface>>,
@@ -933,6 +934,11 @@ impl Engine for FakeEngine {
             dispatch,
         });
         dispatch
+    }
+    fn overlay_chrome(&self, window: WindowId, rect: Option<Rect>) -> NativeDispatch {
+        self.log(format!("panel@{window} {rect:?}"));
+        self.panel_overlays.lock().unwrap().push((window, rect));
+        self.native_admission()
     }
     fn hint_stage_motion(
         &self,

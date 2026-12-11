@@ -21,6 +21,9 @@ impl Shell {
                 essential,
                 before,
             } => self.operation_set_tab_essential(id, essential, before),
+            Command::SetTabPinned { id, pinned, before } => {
+                self.operation_set_tab_pinned(id, pinned, before)
+            }
             Command::KeepSite(id) => self.operation_keep_site(&id),
             Command::ReleaseSite(id) => self.operation_release_site(&id),
             Command::RenameFocusedProfile(name) => self.operation_rename_focused_profile(&name),
@@ -153,6 +156,43 @@ impl Shell {
                 space: window.space,
                 section: SpaceSection::Today,
             }
+        };
+        if before.is_some_and(|before| !self.item_in_focused_scope(before)) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+        }
+        if !self.items.move_tab_to_root(id, placement, before) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        }
+        mutation_result(self.commit(Vec::new()))
+    }
+
+    pub(super) fn operation_set_tab_pinned(
+        &mut self,
+        id: ItemId,
+        pinned: bool,
+        before: Option<ItemId>,
+    ) -> OperationDisposition {
+        if !self.item_in_focused_scope(id) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+        }
+        let Some(window) = self.windows.focused() else {
+            return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
+        };
+        // A kept site stays kept: pinning is a Today tab's to take or leave,
+        // never a way to move an Essential out of the dock.
+        if matches!(
+            self.items.get(id).map(|item| item.placement),
+            Some(Placement::Favorites { .. })
+        ) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        }
+        let placement = Placement::Space {
+            space: window.space,
+            section: if pinned {
+                SpaceSection::Pinned
+            } else {
+                SpaceSection::Today
+            },
         };
         if before.is_some_and(|before| !self.item_in_focused_scope(before)) {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);

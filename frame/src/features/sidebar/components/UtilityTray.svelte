@@ -17,7 +17,7 @@
     warning?: string | null;
     /** Told whether the panel is showing. */
     children: Snippet<[boolean]>;
-    onopen?: () => void;
+    onopen?: (panel: HTMLElement | null) => void;
     onclose?: () => void;
   } = $props();
 
@@ -26,9 +26,9 @@
 
   // The panel takes the keyboard when it opens, so Escape closes it from
   // wherever it was opened, and after a control in it goes.
-  function opened() {
+  function opened(panel: HTMLElement | null) {
     open = true;
-    onopen?.();
+    onopen?.(panel);
     void tick().then(() => body?.focus({ preventScroll: true }));
   }
 
@@ -82,6 +82,13 @@
     :global(.utilities-trigger),
   :global(.browser-sidebar[data-peek]) :global(.utilities-trigger),
   :global(.address-field:focus-within) :global(.utilities-trigger) {
+    opacity: 1;
+    transition-delay: 0ms;
+  }
+
+  /* In the top-bar layout the field's row is the window's own band, always
+     at hand; there is no column for the pointer to enter first. */
+  :global(.shell[data-tab-layout="top"] .utilities-trigger) {
     opacity: 1;
     transition-delay: 0ms;
   }

@@ -24,6 +24,25 @@ pub(crate) fn card_pixels(card: Rect, client: (i32, i32), scale: f64) -> Option<
     (x >= 0 && y >= 0 && width > 0 && height > 0).then_some((x, y, width, height))
 }
 
+/// A fully given rectangle in physical pixels, cut to the client area: a
+/// band panel hanging over the page keeps the size it was measured at,
+/// unlike the card, whose height follows the window.
+pub(crate) fn rect_pixels(rect: Rect, client: (i32, i32), scale: f64) -> Option<PixelRect> {
+    if !scale.is_finite()
+        || scale <= 0.0
+        || ![rect.x, rect.y, rect.width, rect.height]
+            .iter()
+            .all(|v| v.is_finite())
+    {
+        return None;
+    }
+    let x = (rect.x * scale).round() as i32;
+    let y = (rect.y * scale).round() as i32;
+    let width = (((rect.x + rect.width) * scale).round() as i32 - x).min(client.0 - x);
+    let height = (((rect.y + rect.height) * scale).round() as i32 - y).min(client.1 - y);
+    (x >= 0 && y >= 0 && width > 0 && height > 0).then_some((x, y, width, height))
+}
+
 /// The card's rectangle in the coordinates of a page window placed at
 /// `container` in the same space, as `(offset, size)`.
 pub(crate) fn in_container(card: PixelRect, container: PixelRect) -> ((i32, i32), (i32, i32)) {
@@ -62,6 +81,32 @@ mod tests {
         assert_eq!(card_pixels(card, (1200, 800), 0.0), None);
         assert_eq!(
             card_pixels(Rect::new(f64::NAN, 8.0, 256.0, 1.0), (1200, 800), 1.0),
+            None
+        );
+    }
+
+    #[test]
+    fn a_given_rect_scales_and_clamps_to_the_client() {
+        let panel = Rect::new(2366.0, 61.0, 48.0, 340.0);
+        assert_eq!(
+            rect_pixels(panel, (2560, 1408), 1.0),
+            Some((2366, 61, 48, 340))
+        );
+        assert_eq!(
+            rect_pixels(panel, (3840, 2112), 1.5),
+            Some((3549, 92, 72, 510))
+        );
+        // Hanging past the window's edge is cut there, not refused.
+        assert_eq!(
+            rect_pixels(Rect::new(2500.0, 1300.0, 200.0, 300.0), (2560, 1408), 1.0),
+            Some((2500, 1300, 60, 108))
+        );
+        assert_eq!(
+            rect_pixels(Rect::new(0.0, 0.0, 0.0, 10.0), (2560, 1408), 1.0),
+            None
+        );
+        assert_eq!(
+            rect_pixels(Rect::new(0.0, f64::NAN, 10.0, 10.0), (2560, 1408), 1.0),
             None
         );
     }

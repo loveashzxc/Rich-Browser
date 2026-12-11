@@ -1,0 +1,130 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { tick } from "svelte";
+
+const host = vi.hoisted(() => ({
+  values: { "ui.tab-layout": "vertical" } as Record<string, string>,
+  tabLayoutSet: vi.fn(async () => undefined),
+  panelOverlaySet: vi.fn(async () => undefined),
+  sidebarSetWidth: vi.fn(async () => undefined),
+  sidebarSetHidden: vi.fn(async () => undefined),
+}));
+
+vi.mock("$domain/preferences", () => ({
+  preferences: {
+    init: async () => undefined,
+    value: (key: string) => host.values[key] ?? "vertical",
+  },
+}));
+vi.mock("$domain/operations", () => ({
+  settle: async () => ({ outcome: "succeeded" }),
+}));
+vi.mock("$shared/ipc/bindings", async () => {
+  const { mockBindings } = await import("$shared/testing/bindings");
+  return mockBindings({
+    tabLayoutSet: host.tabLayoutSet,
+    panelOverlaySet: host.panelOverlaySet,
+    sidebarSetWidth: host.sidebarSetWidth,
+    sidebarSetHidden: host.sidebarSetHidden,
+  });
+});
+
+beforeEach(() => {
+  vi.resetModules();
+  host.values["ui.tab-layout"] = "vertical";
+  host.tabLayoutSet.mockClear();
+  host.panelOverlaySet.mockClear();
+  host.sidebarSetWidth.mockClear();
+  host.sidebarSetHidden.mockClear();
+});
+
+it("seeds the column away for a stored horizontal choice, and only then", async () => {
+  const vertical = await import("../tab-layout.svelte");
+  const sidebar = await import("../sidebar-mode.svelte");
+  expect(vertical.isHorizontal()).toBe(false);
+  expect(sidebar.isHidden()).toBe(false);
+});
+
+it("puts the column away before the first render of a horizontal install", async () => {
+  host.values["ui.tab-layout"] = "horizontal";
+  const layout = await import("../tab-layout.svelte");
+  const sidebar = await import("../sidebar-mode.svelte");
+  expect(layout.isHorizontal()).toBe(true);
+  expect(sidebar.isHidden()).toBe(true);
+  // Seeding holds the shape only; publishing waits for init.
+  expect(host.sidebarSetHidden).not.toHaveBeenCalled();
+});
+
+it("carries a switch to native geometry in both directions", async () => {
+  const layout = await import("../tab-layout.svelte");
+  const sidebar = await import("../sidebar-mode.svelte");
+  await layout.init();
+  expect(host.tabLayoutSet).toHaveBeenCalledWith(false, 56, false);
+
+  host.values["ui.tab-layout"] = "horizontal";
+  layout.adopt();
+  expect(sidebar.isHidden()).toBe(true);
+  expect(host.sidebarSetHidden).toHaveBeenCalledWith(true);
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 56, true);
+
+  host.values["ui.tab-layout"] = "vertical";
+  layout.adopt();
+  expect(sidebar.isHidden()).toBe(false);
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(false, 56, true);
+});
+
+it("cuts a panel over the page and lowers it on close, never resizing the band", async () => {
+  host.values["ui.tab-layout"] = "horizontal";
+  const layout = await import("../tab-layout.svelte");
+  await layout.init();
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 56, false);
+
+  const owner = {};
+  const panel = {
+    isConnected: true,
+    getBoundingClientRect: () => ({ left: 2366, top: 61, width: 48, height: 340 }),
+  } as unknown as HTMLElement;
+  layout.showPanel(owner, panel);
+  await tick();
+  await tick();
+  // The panel stands over the page at its own rect; the band's published
+  // height — and with it the page's rect — does not move for it.
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith(true, 2366, 61, 48, 340);
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 56, false);
+  const raises = host.panelOverlaySet.mock.calls.length;
+  layout.showPanel(owner, panel);
+  await tick();
+  await tick();
+  expect(host.panelOverlaySet).toHaveBeenCalledTimes(raises);
+
+  // A close from an older owner cannot lower a newer panel's cut.
+  const newer = {};
+  layout.showPanel(newer, panel);
+  layout.hidePanel(owner);
+  expect(host.panelOverlaySet).toHaveBeenCalledTimes(raises);
+  layout.hidePanel(newer);
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith(false, 0, 0, 0, 0);
+});
+
+it("measures the band it is attached to, and lets a retired one go", async () => {
+  host.values["ui.tab-layout"] = "horizontal";
+  const layout = await import("../tab-layout.svelte");
+  await layout.init();
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 56, false);
+
+  const band = {
+    isConnected: true,
+    getBoundingClientRect: () => ({ bottom: 74 }),
+  } as unknown as HTMLElement;
+  layout.attach(band);
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 74, false);
+
+  // A newer band replaced this one; releasing the stale element must not
+  // unbind the live measurements.
+  const next = {
+    isConnected: true,
+    getBoundingClientRect: () => ({ bottom: 78 }),
+  } as unknown as HTMLElement;
+  layout.attach(next);
+  layout.detach(band);
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 78, false);
+});

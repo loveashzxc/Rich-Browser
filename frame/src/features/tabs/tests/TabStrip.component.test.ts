@@ -1,0 +1,169 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { render } from "vitest-browser-svelte";
+import { flushSync } from "svelte";
+import "$styles/global.css";
+import type { SidebarNodeView } from "$shared/ipc/bindings";
+import { emitNativeEvent } from "$shared/testing/native-events";
+import { revision, spaceFixture, tabFixture } from "$shared/testing/fixtures";
+import { tabs } from "$domain/tabs";
+import TabStrip from "../components/TabStrip.svelte";
+import { sidebarTree } from "../lib/sidebar-model";
+
+const native = vi.hoisted(() => ({
+  open: vi.fn(async () => ({ accepted: true, operation_id: null })),
+  setEssential: vi.fn(async (_id: string, _essential: boolean, _before: string | null) => ({
+    accepted: true,
+    operation_id: null,
+  })),
+  setPinned: vi.fn(async () => ({ accepted: true, operation_id: null })),
+  dragOver: vi.fn(async () => undefined),
+}));
+
+vi.mock("$shared/ipc/bindings", async () => {
+  const { mockBindings } = await import("$shared/testing/bindings");
+  return mockBindings({
+    tabsBootstrap: async () => {},
+    tabsOpen: native.open,
+    tabsSetEssential: native.setEssential,
+    tabsSetPinned: native.setPinned,
+    tabDragOver: native.dragOver,
+    tabDrop: async () => ({ accepted: true, operation_id: null }),
+  });
+});
+
+vi.mock("$domain/operations", () => ({
+  settle: async () => ({ outcome: "succeeded" }),
+}));
+
+afterEach(() => {
+  tabs.dispose();
+  native.open.mockClear();
+  native.setEssential.mockClear();
+  native.setPinned.mockClear();
+  native.dragOver.mockClear();
+});
+
+const space = spaceFixture("space-1", "Today");
+const pinnedTab = tabFixture({ id: "p1", title: "Pinned" });
+const favoriteTab = tabFixture({ id: "e1", title: "Kept" });
+const open = [
+  pinnedTab,
+  favoriteTab,
+  tabFixture({ id: "a", title: "Tab a" }),
+  tabFixture({ id: "b", title: "Tab b" }),
+  tabFixture({ id: "c", title: "Tab c" }),
+];
+
+async function strip(onSelect: (id: string) => void = () => {}) {
+  await page.viewport(900, 300);
+  await tabs.init();
+  const section = (id: string) => (id === "p1" ? "pinned" : id === "e1" ? "favorites" : "today");
+  const nodes: SidebarNodeView[] = open.map((tab) => ({
+    id: tab.id,
+    parent_id: null,
+    section: section(tab.id),
+    kind: { type: "tab", tab_id: tab.id },
+  }));
+  emitNativeEvent("itemsChanged", {
+    projection_revision: revision(Date.now()),
+    profile: null,
+    spaces: [space],
+    active_space_id: space.id,
+    nodes,
+    tabs: open,
+    active: "a",
+    split_group: null,
+  });
+  flushSync();
+  const tree = sidebarTree(nodes, open);
+  return render(TabStrip, {
+    pinned: tree.pinned,
+    favorites: tree.favorites,
+    today: tree.today,
+    splitting: false,
+    onSelect,
+  });
+}
+
+const chip = (container: HTMLElement, id: string) =>
+  container.querySelector<HTMLElement>(`[data-zephium-tab-id="${id}"]`)!;
+const openButton = (container: HTMLElement, id: string) =>
+  chip(container, id).querySelector<HTMLElement>(".tab-open")!;
+
+const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+
+function dragAcross(handle: HTMLElement, to: { x: number; y: number }) {
+  const from = handle.getBoundingClientRect();
+  const start = { x: from.left + from.width / 2, y: from.top + from.height / 2 };
+  const init = { bubbles: true, pointerId: 1, button: 0, isPrimary: true };
+  handle.dispatchEvent(new PointerEvent("pointerdown", { ...init, ...start }));
+  handle.dispatchEvent(
+    new PointerEvent("pointermove", { ...init, clientX: start.x + 9, clientY: start.y }),
+  );
+  handle.dispatchEvent(new PointerEvent("pointermove", { ...init, clientX: to.x, clientY: to.y }));
+  return init;
+}
+
+test("every tab stands exactly once, pinned without a close control", async () => {
+  const screen = await strip();
+  for (const tab of open) {
+    expect(screen.container.querySelectorAll(`[data-zephium-tab-id="${tab.id}"]`)).toHaveLength(1);
+    expect(
+      chip(screen.container, tab.id).querySelector("[data-zephium-tab-label]")?.textContent,
+    ).toBe(tab.title);
+  }
+  expect(chip(screen.container, "p1").querySelector(".tab-close")).toBeNull();
+  expect(chip(screen.container, "a").querySelector(".tab-close")).not.toBeNull();
+  expect(chip(screen.container, "p1").classList.contains("top-tab-pinned")).toBe(true);
+});
+
+test("choosing a chip asks for its tab, and the plus opens a new one", async () => {
+  const picked: string[] = [];
+  const screen = await strip((id) => picked.push(id));
+  openButton(screen.container, "b").click();
+  expect(picked).toEqual(["b"]);
+  screen.container.querySelector<HTMLButtonElement>(".strip-new")!.click();
+  expect(native.open).toHaveBeenCalledTimes(1);
+});
+
+test("dragging a tab across the strip reorders it among the open tabs", async () => {
+  const screen = await strip();
+  const handle = openButton(screen.container, "a");
+  const target = chip(screen.container, "c").getBoundingClientRect();
+  const init = dragAcross(handle, { x: target.right - 2, y: target.top + target.height / 2 });
+  await frame();
+  handle.dispatchEvent(
+    new PointerEvent("pointerup", {
+      ...init,
+      clientX: target.right - 2,
+      clientY: target.top + target.height / 2,
+    }),
+  );
+  await expect.poll(() => native.setEssential.mock.calls.length).toBe(1);
+  // Dropped at the last tab's far edge: before it or past it, by the tie at
+  // its centre — either way after b, never back at the head.
+  const [id, essential, before] = native.setEssential.mock.calls[0]!;
+  expect(id).toBe("a");
+  expect(essential).toBe(false);
+  expect(["c", null]).toContain(before);
+  expect(native.setPinned).not.toHaveBeenCalled();
+});
+
+test("dropping a tab on the pinned marks pins it at their end", async () => {
+  const screen = await strip();
+  const handle = openButton(screen.container, "a");
+  const target = chip(screen.container, "p1").getBoundingClientRect();
+  const init = dragAcross(handle, { x: target.right - 2, y: target.top + target.height / 2 });
+  await frame();
+  handle.dispatchEvent(
+    new PointerEvent("pointerup", {
+      ...init,
+      clientX: target.right - 2,
+      clientY: target.top + target.height / 2,
+    }),
+  );
+  await expect.poll(() => native.setPinned.mock.calls.length).toBe(1);
+  expect(native.setPinned).toHaveBeenCalledWith("a", true, null);
+  expect(native.setEssential).not.toHaveBeenCalled();
+});

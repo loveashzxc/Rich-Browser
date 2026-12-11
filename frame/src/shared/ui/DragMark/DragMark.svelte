@@ -25,7 +25,13 @@
   }
   // The chrome only shows over its own column; past it a page covers the
   // window, so the card is kept inside the column however far the pointer goes.
-  const column = document.querySelector(".browser-sidebar")?.getBoundingClientRect() ?? null;
+  // In the top-bar layout the column is the strip the card is dragged from.
+  const column =
+    document
+      .querySelector('.shell[data-tab-layout="top"] [data-top-chrome]')
+      ?.getBoundingClientRect() ??
+    document.querySelector(".browser-sidebar")?.getBoundingClientRect() ??
+    null;
   const bare = column !== null && column.width < 120;
   let width = $state(0);
   let height = $state(0);

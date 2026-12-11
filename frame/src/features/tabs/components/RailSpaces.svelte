@@ -11,7 +11,19 @@
   import { spaceKeys } from "../lib/space-keys";
   import * as requests from "../lib/space-requests.svelte";
 
-  let { active, roomy = false }: { active: SpaceView; roomy?: boolean } = $props();
+  let {
+    active,
+    roomy = false,
+    onPanelOpen,
+    onPanelClose,
+  }: {
+    active: SpaceView;
+    roomy?: boolean;
+    /** Told while the stack hangs from a band too shallow to hold it, with
+     *  the panel whose height the band must borrow. */
+    onPanelOpen?: (panel: HTMLElement | null) => void;
+    onPanelClose?: () => void;
+  } = $props();
   const spaces = $derived(tabs.spaces());
 
   // Holding Control names the key of every row in place of its mark.
@@ -43,8 +55,14 @@
   menu
   triggerClass="rail-item rail-spaces"
   panelClass={`rail-space-stack sidebar-softens${roomy ? " rail-space-stack-roomy" : ""}`}
-  onopen={listen}
-  onclose={unlisten}
+  onopen={(panel) => {
+    listen();
+    onPanelOpen?.(panel);
+  }}
+  onclose={() => {
+    unlisten();
+    onPanelClose?.();
+  }}
 >
   {#snippet trigger()}{#if active.icon}<SpaceGlyph
         icon={active.icon}

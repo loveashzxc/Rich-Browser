@@ -125,6 +125,7 @@ fn owner_captures_before_default_and_restores_only_a_surviving_child() {
                 named: None,
                 reveal_block: None,
                 page_left: None,
+                pinned: false,
                 dark: true,
                 previous_focus: HWND::default(),
                 reactivation_focus: HWND::default(),

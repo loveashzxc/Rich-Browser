@@ -444,6 +444,13 @@ pub enum Command {
         essential: bool,
         before: Option<ItemId>,
     },
+    /// Pins a tab in its space's pinned section, or lets it go back to Today.
+    /// A kept site (Essentials) has its own place and is never pinned over.
+    SetTabPinned {
+        id: ItemId,
+        pinned: bool,
+        before: Option<ItemId>,
+    },
     /// Keeps one of onboarding's catalog sites, named by its catalog id.
     KeepSite(String),
     /// Lets go of a catalog site onboarding kept, named by its catalog id.
@@ -550,11 +557,26 @@ pub enum Command {
     SetSidebarWidth(f64, bool),
     /// The sidebar is put away, the page taking the window, or brought back.
     SetSidebarHidden(bool),
+    /// The window's tab layout: the sidebar column, or the top chrome band.
+    /// `height` is the band's measured height from the window's top, admitted
+    /// only in the top-bar mode; `animate` marks a deliberate switch the
+    /// content should travel with, rather than the restored first shape.
+    SetTopChrome {
+        horizontal: bool,
+        height: f64,
+        animate: bool,
+    },
     /// A hidden sidebar comes over the page, or goes back beneath it, sliding
     /// as the card does or at once.
     PeekSidebar {
         peek: bool,
         slide: bool,
+    },
+    /// A transient band panel cut over the page while it is open, or taken
+    /// away when it closes. The page keeps its rect; only the chrome's
+    /// stacking and region change.
+    SetPanelOverlay {
+        rect: Option<Rect>,
     },
     /// Transient Windows resize feedback only; no width or layout mutation.
     SidebarResizeGuide(Option<f64>),

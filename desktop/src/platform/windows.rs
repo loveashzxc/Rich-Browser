@@ -833,27 +833,103 @@ pub fn set_chrome_minimized(window: &WebviewWindow, minimized: bool) {
     });
 }
 
-thread_local! {
-    /// The windows whose sidebar is hidden. The caption's reveal begins where
-    /// the sidebar's card ends, not where the chrome behind the page does.
-    static HIDDEN_SIDEBARS: std::cell::RefCell<std::collections::HashSet<String>> =
-        std::cell::RefCell::new(std::collections::HashSet::new());
+/// The layout the frame last admitted for a window. Both fields decide where
+/// the caption may stand: the tab band owns the window's top, and a hidden
+/// sidebar lets the pointer at the window's left edge call the card back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct LayoutFlags {
+    top_bar: bool,
+    sidebar_hidden: bool,
+}
+
+#[derive(Default)]
+struct LayoutState {
+    top_bars: std::collections::HashSet<String>,
+    hidden_sidebars: std::collections::HashSet<String>,
+}
+
+impl LayoutState {
+    fn flags(&self, label: &str) -> LayoutFlags {
+        LayoutFlags {
+            top_bar: self.top_bars.contains(label),
+            sidebar_hidden: self.hidden_sidebars.contains(label),
+        }
+    }
+}
+
+/// The `tab_layout_set` and `sidebar_set_hidden` commands run on the UI
+/// thread, but `Chrome::position` is called from the shell's own thread. The
+/// flags therefore belong to the process, not to a thread: a thread-local
+/// read from `position` always saw them unset, which put a page beside the
+/// caption in the top-bar layout and let hover move that page down.
+static LAYOUT_STATE: std::sync::OnceLock<Mutex<LayoutState>> = std::sync::OnceLock::new();
+
+fn layout_state() -> std::sync::MutexGuard<'static, LayoutState> {
+    LAYOUT_STATE
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+}
+
+fn layout_flags(label: &str) -> LayoutFlags {
+    layout_state().flags(label)
+}
+
+/// Where the page begins, in logical coordinates, if the caption may be
+/// revealed over it; and whether the chrome bands the window's top instead.
+fn caption_placement(frame: ChromeFrame, flags: LayoutFlags) -> (Option<f64>, bool) {
+    if flags.top_bar {
+        // Over a top band the caption belongs to the band's own corner, as over
+        // a full-window chrome: no page stands beside it to reveal it over, and
+        // none to move down under it.
+        return (None, true);
+    }
+    let edge = if flags.sidebar_hidden {
+        zephium_core::layout::hidden_card_edge(frame.rect.width)
+    } else {
+        frame.rect.width
+    };
+    ((!frame.fill_width).then_some(frame.rect.x + edge), false)
+}
+
+/// The tab layout is the top chrome band, or the sidebar column again. The
+/// next chrome positioning reads it when it places the caption. Under the
+/// band the left edge asks for nothing: the card there is shown by the
+/// shell's own button, never by the pointer reaching the window's side.
+pub fn tab_layout_top_bar(window: &WebviewWindow, top_bar: bool) {
+    let label = window.label().to_owned();
+    let flags = {
+        let mut state = layout_state();
+        if top_bar {
+            state.top_bars.insert(label.clone());
+        } else {
+            state.top_bars.remove(&label);
+        }
+        state.flags(&label)
+    };
+    let owner = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        // Only a hidden sidebar in the column layout reaches for the pointer.
+        sidebar_edge::watch(&owner, flags.sidebar_hidden && !flags.top_bar);
+    });
 }
 
 /// The sidebar is hidden or back: the pointer is read for its left edge
-/// while it is away.
+/// while it is away and the chrome is still a column.
 pub fn sidebar_hidden(window: &WebviewWindow, hidden: bool) {
+    let label = window.label().to_owned();
+    let flags = {
+        let mut state = layout_state();
+        if hidden {
+            state.hidden_sidebars.insert(label.clone());
+        } else {
+            state.hidden_sidebars.remove(&label);
+        }
+        state.flags(&label)
+    };
     let owner = window.clone();
     let _ = window.run_on_main_thread(move || {
-        HIDDEN_SIDEBARS.with(|windows| {
-            let mut windows = windows.borrow_mut();
-            if hidden {
-                windows.insert(owner.label().to_owned());
-            } else {
-                windows.remove(owner.label());
-            }
-        });
-        sidebar_edge::watch(&owner, hidden);
+        sidebar_edge::watch(&owner, flags.sidebar_hidden && !flags.top_bar);
     });
 }
 
@@ -879,15 +955,9 @@ struct ChromeAdapter {
 impl Chrome for ChromeAdapter {
     fn position(&self, frame: ChromeFrame) -> bool {
         let window = self.window.clone();
-        let hidden = HIDDEN_SIDEBARS.with(|windows| windows.borrow().contains(self.window.label()));
-        let edge = if hidden {
-            zephium_core::layout::hidden_card_edge(frame.rect.width)
-        } else {
-            frame.rect.width
-        };
-        let page_left = (!frame.fill_width).then_some(frame.rect.x + edge);
+        let (page_left, pinned) = caption_placement(frame, layout_flags(self.window.label()));
         self.window
-            .run_on_main_thread(move || caption::set_page_left(&window, page_left))
+            .run_on_main_thread(move || caption::set_page_left(&window, page_left, pinned))
             .is_ok()
     }
 }
@@ -971,5 +1041,74 @@ mod fullscreen_border_tests {
             assert_eq!(returned, result);
             assert_eq!(steps.into_inner(), expected);
         }
+    }
+}
+
+#[cfg(test)]
+mod caption_placement_tests {
+    use super::{caption_placement, LayoutFlags};
+    use zephium_core::geometry::Rect;
+    use zephium_core::layout::hidden_card_edge;
+    use zephium_core::ports::chrome::ChromeFrame;
+
+    fn frame(x: f64, width: f64, fill_width: bool) -> ChromeFrame {
+        ChromeFrame {
+            rect: Rect::new(x, 0.0, width, 700.0),
+            fill_width,
+            travel: false,
+        }
+    }
+
+    fn flags(top_bar: bool, sidebar_hidden: bool) -> LayoutFlags {
+        LayoutFlags {
+            top_bar,
+            sidebar_hidden,
+        }
+    }
+
+    #[test]
+    fn the_top_bar_pins_the_caption_and_moves_no_page() {
+        // The regression: a thread-local read made `position` believe the
+        // column layout whenever the band was on, so hover pushed the page.
+        assert_eq!(
+            caption_placement(frame(0.0, 1200.0, false), flags(true, false)),
+            (None, true)
+        );
+        assert_eq!(
+            caption_placement(frame(0.0, 1200.0, false), flags(true, true)),
+            (None, true)
+        );
+    }
+
+    #[test]
+    fn the_column_reveals_the_caption_over_the_page() {
+        assert_eq!(
+            caption_placement(frame(0.0, 1200.0, false), flags(false, false)),
+            (Some(1200.0), false)
+        );
+    }
+
+    #[test]
+    fn a_hidden_sidebar_puts_the_boundary_at_the_card_edge() {
+        assert_eq!(
+            caption_placement(frame(0.0, 1200.0, false), flags(false, true)),
+            (Some(hidden_card_edge(1200.0)), false)
+        );
+    }
+
+    #[test]
+    fn only_a_page_beside_the_chrome_is_revealed_over() {
+        assert_eq!(
+            caption_placement(frame(0.0, 1200.0, true), flags(false, false)),
+            (None, false)
+        );
+    }
+
+    #[test]
+    fn the_chrome_offset_moves_the_boundary_with_it() {
+        assert_eq!(
+            caption_placement(frame(6.0, 1200.0, false), flags(false, false)),
+            (Some(1206.0), false)
+        );
     }
 }

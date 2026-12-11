@@ -988,6 +988,13 @@ pub trait Engine {
     ) -> NativeDispatch {
         NativeDispatch::Unsupported
     }
+    /// Cuts a transient band panel over the content as an overlay, or puts
+    /// the chrome back beneath it. Only the stacking and region change; no
+    /// pane geometry moves, so the page keeps its rect while the panel
+    /// hangs over it. `rect` is the panel in window coordinates.
+    fn overlay_chrome(&self, _window: WindowId, _rect: Option<Rect>) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
     /// Asks the next content layout applied to `window` to move rather than
     /// jump, because it follows a deliberate change of the window's shape
     /// and not a resize. Consumed by that layout whether or not it moved

@@ -337,6 +337,16 @@ export const fields = {
       { value: "always", label: m.tabs_close_buttons_option_always },
     ],
   },
+  "tabs.layout": {
+    section: "tabs",
+    label: m.pref_tabs_layout,
+    description: m.pref_tabs_layout_help,
+    initial: "vertical",
+    options: [
+      { value: "horizontal", label: m.pref_tabs_layout_option_horizontal },
+      { value: "vertical", label: m.pref_tabs_layout_option_vertical },
+    ],
+  },
   "tabs.archive": {
     section: "tabs",
     label: m.pref_tabs_archive,

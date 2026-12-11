@@ -1,0 +1,480 @@
+<script lang="ts">
+  import * as m from "$shared/i18n/messages";
+  import { Add01Icon } from "@hugeicons/core-free-icons";
+  import type { SidebarEntry } from "../lib/sidebar-model";
+  import type { TabView } from "$shared/ipc/bindings";
+  import { tabs } from "$domain/tabs";
+  import { favicons } from "$domain/favicons";
+  import { preferences } from "$domain/preferences";
+  import { uiCommands as ui } from "$domain/ui-commands";
+  import * as tabLayout from "$session/tab-layout.svelte";
+  import * as tabDrag from "$session/tab-drag.svelte";
+  import { RowDrag } from "$session/row-drag.svelte";
+  import { ListMotion } from "$shared/lib/list-motion";
+  import { IS_MAC, IS_WINDOWS } from "$shared/platform";
+  import { fullscreen } from "$shared/lib/fullscreen.svelte";
+  import Icon from "$shared/ui/Icon";
+  import DragMark from "$shared/ui/DragMark";
+  import { untrack, type Snippet } from "svelte";
+  import type { TabTileProps } from "../lib/tab-tile";
+  import TabChip from "./TabChip.svelte";
+  import RailSpaces from "./RailSpaces.svelte";
+  import * as requests from "../lib/space-requests.svelte";
+  import { openOnBackgroundMiddleClick } from "../lib/middle-click";
+
+  let {
+    pinned,
+    favorites,
+    today,
+    splitting,
+    onSelect,
+    leading,
+    trailing,
+    essentialTile,
+  }: {
+    pinned: SidebarEntry[];
+    favorites: SidebarEntry[];
+    today: SidebarEntry[];
+    splitting: boolean;
+    onSelect: (id: string) => void;
+    /** What stands before the spaces: the environment switch. */
+    leading?: Snippet;
+    /** What stands after the new-tab button: search, the shelf, profiles. */
+    trailing?: Snippet;
+    /** How a kept site draws its tile; the host chooses, as the dock does. */
+    essentialTile?: Snippet<[TabTileProps]>;
+  } = $props();
+
+  const tabsOf = (entries: SidebarEntry[]): TabView[] =>
+    entries.flatMap((entry) => (entry.kind === "tab" ? [entry.tab] : []));
+  let pinnedTabs = $derived(tabsOf(pinned));
+  let favoriteTabs = $derived(tabsOf(favorites));
+  let todayTabs = $derived(tabsOf(today));
+
+  // The rail's spaces, in the strip's head: a short stack under the mark.
+  const space = $derived(tabs.profile()?.kind === "incognito" ? undefined : tabs.activeSpace());
+  // macOS keeps AppKit's traffic lights through the overlay title bar, so the
+  // leading inset of the strip belongs to the system, except in fullscreen.
+  let lights = $derived(IS_MAC && !fullscreen());
+  const backgroundClick = openOnBackgroundMiddleClick(tabs.open);
+
+  // Making or editing a space from a menu opens the column in place for it,
+  // exactly as the rail's head does; the card carries the editor here.
+  $effect(() => {
+    const command = ui.uiCommand();
+    if (command.id !== "space.new" && command.id !== "space.edit") return;
+    untrack(() => {
+      if (!requests.claim(command.seq) || space === undefined) return;
+      requests.openInColumn(command.id === "space.new" ? "new" : "edit");
+    });
+  });
+
+  function sectionOf(id: string): "pinned" | "favorites" | "today" {
+    if (pinnedTabs.some((tab) => tab.id === id)) return "pinned";
+    if (favoriteTabs.some((tab) => tab.id === id)) return "favorites";
+    return "today";
+  }
+
+  async function pinFromSplit(id: string, before: string | null) {
+    await tabDrag.leaveSplit(id, { essential: false, before: null });
+    if (!tabDrag.moveFailed()) await tabs.setPinned(id, true, before);
+  }
+
+  /** Where a drag across the strip lands: among the open tabs it reorders,
+   *  onto the pinned or kept clusters it joins them, anywhere else on the
+   *  page below it hands the tab to native split. */
+  function dropOnStrip(
+    id: string,
+    x: number,
+    y: number,
+    over: Element | null,
+    before: string | null,
+    page: boolean,
+  ) {
+    const essentialDrop = over?.closest("[data-essentials-drop]");
+    const pinnedDrop = over?.closest("[data-pinned-drop]");
+    const todayDrop = over?.closest("[data-tabs-drop]");
+    if (essentialDrop && !tabDrag.keepable(id)) return;
+    if (tabs.inSplit(id) && (essentialDrop || todayDrop || pinnedDrop)) {
+      if (pinnedDrop && !essentialDrop) void pinFromSplit(id, before);
+      else void tabDrag.leaveSplit(id, { essential: !!essentialDrop, before });
+      return;
+    }
+    if (essentialDrop) {
+      void tabDrag.move(id, true, before);
+      return;
+    }
+    if (pinnedDrop) {
+      if (!tabs.inSplit(id) && sectionOf(id) !== "favorites") void tabs.setPinned(id, true, before);
+      return;
+    }
+    if (todayDrop) {
+      const from = sectionOf(id);
+      if (from === "pinned") void tabs.setPinned(id, false, before);
+      else if (from === "favorites") void tabDrag.move(id, false, before);
+      return;
+    }
+    if (page) tabs.dropTab(id, x, y);
+  }
+
+  let todayList = $state<HTMLUListElement>();
+  let todayScroller = $state<HTMLElement>();
+  const todayDrag = new RowDrag({
+    list: () => todayList,
+    region: () => todayScroller,
+    axis: () => "x",
+    reorder: () => ({ essential: false }),
+    drop: ({ id, x, y, over, before, page }) => dropOnStrip(id, x, y, over, before, page),
+  });
+  // The pinned and kept clusters hold no order of their own to reorder in
+  // place yet; a drag from one is a move, decided where it lands.
+  const tileDrag = new RowDrag({
+    list: () => todayList,
+    axis: () => "x",
+    reorder: () => null,
+    drop: ({ id, x, y, over, before, page }) => dropOnStrip(id, x, y, over, before, page),
+  });
+
+  const down =
+    (drag: RowDrag) =>
+    (event: PointerEvent, tab: TabView): void => {
+      drag.down(event, tab.id);
+    };
+  const move = (drag: RowDrag) => (event: PointerEvent) => drag.move(event);
+  const up = (drag: RowDrag) => (event: PointerEvent) => drag.up(event);
+  const cancel = (drag: RowDrag) => (event: PointerEvent) => drag.cancel(event);
+
+  function handleContextMenu(event: MouseEvent, tab: TabView) {
+    // A DOM menu cannot reach past the chrome WebView, so the tab menu is a
+    // real native popup owned by Rust, as in the sidebar.
+    event.preventDefault();
+    todayDrag.abandon();
+    tileDrag.abandon();
+    tabs.openTabMenu(tab.id, event.clientX, event.clientY);
+  }
+
+  const selectToday = (id: string) => {
+    if (!todayDrag.swallowClick()) onSelect(id);
+  };
+  const selectTile = (id: string) => {
+    if (!tileDrag.swallowClick()) onSelect(id);
+  };
+
+  // Motion follows the open tabs' shape, not their content: a title or a
+  // loading state changing moves nothing.
+  const motion = new ListMotion({ enter: () => "rise" });
+  let shape = $derived(todayTabs.map((tab) => tab.id).join(" "));
+  $effect.pre(() => {
+    void shape;
+    untrack(() => {
+      motion.capture(todayList);
+      todayDrag.landed();
+    });
+  });
+  $effect(() => {
+    void shape;
+    untrack(() => motion.play(todayList));
+  });
+  $effect(() => () => {
+    todayDrag.abandon();
+    tileDrag.abandon();
+  });
+
+  // The current tab is always in view: a switch from elsewhere (another
+  // space's list is a different sheet) scrolls its chip in, nearest first.
+  let shownActive: string | null = null;
+  $effect(() => {
+    const id = tabs.activeId();
+    if (id === shownActive) return;
+    shownActive = id;
+    if (!id) return;
+    todayScroller
+      ?.querySelector(`[data-zephium-tab-id="${CSS.escape(id)}"]`)
+      ?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  });
+
+  // The spaces stack hangs below the strip; native cuts the chrome over the
+  // page beneath it while it is out, and lowers it on close. The stack names
+  // its own element, so the strip never guesses it by selector.
+  const spacesPanel = {};
+</script>
+
+<!--
+  The open tabs across the top, as the rail reads them down the column:
+  spaces first, then the pinned marks and the kept sites standing apart,
+  then the open tabs sharing the rest of the row, and the way to open one
+  more after them. Folders flatten here, as they do in the rail.
+-->
+<nav
+  class="tab-strip"
+  class:strip-lights={lights}
+  aria-label={m.open_tabs()}
+  data-close-buttons={preferences.value("tabs.close-button")}
+  {...backgroundClick}
+>
+  <div class="strip-leading">
+    {@render leading?.()}
+    {#if space}<RailSpaces
+        active={space}
+        onPanelOpen={(panel) => tabLayout.showPanel(spacesPanel, panel)}
+        onPanelClose={() => tabLayout.hidePanel(spacesPanel)}
+      />{/if}
+  </div>
+  {#if pinnedTabs.length > 0}
+    <ul class="strip-pinned" data-pinned-drop aria-label={m.pinned_tabs()}>
+      {#each pinnedTabs as tab, index (tab.id)}
+        <TabChip
+          cascade={index + 1}
+          {tab}
+          active={tab.id === tabs.activeId()}
+          pinned
+          closable={false}
+          splitCandidate={splitting && tab.id !== tabs.activeId()}
+          onSelect={selectTile}
+          onClose={tabs.close}
+          onContextMenu={handleContextMenu}
+          onPointerDown={down(tileDrag)}
+          onPointerMove={move(tileDrag)}
+          onPointerUp={up(tileDrag)}
+          onPointerCancel={cancel(tileDrag)}
+        />
+      {/each}
+    </ul>
+    <span class="strip-divider" aria-hidden="true"></span>
+  {/if}
+  {#if favoriteTabs.length > 0}
+    <ul
+      class="strip-favorites"
+      data-essentials-drop
+      data-over={tabDrag.overEssentials()}
+      aria-label={m.essentials()}
+    >
+      {#each favoriteTabs as tab (tab.id)}
+        {#if essentialTile}{@render essentialTile({
+            tab,
+            active: tab.id === tabs.activeId(),
+            splitCandidate: splitting && tab.id !== tabs.activeId(),
+            onSelect: selectTile,
+            onContextMenu: handleContextMenu,
+            onPointerDown: down(tileDrag),
+            onPointerMove: move(tileDrag),
+            onPointerUp: up(tileDrag),
+            onPointerCancel: cancel(tileDrag),
+          })}{:else}<TabChip
+            {tab}
+            active={tab.id === tabs.activeId()}
+            pinned
+            closable={false}
+            splitCandidate={splitting && tab.id !== tabs.activeId()}
+            onSelect={selectTile}
+            onClose={tabs.close}
+            onContextMenu={handleContextMenu}
+            onPointerDown={down(tileDrag)}
+            onPointerMove={move(tileDrag)}
+            onPointerUp={up(tileDrag)}
+            onPointerCancel={cancel(tileDrag)}
+          />{/if}
+      {/each}
+    </ul>
+    <span class="strip-divider" aria-hidden="true"></span>
+  {/if}
+  <div bind:this={todayScroller} class="strip-scroller" data-tabs-drop data-tab-list-background>
+    <ul bind:this={todayList} class="strip-tabs" role="list">
+      {#each todayTabs as tab, index (tab.id)}
+        <TabChip
+          cascade={index + 1}
+          {tab}
+          active={tab.id === tabs.activeId()}
+          closable={!tabs.loneNewTab(tab.id)}
+          splitCandidate={splitting && tab.id !== tabs.activeId()}
+          onSelect={selectToday}
+          onClose={tabs.close}
+          onContextMenu={handleContextMenu}
+          onPointerDown={down(todayDrag)}
+          onPointerMove={move(todayDrag)}
+          onPointerUp={up(todayDrag)}
+          onPointerCancel={cancel(todayDrag)}
+        />
+      {/each}
+    </ul>
+  </div>
+  <button
+    type="button"
+    class="strip-new"
+    title={m.new_tab()}
+    aria-label={m.new_tab()}
+    onclick={tabs.open}
+  >
+    <Icon icon={Add01Icon} size={16} />
+  </button>
+  <div
+    class="strip-space"
+    data-tabs-drop
+    data-tab-list-background
+    data-tauri-drag-region
+    aria-hidden="true"
+  ></div>
+  <div class="strip-trailing">{@render trailing?.()}</div>
+  {#if IS_WINDOWS}<span class="strip-caption" aria-hidden="true"></span>{/if}
+</nav>
+
+{#if todayDrag.ghost !== null}{@const held = tabs
+    .tabs()
+    .find((tab) => tab.id === todayDrag.ghost?.id)}<DragMark
+    x={todayDrag.ghost.x}
+    y={todayDrag.ghost.y}
+    image={favicons.image(held?.icon)}
+    tone={favicons.tone(held?.icon)}
+    title={held?.title}
+  />{/if}
+{#if tileDrag.ghost !== null}{@const held = tabs
+    .tabs()
+    .find((tab) => tab.id === tileDrag.ghost?.id)}<DragMark
+    x={tileDrag.ghost.x}
+    y={tileDrag.ghost.y}
+    image={favicons.image(held?.icon)}
+    tone={favicons.tone(held?.icon)}
+    title={held?.title}
+  />{/if}
+
+<style>
+  .tab-strip {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 36px;
+    min-width: 0;
+    gap: 2px;
+    padding-block: 0;
+    padding-inline: 6px 2px;
+  }
+
+  .tab-strip.strip-lights {
+    padding-inline-start: calc(var(--traffic-light-inset) + 2px);
+  }
+
+  .strip-leading {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+  }
+
+  /* The band has one row to give: the column's standalone spacing belongs to
+     a rail beside a panel, not to a strip that has its own height. */
+  .strip-leading :global(.mode-switch[data-standalone="true"]) {
+    margin-block: 0;
+  }
+
+  .strip-leading :global(.rail-item) {
+    border-radius: var(--radius-row);
+  }
+
+  .strip-pinned {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 1px;
+  }
+
+  .strip-favorites {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 1px;
+    border-radius: var(--radius-row);
+  }
+
+  .strip-favorites[data-over="true"] {
+    box-shadow: inset 0 0 0 1px var(--color-accent);
+  }
+
+  .strip-favorites :global(.essential) {
+    width: 32px;
+  }
+
+  .strip-favorites :global(.essential > button[data-plate]) {
+    height: 30px;
+  }
+
+  .strip-divider {
+    flex: none;
+    align-self: center;
+    width: 1px;
+    height: 20px;
+    margin-inline: 4px;
+    background: var(--color-border);
+  }
+
+  /* The open tabs share what the row leaves them: each takes up to a readable
+     cap, then gives it up evenly, title dissolving first, until only the
+     marks remain and the row itself scrolls. The row is only as wide as its
+     tabs, so the new-tab button stands right after them. */
+  .strip-scroller {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: auto hidden;
+    scrollbar-width: none;
+    overscroll-behavior: contain;
+  }
+
+  .strip-scroller::-webkit-scrollbar {
+    display: none;
+  }
+
+  .strip-tabs {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 100%;
+    min-height: 30px;
+  }
+
+  .strip-tabs > :global(li) {
+    flex: 0 1 208px;
+    min-width: 40px;
+    max-width: 208px;
+  }
+
+  .strip-new {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-row);
+    background: transparent;
+    color: var(--color-muted);
+    cursor: default;
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out);
+  }
+
+  .strip-new:hover {
+    background: var(--row-hover);
+    color: var(--color-label-secondary);
+  }
+
+  .strip-space {
+    flex: 1;
+    align-self: stretch;
+    min-width: 0;
+  }
+
+  .strip-trailing {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+  }
+
+  /* The native caption buttons stand over the strip's trailing corner on
+     Windows; the row keeps their width so no tab slides beneath them. */
+  .strip-caption {
+    flex: none;
+    width: 140px;
+  }
+</style>

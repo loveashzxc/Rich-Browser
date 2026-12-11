@@ -8,6 +8,11 @@ use crate::geometry::{Rect, Size};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Sidebar,
+    /// Chrome bands the top of the window: the tab strip and the address row
+    /// above the content, as in a conventional tabbed browser. The card the
+    /// hidden sidebar comes over the page with keeps its own place below the
+    /// band instead of beside it.
+    TopBar,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -19,6 +24,10 @@ pub struct Metrics {
     pub caption: f64,
     /// The column is put away until the pointer asks for it.
     pub sidebar_hidden: bool,
+    /// In `Mode::TopBar`, the height from the window's top to the bottom of
+    /// the chrome band, as the frame measures and publishes it. Unused by the
+    /// sidebar mode, whose column width carries the geometry instead.
+    pub chrome_top_height: f64,
 }
 
 impl Default for Metrics {
@@ -29,6 +38,7 @@ impl Default for Metrics {
             gap: 8.0,
             caption: 0.0,
             sidebar_hidden: false,
+            chrome_top_height: 0.0,
         }
     }
 }
@@ -49,6 +59,27 @@ pub fn clamp_sidebar_width(width: f64) -> f64 {
     }
     width.clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH)
 }
+
+/// The top chrome band's admitted height range: a tab strip row, an address
+/// row and the window's own padding, with headroom for larger densities and
+/// fonts — and, while a panel hangs from the band, for the panel under it,
+/// which the frame measures and publishes the same way. This bound only
+/// refuses nonsense at the privileged boundary, as the sidebar width bound
+/// does; the window's own height clamps the band inside it.
+pub const MIN_TOP_CHROME_HEIGHT: f64 = 56.0;
+pub const MAX_TOP_CHROME_HEIGHT: f64 = 900.0;
+
+pub fn clamp_top_chrome_height(height: f64) -> f64 {
+    if !height.is_finite() {
+        return MIN_TOP_CHROME_HEIGHT;
+    }
+    height.clamp(MIN_TOP_CHROME_HEIGHT, MAX_TOP_CHROME_HEIGHT)
+}
+
+/// The gap the top-bar layout keeps between its band and the page. The frame
+/// draws the same distance under the band, so the DOM stage starts where the
+/// native content rect does.
+pub const TOP_CHROME_GAP: f64 = 6.0;
 
 /// The Work browser pane never shrinks below a usable page; the frame around
 /// it is drawn by chrome from the applied rect, so clamping is safe here.
@@ -120,6 +151,26 @@ pub fn hidden_card(window: Size, m: Metrics) -> Rect {
 pub fn compute(window: Size, mode: Mode, m: Metrics, content_present: bool) -> Layout {
     match mode {
         Mode::Sidebar => sidebar(window, m, content_present),
+        Mode::TopBar => topbar(window, m, content_present),
+    }
+}
+
+/// Where the hidden sidebar's card stands while it is over the page, in
+/// either mode. In the top-bar mode the card keeps the column's place below
+/// the chrome band, so the strip and address row stay reachable above it.
+pub fn peek_card(window: Size, mode: Mode, m: Metrics) -> Rect {
+    match mode {
+        Mode::Sidebar => hidden_card(window, m),
+        Mode::TopBar => {
+            let inset = HIDDEN_CARD_INSET;
+            let top = clamp_top_chrome_height(m.chrome_top_height) + TOP_CHROME_GAP;
+            Rect::new(
+                inset,
+                top,
+                (m.sidebar_width + 2.0 * inset).min((window.width - inset).max(0.0)),
+                (window.height - top - inset).max(0.0),
+            )
+        }
     }
 }
 
@@ -163,6 +214,34 @@ fn sidebar(win: Size, m: Metrics, content_present: bool) -> Layout {
     }
 }
 
+/// The chrome band spans the window's top at the height the frame measured
+/// for its tab strip and address rows, and the content tiles below it. The
+/// band's own height is the frame's to publish, because its rows are the
+/// frame's tokens; native only tiles around the admitted height. A window
+/// too short for the band still tiles without overlap or negative sizes.
+fn topbar(win: Size, m: Metrics, content_present: bool) -> Layout {
+    let p = m.padding;
+    if !content_present {
+        return Layout {
+            chrome: Rect::new(0.0, 0.0, win.width, win.height),
+            content: None,
+        };
+    }
+    let chrome_h = clamp_top_chrome_height(m.chrome_top_height).min(win.height.max(0.0));
+    let chrome = Rect::new(0.0, 0.0, win.width, chrome_h);
+    let content_y = chrome_h + TOP_CHROME_GAP;
+    let content = Rect::new(
+        p,
+        content_y,
+        (win.width - 2.0 * p).max(0.0),
+        (win.height - content_y - p).max(0.0),
+    );
+    Layout {
+        chrome,
+        content: Some(content),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,6 +262,7 @@ mod tests {
         gap: 8.0,
         caption: 0.0,
         sidebar_hidden: false,
+        chrome_top_height: 0.0,
     };
 
     #[test]
@@ -304,5 +384,65 @@ mod tests {
         let content = l.content.unwrap();
         assert!(content.width >= 0.0 && content.height >= 0.0);
         assert!(l.chrome.height >= 0.0);
+    }
+
+    #[test]
+    fn the_top_chrome_clamp_admits_the_band_and_rejects_nonsense() {
+        assert_eq!(
+            clamp_top_chrome_height(MIN_TOP_CHROME_HEIGHT),
+            MIN_TOP_CHROME_HEIGHT
+        );
+        assert_eq!(
+            clamp_top_chrome_height(MAX_TOP_CHROME_HEIGHT),
+            MAX_TOP_CHROME_HEIGHT
+        );
+        assert_eq!(clamp_top_chrome_height(0.0), MIN_TOP_CHROME_HEIGHT);
+        assert_eq!(clamp_top_chrome_height(10_000.0), MAX_TOP_CHROME_HEIGHT);
+        assert_eq!(clamp_top_chrome_height(f64::NAN), MIN_TOP_CHROME_HEIGHT);
+        assert_eq!(clamp_top_chrome_height(104.0), 104.0);
+    }
+
+    const TOP: Metrics = Metrics {
+        chrome_top_height: 104.0,
+        ..M
+    };
+
+    #[test]
+    fn top_bar_bands_the_top_and_tiles_the_content_below_it() {
+        let l = compute(Size::new(1200.0, 800.0), Mode::TopBar, TOP, true);
+        assert_eq!(l.chrome, Rect::new(0.0, 0.0, 1200.0, 104.0));
+        let content = l.content.unwrap();
+        assert_eq!(content, Rect::new(8.0, 110.0, 1184.0, 682.0));
+        // chrome bottom + gap == content top: no overlap.
+        assert_eq!(l.chrome.y + l.chrome.height + TOP_CHROME_GAP, content.y);
+        // The content keeps the window's padding on its other three sides.
+        assert_eq!(content.x, TOP.padding);
+        assert_eq!(content.y + content.height + TOP.padding, 800.0);
+    }
+
+    #[test]
+    fn top_bar_without_a_page_lets_chrome_fill_the_window() {
+        let l = compute(Size::new(1200.0, 800.0), Mode::TopBar, TOP, false);
+        assert_eq!(l.chrome, Rect::new(0.0, 0.0, 1200.0, 800.0));
+        assert!(l.content.is_none());
+    }
+
+    #[test]
+    fn a_degenerate_window_clamps_the_top_bar_to_nonnegative() {
+        let l = compute(Size::new(10.0, 10.0), Mode::TopBar, TOP, true);
+        let content = l.content.unwrap();
+        assert!(content.width >= 0.0 && content.height >= 0.0);
+        assert!(l.chrome.height >= 0.0 && l.chrome.height <= 10.0);
+    }
+
+    #[test]
+    fn the_top_bar_card_stands_below_the_band() {
+        let card = peek_card(Size::new(1200.0, 800.0), Mode::TopBar, TOP);
+        assert_eq!(card, Rect::new(8.0, 110.0, 256.0, 682.0));
+        // The sidebar mode's card is unchanged.
+        assert_eq!(
+            peek_card(Size::new(1200.0, 800.0), Mode::Sidebar, TOP),
+            hidden_card(Size::new(1200.0, 800.0), TOP)
+        );
     }
 }

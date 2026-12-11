@@ -246,6 +246,24 @@ fn peek_intent_belongs_to_its_window_and_shutdown_retires_every_window() {
 }
 
 #[test]
+fn a_panel_overlay_is_cut_for_the_focused_window_and_taken_away() {
+    let (mut shell, engine, _) = setup();
+    shell.handle(Command::Bootstrap);
+    let window = shell.windows.focused().unwrap().id;
+    let panel = Rect::new(2366.0, 61.0, 48.0, 340.0);
+    shell.handle(Command::SetPanelOverlay { rect: Some(panel) });
+    assert_eq!(
+        engine.panel_overlays.lock().unwrap().as_slice(),
+        [(window, Some(panel))]
+    );
+    shell.handle(Command::SetPanelOverlay { rect: None });
+    assert_eq!(
+        engine.panel_overlays.lock().unwrap().last().unwrap(),
+        &(window, None)
+    );
+}
+
+#[test]
 fn a_hidden_card_is_resized_from_a_guide_at_its_own_edge() {
     let (mut shell, engine, _) = setup();
     shell.handle(Command::Bootstrap);

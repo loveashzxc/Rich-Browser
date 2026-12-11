@@ -351,6 +351,53 @@ fn a_tab_moves_to_another_space_and_the_space_it_left_keeps_going() {
 }
 
 #[test]
+fn a_tab_pins_into_its_space_and_unpins_back_to_today() {
+    let (mut shell, _engine, screen, _store) = browsed();
+    let home = current(&shell);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "one.example");
+
+    let pinned = shell.handle_operation(Command::SetTabPinned {
+        id: first,
+        pinned: true,
+        before: None,
+    });
+    assert_ne!(pinned.outcome, OperationOutcome::Rejected);
+    assert!(matches!(
+        shell.items.get(first).unwrap().placement,
+        Placement::Space { space, section: SpaceSection::Pinned } if space == home
+    ));
+
+    let unpinned = shell.handle_operation(Command::SetTabPinned {
+        id: first,
+        pinned: false,
+        before: None,
+    });
+    assert_ne!(unpinned.outcome, OperationOutcome::Rejected);
+    assert!(matches!(
+        shell.items.get(first).unwrap().placement,
+        Placement::Space { space, section: SpaceSection::Today } if space == home
+    ));
+
+    // A kept site is never pinned over: its place is the dock.
+    shell.handle(Command::SetTabEssential {
+        id: first,
+        essential: true,
+        before: None,
+    });
+    let refused = shell.handle_operation(Command::SetTabPinned {
+        id: first,
+        pinned: true,
+        before: None,
+    });
+    assert_eq!(refused.outcome, OperationOutcome::Rejected);
+    assert!(matches!(
+        shell.items.get(first).unwrap().placement,
+        Placement::Favorites { .. }
+    ));
+}
+
+#[test]
 fn keys_and_steps_walk_the_spaces_in_order() {
     let (mut shell, _engine, screen, _store) = browsed();
     let home = current(&shell);

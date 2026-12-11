@@ -37,6 +37,10 @@ const TOP_DWELL_MS: u32 = 500;
 const REVEAL_DWELL_MS: u32 = 220;
 // How long the caption takes to come out or go away.
 const FADE_MS: u32 = 220;
+// The frame's window gutter above the chrome band. A pinned caption stands in
+// the band's own row rather than over a page, so its controls drop to it,
+// leaving the gutter above free for the window's resize and drag edge.
+const PINNED_TOP: f64 = 10.0;
 // Without a frame pacer, a step of that motion on every system timer tick.
 // Asking for 15 ms, just under a tick, often waited two.
 const FRAME_MS: u32 = USER_TIMER_MINIMUM;
@@ -92,6 +96,9 @@ struct State {
     // under a pointer that has not moved.
     reveal_block: Option<POINT>,
     page_left: Option<f64>,
+    // The chrome bands the window's top, so the controls belong to that band
+    // for good: out, without revealing, and without moving the page.
+    pinned: bool,
     dark: bool,
     previous_focus: HWND,
     reactivation_focus: HWND,
@@ -108,7 +115,7 @@ struct State {
     drag_start: Option<POINT>,
     motion_paused: Option<std::time::Instant>,
     surface: Option<paint::Surface>,
-    geometry: Option<(i32, i32, i32, i32, i32, u32)>,
+    geometry: Option<(i32, i32, i32, i32, i32, i32, u32)>,
     render_failed: bool,
     // The pointer was near the window's top at the last reading.
     near_top: bool,
@@ -208,6 +215,7 @@ pub fn install(window: &WebviewWindow) -> bool {
             named: None,
             reveal_block: None,
             page_left: None,
+            pinned: false,
             dark: true,
             previous_focus: HWND::default(),
             reactivation_focus: HWND::default(),
@@ -298,16 +306,30 @@ pub fn set_suppressed(window: &WebviewWindow, cause: Suppression, suppressed: bo
     }
 }
 
-/// The shell's admitted chrome boundary, in logical coordinates. Internal
-/// pages need only the corner controls; web pages get a band over the page.
-pub fn set_page_left(window: &WebviewWindow, page_left: Option<f64>) {
+/// The shell's admitted chrome boundary, in logical coordinates, and whether
+/// the chrome bands the window's top. Internal pages need only the corner
+/// controls; web pages get a band over the page. A banded window keeps those
+/// controls out for good: there is no page beside them to reveal them over,
+/// and none to move down under them.
+pub fn set_page_left(window: &WebviewWindow, page_left: Option<f64>, pinned: bool) {
     // SAFETY: see `state_of`.
     unsafe {
         if let Some(state) = state_of(window) {
-            if (*state).page_left != page_left {
-                (*state).page_left = page_left;
-                layout(state);
+            if (*state).page_left == page_left && (*state).pinned == pinned {
+                return;
             }
+            if (*state).pinned && !pinned {
+                // Back beside the page, the controls go away until they are
+                // asked for. The pointer has not moved, so it must not ask
+                // at once from wherever it happens to rest.
+                retire(state);
+                let mut cursor = POINT::default();
+                let _ = GetCursorPos(&mut cursor);
+                (*state).reveal_block = Some(cursor);
+            }
+            (*state).page_left = page_left;
+            (*state).pinned = pinned;
+            layout(state);
         }
     }
 }
@@ -452,7 +474,12 @@ unsafe fn render(p: *mut State) -> bool {
         (*p).strip,
         POINT {
             x: origin.x + rect.right - width,
-            y: origin.y,
+            y: origin.y
+                + if (*p).pinned {
+                    (PINNED_TOP * dpi as f64 / 96.0).round() as i32
+                } else {
+                    0
+                },
         },
         shown,
         (*p).opacity,
@@ -464,6 +491,26 @@ unsafe fn render(p: *mut State) -> bool {
         crate::write_diagnostic(format_args!("caption: alpha surface presentation failed"));
     }
     ok
+}
+/// Puts the caption away at once: no motion, no hover, and nothing left to
+/// press. The page is told before the strip stops answering for it.
+unsafe fn retire(p: *mut State) {
+    (*p).expanded = false;
+    (*p).opacity = 0;
+    (*p).fade_from = 0;
+    (*p).hot_button = HWND::default();
+    (*p).last_hot = HWND::default();
+    (*p).pressed_button = HWND::default();
+    (*p).drag_start = None;
+    (*p).motion_paused = None;
+    let capture = GetCapture();
+    if capture == (*p).edge || (*p).buttons.contains(&capture) {
+        let _ = ReleaseCapture();
+    }
+    cancel_reveal(p);
+    stop_motion(p);
+    let _ = KillTimer(Some((*p).strip), HIDE);
+    announce(p, false, 0);
 }
 unsafe fn layout(p: *mut State) {
     if (*p).laying_out {
@@ -492,33 +539,43 @@ unsafe fn layout(p: *mut State) {
         && IsWindowEnabled(owner).as_bool()
         && !IsIconic(owner).as_bool();
     if !show {
-        (*p).expanded = false;
-        (*p).opacity = 0;
-        (*p).last_hot = HWND::default();
-        (*p).pressed_button = HWND::default();
-        (*p).drag_start = None;
-        (*p).motion_paused = None;
-        let capture = GetCapture();
-        if capture == (*p).edge || (*p).buttons.contains(&capture) {
-            let _ = ReleaseCapture();
+        retire(p);
+    }
+    if show && (*p).pinned {
+        // A banded window's controls belong to the band from its first frame:
+        // no reveal, no travel, and the hide timer has no say over them.
+        if (*p).opacity != 255 {
+            (*p).expanded = true;
+            (*p).opacity = 255;
+            (*p).fade_from = 255;
+            (*p).reveal_block = None;
+            (*p).pressed_button = HWND::default();
+            (*p).drag_start = None;
+            (*p).motion_paused = None;
+            let _ = KillTimer(Some((*p).strip), HIDE);
+            stop_motion(p);
         }
-        cancel_reveal(p);
-        stop_motion(p);
-        let _ = KillTimer(Some((*p).strip), HIDE);
+        // They stand in the band, not over the page, so nothing beneath them
+        // has to make way.
         announce(p, false, 0);
     }
     let progress = f64::from((*p).opacity) / 255.0;
     let displacement = (height as f64 * progress).round() as i32;
+    let top = if (*p).pinned {
+        (PINNED_TOP * scale).round() as i32
+    } else {
+        0
+    };
     zephium_engine::set_window_caption_offset(
         owner.0 as isize,
-        if (*p).page_left.is_some() {
+        if (*p).page_left.is_some() && !(*p).pinned {
             displacement as f64 / scale
         } else {
             0.0
         },
-        (*p).page_left.is_some() && (*p).opacity > 0 && (*p).opacity < 255,
+        (*p).page_left.is_some() && !(*p).pinned && (*p).opacity > 0 && (*p).opacity < 255,
     );
-    let geometry = (origin.x, origin.y, rect.right, left, displacement, dpi);
+    let geometry = (origin.x, origin.y, rect.right, left, displacement, top, dpi);
     if (*p).geometry != Some(geometry) {
         (*p).geometry = Some(geometry);
         let reveal_height = (8.0 * scale).round() as i32;
@@ -528,25 +585,34 @@ unsafe fn layout(p: *mut State) {
             origin.x,
             origin.y,
             rect.right.max(1),
-            height.max(reveal_height),
+            (height + top).max(reveal_height),
             SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER,
         );
         let region = CreateRectRgn(0, 0, rect.right.max(1), reveal_height);
-        let band = CreateRectRgn(left, 0, rect.right.max(1), displacement);
-        let _ = CombineRgn(Some(region), Some(region), Some(band), RGN_OR);
-        let _ = DeleteObject(band.into());
-        // Where the controls stand is theirs while they are out or on their
-        // way. Away, the corner beneath belongs to the page: its own menu or
-        // New Tab's settings is reached and hovered there, not the caption.
-        if displacement > 0 {
-            let spot = CreateRectRgn(
-                (rect.right - controls_width).max(0),
-                0,
-                rect.right.max(1),
-                height,
-            );
-            let _ = CombineRgn(Some(region), Some(region), Some(spot), RGN_OR);
-            let _ = DeleteObject(spot.into());
+        if (*p).pinned {
+            // In the band the controls own their corner and nothing else; the
+            // gutter above stays a resize and drag edge, and the strip beside
+            // them keeps every tab.
+            let band = CreateRectRgn(left, top, rect.right.max(1), top + displacement);
+            let _ = CombineRgn(Some(region), Some(region), Some(band), RGN_OR);
+            let _ = DeleteObject(band.into());
+        } else {
+            let band = CreateRectRgn(left, 0, rect.right.max(1), displacement);
+            let _ = CombineRgn(Some(region), Some(region), Some(band), RGN_OR);
+            let _ = DeleteObject(band.into());
+            // Where the controls stand is theirs while they are out or on
+            // their way. Away, the corner beneath belongs to the page: its own
+            // menu or New Tab's settings is reached and hovered there.
+            if displacement > 0 {
+                let spot = CreateRectRgn(
+                    (rect.right - controls_width).max(0),
+                    0,
+                    rect.right.max(1),
+                    height,
+                );
+                let _ = CombineRgn(Some(region), Some(region), Some(spot), RGN_OR);
+                let _ = DeleteObject(spot.into());
+            }
         }
         if SetWindowRgn((*p).edge, Some(region), false) == 0 {
             let _ = DeleteObject(region.into());
@@ -556,7 +622,7 @@ unsafe fn layout(p: *mut State) {
                 hwnd,
                 None,
                 rect.right - controls_width + padding + index as i32 * button_width,
-                displacement - height + padding,
+                top + displacement - height + padding,
                 button_width,
                 button_height,
                 SWP_NOZORDER | SWP_NOACTIVATE,
@@ -666,24 +732,13 @@ unsafe fn resize_hit(p: *mut State, l: LPARAM) -> Option<u32> {
 unsafe fn prepare_state_change(p: *mut State) {
     // Remove both owned popups before focus repaint and the system animation.
     (*p).changing_state = true;
+    retire(p);
     let _ = ShowWindow((*p).strip, SW_HIDE);
     let _ = ShowWindow((*p).edge, SW_HIDE);
-    (*p).expanded = false;
-    (*p).opacity = 0;
-    (*p).hot_button = HWND::default();
-    (*p).last_hot = HWND::default();
-    (*p).fade_from = 0;
-    (*p).pressed_button = HWND::default();
-    (*p).drag_start = None;
-    (*p).motion_paused = None;
     let mut cursor = POINT::default();
     let _ = GetCursorPos(&mut cursor);
     (*p).reveal_block = Some(cursor);
-    cancel_reveal(p);
     zephium_engine::set_window_caption_offset((*p).owner.0 as isize, 0.0, false);
-    stop_motion(p);
-    let _ = KillTimer(Some((*p).strip), HIDE);
-    announce(p, false, 0);
 }
 /// Tells the chrome that the caption starts to come out or to go away, so
 /// what it draws under the band can make way in step.
@@ -729,6 +784,11 @@ unsafe fn transition(p: *mut State, expanded: bool) {
     transition_in(p, expanded, animates());
 }
 unsafe fn transition_in(p: *mut State, expanded: bool, animate: bool) {
+    // A pinned caption is part of the band; hover and its hide timer have no
+    // say over it. The chrome clears `pinned` before asking it to go.
+    if (*p).pinned && !expanded {
+        return;
+    }
     let target = if expanded { 255 } else { 0 };
     if (*p).expanded == expanded {
         if !animate && (*p).opacity != target {
@@ -1665,7 +1725,7 @@ unsafe extern "system" fn strip_proc(
             }
             let mut rect = RECT::default();
             let _ = GetWindowRect((*p).edge, &mut rect);
-            rect.left += (*p).geometry.map_or(0, |(_, _, _, left, _, _)| left);
+            rect.left += (*p).geometry.map_or(0, |(_, _, _, left, _, _, _)| left);
             let mut edge = RECT::default();
             let _ = GetWindowRect((*p).edge, &mut edge);
             edge.bottom =

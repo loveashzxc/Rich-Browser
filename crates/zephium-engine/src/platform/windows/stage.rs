@@ -192,7 +192,10 @@ struct State {
     /// Where the hidden sidebar's card stands over the page, while the
     /// chrome is up for it, and what has been cut to for it.
     card: Option<Rect>,
-    card_clip: Option<(PhysicalRect, i32, Vec<PhysicalRect>)>,
+    card_clip: Option<(Vec<(PhysicalRect, i32)>, Vec<PhysicalRect>)>,
+    /// A transient band panel cut over the page beside the card, while it is
+    /// open. The page keeps its rect; only the chrome's region reaches it.
+    panel: Option<Rect>,
     /// The card on its way in or out, and the timer that steps the cut.
     card_motion: Option<CardMotion>,
     card_tick: Option<super::ContentPolicyTimeout>,
@@ -504,6 +507,7 @@ impl Stage {
             chrome: None,
             card: None,
             card_clip: None,
+            panel: None,
             card_motion: None,
             card_tick: None,
             active: None,
@@ -829,6 +833,18 @@ impl Stage {
             state.card_motion = None;
             state.card = raised.then_some(card);
         }
+        drop(state);
+        settle_card(&self.state);
+    }
+
+    /// Cuts a transient band panel over the pages beside the card, or takes
+    /// its cut away. The panel's rect is where the frame drew it, in window
+    /// coordinates; no pane moves for it.
+    pub fn overlay_panel(&self, panel: Option<Rect>) {
+        let Ok(mut state) = self.state.try_borrow_mut() else {
+            return;
+        };
+        state.panel = panel;
         drop(state);
         settle_card(&self.state);
     }
@@ -1931,7 +1947,7 @@ fn sync(state: &Rc<RefCell<State>>) {
 /// the card's shadow on the pages, for as long as the card is out; and puts
 /// it back as it was when it is not. A fullscreen page stays above all.
 fn settle_card(state: &Rc<RefCell<State>>) {
-    let (parent, card, chrome, clip, pages, away, moving) = {
+    let (parent, card, panel, chrome, clip, pages, away, moving) = {
         let Ok(mut state) = state.try_borrow_mut() else {
             return;
         };
@@ -1960,6 +1976,7 @@ fn settle_card(state: &Rc<RefCell<State>>) {
         (
             state.parent,
             state.card.filter(|_| state.fullscreen.is_none()),
+            state.panel.filter(|_| state.fullscreen.is_none()),
             state.chrome,
             state.card_clip.clone(),
             pages,
@@ -1970,7 +1987,7 @@ fn settle_card(state: &Rc<RefCell<State>>) {
     if moving {
         step_card(state);
     }
-    let Some(card) = card else {
+    if card.is_none() && panel.is_none() {
         if clip.is_some() {
             let lowered = chrome.is_none_or(|chrome| {
                 super::sidebar_card::is_live(chrome)
@@ -1990,13 +2007,42 @@ fn settle_card(state: &Rc<RefCell<State>>) {
     if unsafe { GetClientRect(parent, &mut client) }.is_err() {
         return;
     }
-    let Some(placed) =
-        crate::card_geometry::card_pixels(card, (client.right, client.bottom), scale)
-    else {
+    let diameter = ((RADIUS * scale * 2.0).round() as i32).max(1);
+    let mut rects: Vec<(PhysicalRect, i32)> = Vec::new();
+    let mut shadow: Option<PhysicalRect> = None;
+    if let Some(card) = card {
+        if let Some(placed) =
+            crate::card_geometry::card_pixels(card, (client.right, client.bottom), scale)
+        {
+            let travel = ((card.width + CARD_AWAY) * scale * away).round() as i32;
+            let rect = (placed.0 - travel, placed.1, placed.2, placed.3);
+            shadow = Some(rect);
+            rects.push((rect, diameter));
+        }
+    }
+    if let Some(panel) = panel {
+        if let Some(placed) =
+            crate::card_geometry::rect_pixels(panel, (client.right, client.bottom), scale)
+        {
+            shadow = Some(placed);
+            rects.push((placed, diameter));
+        }
+    }
+    if rects.is_empty() {
+        if clip.is_some() {
+            let lowered = chrome.is_none_or(|chrome| {
+                super::sidebar_card::is_live(chrome)
+                    && super::sidebar_card::stack_chrome(chrome, false)
+            });
+            if lowered {
+                if let Ok(mut state) = state.try_borrow_mut() {
+                    state.card_clip = None;
+                }
+            }
+        }
+        super::sidebar_card::lift();
         return;
-    };
-    let travel = ((card.width + CARD_AWAY) * scale * away).round() as i32;
-    let rect = (placed.0 - travel, placed.1, placed.2, placed.3);
+    }
     let chrome = match chrome.filter(|chrome| super::sidebar_card::is_live(*chrome)) {
         Some(chrome) => chrome,
         None => {
@@ -2010,17 +2056,10 @@ fn settle_card(state: &Rc<RefCell<State>>) {
             found
         }
     };
-    let diameter = ((RADIUS * scale * 2.0).round() as i32).max(1);
     let shown: Vec<PhysicalRect> = pages.iter().filter_map(|(_, rect)| *rect).collect();
-    let key = (rect, diameter, shown);
+    let key = (rects.clone(), shown);
     if clip.as_ref() != Some(&key)
-        && super::sidebar_card::clip_chrome(
-            parent,
-            chrome,
-            (client.right, client.bottom),
-            rect,
-            diameter,
-        )
+        && super::sidebar_card::clip_chrome(parent, chrome, (client.right, client.bottom), &rects)
     {
         if let Ok(mut state) = state.try_borrow_mut() {
             state.card_clip = Some(key);
@@ -2038,7 +2077,9 @@ fn settle_card(state: &Rc<RefCell<State>>) {
             })
         })
         .collect();
-    super::sidebar_card::cast(&placements, rect, scale, dark_theme(parent));
+    if let Some(shadow) = shadow {
+        super::sidebar_card::cast(&placements, shadow, scale, dark_theme(parent));
+    }
 }
 
 /// Moves the card's cut on by a display frame's worth, on the stage's own

@@ -273,6 +273,7 @@ impl Shell {
             .create(WindowKind::Main, profile, space, self.pending_size);
         if let Some(win) = self.windows.get_mut(window) {
             win.metrics = self.pending_metrics;
+            win.mode = self.pending_mode;
         }
         // A new tab or startup list leaves restored tabs in place. A link
         // that launched the browser is its own new tab, and a stand-in left

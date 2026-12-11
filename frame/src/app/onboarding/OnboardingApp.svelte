@@ -70,6 +70,11 @@
     void (async () => {
       try {
         await Promise.all([themeReady, preferencesReady, tabsReady]);
+        // A fresh install starts with tabs across the top; the vertical
+        // column stays the shipped shape for everyone who already has one
+        // (and the choice itself, made here, is kept wherever they move it).
+        if ((await commands.settingGet("ui.tab-layout").catch(() => null)) === null)
+          await preferences.set("ui.tab-layout", "horizontal");
         // Welcome opens on the sky, so the window is shown with it whole.
         await Promise.race([
           prepareSky(scene()).catch(() => {}),

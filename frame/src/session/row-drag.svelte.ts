@@ -1,7 +1,7 @@
 import { tabs } from "$domain/tabs";
 import * as tabDrag from "./tab-drag.svelte";
 import { haptic } from "$shared/lib/haptic";
-import { Reorder } from "./reorder";
+import { Reorder, type ReorderAxis } from "./reorder";
 
 /** Where a drag was let go, for the list to decide what that means. */
 type Drop = {
@@ -24,6 +24,8 @@ type Options = {
   reorder: () => { essential: boolean } | null;
   /** The region the list scrolls in, whose room past the last row is the end of it. */
   region?: () => HTMLElement | undefined;
+  /** The list's own axis: down a column, or across the top strip. */
+  axis?: () => ReorderAxis;
   /** A drop anywhere but back into the list's own order. */
   drop: (drop: Drop) => void;
 };
@@ -31,11 +33,17 @@ type Options = {
 /** The tab a drop goes before: the one under the pointer, or the one after it
  *  when the pointer is past its middle, so the end of a row or a list can be
  *  chosen by dropping on the last tab's far half. */
-function placeBefore(over: Element | null, x: number, y: number, dragged: string): string | null {
+function placeBefore(
+  over: Element | null,
+  x: number,
+  y: number,
+  dragged: string,
+  axis: ReorderAxis = "y",
+): string | null {
   const row = over?.closest<HTMLElement>("[data-zephium-tab-id]");
   if (!row) return null;
   const rect = row.getBoundingClientRect();
-  const sideways = !!over?.closest("[data-essentials-drop]");
+  const sideways = axis === "x" || !!over?.closest("[data-essentials-drop]");
   const after = sideways ? x > rect.left + rect.width / 2 : y > rect.top + rect.height / 2;
   if (!after && row.dataset.zephiumTabId !== dragged) return row.dataset.zephiumTabId ?? null;
   const rows = [
@@ -75,6 +83,7 @@ export class RowDrag {
   // list arrives.
   #landing: Reorder | null = null;
   #essential = false;
+  #axis: ReorderAxis = "y";
   #bounds: DOMRect | null = null;
   #floating = false;
   #native = false;
@@ -180,12 +189,14 @@ export class RowDrag {
       this.#page = false;
       const reorder = this.#options.reorder();
       this.#essential = reorder?.essential ?? false;
+      this.#axis = this.#options.axis?.() ?? "y";
       this.#reorder = reorder
         ? Reorder.begin(
             this.#options.list(),
             `tab:${this.#id}`,
-            event.clientY,
+            this.#axis === "x" ? event.clientX : event.clientY,
             this.#options.region?.(),
+            this.#axis,
           )
         : null;
     }
@@ -213,7 +224,7 @@ export class RowDrag {
   up(event: PointerEvent) {
     if (event.pointerId !== this.#pointerId) return;
     const over = document.elementFromPoint(event.clientX, event.clientY);
-    const before = placeBefore(over, event.clientX, event.clientY, this.#id);
+    const before = placeBefore(over, event.clientX, event.clientY, this.#id, this.#axis);
     const dragged = this.#dragging;
     const id = this.#id;
     const reorder = this.#reorder;

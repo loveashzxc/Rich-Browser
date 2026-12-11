@@ -2084,6 +2084,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             tabs_activate,
             tabs_close,
             tabs_set_essential,
+            tabs_set_pinned,
             essentials_keep,
             essentials_release,
             profile_rename,
@@ -2195,6 +2196,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             launcher_run,
             sidebar_set_width,
             sidebar_set_hidden,
+            tab_layout_set,
+            panel_overlay_set,
             sidebar_peek,
             sidebar_resize,
             sidebar_resize_guide,
@@ -2882,6 +2885,13 @@ fn sidebar_width_in_bounds(width: f64) -> bool {
     width.is_finite() && (MIN_SIDEBAR_WIDTH..=MAX_SIDEBAR_WIDTH).contains(&width)
 }
 
+fn top_chrome_height_in_bounds(height: f64) -> bool {
+    height.is_finite()
+        && (zephium_core::layout::MIN_TOP_CHROME_HEIGHT
+            ..=zephium_core::layout::MAX_TOP_CHROME_HEIGHT)
+            .contains(&height)
+}
+
 fn sidebar_resize_revision(revision: f64) -> Option<u64> {
     (revision.is_finite()
         && revision.fract() == 0.0
@@ -3246,6 +3256,38 @@ fn tabs_set_essential(
             essential,
             before,
         },
+    )
+}
+
+#[tauri::command]
+#[specta::specta]
+fn tabs_set_pinned(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    id: String,
+    pinned: bool,
+    before: Option<String>,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "tabs_set_pinned")
+        || !bounded(&id, MAX_ITEM_ID_BYTES)
+    {
+        return rejected_operation();
+    }
+    let Some(id) = ItemId::parse(&id) else {
+        return rejected_operation();
+    };
+    let before = match before {
+        Some(value) if bounded(&value, MAX_ITEM_ID_BYTES) => match ItemId::parse(&value) {
+            Some(id) => Some(id),
+            None => return rejected_operation(),
+        },
+        Some(_) => return rejected_operation(),
+        None => None,
+    };
+    dispatch_operation(
+        caller.app_handle(),
+        &shell,
+        Command::SetTabPinned { id, pinned, before },
     )
 }
 
@@ -4525,6 +4567,15 @@ fn execute_tab_menu_action(
         "closeOthers" => dispatch_operation(app, &shell, tab_action(TabAction::CloseOthers)),
         "closeBelow" => dispatch_operation(app, &shell, tab_action(TabAction::CloseBelow)),
         "keep" => dispatch_operation(app, &shell, keep(true)),
+        "pin" | "unpin" => dispatch_operation(
+            app,
+            &shell,
+            Command::SetTabPinned {
+                id,
+                pinned: action == "pin",
+                before: None,
+            },
+        ),
         "stopCapture" => match capture {
             Some(navigation) => dispatch_operation(
                 app,
@@ -6251,6 +6302,62 @@ fn sidebar_set_width(
     shell.dispatch(Command::SetSidebarWidth(width, animate));
 }
 
+/// The window's tab layout: the sidebar column, or the top chrome band whose
+/// measured height the frame publishes. `animate` marks a deliberate switch
+/// the content travels with, rather than the restored first shape.
+#[tauri::command]
+#[specta::specta]
+fn tab_layout_set(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    horizontal: bool,
+    chrome_top_height: f64,
+    animate: bool,
+) {
+    // The height only means anything to the band; the column mode ignores
+    // it, so it is admitted (and clamped in the shell) either way.
+    if !authorize(&caller, CallerPolicy::Main, "tab_layout_set")
+        || (horizontal && !top_chrome_height_in_bounds(chrome_top_height))
+    {
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    platform::imp::tab_layout_top_bar(&caller, horizontal);
+    shell.dispatch(Command::SetTopChrome {
+        horizontal,
+        height: chrome_top_height,
+        animate,
+    });
+}
+
+/// A panel hanging from the top band, cut over the page while it is open:
+/// the frame measures it and publishes its rect in window coordinates, and
+/// the engine stacks the chrome over the content there. No pane geometry
+/// changes for it, so the page keeps its rect behind the panel.
+#[tauri::command]
+#[specta::specta]
+fn panel_overlay_set(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    open: bool,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) {
+    if !authorize(&caller, CallerPolicy::Main, "panel_overlay_set") {
+        return;
+    }
+    let rect = open.then(|| Rect::new(x, y, width, height)).filter(|rect| {
+        rect.width > 0.0
+            && rect.height > 0.0
+            && [rect.x, rect.y, rect.width, rect.height]
+                .iter()
+                .all(|value| value.is_finite())
+    });
+    shell.dispatch(Command::SetPanelOverlay { rect });
+}
+
 /// Puts the sidebar away, the page taking the window, or brings it back.
 #[tauri::command]
 #[specta::specta]
@@ -6738,7 +6845,7 @@ const BOOKMARK_MENU_ACTION_IDS: [&str; 6] = [
     "bookmarkmenu.removeFolder",
 ];
 
-const TAB_MENU_ACTION_IDS: [&str; 14] = [
+const TAB_MENU_ACTION_IDS: [&str; 16] = [
     "tabmenu.reload",
     "tabmenu.duplicate",
     "tabmenu.copyLink",
@@ -6753,6 +6860,8 @@ const TAB_MENU_ACTION_IDS: [&str; 14] = [
     "tabmenu.unmute",
     "tabmenu.stopCapture",
     "tabmenu.clearSiteData",
+    "tabmenu.pin",
+    "tabmenu.unpin",
 ];
 const TAB_MENU_CLEAR_SITE_DATA: usize = 13;
 
@@ -6764,6 +6873,8 @@ struct TabMenuContext {
     page: bool,
     can_split: bool,
     essential: bool,
+    /// The tab already stands in its space's pinned section.
+    pinned: bool,
     /// Other open tabs exist to close.
     others: bool,
     /// Open tabs follow this one.
@@ -6949,6 +7060,11 @@ fn build_tab_menu(
     } else {
         item(4, "Add to Essentials", context.page)?
     };
+    let pin = if context.pinned {
+        item(15, "Unpin Tab", true)?
+    } else {
+        item(14, "Pin Tab", !context.essential)?
+    };
     let split = item(6, "Open in Split View", context.can_split)?;
     let mute = if !zephium_engine::page_mute_supported() {
         None
@@ -6982,6 +7098,7 @@ fn build_tab_menu(
         &clear_site_data,
         &first,
         &keep,
+        &pin,
         &split,
     ];
     if let Some(move_to) = &move_to {
@@ -9709,7 +9826,9 @@ mod tests {
                 "tabmenu.mute",
                 "tabmenu.unmute",
                 "tabmenu.stopCapture",
-                "tabmenu.clearSiteData"
+                "tabmenu.clearSiteData",
+                "tabmenu.pin",
+                "tabmenu.unpin"
             ]
         );
         assert_eq!(
@@ -11492,6 +11611,17 @@ mod tests {
             super::MIN_SIDEBAR_WIDTH - 1.0
         ));
         assert!(!super::sidebar_width_in_bounds(f64::NAN));
+
+        assert!(super::top_chrome_height_in_bounds(
+            zephium_core::layout::MIN_TOP_CHROME_HEIGHT
+        ));
+        assert!(super::top_chrome_height_in_bounds(
+            zephium_core::layout::MAX_TOP_CHROME_HEIGHT
+        ));
+        assert!(!super::top_chrome_height_in_bounds(
+            zephium_core::layout::MIN_TOP_CHROME_HEIGHT - 1.0
+        ));
+        assert!(!super::top_chrome_height_in_bounds(f64::NAN));
     }
 
     #[test]

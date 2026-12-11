@@ -7,6 +7,7 @@
   import { PagePermissionPrompt } from "$features/permissions";
   import { updateNotices } from "$features/updates";
   import * as sidebar from "$session/sidebar-mode.svelte";
+  import * as tabLayout from "$session/tab-layout.svelte";
   import { Dividers } from "$features/split";
   import { commands } from "$shared/ipc/bindings";
   import { IS_MAC } from "$shared/platform";
@@ -44,6 +45,13 @@
     const mode = preferences.value("sidebar.mode");
     if (mode === "default" || mode === "compact" || mode === "hidden")
       untrack(() => sidebar.adoptMode(mode));
+  });
+
+  // The tab layout is carried to native geometry the same way, as a restored
+  // shape at startup and as a deliberate switch afterwards.
+  $effect(() => {
+    void preferences.value("ui.tab-layout");
+    untrack(() => tabLayout.adopt());
   });
 
   $effect(() => {
@@ -171,6 +179,7 @@
     const faviconsReady = favicons.init();
     const tabsReady = tabs.init();
     const sidebarReady = sidebar.init();
+    const tabLayoutReady = tabLayout.init();
     const uiEventsReady = ui.init();
     void keymap.init();
     // An embedder (a test) may have provided its own port already.
@@ -195,6 +204,7 @@
           tabsReady,
           uiEventsReady,
           sidebarReady,
+          tabLayoutReady,
         ]);
         if (disposed) return;
         await applyLanguage(preferences.value("ui.language"));
@@ -236,6 +246,7 @@
       void stopDrops.then((stop) => stop());
       favicons.dispose();
       tabs.dispose();
+      tabLayout.dispose();
       ui.dispose();
       keymap.dispose();
       findInPage.dispose();

@@ -398,6 +398,19 @@ impl EngineHost {
         }
     }
 
+    /// A band panel cut over the content, beside the card's own cut where
+    /// both stand. macOS stacks the whole chrome view, so there the panel's
+    /// presence is the raise, as a peek's is.
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    pub(crate) fn overlay_chrome(&mut self, window: WindowId, rect: Option<Rect>) {
+        if let Some(stage) = self.stages.get(&window) {
+            #[cfg(target_os = "macos")]
+            stage.raise_chrome(rect.is_some());
+            #[cfg(target_os = "windows")]
+            stage.overlay_panel(rect);
+        }
+    }
+
     #[cfg(not(target_os = "macos"))]
     fn apply_content(
         &mut self,

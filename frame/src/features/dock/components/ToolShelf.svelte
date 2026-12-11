@@ -1,7 +1,16 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
   import { onMount } from "svelte";
-  import { IncognitoIcon, Settings02Icon, UserIcon } from "@hugeicons/core-free-icons";
+  import {
+    HelpCircleIcon,
+    IncognitoIcon,
+    Logout01Icon,
+    PuzzleIcon,
+    Settings02Icon,
+    SidebarLeftIcon,
+    UserIcon,
+  } from "@hugeicons/core-free-icons";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
   import { commands } from "$shared/ipc/bindings";
   import * as tools from "$session/tools.svelte";
   import type { ToolKind } from "$session/tools.svelte";
@@ -18,7 +27,27 @@
   import { acceleratorKeys } from "$shared/lib/accelerator";
   import { IS_MAC } from "$shared/platform";
 
-  let { compact = false, roomy = false }: { compact?: boolean; roomy?: boolean } = $props();
+  let {
+    compact = false,
+    roomy = false,
+    menu = false,
+    ontabs,
+    onPanelOpen,
+    onPanelClose,
+  }: {
+    compact?: boolean;
+    roomy?: boolean;
+    /** The wide named menu the top band opens over the page, instead of the
+     *  rail's glyph stack: profile, the kept places, the extra tools, then
+     *  help, settings and quit. The column and rail keep the stack. */
+    menu?: boolean;
+    /** Opens the tab list card, where the band asks for the tabs by name. */
+    ontabs?: () => void;
+    /** Told while the stack hangs from a band too shallow to hold it, with
+     *  the panel to cut over the page while it hangs from the band. */
+    onPanelOpen?: (panel: HTMLElement | null) => void;
+    onPanelClose?: () => void;
+  } = $props();
   // Down a rail alone the stack is glyphs; with a tool or Work beside the
   // rail it has room to name them, as in the full column.
   const glyphs = $derived(compact && !roomy);
@@ -43,7 +72,14 @@
   // Rows settle in nearest the case first, so each counts from the bottom:
   // Settings, the tools, then who you are.
   const toolRows = $derived(groups.reduce((sum, group) => sum + group.length, 0));
-  const headStep = $derived(toolRows + 1);
+  const headStep = $derived(menu ? 9 + shelf.length : toolRows + 1);
+  // The wide menu's kept places, in the order a person looks for them.
+  const menuMain: ToolKind[] = ["bookmarks", "history", "downloads"];
+  /** Who is signed in, under the profile's name in the wide menu. */
+  const status = $derived(
+    foot.signedIn ? (foot.email ?? foot.plan ?? "") : foot.available ? m.menu_sign_in() : "",
+  );
+  const quit = () => void getCurrentWindow().close();
   function pick(kind: ToolKind) {
     if (tools.activeTool() === kind) tools.close();
     else tools.open(kind);
@@ -116,6 +152,8 @@
     menu
     triggerClass={["case", tools.activeTool() !== null && "case-lit"].filter(Boolean).join(" ")}
     panelClass="shelf-stack sidebar-softens"
+    onopen={(panel) => onPanelOpen?.(panel)}
+    onclose={() => onPanelClose?.()}
   >
     {#snippet trigger()}{#if foot.face}<ProfileAvatar
           view={foot.face}
@@ -135,7 +173,11 @@
         onclick={() => run("settings.profiles")}
       >
         {@render me(glyphs ? 24 : 22)}
-        {#if !glyphs}<span class="shelf-me-name">{name}</span>{/if}
+        {#if !glyphs}<span class="shelf-me-text"
+            ><span class="shelf-me-name">{name}</span>{#if menu && status}<span
+                class="shelf-me-status">{status}</span
+              >{/if}</span
+          >{/if}
       </button>
       {#if others.length > 0 || !privately}<div class="shelf-chips" role="presentation">
           {#each others as profile (profile.id)}
@@ -162,25 +204,71 @@
             >{/if}
         </div>{/if}
     </div>
-    {#each groups as group, at (at)}
-      {@const before = groups.slice(0, at).reduce((sum, earlier) => sum + earlier.length, 0)}
+    {#if menu}
       <div class="shelf-rule" role="separator"></div>
-      {#each group as kind, index (kind)}
+      {@render row(SidebarLeftIcon, m.open_tabs(), null, 7 + shelf.length, () => ontabs?.())}
+      {#each menuMain as kind, index (kind)}
         {@const view = toolPresentation(kind)}
         {@render row(
           view.icon,
           view.label(),
           keysFor(`tool.${kind}`),
-          toolRows - before - index,
+          6 + shelf.length - index,
           () => pick(kind),
           tools.activeTool() === kind,
         )}
       {/each}
-    {/each}
-    <div class="shelf-rule" role="separator"></div>
-    {@render row(Settings02Icon, m.command_browser_settings(), keysFor("browser.settings"), 0, () =>
-      run("browser.settings"),
-    )}
+      {@render row(PuzzleIcon, m.section_extensions(), null, 3 + shelf.length, () =>
+        run("extensions.manage"),
+      )}
+      <div class="shelf-rule" role="separator"></div>
+      <div class="shelf-heading" role="presentation">{m.menu_more_tools()}</div>
+      {#each shelf as kind, index (kind)}
+        {@const view = toolPresentation(kind)}
+        {@render row(
+          view.icon,
+          view.label(),
+          keysFor(`tool.${kind}`),
+          3 + shelf.length - 1 - index,
+          () => pick(kind),
+          tools.activeTool() === kind,
+        )}
+      {/each}
+      <div class="shelf-rule" role="separator"></div>
+      {@render row(HelpCircleIcon, m.native_help(), null, 2, () => run("settings.about"))}
+      {@render row(
+        Settings02Icon,
+        m.command_browser_settings(),
+        keysFor("browser.settings"),
+        1,
+        () => run("browser.settings"),
+      )}
+      {@render row(Logout01Icon, m.menu_quit(), null, 0, quit)}
+    {:else}
+      {#each groups as group, at (at)}
+        {@const before = groups.slice(0, at).reduce((sum, earlier) => sum + earlier.length, 0)}
+        <div class="shelf-rule" role="separator"></div>
+        {#each group as kind, index (kind)}
+          {@const view = toolPresentation(kind)}
+          {@render row(
+            view.icon,
+            view.label(),
+            keysFor(`tool.${kind}`),
+            toolRows - before - index,
+            () => pick(kind),
+            tools.activeTool() === kind,
+          )}
+        {/each}
+      {/each}
+      <div class="shelf-rule" role="separator"></div>
+      {@render row(
+        Settings02Icon,
+        m.command_browser_settings(),
+        keysFor("browser.settings"),
+        0,
+        () => run("browser.settings"),
+      )}
+    {/if}
   </Disclosure>
 </div>
 
@@ -292,6 +380,33 @@
     translate: 0 6px;
   }
 
+  /* In the top-bar layout the case stands in the band at the window's top,
+     so its stack drops below the band instead of rising through the strip.
+     The shelf there is the wide menu, not the rail's glyph column. */
+  :global(.shell[data-tab-layout="top"]) .shelf :global(.shelf-stack) {
+    top: calc(100% + 8px);
+    bottom: auto;
+    inset-inline: auto 0;
+    transform-origin: top right;
+    width: min(300px, calc(100vw - 16px));
+  }
+
+  :global(.shell[data-tab-layout="top"]) .shelf :global(.shelf-stack:not([data-open="true"])) {
+    translate: 0 -6px;
+  }
+
+  /* In the band the case is a citizen of the strip's row, not of the rail:
+     30px, centred with the row's other controls, clear of the address row. */
+  :global(.shell[data-tab-layout="top"]) .shelf :global(.case) {
+    width: 30px;
+    height: 30px;
+  }
+
+  :global(.shell[data-tab-layout="top"]) .shelf :global(.case) :global(.profile-avatar) {
+    inline-size: 30px;
+    block-size: 30px;
+  }
+
   /* Who you are, and who else you could be. */
   .shelf-head {
     display: flex;
@@ -317,6 +432,28 @@
     letter-spacing: -0.005em;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .shelf-me-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    text-align: start;
+  }
+
+  .shelf-me-status {
+    overflow: hidden;
+    font-size: var(--text-label);
+    color: var(--color-faint);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .shelf-heading {
+    padding: 6px var(--menu-item-inset) 2px;
+    font-size: var(--text-label);
+    color: var(--color-faint);
   }
 
   .shelf-chips {

@@ -260,6 +260,7 @@ pub struct Shell {
     mini: mini::MiniState,
     pending_size: Size,
     pending_metrics: layout::Metrics,
+    pending_mode: layout::Mode,
     favicons: FaviconState,
     history: history::HistoryState,
     bookmarks: bookmarks::BookmarkState,
@@ -537,6 +538,7 @@ impl Shell {
             mini: mini::MiniState::default(),
             pending_size: Size::default(),
             pending_metrics: layout::Metrics::default(),
+            pending_mode: layout::Mode::Sidebar,
             favicons: FaviconState::default(),
             history: history::HistoryState::default(),
             bookmarks: bookmarks::BookmarkState::default(),
@@ -927,6 +929,9 @@ impl Shell {
             } => {
                 let _ = self.operation_set_tab_essential(id, essential, before);
             }
+            Command::SetTabPinned { id, pinned, before } => {
+                let _ = self.operation_set_tab_pinned(id, pinned, before);
+            }
             Command::KeepSite(id) => {
                 let _ = self.operation_keep_site(&id);
             }
@@ -1105,8 +1110,46 @@ impl Shell {
                 let _ = self.engine.hint_stage_motion(id, StageMotion::Slide);
                 let _ = self.relayout_with(true);
             }
+            Command::SetTopChrome {
+                horizontal,
+                height,
+                animate,
+            } => {
+                let mode = if horizontal {
+                    layout::Mode::TopBar
+                } else {
+                    layout::Mode::Sidebar
+                };
+                let height = layout::clamp_top_chrome_height(height);
+                let Some(win) = self.windows.focused_mut() else {
+                    self.pending_mode = mode;
+                    self.pending_metrics.chrome_top_height = height;
+                    return;
+                };
+                let changed =
+                    win.mode != mode || (horizontal && win.metrics.chrome_top_height != height);
+                win.mode = mode;
+                win.metrics.chrome_top_height = height;
+                if !changed {
+                    return;
+                }
+                // A deliberate switch is a change of shape: the content
+                // travels with the chrome, as a sidebar toggle does. A mere
+                // remeasure of the band it already stands under just follows.
+                if animate {
+                    if let Some(win) = self.windows.focused() {
+                        let _ = self.engine.hint_stage_motion(win.id, StageMotion::Slide);
+                    }
+                }
+                let _ = self.relayout_with(animate);
+            }
             Command::PeekSidebar { peek, slide } => {
                 self.peek_sidebar(peek, slide);
+            }
+            Command::SetPanelOverlay { rect } => {
+                if let Some(win) = self.windows.focused() {
+                    let _ = self.engine.overlay_chrome(win.id, rect);
+                }
             }
             Command::SetPagePermissionCardHost(available) => {
                 self.set_page_permission_card_host(available)
@@ -1125,7 +1168,7 @@ impl Shell {
                             let mut metrics = win.metrics;
                             metrics.sidebar_width =
                                 zephium_core::layout::clamp_sidebar_width(width);
-                            let card = layout::hidden_card(win.size, metrics);
+                            let card = layout::peek_card(win.size, win.mode, metrics);
                             return Rect::new(
                                 (card.x + card.width - 2.0).max(card.x),
                                 card.y,

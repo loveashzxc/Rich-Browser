@@ -32,11 +32,18 @@
     toolPanel,
     browserBody,
     dock,
+    topBar = false,
+    cardOut = false,
   }: {
     settingsNavigation: Snippet;
     toolPanel: Snippet<[tools.ToolKind]>;
     browserBody: Snippet<[boolean, boolean]>;
     dock: Snippet<[boolean]>;
+    /** The horizontal layout: the column is never in the window's flow, and
+     *  never comes out at the edge; the shell shows it by `cardOut` alone. */
+    topBar?: boolean;
+    /** In the top-bar layout, whether the card is out. */
+    cardOut?: boolean;
   } = $props();
   let settings = $derived(browserPage.currentPage() === "settings");
   // Work gives the window to its canvas: the column is always the rail there,
@@ -67,6 +74,8 @@
   // Escape leaves a field typed in first, then the tool; whatever is open
   // inside the tool (a menu, a sheet) takes it before either.
   function escape(event: KeyboardEvent) {
+    // In the top-bar layout the shell owns Escape for the card as a whole.
+    if (topBar) return;
     if (
       event.key !== "Escape" ||
       event.defaultPrevented ||
@@ -109,15 +118,16 @@
 
   // Hidden, the column waits off to the side, beneath the page, and comes
   // over it as a card as the pointer reaches the window's left edge. The
-  // page's own view takes the pointer there, so native watches the edge.
-  let hidden = $derived(isHidden());
+  // page's own view takes the pointer there, so native watches the edge. In
+  // the top-bar layout the column is always that card, out only while shown.
+  let hidden = $derived(topBar || isHidden());
   // A page hides the column by sliding over it, so the column keeps its
   // shape until it is covered and only then becomes the card; anything the
   // chrome draws itself has nothing to slide, and lets the column go at once.
   let overPage = $derived(
     browserPage.currentPage() === null && !!tabs.activeTab()?.url && !tabs.activeTab()?.loading,
   );
-  let away = $state(isHidden());
+  let away = $state(untrack(() => topBar) || isHidden());
   let handing = $state<"solid" | "fading" | null>(null);
   let covering = $state(false);
   /** How long past the slide's own length native's page may still be on its
@@ -370,6 +380,9 @@
   }
   $effect(() => {
     const edge = (event: Event) => {
+      // The top-bar layout has no edge to come out at: its card is shown by
+      // the shell's button alone.
+      if (topBar) return;
       if (!(event instanceof CustomEvent) || typeof event.detail?.near !== "boolean") return;
       atEdge = event.detail.near;
       overCard = event.detail.over === true;
@@ -386,6 +399,7 @@
   // Opened from the keyboard, it waits for the pointer's first visit.
   let toolWaiting = false;
   $effect(() => {
+    if (topBar) return;
     const open = tool !== null;
     if (!away) return;
     untrack(() => {
@@ -395,6 +409,7 @@
     });
   });
   $effect(() => {
+    if (topBar) return;
     const wanted = attention.wanted();
     if (!away) return;
     untrack(() => {
@@ -403,9 +418,22 @@
     });
   });
   $effect(() => {
+    if (topBar) return;
     const resizing = sidebarResizeActive();
     untrack(() => {
       if (!resizing && away && (peeking || chromeRaised) && !pointerIn && !atEdge) release();
+    });
+  });
+  // The top-bar layout shows the card while the shell says so, and no longer:
+  // cardOut is the whole of the rule, so closing is immediate, not lingered.
+  // Only the edge's own state re-runs this; what peek writes is not a reason
+  // to ask native again.
+  $effect(() => {
+    if (!topBar) return;
+    const out = cardOut;
+    untrack(() => {
+      if (out) peek();
+      else endPeek();
     });
   });
   $effect(() => {
@@ -512,6 +540,9 @@
   function entered() {
     pointerIn = true;
     toolWaiting = false;
+    // The top-bar card is the shell's to show and hide; the pointer only
+    // tells the column beneath it whether to reveal what waits for it.
+    if (topBar) return;
     // Back on the card as it leaves, it comes back.
     if (away && !peeking && lowered !== undefined) peek();
     else if (away) clearTimeout(linger);
@@ -522,7 +553,7 @@
       pointerIn = false;
       atEdge = false;
       overCard = false;
-      if (away && (peeking || chromeRaised)) release();
+      if (!topBar && away && (peeking || chromeRaised)) release();
     };
     document.documentElement.addEventListener("mouseleave", out);
     window.addEventListener("blur", out);
@@ -586,11 +617,11 @@
   }}
   onpointerleave={() => {
     pointerIn = false;
-    if (away && (peeking || chromeRaised)) release();
+    if (!topBar && away && (peeking || chromeRaised)) release();
   }}
   onfocusout={(event: FocusEvent) => {
     const next = event.relatedTarget;
-    if (!away || !peeking) return;
+    if (topBar || !away || !peeking) return;
     if (!(next instanceof Node) || !aside || !aside.contains(next)) release();
   }}
   class="browser-sidebar relative flex shrink-0 flex-col text-text select-none"
@@ -601,7 +632,7 @@
     />{/if}
   <!-- Settings runs the column's full height under the lights' row. A tool
        keeps the window's row across the rail and its panel. -->
-  {#if !settings}<SidebarHeader
+  {#if !settings && !topBar}<SidebarHeader
       compact={headerCompact}
       launcher={tool !== null && !fullColumnShown()}
       ontoggle={toggleShape}
@@ -614,7 +645,7 @@
     data-glide-host
     data-launch={motion.launchState()}
   >
-    {#if settings}<div class="sidebar-browser-column">
+    {#if settings && !topBar}<div class="sidebar-browser-column">
         <div class="sidebar-tool-host sidebar-sheet" data-sheet="settings">
           {@render settingsNavigation()}
         </div>
@@ -692,6 +723,12 @@
 
   .browser-sidebar[data-hidden][data-armed] {
     transition: translate var(--motion-page) var(--ease-emphasized);
+  }
+
+  /* In the top-bar layout the card stands under the chrome band, at the
+     height the frame publishes for it, so the strip stays reachable above. */
+  :global(.shell[data-tab-layout="top"]) .browser-sidebar[data-hidden] {
+    inset-block-start: calc(var(--chrome-top, 96px) + 6px);
   }
 
   /* Cut to, the card wears the corners Windows gives its pages, so its own

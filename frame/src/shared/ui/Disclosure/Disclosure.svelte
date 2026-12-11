@@ -23,7 +23,7 @@
     align?: "start" | "end";
     triggerClass?: string;
     panelClass?: string;
-    onopen?: () => void;
+    onopen?: (panel: HTMLElement | null) => void;
     onclose?: () => void;
     /** A native tooltip, the only label that can appear outside a narrow chrome. */
     triggerTitle?: string;
@@ -44,7 +44,7 @@
   function show(last = false) {
     material = menuMaterialFor(button);
     open = true;
-    onopen?.();
+    onopen?.(panel ?? null);
     if (!menu) return;
     // A menu opened from the keyboard should already have a target; opened
     // by pointer it should not steal the cursor's place in the list.

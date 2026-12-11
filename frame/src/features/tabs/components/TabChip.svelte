@@ -1,0 +1,275 @@
+<script lang="ts" module>
+  // Rows past the first screenful share the last beat anyway; leaving them
+  // out of the entrance keeps launch from animating hundreds of layers.
+  const CASCADE_ROWS = 15;
+</script>
+
+<script lang="ts">
+  import * as m from "$shared/i18n/messages";
+  import { Cancel01Icon } from "@hugeicons/core-free-icons";
+  import { tabFallbackIcon } from "../lib/tab-icon";
+  import type { TabView } from "$shared/ipc/bindings";
+  import FavIcon from "$shared/ui/FavIcon";
+  import { favicons } from "$domain/favicons";
+  import Icon from "$shared/ui/Icon";
+  import CaptureControl from "$shared/ui/CaptureControl";
+  import AudioControl from "$shared/ui/AudioControl";
+  import { tabs } from "$domain/tabs";
+  import { closeOnMiddleClick } from "../lib/middle-click";
+
+  let {
+    cascade = 0,
+    tab,
+    active,
+    pinned = false,
+    closable = true,
+    splitCandidate,
+    onSelect,
+    onClose,
+    onContextMenu,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel,
+  }: {
+    /** This chip's place in the launch cascade. */
+    cascade?: number;
+    tab: TabView;
+    active: boolean;
+    /** Pinned tabs stand as their mark alone, with no label or close control. */
+    pinned?: boolean;
+    closable?: boolean;
+    splitCandidate: boolean;
+    onSelect: (id: string, event: MouseEvent) => void;
+    onClose: (id: string) => void;
+    onContextMenu: (event: MouseEvent, tab: TabView) => void;
+    onPointerDown: (event: PointerEvent, tab: TabView) => void;
+    onPointerMove: (event: PointerEvent) => void;
+    onPointerUp: (event: PointerEvent) => void;
+    onPointerCancel: (event: PointerEvent) => void;
+  } = $props();
+
+  function closeTab(event: MouseEvent) {
+    event.stopPropagation();
+    onClose(tab.id);
+  }
+
+  // A tab with no page yet is a different thing from a page whose site simply
+  // supplies no icon, and the chip should say which.
+  let fallback = $derived(tabFallbackIcon(tab.content));
+  let name = $derived(tab.title || m.untitled_tab());
+</script>
+
+<!--
+  One tab across the top strip. The presentation sentinels are the row's,
+  exactly as the sidebar's: native resolves the tab by id and verifies its
+  url and revision through this element before revealing page content.
+-->
+<li
+  data-motion-key={`tab:${tab.id}`}
+  data-plate
+  data-zephium-tab-id={tab.id}
+  data-zephium-tab-url={tab.url ?? ""}
+  data-zephium-projection-revision={tab.projection_revision}
+  data-audio-host
+  class={["top-tab", pinned && "top-tab-pinned"]}
+  data-selected={active}
+  data-split-candidate={splitCandidate}
+  data-cascade={cascade < CASCADE_ROWS || undefined}
+  style:--cascade={cascade}
+>
+  <button
+    type="button"
+    class="tab-open"
+    title={pinned ? name : undefined}
+    aria-current={active ? "page" : undefined}
+    aria-label={name}
+    oncontextmenu={(event) => onContextMenu(event, tab)}
+    onpointerdown={(event) => onPointerDown(event, tab)}
+    onpointermove={onPointerMove}
+    onpointerup={onPointerUp}
+    onpointercancel={onPointerCancel}
+    onclick={(event) => onSelect(tab.id, event)}
+    {...closable && !pinned ? closeOnMiddleClick(() => onClose(tab.id)) : {}}
+  >
+    <FavIcon
+      image={favicons.image(tab.icon)}
+      tone={favicons.tone(tab.icon)}
+      loading={tab.loading}
+      size={16}
+      lit={active}
+      {fallback}
+      notched={!!tab.audio}
+    />
+    {#if pinned}<span data-zephium-tab-label class="sr-only">{tab.title}</span>{:else}<span
+        data-zephium-tab-label
+        class="tab-label">{tab.title}</span
+      >{/if}
+  </button>
+  {#if tab.audio}
+    <AudioControl
+      audio={tab.audio}
+      size={16}
+      offset={8}
+      onToggle={(muted) => void tabs.setMuted(tab.id, muted)}
+    />
+  {/if}
+  {#if tab.capture}
+    <span class="tab-status" style:margin-inline-end={closable && !pinned ? "26px" : "2px"}>
+      <CaptureControl
+        badge
+        site={tab.url ?? tab.title}
+        capture={tab.capture}
+        onOpen={(x, y) => tabs.openMediaMenu(tab.id, x, y)}
+      />
+    </span>
+  {/if}
+  {#if closable && !pinned}
+    <button
+      type="button"
+      aria-label={m.close_named_tab({ title: name })}
+      title={m.close_tab()}
+      class="tab-close"
+      onclick={closeTab}
+    >
+      <Icon icon={Cancel01Icon} size={12} />
+    </button>
+  {/if}
+</li>
+
+<style>
+  .top-tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: 30px;
+    border-radius: var(--radius-row);
+    color: var(--color-label-secondary);
+    font-size: var(--sidebar-row-text);
+    font-weight: var(--sidebar-row-weight);
+    letter-spacing: -0.005em;
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      box-shadow var(--motion-fast) var(--ease-out),
+      color var(--motion-base) var(--ease-out);
+  }
+
+  .top-tab-pinned {
+    flex: none;
+    width: 32px;
+  }
+
+  .top-tab:not([data-selected="true"]):hover {
+    background: var(--row-hover);
+    color: var(--color-text);
+  }
+
+  .top-tab[data-selected="true"] {
+    background: var(--row-active);
+    color: var(--color-row-current, var(--color-text));
+    font-weight: var(--sidebar-row-weight-current);
+    box-shadow: var(--row-rim);
+  }
+
+  .top-tab[data-split-candidate="true"] {
+    box-shadow: inset 0 0 0 1px var(--color-accent);
+  }
+
+  .tab-open {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    align-self: stretch;
+    gap: 8px;
+    min-width: 0;
+    padding-inline: 8px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: default;
+  }
+
+  .top-tab-pinned .tab-open {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .tab-open:focus-visible {
+    outline-offset: -2px;
+  }
+
+  /* The same dissolving title as the sidebar row: it ends before the close
+     control rather than running underneath it, and costs nothing on a short
+     title. */
+  .tab-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    mask-image: var(--mask-fade-end);
+  }
+
+  .tab-label:dir(rtl) {
+    mask-image: var(--mask-fade-end-rtl);
+  }
+
+  /* The room for the close control is always kept, hovered or not: a title
+     that gives its room up on hover slides under the pointer and back. */
+  .top-tab:has(.tab-close) .tab-label {
+    margin-inline-end: 20px;
+  }
+
+  .tab-status {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .tab-close {
+    position: absolute;
+    inset-inline-end: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border: 0;
+    border-radius: var(--radius-inset);
+    background: transparent;
+    color: var(--color-faint);
+    opacity: 0;
+    cursor: default;
+    transition:
+      opacity var(--motion-fast) var(--ease-out),
+      background-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out);
+  }
+
+  .tab-close:hover {
+    background: var(--row-pressed);
+    color: var(--color-text);
+  }
+
+  :global([data-close-buttons="always"]) .tab-close,
+  .tab-close:focus-visible,
+  .top-tab:hover .tab-close,
+  .top-tab:focus-within .tab-close,
+  .top-tab[data-selected="true"] .tab-close {
+    opacity: 1;
+  }
+
+  @media (forced-colors: active) {
+    .top-tab[data-selected="true"] {
+      outline: 1px solid Highlight;
+      outline-offset: -1px;
+    }
+
+    .tab-label {
+      mask-image: none;
+    }
+  }
+</style>
