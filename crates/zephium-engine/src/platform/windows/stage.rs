@@ -144,6 +144,10 @@ struct HostView {
 
 type PlacementFailureCallback = Rc<dyn Fn(ItemId, Arc<AtomicBool>)>;
 
+/// The card's cut key: the visible rects it was cut to, each with the
+/// z-order it was cut at.
+type CardClip = (Vec<(PhysicalRect, i32)>, Vec<PhysicalRect>);
+
 struct State {
     fullscreen_transition: Option<super::fullscreen_transition::FullscreenTransition>,
     fullscreen_restore: Option<crate::fullscreen::ScreenRect>,
@@ -192,7 +196,7 @@ struct State {
     /// Where the hidden sidebar's card stands over the page, while the
     /// chrome is up for it, and what has been cut to for it.
     card: Option<Rect>,
-    card_clip: Option<(Vec<(PhysicalRect, i32)>, Vec<PhysicalRect>)>,
+    card_clip: Option<CardClip>,
     /// A transient band panel cut over the page beside the card, while it is
     /// open. The page keeps its rect; only the chrome's region reaches it.
     panel: Option<Rect>,
@@ -646,14 +650,6 @@ impl Stage {
 
     pub fn has_view(&self, id: ItemId) -> bool {
         self.state.borrow().views.contains_key(&id)
-    }
-
-    /// The pages this stage holds now.
-    pub fn attached_items(&self) -> Vec<ItemId> {
-        self.state
-            .try_borrow()
-            .map(|state| state.views.keys().copied().collect())
-            .unwrap_or_default()
     }
 
     /// Marks the page shown fullscreen, which the shell lays over the whole

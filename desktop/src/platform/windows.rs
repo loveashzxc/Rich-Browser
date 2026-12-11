@@ -206,10 +206,6 @@ fn bridge_caption_keys(window: &WebviewWindow) {
 pub enum PrivilegedEnvironment {
     /// Its own: the WebView registers it, so teardown proves its exit.
     Own(RuntimeUpdateCallback),
-    /// The one already registered under this label, which it shares through
-    /// the same user-data folder and arguments, as a mini window's toolbar
-    /// shares the launcher's. Teardown's proof for that label covers it.
-    Joined(&'static str),
 }
 
 /// Tauri does not expose Wry's permission callback. Install the WebView2
@@ -474,21 +470,6 @@ pub fn harden_privileged(
                     // An id left unread records nothing, which invalidates the record.
                     let _ = core.BrowserProcessId(&mut browser);
                     crate::privileged_runtime_windows::record_browser_process(browser);
-                }
-                PrivilegedEnvironment::Joined(owner) => {
-                    // A browser this run's record and exit proof do not
-                    // cover must never host privileged chrome.
-                    let mut browser = 0_u32;
-                    core.BrowserProcessId(&mut browser)?;
-                    if browser == 0
-                        || zephium_engine::privileged_environment_process(owner) != Some(browser)
-                    {
-                        return Err(windows::core::Error::new(
-                            windows::Win32::Foundation::E_ACCESSDENIED,
-                            "privileged WebView2 did not join its registered browser process",
-                        )
-                        .into());
-                    }
                 }
             }
             Ok(())
@@ -978,15 +959,6 @@ impl PresentationChrome for ChromeAdapter {
         done: ChromePresentationCallback,
     ) -> ChromePresentationDispatch {
         crate::apply_chrome_presentation(&self.window, presentation, done)
-    }
-
-    fn apply_mini_presentation(
-        &self,
-        window: u64,
-        presentation: ChromePresentation,
-        done: ChromePresentationCallback,
-    ) -> ChromePresentationDispatch {
-        crate::mini::apply_presentation(self.window.app_handle(), window, presentation, done)
     }
 }
 

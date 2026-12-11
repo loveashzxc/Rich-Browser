@@ -222,12 +222,6 @@ impl EngineHost {
             Some(_) => tree.as_ref().map(Pane::tabs).unwrap_or_default(),
             None => Vec::new(),
         };
-        // A layout that was already on its way when its window was released
-        // has nothing left to place. It is skipped, never a failed stage.
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
-        if released(&self.window_parents, window) {
-            return true;
-        }
         let applied = self.apply_content(window, tree, region, active, motion);
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         self.fullscreen_layout_applied(window, &shown);
@@ -277,10 +271,7 @@ impl EngineHost {
             }
             return applied;
         };
-        let Some(parent) = self.parent_for(window) else {
-            stage.abort_content_update(update_epoch);
-            return false;
-        };
+        let parent = &self.parent;
         if !stage_set_frame(&stage, parent, r, motion) {
             stage.abort_content_update(update_epoch);
             return false;
@@ -556,7 +547,7 @@ impl EngineHost {
         if let Some(stage) = self.stages.get(&window) {
             return Some(stage.clone());
         }
-        let parent = win32_parent(self.parent_for(window)?)?;
+        let parent = win32_parent(&self.parent)?;
         let native_terminal_failure = self.native_terminal_failure.clone();
         let stage = Stage::new(parent, GAP, move |id, generation| {
             let admitted = with_renderer_exit(id, move |host| {
@@ -635,7 +626,7 @@ impl EngineHost {
             return Some(stage.clone());
         }
         let mtm = MainThreadMarker::new()?;
-        let content = content_view(self.parent_for(window)?)?;
+        let content = content_view(&self.parent)?;
         let native_terminal_failure = self.native_terminal_failure.clone();
         let stage = ContentStage::new(
             mtm,
@@ -665,102 +656,6 @@ impl EngineHost {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-impl EngineHost {
-    /// `None` for a window already released: a late layout for it must not
-    /// build a stage in the main window instead.
-    fn parent_for(&self, window: WindowId) -> Option<&ParentHandle> {
-        match self.window_parents.get(&window) {
-            Some(parent) => parent.as_ref(),
-            None => Some(&self.parent),
-        }
-    }
-
-    /// Gives `window` its own native window. Its stage is built inside that
-    /// window on its first layout. The main window, a window already given
-    /// one, and a handle of another platform's kind are refused.
-    pub(crate) fn attach_window(&mut self, window: WindowId, handle: RawWindowHandle) -> bool {
-        if self.window_parents.contains_key(&window)
-            || self.stages.contains_key(&window)
-            || !native_window_handle(&handle)
-            || same_native_window(&handle, &self.parent.0)
-        {
-            return false;
-        }
-        self.window_parents
-            .insert(window, Some(ParentHandle(handle)));
-        true
-    }
-
-    /// Retires the stage of a window that is going away. A page still on it
-    /// leaves with the stage and joins another window on its next layout;
-    /// until then it is kept, hidden, by the main window, so it never goes
-    /// with the native window it was shown in.
-    pub(crate) fn release_window(&mut self, window: WindowId) {
-        if !self
-            .window_parents
-            .get(&window)
-            .is_some_and(Option::is_some)
-        {
-            return;
-        }
-        if let Some(stage) = self.stages.remove(&window) {
-            #[cfg(target_os = "macos")]
-            {
-                for id in stage.attached_items().unwrap_or_default() {
-                    stage.remove_view(id);
-                }
-                stage.retire();
-            }
-            #[cfg(target_os = "windows")]
-            {
-                use wry::WebViewExtWindows;
-                let main = win32_parent(&self.parent);
-                for id in stage.attached_items() {
-                    stage.remove_view(id);
-                    if let (Some(view), Some(main)) = (self.views.get(&id), main) {
-                        let _ = view.set_visible(false);
-                        if view.reparent(main.0 as isize).is_err() {
-                            eprintln!("engine: a released window's page stayed in place");
-                        }
-                    }
-                }
-                if let Some(parent) = stage.parent_window() {
-                    crate::platform::imp::forget_window_caption_offset(parent.0 as isize);
-                }
-            }
-        }
-        self.window_parents.insert(window, None);
-    }
-}
-
-/// Whether `window` had its own native window and has released it.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-fn released<T>(parents: &std::collections::HashMap<WindowId, Option<T>>, window: WindowId) -> bool {
-    parents.get(&window).is_some_and(Option::is_none)
-}
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-fn native_window_handle(handle: &RawWindowHandle) -> bool {
-    if cfg!(target_os = "macos") {
-        matches!(handle, RawWindowHandle::AppKit(_))
-    } else {
-        matches!(handle, RawWindowHandle::Win32(_))
-    }
-}
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-fn same_native_window(left: &RawWindowHandle, right: &RawWindowHandle) -> bool {
-    match (left, right) {
-        (RawWindowHandle::AppKit(left), RawWindowHandle::AppKit(right)) => {
-            left.ns_view == right.ns_view
-        }
-        (RawWindowHandle::Win32(left), RawWindowHandle::Win32(right)) => left.hwnd == right.hwnd,
-        _ => false,
-    }
-}
-
-#[cfg(target_os = "windows")]
 fn win32_parent(parent: &ParentHandle) -> Option<HWND> {
     let RawWindowHandle::Win32(h) = parent.0 else {
         return None;

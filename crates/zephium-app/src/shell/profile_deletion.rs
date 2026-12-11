@@ -228,9 +228,6 @@ impl Shell {
             Placement::Favorites { space } | Placement::Space { space, .. } => {
                 !removed_spaces.contains(&space)
             }
-            Placement::Mini {
-                profile: item_profile,
-            } => item_profile != profile,
         });
 
         (session::canonicalize(filtered.clone()) == filtered).then_some(filtered)

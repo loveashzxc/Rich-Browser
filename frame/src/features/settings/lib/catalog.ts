@@ -319,9 +319,8 @@ export const fields = {
     section: "tabs",
     label: m.tabs_external,
     description: m.tabs_external_help,
-    initial: "mini",
+    initial: "new-tab",
     options: [
-      { value: "mini", label: m.tabs_external_option_mini },
       { value: "new-tab", label: m.tabs_external_option_same },
       { value: "end", label: m.tabs_external_option_end },
       { value: "after-current", label: m.tabs_external_option_next },

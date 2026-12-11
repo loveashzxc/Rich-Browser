@@ -361,7 +361,6 @@ impl Items {
                     Placement::Favorites { space } | Placement::Space { space, .. } => {
                         removed_spaces.contains(&space)
                     }
-                    Placement::Mini { profile } => profile == spaces.profile(),
                 };
                 owned.then_some(*id)
             })

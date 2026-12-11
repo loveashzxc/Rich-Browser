@@ -298,9 +298,6 @@ pub fn restore(state: SessionState) -> Restored {
             Placement::Favorites { space } | Placement::Space { space, .. } => {
                 spaces.get(space).is_some()
             }
-            // A mini window's page is never saved; one in a session came
-            // from somewhere else.
-            Placement::Mini { .. } => false,
         };
         if !placement_ok {
             continue;
@@ -443,7 +440,6 @@ fn item_in_space_scope(items: &Items, spaces: &Spaces, id: ItemId, space: SpaceI
         | Placement::Space {
             space: item_space, ..
         } => item_space == space,
-        Placement::Mini { .. } => false,
     }
 }
 

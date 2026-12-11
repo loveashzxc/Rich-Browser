@@ -401,10 +401,6 @@ impl Shell {
     }
 
     pub(super) fn project_tab(&self, id: ItemId) {
-        if let Some(window) = self.mini_window_of(id) {
-            self.project_mini(window);
-            return;
-        }
         if self
             .windows
             .focused()

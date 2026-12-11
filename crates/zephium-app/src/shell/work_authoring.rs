@@ -111,10 +111,9 @@ impl crate::Shell {
                         },
                     ..
                 } => self.items.get(*tab).is_some_and(|item| {
-                    let (zephium_core::item::Placement::Favorites { space }
-                    | zephium_core::item::Placement::Space { space, .. }) = item.placement
-                    else {
-                        return false;
+                    let space = match item.placement {
+                        zephium_core::item::Placement::Favorites { space }
+                        | zephium_core::item::Placement::Space { space, .. } => space,
                     };
                     item.tab().is_some()
                         && self

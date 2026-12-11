@@ -79,11 +79,6 @@ impl Hub {
                     Placement::Space { space, section } => {
                         (Some(space.to_string()), section_to_str(section))
                     }
-                    Placement::Mini { .. } => {
-                        return Err(invalid_data(
-                            "legacy session writer cannot encode a mini window page",
-                        ));
-                    }
                 };
                 let (kind, name, url, title, zoom) = match &item.kind {
                     PersistedKind::Folder { name } => {
@@ -255,7 +250,7 @@ impl Hub {
                             invalid_data("compatibility essentials have no space to belong to")
                         })?,
                     },
-                    (Some(raw), "pinned" | "today") => {
+                    (Some(raw), "pinned" | "today" | "mini") => {
                         let space = SpaceId::parse(&raw)
                             .filter(|id| id.to_string() == raw)
                             .ok_or_else(|| {
@@ -270,6 +265,15 @@ impl Hub {
                             },
                         }
                     }
+                    // Legacy rows never encoded mini pages, but one found in
+                    // the wild keeps its URL as a tab of the profile's home
+                    // space instead of losing the whole session.
+                    (None, "mini") => Placement::Space {
+                        space: essentials::home_space(&spaces, profile, None).ok_or_else(|| {
+                            invalid_data("compatibility mini item has no space to belong to")
+                        })?,
+                        section: SpaceSection::Today,
+                    },
                     _ => {
                         return Err(invalid_data("compatibility item has an invalid placement"));
                     }
@@ -557,8 +561,6 @@ fn owns_placement(profile: ProfileId, s: &SessionState, placement: Placement) ->
             .spaces
             .iter()
             .any(|x| x.id == space && x.profile == profile),
-        // Never saved: a mini window's page belongs to no session.
-        Placement::Mini { .. } => false,
     }
 }
 

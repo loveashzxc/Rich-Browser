@@ -12,7 +12,6 @@ use crate::split::Pane;
 pub enum WindowKind {
     Main,
     App { origin: String },
-    Mini,
 }
 
 #[derive(Debug)]
@@ -68,21 +67,6 @@ impl Windows {
         id
     }
 
-    /// A window that leaves focus where it was, as a mini window does: the
-    /// main window stays the one commands and layout follow.
-    pub fn create_unfocused(
-        &mut self,
-        kind: WindowKind,
-        profile: ProfileId,
-        space: SpaceId,
-        size: Size,
-    ) -> WindowId {
-        let focused = self.focused;
-        let id = self.create(kind, profile, space, size);
-        self.focused = focused;
-        id
-    }
-
     /// Removes a window that is not focused. The focused window stays.
     pub fn remove(&mut self, id: WindowId) -> Option<Window> {
         if self.focused == Some(id) {
@@ -124,21 +108,17 @@ mod tests {
     use crate::ids::{ProfileId, SpaceId};
 
     #[test]
-    fn an_unfocused_window_leaves_focus_and_is_removed_alone() {
+    fn a_new_window_takes_focus_and_the_focused_one_cannot_be_removed() {
         let mut windows = Windows::default();
         let profile = ProfileId::generate();
         let space = SpaceId::generate();
         let main = windows.create(WindowKind::Main, profile, space, Size::new(800.0, 600.0));
-        let mini =
-            windows.create_unfocused(WindowKind::Mini, profile, space, Size::new(400.0, 300.0));
-        assert_ne!(main, mini);
-        assert_eq!(windows.focused().map(|window| window.id), Some(main));
-        assert!(windows.remove(main).is_none());
-        assert_eq!(
-            windows.remove(mini).map(|window| window.kind),
-            Some(WindowKind::Mini)
-        );
+        let second = windows.create(WindowKind::Main, profile, space, Size::new(400.0, 300.0));
+        assert_ne!(main, second);
+        assert_eq!(windows.focused().map(|window| window.id), Some(second));
+        assert!(windows.remove(second).is_none());
+        assert!(windows.remove(main).is_some());
         assert_eq!(windows.iter().count(), 1);
-        assert_eq!(windows.focused().map(|window| window.id), Some(main));
+        assert_eq!(windows.focused().map(|window| window.id), Some(second));
     }
 }

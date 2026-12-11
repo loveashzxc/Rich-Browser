@@ -1089,6 +1089,7 @@
     width: 272px;
     min-height: 0;
     overflow-y: auto;
+
     /* The column's own ground, as the vertical sidebar stands on the
        window's chrome colour — lighter graphite than the page it serves. */
     background: var(--color-chrome);

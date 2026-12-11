@@ -10,7 +10,7 @@ import type { Plugin } from "vite";
 const BUDGETS = new URL("./bundle-budgets.json", import.meta.url);
 
 /** A page native loads into a privileged WebView. */
-export type Page = "browser" | "panel" | "mini" | "onboarding";
+export type Page = "browser" | "panel" | "onboarding";
 
 /** Inspect emitted graphs: source folders alone cannot guarantee startup isolation. */
 export function bootstrapReport(pages: readonly Page[]): Plugin {

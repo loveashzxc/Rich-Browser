@@ -577,3 +577,109 @@ discard выше порога 24 живых view (CPU-всплески до 30�
   отдельное расписание повторов долгов не вводилось.
 - Следующий этап логично начать с многохостового добра замеров и долгого
   idle CPU, затем пресеты Eco/Balance/Performance/Auto.
+
+## Удаление Mini Windows (11.12.2026)
+
+Функция удалена полностью, а не скрыта. Итог: 90 файлов, +533/−4917 строк.
+
+Удалено целиком: `crates/zephium-app/src/shell/mini.rs` и его тесты (976
+строк), `desktop/src/mini.rs` (809), `desktop/capabilities/mini.json`,
+`frame/src/app/mini/`, `frame/src/features/mini/`, `frame/src/entries/mini.ts`,
+`frame/mini.html`, `frame/src/styles/mini.css`, записи бюджетов `mini` и
+набора `browser-panel-mini` (перегенерировано штатным `pnpm run budgets`).
+
+Удалено из живых подсистем:
+
+- core: `Placement::Mini`, `WindowKind::Mini` и `create_unfocused`, команды
+  `window.newMini`/`mini.openInMain`/`mini.keepOnTop`, порты
+  `hosts_mini_windows`/`release_window`/`focus_page`.
+- ipc: `MiniView`/`MiniSpaceView`/`MiniOpenedView`/`MiniClosedView`,
+  проекции `MiniOpened`/`Mini`/`MiniClosed`, причина `OpenedInMini`,
+  поле `PanelState.mini`.
+- engine: `attach_window`/`release_window` (публичный API, host и порт),
+  `window_parents` и `parent_for` (все stage — в главном окне),
+  `try_with_window_release`, `PendingLayout.focus` вместе с
+  `carry_layout_focus` и его тестом, мёртвые `forget`/`amend`/`submit_with`
+  в `layout_queue`, `Stage::attached_items` (Windows), `host.focus_page`.
+- app: `MiniState`, `Command::Mini/MiniAttached/MiniResized`, `MiniAction`,
+  `apply_mini_presentation`, mini-ветки в search/launcher (`sitesOnly`,
+  `new_mini`), adoption и linked-open из mini-страниц, защита mini-страниц
+  в view_lifecycle, `regular_scope`, реэкспорты констант mini.
+- desktop: модуль и install mini, IPC-команды `mini_ready/mini_action/
+  mini_space_menu`, событие `MiniChanged`, `CallerPolicy::Mini`, маршруты
+  `mini::route/route_page_key/on_menu`, пункт меню и ветки `window.newMini`,
+  `overlay.toggle_mini`, mini-режим презентации панели (`search_mini`,
+  `edit_mini`, флаг в снимке), `PrivilegedEnvironment::Joined`,
+  `fit_toolbar` (macOS), `ui_admission`/`Overlay::idle_for` как мёртвый код.
+- frame: entry из vite-конфигов, опция `mini` в настройках внешних ссылок,
+  заголовки клавиш mini-команд, `sitesOnly` в поиске, mini-ивенты в
+  native-events, 12 i18n-ключей во всех 13 локалях (перегенерировано).
+  Биндинги перегенерированы штатным экспортом из Rust.
+
+Поведение после удаления:
+
+- Внешние ссылки (Telegram, Discord и т.п.) всегда открываются обычными
+  вкладками главного окна в позиции `tabs.external-position` (по умолчанию —
+  за новой вкладкой); при закрытом браузере создаётся обычное окно.
+  Проверено нативно: запуск с URL при закрытом браузере, форвард вторым
+  запуском при работающем, panel-окружение при этом не создаётся.
+- Ctrl+Click/Shift+Click/средняя кнопка/контекстное меню не затронуты:
+  пути `open_linked_tab`/`adopt_linked_native_tab` сохранены, удалены только
+  mini-ветки перед ними.
+- Миграция настроек: сохранённое `tabs.external-position=mini` принимается
+  и отображается на вкладки в конце полосы (Rust `apply` + допустимое
+  значение в core preferences); опция из UI настроек убирана, начальное
+  значение каталога — `new-tab`. Нативно проверено (значение `mini` в БД →
+  внешняя ссылка открылась вкладкой, panel не создан).
+- Миграция сессий: mini-страницы никогда не сохранялись, но чужой/собранный
+  вручную снапшот с `placement: {"Mini": …}` больше не теряет сессию:
+  store переписывает такое размещение в Space/Today первого пространства
+  профиля при декодировании (тест
+  `a_legacy_mini_placement_migrates_to_a_tab_of_the_profiles_first_space`),
+  legacy-строки секции `mini` аналогично читаются в home-пространство.
+  Нативно проверено внедрением Mini-размещения в тестовый снапшот:
+  вкладка восстановлена обычной, URL сохранён.
+
+Сохранено без изменений: обычные и приватные окна, профили и пространства,
+PiP (engine media не тронут), меню профиля, лаунчер и panel-инфраструктура
+(`Factory`, панель, переключатель вкладок), обе раскладки (горизонтальная и
+вертикальная проверены нативно внешними ссылками), расширения, авторизация,
+загрузки, системные диалоги.
+
+Проверки (Windows, хост Lenovo LOQ):
+
+- Rust: `cargo check` core/ipc/engine/store/app/desktop (all-targets) —
+  чисто; clippy по затронутым пакетам с `-D warnings` — чисто (заодно
+  вынесен алиас типа `CardClip` под предсуществующий lint `type_complexity`
+  в windows stage). Тесты: zephium-core 544 ok; zephium-store session 67 ok
+  (включая новый миграционный); zephium-engine layout_queue 4 ok;
+  zephium-app shell::tests 801 ok.
+- Фрейм: `pnpm --dir frame run check` — typecheck/lint/stylelint/prettier/
+  knip чисто; unit 1457 passed, 1 failed — предсуществующий таймзонный тест
+  заметок (тот же, что в раундах выше; хост даёт 10,5 ч вместо 9,5 ч).
+  Два теста (`architecture.config`, `diagram-cache`) падали только в полном
+  прогоне под нагрузкой и проходят изолированно. Компонентные целевые
+  (LauncherPanel, PanelApp, HorizontalShell) — 41 passed. Сборка фрейма и
+  `check:styles` (145 CSS) — OK. Одна предсуществующая проблема форматирования
+  в `Shell.svelte` (пустая строка перед комментарием) исправлена по ходу.
+- Нативно (Performance-идентичность, изолированный профиль): внешняя ссылка
+  при закрытом браузере → вкладка главного окна; форвард при запущенном →
+  вкладка; панель Ctrl+Shift+Space открывается/прячется повторно стабильно;
+  миграция Mini-снапшота и legacy-настройки; вертикальная раскладка.
+  Один раз при первом запуске в свежем сидированном профиле наблюдалась
+  гонка инициализации контентного окружения («profile provenance failed»,
+  failure-страница вкладок); на повторном запуске того же бинаря окружение
+  поднялось нормально. К удалению mini не относится (bootstrap-путь не
+  менялся), оставлено как наблюдение.
+- Сборки: Performance (`D:\zephium-perf-build\zephium-desktop.exe`, для
+  нативных проверок) и продуктовая
+  (`D:\zephium-build-target\release\zephium-desktop.exe`, идентичность
+  `Zephium` проверена по VersionInfo, не запускалась). Установленное
+  приложение не запускалось; проверки шли на Performance-идентичности в
+  отдельном профиле (профиль удалён после проверок).
+
+Ограничения: macOS нативно и компиляцией не проверялась (хоста нет;
+macOS-специфичные mini-места вычищены по коду — `fit_toolbar`,
+`MAX_PRIVILEGED_UI_DELEGATES`, `apply_mini_presentation`, stage-пути).
+Политика памяти и пресеты производительности в эту задачу не входили и не
+менялись.

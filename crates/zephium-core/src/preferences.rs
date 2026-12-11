@@ -247,7 +247,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "ui.code-font" => CODE_FONTS.contains(&value),
         "ui.theme-contrast" => crate::theme::contrast_allowed(value),
         "tabs.new-position" => matches!(value, "end" | "after-current"),
-        // Where a link handed over by another application opens.
+        // Where a link handed over by another application opens. "mini" is
+        // accepted only so a stored legacy value migrates in the shell.
         "tabs.external-position" => {
             matches!(value, "new-tab" | "end" | "after-current" | "mini")
         }

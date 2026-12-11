@@ -290,11 +290,58 @@ fn decode_snapshot(data: &str, version: i64) -> Option<SessionState> {
     if data.len() > MAX_SESSION_SNAPSHOT_BYTES {
         return None;
     }
+    // Snapshots this build wrote never carry a mini-window placement, but a
+    // foreign or hand-edited one might. Rewrite such a placement to a tab of
+    // its profile's first space in the same snapshot, keeping the page and
+    // its URL, instead of losing the whole session to an unknown variant.
+    let migrated;
+    let data = if data.contains("\"Mini\"") {
+        migrated = migrate_mini_placements(data)?;
+        &migrated
+    } else {
+        data
+    };
     bounded_json::preflight_session(data)
         .ok()?
         .deserialize::<BoundedSessionState>()
         .ok()?
         .into_state(version)
+}
+
+/// Rewrites legacy `Mini` placements to tabs of the placement profile's
+/// first space in the snapshot. `None` when the JSON is not the expected
+/// object shape or the profile has no space to belong to.
+fn migrate_mini_placements(data: &str) -> Option<String> {
+    let mut value: serde_json::Value = serde_json::from_str(data).ok()?;
+    let object = value.as_object_mut()?;
+    let mut first_space: std::collections::HashMap<String, String> = Default::default();
+    if let Some(spaces) = object.get("spaces").and_then(serde_json::Value::as_array) {
+        for space in spaces {
+            if let (Some(id), Some(profile)) = (
+                space.get("id").and_then(serde_json::Value::as_str),
+                space.get("profile").and_then(serde_json::Value::as_str),
+            ) {
+                first_space
+                    .entry(profile.to_owned())
+                    .or_insert_with(|| id.to_owned());
+            }
+        }
+    }
+    let items = object.get_mut("items")?.as_array_mut()?;
+    for item in items {
+        let Some(placement) = item.get_mut("placement") else {
+            continue;
+        };
+        let Some(mini) = placement.get("Mini") else {
+            continue;
+        };
+        let profile = mini.get("profile")?.as_str()?;
+        let space = first_space.get(profile)?;
+        *placement = serde_json::json!({
+            "Space": { "space": space, "section": "Today" }
+        });
+    }
+    Some(value.to_string())
 }
 
 pub(super) struct SessionBackupSource {
@@ -1869,6 +1916,47 @@ mod space_look_wire_tests {
         assert!(decode_authoritative_snapshot(&value.to_string()).is_none());
         value["spaces"][1]["look"] = serde_json::json!({ "icon": { "emoji": "🎨".repeat(20) } });
         assert!(decode_authoritative_snapshot(&value.to_string()).is_none());
+    }
+
+    #[test]
+    fn a_legacy_mini_placement_migrates_to_a_tab_of_the_profiles_first_space() {
+        let profile = ProfileId::from(1);
+        let mut state = session(SpaceLook::default());
+        state.items = vec![zephium_core::session::PersistedItem {
+            id: ItemId::from(9),
+            parent: None,
+            placement: Placement::Space {
+                space: SpaceId::from(2),
+                section: SpaceSection::Today,
+            },
+            kind: zephium_core::session::PersistedKind::Tab {
+                url: "https://example.com/mini".into(),
+                title: "Mini page".into(),
+                zoom: 1.0,
+                last_active_ms: None,
+            },
+        }];
+        let mut value = serde_json::to_value(&state).unwrap();
+        value["items"][0]["placement"] =
+            serde_json::json!({ "Mini": { "profile": profile.to_string() } });
+        let decoded = decode_authoritative_snapshot(&value.to_string()).unwrap();
+        assert_eq!(decoded.items.len(), 1);
+        assert_eq!(
+            decoded.items[0].placement,
+            Placement::Space {
+                space: SpaceId::from(2),
+                section: SpaceSection::Today,
+            }
+        );
+        assert_eq!(
+            decoded.items[0].kind,
+            zephium_core::session::PersistedKind::Tab {
+                url: "https://example.com/mini".into(),
+                title: "Mini page".into(),
+                zoom: 1.0,
+                last_active_ms: None,
+            }
+        );
     }
 }
 

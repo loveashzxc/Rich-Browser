@@ -76,9 +76,6 @@ pub(super) struct TabPreferences {
     /// Where a link handed over by another application opens; none
     /// follows `new_position`.
     pub(super) external_position: Option<NewTabPosition>,
-    /// A link handed over by another application opens in a mini window,
-    /// the default; a link no mini window can take still opens as a tab.
-    pub(super) external_mini: bool,
     pub(super) archive_after: ArchiveAfter,
     pub(super) after_close: AfterClose,
     /// Opening an address already open in this space goes to that tab.
@@ -100,7 +97,6 @@ impl Default for TabPreferences {
         Self {
             new_position: NewTabPosition::default(),
             external_position: None,
-            external_mini: true,
             archive_after: ArchiveAfter::default(),
             after_close: AfterClose::default(),
             switch_to_open: true,
@@ -167,19 +163,17 @@ impl TabPreferences {
             }
             ("tabs.external-position", "new-tab") => {
                 self.external_position = None;
-                self.external_mini = false;
             }
             ("tabs.external-position", "end") => {
                 self.external_position = Some(NewTabPosition::End);
-                self.external_mini = false;
             }
             ("tabs.external-position", "after-current") => {
                 self.external_position = Some(NewTabPosition::AfterCurrent);
-                self.external_mini = false;
             }
+            // Legacy value from mini windows: external links open as tabs
+            // at the end of the strip now.
             ("tabs.external-position", "mini") => {
-                self.external_position = None;
-                self.external_mini = true;
+                self.external_position = Some(NewTabPosition::End);
             }
             ("tabs.archive", "never") => self.archive_after = ArchiveAfter::Never,
             ("tabs.archive", "12h") => self.archive_after = ArchiveAfter::HalfDay,
@@ -895,10 +889,6 @@ impl Shell {
         foreground: bool,
         adoption: zephium_core::ports::engine::NativeTabAdoption,
     ) {
-        if self.mini_window_of(source).is_some() {
-            self.adopt_linked_mini(source, child, foreground, adoption);
-            return;
-        }
         let Some((profile, space)) = self.windows.focused().map(|win| (win.profile, win.space))
         else {
             return;
@@ -1011,12 +1001,6 @@ impl Shell {
     /// source, routed through the same navigation policy. The split group
     /// survives: the new tab shows alone, the group stays a tab away.
     pub(super) fn open_linked_tab(&mut self, source: ItemId, url: &str) {
-        if self.mini_window_of(source).is_some() {
-            if !self.open_linked_mini(source, url) {
-                self.open_mini_link_as_tab(source, url);
-            }
-            return;
-        }
         let Some((profile, space)) = self.windows.focused().map(|win| (win.profile, win.space))
         else {
             return;
@@ -1170,5 +1154,15 @@ mod tests {
                 "{destination} and {restored}",
             );
         }
+    }
+
+    #[test]
+    fn legacy_mini_external_position_migrates_to_end() {
+        let mut preferences = super::TabPreferences::default();
+        preferences.apply("tabs.external-position", "mini");
+        assert_eq!(
+            preferences.external_position,
+            Some(super::NewTabPosition::End)
+        );
     }
 }

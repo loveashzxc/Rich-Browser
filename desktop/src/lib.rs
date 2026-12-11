@@ -102,7 +102,6 @@ mod material;
 mod media;
 mod memory_pressure;
 mod menu_text;
-mod mini;
 mod notes;
 #[cfg(target_os = "windows")]
 mod onboarding_host;
@@ -1772,9 +1771,6 @@ struct ItemsChanged(zephium_ipc::ItemsState);
 struct TabChanged(zephium_ipc::TabView);
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
-struct MiniChanged(zephium_ipc::MiniView);
-
-#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
 struct FaviconsChanged(zephium_ipc::FaviconsView);
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
@@ -2245,10 +2241,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             divider_grab,
             divider_drag,
             divider_release,
-            swipe::swipe_region,
-            mini::mini_ready,
-            mini::mini_action,
-            mini::mini_space_menu
+            swipe::swipe_region
         ])
         .events(collect_events![
             keymap::KeymapChanged,
@@ -2270,7 +2263,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             DownloadsChanged,
             NoteOpenRequested,
             TabChanged,
-            MiniChanged,
             ExtensionActionsChanged,
             ExtensionActionFailed,
             ExtensionActionShortcut,
@@ -2665,9 +2657,6 @@ fn emit_ui_command(app: &tauri::AppHandle, id: &str) {
     // Only consumed settings wake the hidden launcher WebView.
     if launcher_follows_ui_command(id) {
         emit_to_privileged(app, overlay::PANEL_LABEL, EVENT_UI, &id);
-        for label in mini::labels(app) {
-            emit_to_privileged(app, &label, EVENT_UI, &id);
-        }
     }
 }
 
@@ -2777,8 +2766,6 @@ enum CallerPolicy {
     Main,
     Panel,
     Both,
-    /// A mini window's toolbar; the command acts on that window alone.
-    Mini,
     /// Any privileged chrome, for read-only appearance and language state.
     AnyChrome,
 }
@@ -2790,10 +2777,7 @@ fn caller_allowed(policy: CallerPolicy, label: &str) -> bool {
         CallerPolicy::Main => label == MAIN_LABEL,
         CallerPolicy::Panel => label == overlay::PANEL_LABEL,
         CallerPolicy::Both => matches!(label, MAIN_LABEL | overlay::PANEL_LABEL),
-        CallerPolicy::Mini => mini::window_of(label).is_some(),
-        CallerPolicy::AnyChrome => {
-            matches!(label, MAIN_LABEL | overlay::PANEL_LABEL) || mini::window_of(label).is_some()
-        }
+        CallerPolicy::AnyChrome => matches!(label, MAIN_LABEL | overlay::PANEL_LABEL),
     }
 }
 
@@ -4206,15 +4190,6 @@ fn apply_native_theme(app: &tauri::AppHandle, mode: &str) {
     reinstall_native_materials(app);
 }
 
-/// A UI-only admission: no shell operation settles it.
-pub(crate) fn ui_admission(accepted: bool) -> zephium_ipc::OperationAdmission {
-    if accepted {
-        accepted_ui_operation()
-    } else {
-        rejected_operation()
-    }
-}
-
 fn accepted_ui_operation() -> zephium_ipc::OperationAdmission {
     zephium_ipc::OperationAdmission {
         operation_id: None,
@@ -4266,11 +4241,6 @@ fn execute_command_or(
     }
     if id == "tab.close" && tab_switcher::close_selected(app) {
         return accepted_ui_operation();
-    }
-    // A command a mini window answers never falls through to the main
-    // window, refused or not.
-    if let Some(admission) = mini::route(app, id) {
-        return admission;
     }
     if matches!(id, "tab.recent.next" | "tab.recent.previous") {
         return if tab_switcher::step(app, id == "tab.recent.previous", true) {
@@ -4441,13 +4411,6 @@ fn execute_command_or(
             .map_or_else(rejected_operation, |shell| {
                 dispatch_operation(app, &shell, Command::ShowBrowserPage(page))
             });
-    }
-    if id == "window.newMini" {
-        return if overlay::request(app, |panel| panel.toggle_mini()) {
-            accepted_ui_operation()
-        } else {
-            rejected_operation()
-        };
     }
     if id == "launcher.toggle" {
         return if overlay::request(app, |panel| panel.toggle()) {
@@ -4667,7 +4630,6 @@ fn newtab_search(
     let accepted = shell.dispatch(Command::SearchScoped {
         query: query.clone(),
         context: Box::new(context.clone()),
-        mini: false,
     });
     if accepted {
         search_providers::schedule(caller, app, shell.inner().clone(), query, context);
@@ -4733,7 +4695,6 @@ fn newtab_run(
             action,
             background: false,
             replace: None,
-            new_mini: false,
         },
     )
 }
@@ -4752,18 +4713,16 @@ fn launcher_search(
     {
         return false;
     }
-    let Some((context, mini)) = app.try_state::<overlay::Overlay>().and_then(|overlay| {
-        overlay
-            .search_context(&request_id)
-            .map(|context| (context, overlay.mini()))
-    }) else {
+    let Some(context) = app
+        .try_state::<overlay::Overlay>()
+        .and_then(|overlay| overlay.search_context(&request_id))
+    else {
         diagnostic!("launcher: search refused outside a presented session");
         return false;
     };
     let accepted = shell.dispatch(Command::SearchScoped {
         query: query.clone(),
         context: Box::new(context.clone()),
-        mini,
     });
     if !accepted {
         diagnostic!("launcher: search refused by a full actor queue");
@@ -4787,17 +4746,6 @@ fn launcher_run(
     {
         return rejected_operation();
     }
-    // Offered as a command, it turns this launcher into the one it opens,
-    // but only from the presentation it was offered in, with nothing pending.
-    if matches!(&action, zephium_ipc::SearchAction::RunCommand { id } if id == "window.newMini") {
-        if !app
-            .try_state::<overlay::Overlay>()
-            .is_some_and(|overlay| overlay.idle_for(&context))
-        {
-            return rejected_operation();
-        }
-        return execute_command(&app, "window.newMini");
-    }
     let (Some(shell), Some(overlay), Some(ledger)) = (
         app.try_state::<Handle>(),
         app.try_state::<overlay::Overlay>(),
@@ -4816,9 +4764,7 @@ fn launcher_run(
     }
     // Only an address can be sent behind the current tab; every other action
     // is about where the user is going next.
-    let background = background
-        && !overlay.mini()
-        && matches!(action, zephium_ipc::SearchAction::OpenUrl { .. });
+    let background = background && matches!(action, zephium_ipc::SearchAction::OpenUrl { .. });
     // Armed before either path runs, so one action at a time reaches the
     // launcher's outcome, wherever it is carried out.
     if !overlay.arm_action(&operation_id, &context, background) {
@@ -4923,7 +4869,6 @@ fn run_in_shell(
             action,
             background,
             replace: overlay.editing_tab(),
-            new_mini: overlay.mini(),
         },
     );
     if !accepted {
@@ -6213,7 +6158,7 @@ fn launcher_edit(
     {
         return false;
     }
-    overlay::request(&app, move |panel| panel.edit(tab_id, url, false))
+    overlay::request(&app, move |panel| panel.edit(tab_id, url))
 }
 
 #[tauri::command]
@@ -6624,7 +6569,6 @@ fn build_menu(
     let file = SubmenuBuilder::new(handle, menu_text::label("File"))
         .item(&item("tab.new")?)
         .item(&item("window.newPrivate")?)
-        .item(&item("window.newMini")?)
         .item(&item("note.new")?)
         .item(&item("split.choose")?)
         .separator()
@@ -7657,10 +7601,8 @@ fn finish_browser_setup(
                 return;
             }
             use zephium_core::ports::engine::EngineEvent;
-            if let EngineEvent::ShortcutPressed { item, command } = &event {
-                if mini::route_page_key(&sink_app, &item.to_string(), command).is_none() {
-                    let _ = execute_command(&sink_app, command);
-                }
+            if let EngineEvent::ShortcutPressed { item: _, command } = &event {
+                let _ = execute_command(&sink_app, command);
                 return;
             }
             if let EngineEvent::ExtensionActionMenuSelected { command, .. } = &event {
@@ -7719,9 +7661,7 @@ fn finish_browser_setup(
     install_menu_bar(&handle, &keymap, false)?;
     app.on_menu_event(|app, event| {
         let id = event.id().0.as_str();
-        if !mini::on_menu(app, id) {
-            let _ = execute_command(app, id);
-        }
+        let _ = execute_command(app, id);
     });
     let keys_engine = engine.clone();
     app.state::<keymap::Keymap>()
@@ -7991,9 +7931,6 @@ fn finish_browser_setup(
         Projection::MediaPlayer(player) => {
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_MEDIA_PLAYER, &player)
         }
-        Projection::MiniOpened(opened) => mini::open(&emit_handle, opened),
-        Projection::Mini(view) => mini::project(&emit_handle, &view),
-        Projection::MiniClosed(closed) => mini::close(&emit_handle, closed),
         Projection::ExternalTabsOpened => external_links::forward_pending(&emit_handle),
     });
 
@@ -8175,13 +8112,6 @@ fn finish_browser_setup(
     }
     #[cfg(feature = "work-product")]
     page_assist::install(app, engine.clone(), store.clone());
-    mini::install(
-        app,
-        engine.clone(),
-        privileged_app_url(app, &tauri::WebviewUrl::App("mini.html".into()))?,
-        #[cfg(target_os = "windows")]
-        privileged_runtime.panel.clone(),
-    );
     notes::install(app, &data_dir, store.clone(), &shell);
     external_links::adopt(app);
     #[cfg(feature = "work-product")]
@@ -8759,7 +8689,7 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     let builder = builder.on_web_content_process_terminate(|webview| {
         let label = webview.label().to_owned();
-        if !renderer_recovery::owns(&label) && mini::window_of(&label).is_none() {
+        if !renderer_recovery::owns(&label) {
             let _ = webview.reload();
             return;
         }
@@ -9946,7 +9876,6 @@ mod tests {
         for html in [
             crate::frame_sources::INDEX_HTML,
             crate::frame_sources::PANEL_HTML,
-            crate::frame_sources::MINI_HTML,
             crate::frame_sources::ONBOARDING_HTML,
         ] {
             assert!(
@@ -9957,7 +9886,6 @@ mod tests {
         for css in [
             include_str!("../../frame/src/styles/global.css"),
             include_str!("../../frame/src/styles/panel.css"),
-            include_str!("../../frame/src/styles/mini.css"),
         ] {
             assert!(css.starts_with("@import \"./axes/bootstrap.css\";"));
         }

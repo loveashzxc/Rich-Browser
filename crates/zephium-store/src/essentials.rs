@@ -52,8 +52,6 @@ pub(crate) fn spread(
             Placement::Favorites { space } | Placement::Space { space, .. } => {
                 known.contains(&space)
             }
-            // A mini window's page is never saved.
-            Placement::Mini { .. } => false,
         };
         if placed {
             by_placement.entry(item.placement).or_default().push(item);

@@ -191,34 +191,22 @@ impl Shell {
         }
     }
 
-    /// The page in front of the chrome that presents `id`: the page itself in
-    /// a mini window, the focused window's active tab otherwise.
-    fn presentation_active(&self, id: ItemId) -> Option<ItemId> {
-        if self.mini_window_of(id).is_some() {
-            return Some(id);
-        }
+    /// The page in front of the chrome that presents `id`: the focused
+    /// window's active tab.
+    fn presentation_active(&self, _id: ItemId) -> Option<ItemId> {
         self.windows.focused().and_then(|window| window.active)
     }
 
-    /// A mini window's page is verified by that window's own toolbar.
     fn dispatch_chrome_presentation(
         &self,
         presentation: ChromePresentation,
         done: ChromePresentationCallback,
     ) -> ChromePresentationDispatch {
-        match self.mini_window_of(presentation.id) {
-            Some(window) => self
-                .chrome
-                .apply_mini_presentation(window, presentation, done),
-            None => self.chrome.apply_tab_for_presentation(presentation, done),
-        }
+        self.chrome.apply_tab_for_presentation(presentation, done)
     }
 
-    fn emit_presented_tab(&self, id: ItemId, tab: TabView) {
-        match self.mini_window_of(id) {
-            Some(window) => (self.emit)(Projection::Mini(self.mini_view(window, Some(tab)))),
-            None => (self.emit)(Projection::Tab(tab)),
-        }
+    fn emit_presented_tab(&self, _id: ItemId, tab: TabView) {
+        (self.emit)(Projection::Tab(tab))
     }
 
     /// Applies the exact tab projection inside privileged chrome and waits for

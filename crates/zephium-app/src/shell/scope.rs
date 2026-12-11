@@ -18,7 +18,6 @@ impl Shell {
             Placement::Favorites { space } | Placement::Space { space, .. } => {
                 self.spaces.get(space).map(|s| s.profile)
             }
-            Placement::Mini { profile } => Some(profile),
         }
     }
 
@@ -43,8 +42,6 @@ impl Shell {
             | Placement::Space {
                 space: item_space, ..
             } => item_space == space,
-            // A mini window's page answers only to that window.
-            Placement::Mini { .. } => false,
         }
     }
 

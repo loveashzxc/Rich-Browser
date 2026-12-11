@@ -67,12 +67,9 @@ impl Shell {
     }
 
     /// A relayout that is one step of a deliberate change of shape, which
-    /// the chrome and the content carry out as a journey. mini windows lay
-    /// out with it, since what changed may be their page.
+    /// the chrome and the content carry out as a journey.
     pub(super) fn relayout_with(&self, travel: bool) -> NativeDispatch {
-        let main = self.relayout_main_with(travel);
-        self.relayout_mini_windows();
-        main
+        self.relayout_main_with(travel)
     }
 
     fn relayout_main_with(&self, travel: bool) -> NativeDispatch {
