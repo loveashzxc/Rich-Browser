@@ -16,6 +16,11 @@ test("network restoration and a wake gap reconnect once and disposal removes lis
   vi.useFakeTimers();
   const window = new EventTarget();
   vi.stubGlobal("window", window);
+  vi.stubGlobal("document", {
+    visibilityState: "visible",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  });
   vi.stubGlobal("navigator", { onLine: true });
   native.list.mockResolvedValue({
     version: 1,

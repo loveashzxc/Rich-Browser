@@ -7,6 +7,7 @@ import type {
   WorkServerRowV1,
 } from "$shared/ipc/bindings";
 import { observe } from "$shared/lib/observe";
+import { everyWhileVisible } from "$shared/lib/visible-interval";
 
 /** Asking four tools for their status can take a few seconds. */
 const LIST_TIMEOUT = 15000;
@@ -66,7 +67,7 @@ export class ConnectionsSession {
   }
   private recovering = false;
   private recoveryPending = false;
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private stopTimer: (() => void) | null = null;
   private lastTick = 0;
   private recover = () => {
     if (!this.active || this.recovering) return;
@@ -82,12 +83,14 @@ export class ConnectionsSession {
     window.addEventListener("online", this.recover);
     window.addEventListener("zephium:connections-resume", this.recover);
     this.lastTick = Date.now();
-    this.timer = setInterval(() => {
+    // Hidden windows do not wake for the recovery check; on return the
+    // helper ticks once, and the >45s gap above reconnects as before.
+    this.stopTimer = everyWhileVisible(15000, () => {
       const now = Date.now();
       if (now - this.lastTick > 45000) this.recover();
       this.lastTick = now;
       if (this.recoveryPending && !this.busy) void this.reconnect();
-    }, 15000);
+    });
     await this.list(true);
     this.recover();
   }
@@ -112,8 +115,8 @@ export class ConnectionsSession {
     this.flows = {};
     window.removeEventListener("online", this.recover);
     window.removeEventListener("zephium:connections-resume", this.recover);
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
+    this.stopTimer?.();
+    this.stopTimer = null;
     this.generation += 1;
     this.lifetime.abort();
   }

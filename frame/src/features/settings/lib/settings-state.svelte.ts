@@ -35,6 +35,7 @@ const PAGES = [
   "focus",
   "performance",
   "profiles",
+  "extensions",
   "work",
   "ai",
   "skills",
