@@ -527,6 +527,11 @@ export const commands = {
 	settingGet: (key: string) => __TAURI_INVOKE<string | null>("setting_get", { key }),
 	searchShortcutDefaults: () => __TAURI_INVOKE<SearchShortcut_Serialize[]>("search_shortcut_defaults"),
 	settingSet: (key: string, value: string) => __TAURI_INVOKE<OperationAdmission>("setting_set", { key, value }),
+	/**
+	 *  Atomically persists a performance mode and its discard delay in one
+	 *  store transaction (see `Command::SetPerformanceMode`).
+	 */
+	performanceModeSet: (memory: string, after: string) => __TAURI_INVOKE<OperationAdmission>("performance_mode_set", { memory, after }),
 	windowsDiagnosticsSettings: () => __TAURI_INVOKE<boolean>("windows_diagnostics_settings"),
 	/**  None identifies a local launch-read fallback to ON, separate from Windows policy. */
 	windowsReputationManaged: () => __TAURI_INVOKE<boolean | null>("windows_reputation_managed"),

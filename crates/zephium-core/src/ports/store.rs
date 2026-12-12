@@ -538,6 +538,18 @@ pub trait Store {
     /// later `flush`/`flush_until` barrier. `false` is a definite rejection.
     fn set_app_setting(&self, key: String, value: String) -> bool;
 
+    /// Enqueues several application-setting mutations as one atomic group:
+    /// either every pair becomes durable together or none does, so a crash
+    /// or write failure mid-batch cannot leave a mixed pair behind. The
+    /// default adapter falls back to sequential single writes for stores
+    /// that cannot group (test doubles); the durable store overrides this
+    /// with a single transaction.
+    fn set_app_settings_atomic(&self, pairs: Vec<(String, String)>) -> bool {
+        pairs
+            .into_iter()
+            .all(|(key, value)| self.set_app_setting(key, value))
+    }
+
     /// Records an explicit submitted search, never a partial keystroke.
     fn record_search(&self, _profile: ProfileId, _query: String, _url: String) -> bool {
         false

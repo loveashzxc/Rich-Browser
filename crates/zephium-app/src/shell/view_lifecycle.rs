@@ -391,6 +391,19 @@ impl Shell {
         }
     }
 
+    /// Applies a mode+delay pair atomically: preset first, stored delay
+    /// second (the same order as session load), spare release beside it,
+    /// and exactly one maintenance pass over the coherent pair.
+    pub(super) fn apply_performance_mode(&mut self, memory: &str, after: &str) {
+        self.residency.apply_setting("performance.memory", memory);
+        self.residency.apply_setting("performance.after", after);
+        if !self.residency.spare_enabled {
+            self.engine.release_spare();
+            self.residency.spare_activity = None;
+        }
+        self.maintain_views();
+    }
+
     /// The engine gave up suspending a hidden page: it stays awake until it
     /// is shown again, and its discard grace still applies.
     pub(super) fn on_dormancy_refused(&mut self, id: ItemId, profile: ProfileId, request: u64) {
@@ -980,12 +993,21 @@ impl Shell {
         // Above the live-view watermark, free memory in small batches and
         // re-evaluate on the next pass instead of discarding everything at
         // once. Critical OS pressure and a waiting foreground page are
-        // exempt: there the alternative is the OS killing renderers.
+        // exempt: there the alternative is the OS killing renderers. The
+        // batch cap is a total in flight across passes, not a fresh
+        // allowance each pass: Probing and Closing entries already pending
+        // count against the two, and so does the amount still over the
+        // watermark (one excess view never starts a second probe). A
+        // completion frees a slot and the next pass re-evaluates.
         let batch_cap = if urgent
             && self.residency.memory_pressure != MemoryPressure::Critical
             && self.residency.capacity_requests.is_empty()
         {
-            available.min(2)
+            let excess = live_count.saturating_sub(self.residency.live_view_pressure_limit);
+            let in_flight_cap = excess
+                .min(2)
+                .saturating_sub(self.residency.discard_probes.len());
+            available.min(in_flight_cap)
         } else {
             available
         };

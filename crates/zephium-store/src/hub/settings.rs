@@ -106,6 +106,68 @@ impl Hub {
         Ok(changed == 1)
     }
 
+    /// Writes every pair in one transaction: a failure or quota rejection
+    /// rolls the whole group back, so paired settings (a performance mode
+    /// and its discard delay) can never persist as a mixed pair.
+    pub(crate) fn set_app_settings_atomic(
+        &mut self,
+        pairs: &[(String, String)],
+    ) -> rusqlite::Result<bool> {
+        if self.recovery_required.is_some() {
+            return Err(invalid_data("session recovery mode is read-only"));
+        }
+        for (key, value) in pairs {
+            if key.is_empty()
+                || key.len() > MAX_SETTING_KEY_BYTES
+                || value.len() > MAX_SETTING_VALUE_BYTES
+            {
+                return Ok(false);
+            }
+        }
+        let tx = self.meta.transaction()?;
+        let existing = tx.query_row("SELECT count(*) FROM settings", [], |row| {
+            row.get::<_, i64>(0)
+        })?;
+        let mut seen = std::collections::HashSet::new();
+        let mut new_count = 0usize;
+        for (key, _) in pairs {
+            if seen.insert(key.as_str()) {
+                let exists = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM settings WHERE key = ?1)",
+                    [key],
+                    |row| row.get::<_, bool>(0),
+                )?;
+                if !exists {
+                    new_count += 1;
+                    if existing + new_count as i64 > MAX_APP_SETTINGS {
+                        return Ok(false);
+                    }
+                }
+            }
+        }
+        for (key, value) in pairs {
+            tx.execute(
+                "INSERT INTO settings(key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = ?2",
+                params![key, value],
+            )?;
+        }
+        tx.commit()?;
+        Ok(true)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fail_setting_write_for(&mut self, key: &str) {
+        self.meta
+            .execute_batch(&format!(
+                "CREATE TRIGGER test_fail_setting_write_for
+                 BEFORE INSERT ON settings WHEN NEW.key = '{key}' BEGIN
+                     SELECT RAISE(FAIL, 'injected setting failure');
+                 END;"
+            ))
+            .unwrap();
+    }
+
     #[cfg(test)]
     pub(crate) fn fail_setting_writes(&mut self) {
         self.meta

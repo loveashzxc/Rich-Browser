@@ -186,6 +186,10 @@ impl Drop for PagePermissionMutationPermit {
 #[derive(Default)]
 struct PendingSettings {
     pending: HashMap<String, String>,
+    /// Atomic groups (key/value pairs written in one hub transaction).
+    /// The same pairs also sit in `pending` for readback/retry parity;
+    /// the group flushes first so the pair lands together or not at all.
+    atomic_pending: Vec<Vec<(String, String)>>,
     in_flight: HashSet<String>,
     /// Exact union of durable keys and newly accepted keys. Keeping this next
     /// to the mailboxes makes cardinality admission atomic with enqueueing;
@@ -1281,6 +1285,69 @@ impl Store for SqliteStore {
                     }
                     None => {
                         settings.pending.remove(&key);
+                    }
+                }
+                false
+            }
+        }
+    }
+
+    fn set_app_settings_atomic(&self, pairs: Vec<(String, String)>) -> bool {
+        if pairs.is_empty() {
+            return true;
+        }
+        for (key, value) in &pairs {
+            if key.is_empty()
+                || key.len() > MAX_SETTING_KEY_BYTES
+                || value.len() > MAX_SETTING_VALUE_BYTES
+            {
+                return false;
+            }
+        }
+        let mut settings = self
+            .pending_settings
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut new_keys = 0usize;
+        let mut seen = HashSet::new();
+        for (key, _) in &pairs {
+            if seen.insert(key.clone())
+                && !settings.contains_key(key)
+                && !settings.known_keys.contains(key)
+            {
+                new_keys += 1;
+            }
+        }
+        if settings.unique_keys() + new_keys > MAX_PENDING_SETTINGS {
+            return false;
+        }
+        // Snapshot prior singles so a disconnected wake can roll the whole
+        // admission back exactly like the single-write path.
+        let mut previous: Vec<(String, Option<String>, bool)> = Vec::new();
+        for (key, value) in &pairs {
+            let was_known = settings.known_keys.contains(key);
+            if !previous.iter().any(|(prior, _, _)| prior == key) {
+                previous.push((key.clone(), settings.pending.get(key).cloned(), was_known));
+            }
+            settings.known_keys.insert(key.clone());
+            settings.pending.insert(key.clone(), value.clone());
+        }
+        settings.atomic_pending.push(pairs);
+        match self.tx.try_send(Cmd::SettingWake) {
+            Ok(()) | Err(mpsc::TrySendError::Full(_)) => true,
+            Err(mpsc::TrySendError::Disconnected(_)) => {
+                settings.atomic_pending.pop();
+                for (key, prior, was_known) in previous {
+                    if !was_known {
+                        settings.known_keys.remove(&key);
+                    }
+                    match prior {
+                        Some(prior) => {
+                            settings.pending.insert(key, prior);
+                        }
+                        None => {
+                            settings.pending.remove(&key);
+                        }
                     }
                 }
                 false
@@ -2586,18 +2653,43 @@ fn flush_settings(
     {
         return false;
     }
-    let settings = {
+    let (settings, atomic_groups) = {
         let mut mailbox = mailbox
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if mailbox.pending.is_empty() {
+        if mailbox.pending.is_empty() && mailbox.atomic_pending.is_empty() {
             retry.clear();
             return true;
         }
         let settings = std::mem::take(&mut mailbox.pending);
+        let atomic_groups = std::mem::take(&mut mailbox.atomic_pending);
         mailbox.in_flight.extend(settings.keys().cloned());
-        settings
+        for group in &atomic_groups {
+            mailbox
+                .in_flight
+                .extend(group.iter().map(|(key, _)| key.clone()));
+        }
+        (settings, atomic_groups)
     };
+
+    // Atomic groups land first, in one hub transaction each, so a paired
+    // setting can never persist half-written. Their singles still ride the
+    // pending map below (same values, idempotent upserts). A failed group
+    // is requeued whole for the retry pass.
+    let mut failed_groups: Vec<Vec<(String, String)>> = Vec::new();
+    for group in &atomic_groups {
+        match hub.set_app_settings_atomic(group) {
+            Ok(true) => {}
+            Ok(false) => {
+                eprintln!("store: atomic application-setting group was rejected after admission");
+                failed_groups.push(group.clone());
+            }
+            Err(error) => {
+                eprintln!("store: atomic application-setting group failed: {error}");
+                failed_groups.push(group.clone());
+            }
+        }
+    }
 
     let mut failed = PendingSettings::default();
     for (key, value) in settings {
@@ -2619,7 +2711,7 @@ fn flush_settings(
             }
         }
     }
-    let had_failures = !failed.pending.is_empty();
+    let had_failures = !failed.pending.is_empty() || !failed_groups.is_empty();
     {
         let mut mailbox = mailbox
             .lock()
@@ -2631,6 +2723,10 @@ fn flush_settings(
         for (key, value) in failed.pending {
             mailbox.pending.entry(key).or_insert(value);
         }
+        // Failed groups keep their order ahead of anything admitted since.
+        let mut requeued = failed_groups;
+        requeued.extend(std::mem::take(&mut mailbox.atomic_pending));
+        mailbox.atomic_pending = requeued;
     }
     if had_failures {
         retry.failed(Instant::now());

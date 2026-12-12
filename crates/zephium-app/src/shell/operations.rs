@@ -84,6 +84,9 @@ impl Shell {
             } => self.operation_invoke_extension_action(runtime, revision, anchor, menu),
             Command::OpenUrl { input, new_tab } => self.operation_open_url(input, new_tab),
             Command::SetAppSetting { key, value } => self.operation_set_app_setting(key, value),
+            Command::SetPerformanceMode { memory, after } => {
+                self.operation_set_performance_mode(memory, after)
+            }
             #[cfg(feature = "work-planning")]
             Command::SetWorkScreenshots(change) => self.operation_set_work_screenshots(change),
             Command::Focus(control) => self.operation_focus(control),
@@ -1027,6 +1030,45 @@ impl Shell {
         {
             let _ = self.operation_show_browser_page(None);
         }
+        operation_result(
+            OperationOutcome::Deferred,
+            OperationReason::StoreWorkPending,
+        )
+    }
+
+    pub(super) fn operation_set_performance_mode(
+        &mut self,
+        memory: String,
+        after: String,
+    ) -> OperationDisposition {
+        if !zephium_core::preferences::value_allowed("performance.memory", &memory)
+            || !zephium_core::preferences::value_allowed("performance.after", &after)
+        {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        }
+        // One atomic store group: admission either queues the whole pair
+        // or nothing, and durability lands both keys in one transaction.
+        if !self.store.set_app_settings_atomic(vec![
+            ("performance.memory".to_owned(), memory.clone()),
+            ("performance.after".to_owned(), after.clone()),
+        ]) {
+            return operation_result(
+                OperationOutcome::Rejected,
+                OperationReason::StoreAdmissionRejected,
+            );
+        }
+        self.tab_preferences.apply("performance.memory", &memory);
+        self.tab_preferences.apply("performance.after", &after);
+        // Both halves apply before the single maintenance pass below, so
+        // live policy never observes the new mode with the old delay (or
+        // the reverse) even transiently.
+        self.apply_performance_mode(&memory, &after);
+        (self.emit)(Projection::UiCommand(format!(
+            "preference.performance.memory={memory}"
+        )));
+        (self.emit)(Projection::UiCommand(format!(
+            "preference.performance.after={after}"
+        )));
         operation_result(
             OperationOutcome::Deferred,
             OperationReason::StoreWorkPending,

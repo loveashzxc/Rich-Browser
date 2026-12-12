@@ -1901,6 +1901,27 @@ mod tests {
         assert!(DISCARD_SAFETY_BOOTSTRAP_JS.contains("subWindow.__zephium_discard_safety_v1__"));
         assert!(DISCARD_SAFETY_BOOTSTRAP_JS
             .contains("(at - lastEdit < EDIT_GRACE_MS ? 2048 : 0) | subMaskBits"));
+        // Readiness is local: a child's ready bit must never fold into the
+        // parent, while its other protection bits still do. A child that
+        // is missing, not a function, or not ready is uncertainty (bit
+        // 256), which vetoes discard but not suspension.
+        assert!(DISCARD_SAFETY_BOOTSTRAP_JS.contains("subMaskBits |= subMask & ~1;"));
+        assert!(!DISCARD_SAFETY_BOOTSTRAP_JS.contains("subMaskBits |= subMask;"));
+        assert!(DISCARD_SAFETY_BOOTSTRAP_JS.contains("typeof subReport !== 'function'"));
+        assert!(DISCARD_SAFETY_BOOTSTRAP_JS.contains("(subMask & 1) !== 1"));
+        // A scrolled child document vetoes discard through the same
+        // captured getters as the parent's top query, reported only from a
+        // subframe report so the parent's own platform path is unchanged.
+        assert!(DISCARD_SAFETY_BOOTSTRAP_JS.contains("if (level > 0)"));
+        assert!(DISCARD_SAFETY_BOOTSTRAP_JS.contains("callGetter(scrollTop, childScroller) !== 0"));
+        // A live peer connection (even datachannel-only, with no capture
+        // device or media element) vetoes like capture; closed/failed
+        // connections prune away.
+        assert!(DISCARD_SAFETY_BOOTSTRAP_JS.contains("wrapPeerConstructor('RTCPeerConnection')"));
+        assert!(DISCARD_SAFETY_BOOTSTRAP_JS
+            .contains("pruneTracked(peerConnections, closedPeer, function() { capture = true; })"));
+        assert!(DISCARD_SAFETY_BOOTSTRAP_JS
+            .contains("return state === 'closed' || state === 'failed';"));
         // A reload rebuilds ordinary scripted work, and patching these APIs
         // is visible to anti-bot scripts.
         for unpatched in [
@@ -1919,6 +1940,163 @@ mod tests {
         }
         assert!(DISCARD_SAFETY_QUERY_JS.contains("return 256"));
         assert!(!DISCARD_SAFETY_QUERY_JS.contains("return {"));
+
+        // Behavioural regression, in the Node VM harness pattern used for
+        // the passkey guard: run the real bootstrap in a parent realm and
+        // a same-origin child realm. A ready child must not make a loading
+        // parent ready, a scrolled child must veto the parent's discard
+        // (bit 256 only, never a suspension bit), and a missing or
+        // not-ready child must veto as uncertainty.
+        let discard_harness = r##"
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync(0, 'utf8');
+function makeRealm() {
+  class EventTargetFake {
+    addEventListener() {}
+    removeEventListener() {}
+  }
+  class NodeFake {}
+  Object.defineProperty(NodeFake.prototype, 'isConnected', {get() { return this._connected !== false; }});
+  Object.defineProperty(NodeFake.prototype, 'textContent', {get() { return this._text || ''; }});
+  class ElementFake extends NodeFake {}
+  ElementFake.prototype.matches = function(selector) {
+    return Array.isArray(this._matches) && this._matches.includes(selector);
+  };
+  ElementFake.prototype.attachShadow = function() { return {}; };
+  Object.defineProperty(ElementFake.prototype, 'shadowRoot', {get() { return this._shadowRoot || null; }});
+  Object.defineProperty(ElementFake.prototype, 'scrollLeft', {get() { return this._scrollLeft || 0; }});
+  Object.defineProperty(ElementFake.prototype, 'scrollTop', {get() { return this._scrollTop || 0; }});
+  class HTMLElementFake extends ElementFake {}
+  Object.defineProperty(HTMLElementFake.prototype, 'isContentEditable', {get() { return false; }});
+  class HTMLInputElementFake extends ElementFake {}
+  class HTMLTextAreaElementFake extends ElementFake {}
+  class HTMLSelectElementFake extends ElementFake {}
+  class HTMLOptionElementFake extends ElementFake {}
+  class HTMLMediaElementFake extends ElementFake {}
+  class HTMLIFrameElementFake extends HTMLElementFake {}
+  class HTMLFrameElementFake extends HTMLElementFake {}
+  class HTMLCanvasElementFake extends HTMLElementFake {}
+  class DocumentFake {}
+  DocumentFake.prototype.createTreeWalker = function(root) {
+    const nodes = root && Array.isArray(root._nodes) ? root._nodes : [];
+    return {_nodes: nodes, _i: 0};
+  };
+  Object.defineProperty(DocumentFake.prototype, 'readyState', {get() { return this._readyState || 'loading'; }});
+  Object.defineProperty(DocumentFake.prototype, 'scrollingElement', {get() { return this._scroller || null; }});
+  Object.defineProperty(DocumentFake.prototype, 'pictureInPictureElement', {get() { return null; }});
+  class TreeWalkerFake {}
+  TreeWalkerFake.prototype.nextNode = function() {
+    return this._i < this._nodes.length ? this._nodes[this._i++] : null;
+  };
+  class HistoryFake {}
+  Object.defineProperty(HistoryFake.prototype, 'length', {get() { return this._length === undefined ? 1 : this._length; }});
+  class PerformanceFake {
+    now() { return this._t || 0; }
+  }
+  const documentFake = {_nodes: [], _readyState: 'loading', _scroller: null, activeElement: null, designMode: ''};
+  const sandbox = {
+    EventTarget: EventTargetFake,
+    Node: NodeFake,
+    Element: ElementFake,
+    HTMLElement: HTMLElementFake,
+    HTMLInputElement: HTMLInputElementFake,
+    HTMLTextAreaElement: HTMLTextAreaElementFake,
+    HTMLSelectElement: HTMLSelectElementFake,
+    HTMLOptionElement: HTMLOptionElementFake,
+    HTMLMediaElement: HTMLMediaElementFake,
+    HTMLIFrameElement: HTMLIFrameElementFake,
+    HTMLFrameElement: HTMLFrameElementFake,
+    HTMLCanvasElement: HTMLCanvasElementFake,
+    Document: DocumentFake,
+    TreeWalker: TreeWalkerFake,
+    History: HistoryFake,
+    Performance: PerformanceFake,
+    document: documentFake,
+    history: {_length: 1},
+    performance: new PerformanceFake(),
+    console: console
+  };
+  const context = vm.createContext(sandbox);
+  vm.runInContext(source, context);
+  const globalObject = vm.runInContext('globalThis', context);
+  return {
+    document: documentFake,
+    globalObject: globalObject,
+    performance: sandbox.performance,
+    report: function() { return globalObject.__zephium_discard_safety_v1__(); },
+    top: function(allowBootstrap) { return globalObject.__zephium_discard_safety_v1__.top(allowBootstrap); }
+  };
+}
+function scroller(left, top) { return {_scrollLeft: left, _scrollTop: top}; }
+function scenario(parentReady, childReady, childLeft, childTop) {
+  const parent = makeRealm();
+  const child = makeRealm();
+  parent.performance._t = 5000;
+  child.performance._t = 5000;
+  parent.document._readyState = parentReady;
+  parent.document._scroller = scroller(0, 0);
+  child.document._readyState = childReady;
+  child.document._scroller = scroller(childLeft, childTop);
+  parent.document._nodes = [{_matches: ['iframe,frame'], contentWindow: child.globalObject}];
+  return parent;
+}
+let parent = scenario('loading', 'complete', 0, 0);
+assert.equal(parent.report() & 1, 0, 'a ready child must not make a loading parent ready');
+assert.equal(parent.top(false), 0, 'the top query must keep the loading parent unready');
+parent = scenario('complete', 'complete', 0, 0);
+assert.equal(parent.report(), 1, 'a ready parent and unscrolled ready child stay discardable');
+assert.equal(parent.top(false), 1);
+parent = scenario('complete', 'complete', 0, 25);
+let mask = parent.report();
+assert.notEqual(mask & 256, 0, 'a vertically scrolled child must veto discard: ' + mask);
+assert.notEqual(mask, 1);
+assert.equal(mask & (16 | 32 | 64 | 1024), 0, 'child scroll must not veto suspension');
+parent = scenario('complete', 'complete', 7, 0);
+assert.notEqual(parent.report() & 256, 0, 'a horizontally scrolled child must veto discard');
+parent = scenario('complete', 'loading', 0, 0);
+mask = parent.report();
+assert.notEqual(mask & 256, 0, 'a not-ready child must veto discard as uncertainty');
+assert.notEqual(mask, 1);
+{
+  const lone = makeRealm();
+  lone.performance._t = 5000;
+  lone.document._readyState = 'complete';
+  lone.document._scroller = scroller(0, 0);
+  lone.document._nodes = [{_matches: ['iframe,frame'], contentWindow: {}}];
+  assert.notEqual(lone.report() & 256, 0, 'a missing child report must veto discard');
+  const bogus = {};
+  Object.defineProperty(bogus, '__zephium_discard_safety_v1__', {get() { throw new Error('unattested'); }});
+  lone.document._nodes = [{_matches: ['iframe,frame'], contentWindow: bogus}];
+  assert.notEqual(lone.report() & 256, 0, 'an unattested child must veto discard');
+}
+console.log('discard bootstrap readiness and child-scroll regression passed');
+"##;
+        let mut child = std::process::Command::new("node")
+            .arg("-e")
+            .arg(discard_harness)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("Node runs the discard bootstrap regression");
+        {
+            use std::io::Write;
+            let mut stdin = child.stdin.take().expect("discard harness stdin");
+            stdin
+                .write_all(DISCARD_SAFETY_BOOTSTRAP_JS.as_bytes())
+                .expect("discard harness receives the bootstrap");
+        }
+        let output = child
+            .wait_with_output()
+            .expect("Node completes the discard bootstrap regression");
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
 
     #[test]

@@ -724,6 +724,13 @@ pub enum Command {
         key: String,
         value: String,
     },
+    /// Atomically switches the performance mode and its discard delay.
+    /// Both settings persist in one store transaction and apply under one
+    /// maintenance pass, so no mixed pair is ever durable or live.
+    SetPerformanceMode {
+        memory: String,
+        after: String,
+    },
     /// Already-revoked global image preference waiting for exact persistence.
     #[cfg(feature = "work-planning")]
     SetWorkScreenshots(crate::work_screenshots::PreferenceChange),

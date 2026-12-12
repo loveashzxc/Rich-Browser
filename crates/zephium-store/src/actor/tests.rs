@@ -1641,6 +1641,40 @@ fn failed_setting_write_is_requeued_and_makes_flush_fail() {
 }
 
 #[test]
+fn atomic_settings_pair_is_written_together() {
+    let mut hub = Hub::in_memory().unwrap();
+    hub.fail_setting_write_for("performance.after");
+    let pair = vec![
+        ("performance.memory".to_owned(), "save-memory".to_owned()),
+        ("performance.after".to_owned(), "10".to_owned()),
+    ];
+    // The second insert fails; the transaction must roll the first back
+    // instead of leaving the new mode with a stale delay.
+    assert!(hub.set_app_settings_atomic(&pair).is_err());
+    assert_eq!(hub.app_setting("performance.memory"), None);
+    assert_eq!(hub.app_setting("performance.after"), None);
+}
+
+#[test]
+fn atomic_settings_flush_as_one_group_through_the_actor() {
+    let hub = Hub::in_memory().unwrap();
+    let store = SqliteStore::spawn(hub).unwrap();
+    assert!(store.set_app_settings_atomic(vec![
+        ("performance.memory".into(), "save-memory".into()),
+        ("performance.after".into(), "10".into()),
+    ]));
+    assert!(store.flush());
+    assert_eq!(
+        store.app_setting("performance.memory").as_deref(),
+        Some("save-memory")
+    );
+    assert_eq!(
+        store.app_setting("performance.after").as_deref(),
+        Some("10")
+    );
+}
+
+#[test]
 fn best_effort_actor_calls_remain_bounded_at_a_full_queue() {
     let (tx, _rx) = mpsc::sync_channel(0);
     let store = std::mem::ManuallyDrop::new(test_store_with_sender(tx));

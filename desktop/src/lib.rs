@@ -2172,6 +2172,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             setting_get,
             search_shortcut_defaults,
             setting_set,
+            performance_mode_set,
             windows_privacy::windows_diagnostics_settings,
             windows_privacy::windows_reputation_managed,
             ui_info,
@@ -5588,6 +5589,31 @@ fn setting_set(
                 .unwrap_or_else(|_| rejected_operation());
         }
         return dispatch_operation(&app, &shell, Command::SetAppSetting { key, value });
+    }
+    rejected_operation()
+}
+
+/// Atomically persists a performance mode and its discard delay in one
+/// store transaction (see `Command::SetPerformanceMode`).
+#[tauri::command]
+#[specta::specta]
+fn performance_mode_set(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    shell: State<'_, Handle>,
+    memory: String,
+    after: String,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "performance_mode_set") {
+        return rejected_operation();
+    }
+    if shutdown_started(&app) {
+        return rejected_operation();
+    }
+    if setting_value_allowed("performance.memory", &memory)
+        && setting_value_allowed("performance.after", &after)
+    {
+        return dispatch_operation(&app, &shell, Command::SetPerformanceMode { memory, after });
     }
     rejected_operation()
 }

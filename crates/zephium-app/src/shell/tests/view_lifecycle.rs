@@ -1251,6 +1251,60 @@ fn performance_preferences_load_durably_and_pressure_restores_preferred_targets(
 }
 
 #[test]
+fn performance_mode_switch_persists_and_applies_the_pair_atomically() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _, _) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    shell.handle(Command::SetPerformanceMode {
+        memory: "save-memory".into(),
+        after: "10".into(),
+    });
+    // Eco preset and its delay land together: no maintenance pass ever
+    // observes the new mode with the old delay or the reverse.
+    assert_eq!(shell.residency.warm_view_limit, 1);
+    assert_eq!(shell.residency.live_view_pressure_limit, 8);
+    assert_eq!(
+        shell.residency.discard_idle_min,
+        std::time::Duration::from_secs(10 * 60)
+    );
+    assert_eq!(
+        shell.residency.dormant_min,
+        std::time::Duration::from_secs(2 * 60)
+    );
+    assert!(!shell.residency.spare_enabled);
+    assert_eq!(
+        store.app_setting("performance.memory").as_deref(),
+        Some("save-memory")
+    );
+    assert_eq!(
+        store.app_setting("performance.after").as_deref(),
+        Some("10")
+    );
+
+    // A rejected atomic admission applies and persists nothing.
+    store
+        .reject_settings
+        .store(true, std::sync::atomic::Ordering::Release);
+    shell.handle(Command::SetPerformanceMode {
+        memory: "keep-ready".into(),
+        after: "60".into(),
+    });
+    assert_eq!(shell.residency.warm_view_limit, 1);
+    assert_eq!(
+        shell.residency.discard_idle_min,
+        std::time::Duration::from_secs(10 * 60)
+    );
+    assert_eq!(
+        store.app_setting("performance.memory").as_deref(),
+        Some("save-memory")
+    );
+    assert_eq!(
+        store.app_setting("performance.after").as_deref(),
+        Some("10")
+    );
+}
+
+#[test]
 fn awake_site_exceptions_cover_subdomains_and_disabling_sleep_cancels_probes() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
@@ -1940,5 +1994,158 @@ fn minimized_work_pane_keeps_the_presented_native_page_awake() {
     assert!(
         dormant.contains(&browse_tab.to_string()),
         "the covered Browse selection is a background page"
+    );
+}
+
+#[test]
+fn watermark_reclaim_caps_total_inflight_probe_and_closing_at_two_across_passes() {
+    let (mut shell, engine, screen) = setup();
+    shell.residency.warm_view_limit = 1;
+    shell.residency.live_view_pressure_limit = 2;
+    shell.residency.discard_probe_timeout = std::time::Duration::from_secs(60);
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "watermark0.example");
+    for index in 1..6 {
+        shell.handle(Command::Open);
+        let id = active_id(&screen);
+        navigate_and_commit(&mut shell, id, &format!("watermark{index}.example"));
+    }
+    shell.handle(Command::Tick);
+    assert_eq!(
+        shell.residency.discard_probes.len(),
+        2,
+        "a watermark pass starts at most two reclaims in flight"
+    );
+    let in_flight: std::collections::HashSet<ItemId> =
+        shell.residency.discard_probes.keys().copied().collect();
+    let probes_started = engine
+        .calls()
+        .iter()
+        .filter(|call| call.starts_with("probe-discard "))
+        .count();
+
+    // Successive maintenance before any acknowledgment spends no fresh
+    // batch allowance: the two probes are still the whole in-flight set.
+    shell.handle(Command::Tick);
+    shell.handle(Command::Tick);
+    assert_eq!(
+        shell
+            .residency
+            .discard_probes
+            .keys()
+            .copied()
+            .collect::<std::collections::HashSet<_>>(),
+        in_flight
+    );
+    assert_eq!(
+        engine
+            .calls()
+            .iter()
+            .filter(|call| call.starts_with("probe-discard "))
+            .count(),
+        probes_started
+    );
+
+    // A Closing entry counts against the same total until it settles.
+    let (closing_id, probe) = first_probing_discard(&shell);
+    shell.handle(Command::Engine(EngineEvent::DiscardSafety {
+        id: closing_id,
+        probe,
+        can_discard: true,
+    }));
+    assert!(matches!(
+        shell.residency.discard_probes.get(&closing_id),
+        Some(PendingDiscardProbe::Closing {
+            probe: pending, ..
+        }) if *pending == probe
+    ));
+    shell.handle(Command::Tick);
+    assert_eq!(shell.residency.discard_probes.len(), 2);
+    assert_eq!(
+        shell
+            .residency
+            .discard_probes
+            .keys()
+            .copied()
+            .collect::<std::collections::HashSet<_>>(),
+        in_flight
+    );
+    assert_eq!(
+        engine
+            .calls()
+            .iter()
+            .filter(|call| call.starts_with("probe-discard "))
+            .count(),
+        probes_started
+    );
+
+    // The acknowledged discard frees exactly one slot; still over the
+    // watermark, the next pass admits exactly one replacement.
+    let profile = shell.profile_of_item(closing_id).unwrap();
+    shell.handle(Command::Engine(EngineEvent::ViewDiscarded {
+        id: closing_id,
+        profile,
+        probe,
+    }));
+    assert!(!shell.items.tab(closing_id).unwrap().has_view());
+    shell.handle(Command::Tick);
+    assert_eq!(shell.residency.discard_probes.len(), 2);
+    assert!(!shell.residency.discard_probes.contains_key(&closing_id));
+    assert_eq!(
+        engine
+            .calls()
+            .iter()
+            .filter(|call| call.starts_with("probe-discard "))
+            .count(),
+        probes_started + 1
+    );
+}
+
+#[test]
+fn watermark_reclaim_starts_only_one_probe_for_one_excess_view() {
+    let (mut shell, engine, screen) = setup();
+    shell.residency.warm_view_limit = 1;
+    shell.residency.live_view_pressure_limit = 5;
+    shell.residency.discard_probe_timeout = std::time::Duration::from_secs(60);
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "excess0.example");
+    for index in 1..6 {
+        shell.handle(Command::Open);
+        let id = active_id(&screen);
+        navigate_and_commit(&mut shell, id, &format!("excess{index}.example"));
+    }
+    assert_eq!(shell.items.view_ids().len(), 6);
+
+    // Six live views over a watermark of five need one reclaim, however
+    // many maintenance passes run before it settles.
+    shell.handle(Command::Tick);
+    shell.handle(Command::Tick);
+    assert_eq!(shell.residency.discard_probes.len(), 1);
+    assert_eq!(
+        engine
+            .calls()
+            .iter()
+            .filter(|call| call.starts_with("probe-discard "))
+            .count(),
+        1
+    );
+
+    let (id, probe) = first_probing_discard(&shell);
+    acknowledge_safe_discard(&mut shell, id, probe);
+    assert!(!shell.items.tab(id).unwrap().has_view());
+    shell.handle(Command::Tick);
+    assert!(
+        shell.residency.discard_probes.is_empty(),
+        "back at the watermark, no further reclaim is started"
+    );
+    assert_eq!(
+        engine
+            .calls()
+            .iter()
+            .filter(|call| call.starts_with("probe-discard "))
+            .count(),
+        1
     );
 }

@@ -14,8 +14,9 @@
     value: option.value,
     label: option.label(),
   }));
-  /** The discard delay each mode carries. Written first, so the mode's own
-   *  write lands last and the pair loads coherently. */
+  /** The discard delay each mode carries. Mode and delay persist as one
+   *  atomic pair, so maintenance never sees the new mode with the old
+   *  delay (or the reverse), even transiently. */
   const MODE_AFTER: Record<string, string> = {
     "save-memory": "10",
     balanced: "30",
@@ -24,21 +25,8 @@
 
   async function setMode(value: string) {
     const after = MODE_AFTER[value];
-    const previousAfter = preferences.value("performance.after");
-    const writesAfter = Boolean(after) && previousAfter !== after;
-    if (writesAfter) {
-      await preferences.set("performance.after", after as string);
-      // set() reports failure through saveFailed(), not a rejection. A
-      // failed delay write keeps the old pair: writing the mode now would
-      // load the new preset with the user's old delay silently overriding it.
-      if (preferences.saveFailed()) return;
-    }
-    await preferences.set("performance.memory", value);
-    if (writesAfter && preferences.saveFailed()) {
-      // The mode did not land; give the user their delay back instead of
-      // leaving the new mode's delay paired with the old mode.
-      await preferences.set("performance.after", previousAfter);
-    }
+    if (!after) return;
+    await preferences.setPerformanceMode(value, after);
   }
 </script>
 

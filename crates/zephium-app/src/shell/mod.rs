@@ -1467,6 +1467,9 @@ impl Shell {
             Command::SetAppSetting { key, value } => {
                 let _ = self.operation_set_app_setting(key, value);
             }
+            Command::SetPerformanceMode { memory, after } => {
+                let _ = self.operation_set_performance_mode(memory, after);
+            }
             #[cfg(feature = "work-planning")]
             Command::SetWorkScreenshots(change) => {
                 let _ = self.operation_set_work_screenshots(change);

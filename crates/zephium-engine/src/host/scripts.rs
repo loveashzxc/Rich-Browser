@@ -41,6 +41,7 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
   var beforeUnload = [];
   var audioContexts = [];
   var captureTracks = [];
+  var peerConnections = [];
   var MAX_TRACKED = 4096;
   // Ordinary article and app pages exceed a few thousand elements. One bounded
   // walk per probe of a hidden page costs milliseconds.
@@ -112,6 +113,8 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
   var getTracks = globalThis.MediaStream && MediaStream.prototype.getTracks;
   var contextState = globalThis.BaseAudioContext &&
       captureGetter(BaseAudioContext.prototype, 'state');
+  var peerConnectionState = globalThis.RTCPeerConnection &&
+      captureGetter(RTCPeerConnection.prototype, 'connectionState');
 
   var elementProto = globalThis.Element && Element.prototype;
   var originalAttachShadow = elementProto && elementProto.attachShadow;
@@ -305,6 +308,14 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
   }
   function endedTrack(track) { return !liveTrack(track); }
   function closedContext(context) { return callGetter(contextState, context) === 'closed'; }
+  // A peer connection that is not closed or failed still carries channel
+  // or media state a reload would lose, even with no capture device and
+  // no media element on the page (pure datachannel calls).
+  function closedPeer(peer) {
+    if (!peerConnectionState) return true;
+    var state = callGetter(peerConnectionState, peer);
+    return state === 'closed' || state === 'failed';
+  }
   function observeStream(stream) {
     try {
       var tracks = apply(getTracks, stream, []);
@@ -353,6 +364,27 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
     wrapAudioConstructor('webkitAudioContext');
   }
 
+  var peerHooks = [];
+  function wrapPeerConstructor(name) {
+    try {
+      var original = globalThis[name];
+      if (typeof original !== 'function') return;
+      var wrapped = new Proxy(original, {
+        construct: function(target, args, newTarget) {
+          var value = construct(target, args, newTarget === wrapped ? target : newTarget);
+          rememberTracked(peerConnections, value, closedPeer);
+          return value;
+        }
+      });
+      globalThis[name] = wrapped;
+      peerHooks.push([name, wrapped]);
+    } catch (_) { uncertain = true; }
+  }
+  wrapPeerConstructor('RTCPeerConnection');
+  if (globalThis.webkitRTCPeerConnection !== globalThis.RTCPeerConnection) {
+    wrapPeerConstructor('webkitRTCPeerConnection');
+  }
+
   function liveTrack(track) {
     return callGetter(trackReadyState, track) === 'live';
   }
@@ -383,6 +415,9 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
       }
       for (var a = 0; a < audioHooks.length; a++) {
         if (globalThis[audioHooks[a][0]] !== audioHooks[a][1]) localUncertain = true;
+      }
+      for (var p = 0; p < peerHooks.length; p++) {
+        if (globalThis[peerHooks[p][0]] !== peerHooks[p][1]) localUncertain = true;
       }
       if (!elementProto || elementProto.attachShadow !== wrappedAttachShadow) {
         localIncomplete = true;
@@ -493,6 +528,7 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
         if (callGetter(contextState, context) === 'running') audioContext = true;
       });
       pruneTracked(captureTracks, endedTrack, function() { capture = true; });
+      pruneTracked(peerConnections, closedPeer, function() { capture = true; });
       // Native playback state cannot tell muted from audible. Playing media
       // in this document that is all muted still vetoes; same-origin
       // subframes fold their own reports in below.
@@ -501,9 +537,11 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
       // like audible media instead of dropping the muted-only verdict.
       if (playing && !media && elements.length > MAX_TRACKED) media = true;
       // Same-origin subframes run this same report in their own realm;
-      // fold their masks in (recursion carries the depth). A subframe that
-      // cannot be asked — cross-origin, still loading, past the caps — is
-      // uncertainty: it vetoes discard but not suspension, which keeps
+      // fold their protection bits in (recursion carries the depth), never
+      // their ready bit: readiness is local to the frame that earned it, so
+      // a ready child cannot make a still-loading parent ready. A subframe
+      // that cannot be asked — cross-origin, still loading, past the caps —
+      // is uncertainty: it vetoes discard but not suspension, which keeps
       // every byte of state and resumes on show. No CDP or site-isolation
       // bypass is involved; cross-origin frames are never entered.
       var frames = collect('iframe,frame');
@@ -524,8 +562,21 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
               subMask < 0 || subMask > 4095 || (subMask & 1) !== 1) {
             localUncertain = true;
           } else {
-            subMaskBits |= subMask;
+            subMaskBits |= subMask & ~1;
           }
+        }
+      }
+      // A subframe report folds into its parent, which has already checked
+      // its own document position (the top query on Windows; native session
+      // restoration on macOS). The child's own position is invisible there,
+      // and a reload would lose it, so a scrolled child document vetoes the
+      // discard. This is reported with the uncertainty bit, which leaves
+      // the suspension filter (playback bits only) untouched.
+      if (level > 0) {
+        var childScroller = callGetter(scrollingElement, document);
+        if (!childScroller || callGetter(scrollLeft, childScroller) !== 0 ||
+            callGetter(scrollTop, childScroller) !== 0) {
+          localUncertain = true;
         }
       }
       // Focus still inside a child frame needs no observed transition.
@@ -540,8 +591,9 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
     // vetoes suspension and discard like audible playback. Native JSON
     // conversion can therefore produce at most four ASCII bytes and never
     // traverses a page-controlled toJSON. Same-origin subframe masks fold
-    // in above; a cross-origin subframe sets the uncertainty bit, so
-    // discard refuses while suspension may still freeze and resume it.
+    // in above without their ready bit; a cross-origin, missing or
+    // not-ready subframe sets the uncertainty bit, so discard refuses
+    // while suspension may still freeze and resume it.
     var at = apply(now, performance, []);
     // Many sites register beforeunload unconditionally. It guards something
     // only once the user has entered input into this document.

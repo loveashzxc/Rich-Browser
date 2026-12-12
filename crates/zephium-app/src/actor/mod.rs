@@ -1314,6 +1314,7 @@ fn tracked_operation_command(command: &Command) -> bool {
             | Command::MediaPlayer { .. }
             | Command::OpenUrl { .. }
             | Command::SetAppSetting { .. }
+            | Command::SetPerformanceMode { .. }
             | Command::Focus(_)
             | Command::DeleteProfile(_)
             | Command::RetryContentPolicy { .. }

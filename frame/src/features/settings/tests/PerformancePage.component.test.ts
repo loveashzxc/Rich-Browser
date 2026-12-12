@@ -17,6 +17,7 @@ vi.mock("$domain/preferences", () => ({
     saving: () => false,
     saveFailed: vi.fn(() => saveState.failed),
     set: vi.fn().mockResolvedValue(undefined),
+    setPerformanceMode: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -35,62 +36,44 @@ test("performance controls dispatch durable settings and normalize awake sites",
   expect(screen.container.textContent).not.toContain("Preview");
 });
 
-test("choosing Eco writes its discard delay before the mode itself", async () => {
+test("choosing Eco atomically writes mode and discard delay in one call", async () => {
+  const baseline = vi.mocked(preferences.setPerformanceMode).mock.calls.length;
+  const setBaseline = vi.mocked(preferences.set).mock.calls.length;
   const screen = await render(PerformancePage);
   await screen.getByText("Balance", { exact: true }).first().click();
   await screen.getByRole("option", { name: "Eco" }).click();
   await vi.waitFor(() =>
-    expect(preferences.set).toHaveBeenCalledWith("performance.memory", "save-memory"),
+    expect(preferences.setPerformanceMode).toHaveBeenCalledWith("save-memory", "10"),
   );
-  const calls = vi.mocked(preferences.set).mock.calls;
-  const afterAt = calls.findIndex(([key, value]) => key === "performance.after" && value === "10");
-  const modeAt = calls.findIndex(
-    ([key, value]) => key === "performance.memory" && value === "save-memory",
-  );
-  expect(afterAt).toBeGreaterThanOrEqual(0);
-  expect(modeAt).toBeGreaterThan(afterAt);
-});
-
-test("a failed discard-delay write keeps the old mode untouched", async () => {
-  saveState.failed = false;
-  const baseline = vi.mocked(preferences.set).mock.calls.length;
-  vi.mocked(preferences.set).mockImplementation(async (key: string) => {
-    if (key === "performance.after") saveState.failed = true;
-  });
-  const screen = await render(PerformancePage);
-  await screen.getByText("Balance", { exact: true }).first().click();
-  await screen.getByRole("option", { name: "Eco" }).click();
-  await vi.waitFor(() => expect(preferences.set).toHaveBeenCalledWith("performance.after", "10"));
-  // Give the mode write every chance to (wrongly) happen, then assert it did not.
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  const modeCalls = vi
+  const modeCalls = vi.mocked(preferences.setPerformanceMode).mock.calls.slice(baseline);
+  expect(modeCalls).toHaveLength(1);
+  // No separate sequential writes for the pair: atomicity is the backend's
+  // single transaction, not frame-side ordering.
+  const pairWrites = vi
     .mocked(preferences.set)
-    .mock.calls.slice(baseline)
-    .filter(([key]) => key === "performance.memory");
-  expect(modeCalls).toHaveLength(0);
-  saveState.failed = false;
-  vi.mocked(preferences.set).mockResolvedValue(undefined);
+    .mock.calls.slice(setBaseline)
+    .filter(([key]) => key === "performance.memory" || key === "performance.after");
+  expect(pairWrites).toHaveLength(0);
 });
 
-test("a failed mode write restores the previous discard delay", async () => {
+test("a failed atomic mode write leaves no partial pair writes", async () => {
   saveState.failed = false;
-  const baseline = vi.mocked(preferences.set).mock.calls.length;
-  vi.mocked(preferences.set).mockImplementation(async (key: string) => {
-    saveState.failed = key === "performance.memory";
+  const setBaseline = vi.mocked(preferences.set).mock.calls.length;
+  vi.mocked(preferences.setPerformanceMode).mockImplementation(async () => {
+    saveState.failed = true;
   });
   const screen = await render(PerformancePage);
   await screen.getByText("Balance", { exact: true }).first().click();
   await screen.getByRole("option", { name: "Eco" }).click();
-  await vi.waitFor(() => expect(preferences.set).toHaveBeenCalledWith("performance.after", "15"));
-  const calls = vi.mocked(preferences.set).mock.calls.slice(baseline);
-  const rollbackAt = calls.findIndex(
-    ([key, value]) => key === "performance.after" && value === "15",
+  await vi.waitFor(() =>
+    expect(preferences.setPerformanceMode).toHaveBeenCalledWith("save-memory", "10"),
   );
-  const modeAt = calls.findIndex(
-    ([key, value]) => key === "performance.memory" && value === "save-memory",
-  );
-  expect(modeAt).toBeGreaterThanOrEqual(0);
-  expect(rollbackAt).toBeGreaterThan(modeAt);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const pairWrites = vi
+    .mocked(preferences.set)
+    .mock.calls.slice(setBaseline)
+    .filter(([key]) => key === "performance.memory" || key === "performance.after");
+  expect(pairWrites).toHaveLength(0);
   saveState.failed = false;
-  vi.mocked(preferences.set).mockResolvedValue(undefined);
+  vi.mocked(preferences.setPerformanceMode).mockResolvedValue(undefined);
 });

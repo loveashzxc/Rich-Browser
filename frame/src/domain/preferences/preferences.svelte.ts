@@ -259,6 +259,67 @@ export async function set(key: PreferenceKey, next: string) {
   }
 }
 
+/** Switches the performance mode and its discard delay as one atomic
+ *  store transaction: the pair can never persist (or apply) mixed, and a
+ *  failed write leaves both previous values untouched. Readback of both
+ *  keys gates the local apply, exactly like `set`. */
+export async function setPerformanceMode(memory: string, after: string) {
+  if (!initialized) {
+    failed = true;
+    return;
+  }
+  if (pending !== null) return;
+  if (values["performance.memory"] === memory && values["performance.after"] === after) return;
+  const generation = epoch;
+  const signal = lifetime?.signal;
+  pending = "performance.memory";
+  failed = false;
+  try {
+    const result = await settle(commands.performanceModeSet(memory, after), 5000, signal);
+    if (result.outcome === "failed" || result.outcome === "rejected")
+      throw new Error("not processed");
+    let observed = false;
+    const deadline = performance.now() + 1500;
+    while (generation === epoch && !signal?.aborted) {
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) break;
+      const memoryVersion = versions["performance.memory"];
+      const afterVersion = versions["performance.after"];
+      const storedMemory = await observe(
+        commands.settingGet("performance.memory"),
+        remaining,
+        signal,
+      );
+      if (generation !== epoch || signal?.aborted) return;
+      if (storedMemory.state === "timeout" || storedMemory.state === "aborted") break;
+      const storedAfter = await observe(
+        commands.settingGet("performance.after"),
+        remaining,
+        signal,
+      );
+      if (generation !== epoch || signal?.aborted) return;
+      if (storedAfter.state === "timeout" || storedAfter.state === "aborted") break;
+      if (
+        storedMemory.state === "received" &&
+        storedAfter.state === "received" &&
+        storedMemory.value === memory &&
+        storedAfter.value === after
+      ) {
+        observed = true;
+        if (versions["performance.memory"] === memoryVersion) apply("performance.memory", memory);
+        if (versions["performance.after"] === afterVersion) apply("performance.after", after);
+        break;
+      }
+      await pause(Math.min(100, Math.max(0, deadline - performance.now())), signal);
+    }
+    if (!observed) throw new Error("readback unavailable");
+  } catch {
+    if (generation === epoch) failed = true;
+  } finally {
+    if (generation === epoch) pending = null;
+  }
+}
+
 /** Every preference back to how Zephium ships, one validated write at a
  *  time. False when any of them did not land. */
 export async function resetAll(): Promise<boolean> {
