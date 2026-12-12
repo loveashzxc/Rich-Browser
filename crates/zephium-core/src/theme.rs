@@ -31,9 +31,10 @@ pub const CUSTOM: &str = "custom";
 pub const DEFAULT_CONTRAST: u8 = 50;
 pub const MAX_CUSTOM_BYTES: usize = 320;
 
-/// The graphite window ground native has always painted, kept exact.
-const GRAPHITE_CHROME_LIGHT: Rgb = [230, 230, 233];
-const GRAPHITE_CHROME_DARK: Rgb = [31, 31, 34];
+/// The default window ground native paints, kept exact against the frame's
+/// chrome rung.
+const GRAPHITE_CHROME_LIGHT: Rgb = [236, 234, 231];
+const GRAPHITE_CHROME_DARK: Rgb = [36, 36, 40];
 
 /// How far the chrome rung sits from the ground toward the text, at the
 /// default contrast. Mirrors `--color-chrome` in `styles/axes/palette.css`.
@@ -56,8 +57,8 @@ pub const PRESETS: &[Preset] = &[
     Preset {
         id: "zephium",
         name: "Zephium",
-        light: seeds(0xf1f1f3, 0x1c1c1f, 0x222226),
-        dark: seeds(0x1a1a1d, 0xf4f4f6, 0xededf0),
+        light: seeds(0xf7f6f4, 0x252529, 0xa94229),
+        dark: seeds(0x1e1e22, 0xf2f1f0, 0xff9e7c),
     },
     Preset {
         id: "paper",
@@ -417,19 +418,19 @@ mod tests {
 
     #[test]
     fn the_default_ground_is_unchanged_graphite() {
-        assert_eq!(chrome("zephium", None, D, false, false), [31, 31, 34]);
-        assert_eq!(chrome("zephium", None, D, false, true), [230, 230, 233]);
+        assert_eq!(chrome("zephium", None, D, false, false), [36, 36, 40]);
+        assert_eq!(chrome("zephium", None, D, false, true), [236, 234, 231]);
         assert_eq!(
             chrome("custom", Some("not json"), D, false, true),
-            [230, 230, 233]
+            [236, 234, 231]
         );
         assert!(is_default("zephium", None, D, false));
         assert!(!is_default("zephium", None, D, true));
         assert!(!is_default("zephium", None, 70, false));
         assert!(!is_default("custom", Some(NORD), D, false));
-        // Derived from Zephium's own seeds it lands where graphite is.
+        // Derived from Zephium's own seeds it lands near the default ground.
         let derived = chrome("zephium", None, D, true, false);
-        assert!(derived[0].abs_diff(31) <= 5, "{derived:?}");
+        assert!(derived[0].abs_diff(36) <= 5, "{derived:?}");
     }
 
     #[test]
@@ -467,7 +468,7 @@ mod tests {
         let json: serde_json::Value = serde_json::from_str(&presets_json()).unwrap();
         assert_eq!(json.as_array().unwrap().len(), PRESETS.len());
         assert_eq!(json[0]["id"], "zephium");
-        assert_eq!(json[0]["ground"]["dark"], "#1f1f22");
+        assert_eq!(json[0]["ground"]["dark"], "#242428");
         assert_eq!(json[4]["dark"]["accent"], "#88c0d0");
     }
 }

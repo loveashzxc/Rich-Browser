@@ -1,19 +1,19 @@
 [
   {
     "dark": {
-      "accent": "#ededf0",
-      "bg": "#1a1a1d",
-      "fg": "#f4f4f6"
+      "accent": "#ff9e7c",
+      "bg": "#1e1e22",
+      "fg": "#f2f1f0"
     },
     "ground": {
-      "dark": "#1f1f22",
-      "light": "#e6e6e9"
+      "dark": "#242428",
+      "light": "#eceae7"
     },
     "id": "zephium",
     "light": {
-      "accent": "#222226",
-      "bg": "#f1f1f3",
-      "fg": "#1c1c1f"
+      "accent": "#a94229",
+      "bg": "#f7f6f4",
+      "fg": "#252529"
     },
     "name": "Zephium"
   },

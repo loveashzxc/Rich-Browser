@@ -32,59 +32,59 @@
     --color-menu: color-mix(in srgb, var(--color-float) var(--wash-raised), transparent);
     --color-menu-separator: color-mix(in srgb, var(--seed-fg) 10%, transparent);
     --color-fill: color-mix(in srgb, var(--seed-fg) 5%, transparent);
-    --color-fill-hover: color-mix(in srgb, var(--seed-fg) 8%, transparent);
-    --color-fill-active: color-mix(in srgb, var(--seed-fg) calc(12% * var(--seed-k)), transparent);
-    --color-fill-pressed: color-mix(in srgb, var(--seed-fg) 16%, transparent);
-    --color-fill-strong: color-mix(in srgb, var(--seed-fg) 22%, transparent);
+    --color-fill-hover: color-mix(in srgb, var(--seed-fg) 7%, transparent);
+    --color-fill-active: color-mix(in srgb, var(--seed-fg) calc(11% * var(--seed-k)), transparent);
+    --color-fill-pressed: color-mix(in srgb, var(--seed-fg) 11%, transparent);
+    --color-fill-strong: color-mix(in srgb, var(--seed-fg) 11%, transparent);
     --color-card: color-mix(in srgb, var(--seed-fg) calc(5% * var(--seed-k)), transparent);
     --color-tile: color-mix(in srgb, var(--seed-fg) 6%, transparent);
     --color-tile-hover: color-mix(in srgb, var(--seed-fg) 10%, transparent);
-    --color-address: color-mix(in srgb, var(--seed-fg) 6.5%, transparent);
-    --color-address-hover: color-mix(in srgb, var(--seed-fg) 9.5%, transparent);
-    --color-border: color-mix(in srgb, var(--seed-fg) calc(7% * var(--seed-k)), transparent);
+    --color-address: color-mix(in srgb, var(--seed-fg) 7%, transparent);
+    --color-address-hover: color-mix(in srgb, var(--seed-fg) 11%, transparent);
+    --color-border: color-mix(in srgb, var(--seed-fg) calc(12% * var(--seed-k)), transparent);
     --color-border-strong: color-mix(
       in srgb,
-      var(--seed-fg) calc(13% * var(--seed-k)),
+      var(--seed-fg) calc(12% * var(--seed-k)),
       transparent
     );
-    --row-hover: color-mix(in srgb, var(--seed-fg) 4%, transparent);
-    --row-active: color-mix(in srgb, var(--seed-fg) calc(7.5% * var(--seed-k)), transparent);
-    --row-pressed: color-mix(in srgb, var(--seed-fg) 10%, transparent);
-    --row-rim: inset 0 0 0 1px color-mix(in srgb, var(--seed-fg) 6%, transparent);
-    --segment-thumb: var(--row-active);
+    --row-hover: color-mix(in srgb, var(--seed-fg) 7%, transparent);
+    --row-active: color-mix(in srgb, var(--seed-fg) calc(11% * var(--seed-k)), transparent);
+    --row-pressed: color-mix(in srgb, var(--seed-fg) 11%, transparent);
+    --row-rim: inset 0 0 0 1px color-mix(in srgb, var(--seed-fg) 12%, transparent);
+    --segment-thumb: var(--color-raised);
     --shadow-segment-thumb: var(--row-rim);
-    --segment-thumb-card: var(--row-active);
+    --segment-thumb-card: var(--color-raised);
     --shadow-segment-thumb-card: var(--row-rim);
     --scroll-thumb: color-mix(in srgb, var(--seed-fg) 16%, transparent);
     --scroll-thumb-hover: color-mix(in srgb, var(--seed-fg) 28%, transparent);
     --color-text: var(--seed-fg);
     --color-label-secondary: color-mix(in oklab, var(--seed-fg) 88.7%, var(--seed-bg));
-    --color-muted: color-mix(in srgb, var(--seed-fg) calc(48% + 20% * var(--seed-k)), transparent);
-    --color-faint: color-mix(in srgb, var(--seed-fg) calc(20% + 24% * var(--seed-k)), transparent);
-    --color-control: color-mix(in srgb, var(--seed-fg) 9%, transparent);
-    --color-control-hover: color-mix(in srgb, var(--seed-fg) 13%, transparent);
-    --color-control-pressed: color-mix(in srgb, var(--seed-fg) 17%, transparent);
+    --color-muted: color-mix(in srgb, var(--seed-fg) calc(46% + 20% * var(--seed-k)), transparent);
+    --color-faint: color-mix(in srgb, var(--seed-fg) calc(30% + 24% * var(--seed-k)), transparent);
+    --color-control: color-mix(in srgb, var(--seed-fg) 7%, transparent);
+    --color-control-hover: color-mix(in srgb, var(--seed-fg) 7%, transparent);
+    --color-control-pressed: color-mix(in srgb, var(--seed-fg) 11%, transparent);
     --color-on-control: var(--seed-fg);
     --color-on-control-strong: var(--seed-fg);
-    --color-field: color-mix(in srgb, var(--seed-fg) 9%, transparent);
-    --color-field-hover: color-mix(in srgb, var(--seed-fg) 12%, transparent);
-    --color-field-ring: color-mix(in srgb, var(--seed-fg) 16%, transparent);
+    --color-field: color-mix(in srgb, var(--seed-fg) 7%, transparent);
+    --color-field-hover: color-mix(in srgb, var(--seed-fg) 7%, transparent);
+    --color-field-ring: var(--seed-accent);
     --color-raise: color-mix(in srgb, var(--seed-fg) 8%, transparent);
     --color-raise-active: color-mix(in srgb, var(--seed-fg) 12%, transparent);
-    --color-thumb: color-mix(in oklab, var(--seed-fg) 94%, var(--seed-bg));
-    --color-track: color-mix(in srgb, var(--seed-fg) 14%, transparent);
+    --color-thumb: #fff;
+    --color-track: color-mix(in srgb, var(--seed-fg) 11%, transparent);
     --color-lit: color-mix(in oklab, var(--seed-fg) 97%, var(--seed-bg));
     --color-lit-hover: color-mix(in oklab, var(--seed-fg) 60%, #fff);
     --color-on-lit: color-mix(in oklab, var(--seed-bg) 85%, #000);
     --color-lit-soft: color-mix(in srgb, var(--color-lit) 16%, transparent);
-    --color-ring: color-mix(in srgb, var(--seed-fg) 50%, transparent);
+    --color-ring: var(--seed-accent);
 
     /* The theme's accent, which a quick tint (tint.css) still replaces. */
     --color-accent: var(--seed-accent);
     --color-accent-hover: color-mix(in oklab, var(--seed-accent) 84%, #fff);
     --color-on-accent: var(--seed-on-accent);
     --color-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
-    --color-track-on: color-mix(in oklab, var(--seed-accent) 64%, var(--seed-bg));
+    --color-track-on: var(--seed-accent);
     --favicon-plate: color-mix(in srgb, var(--seed-fg) 88%, transparent);
   }
 
@@ -102,10 +102,10 @@
     --color-float: color-mix(in oklab, #fff calc(70% + 20% * var(--seed-k)), var(--seed-bg));
     --color-menu-separator: color-mix(in srgb, var(--seed-fg) 9%, transparent);
     --color-fill: color-mix(in srgb, var(--seed-fg) 5%, transparent);
-    --color-fill-hover: color-mix(in srgb, var(--seed-fg) 8%, transparent);
-    --color-fill-active: color-mix(in srgb, var(--seed-fg) calc(7.5% * var(--seed-k)), transparent);
+    --color-fill-hover: color-mix(in srgb, var(--seed-fg) 7%, transparent);
+    --color-fill-active: color-mix(in srgb, var(--seed-fg) calc(11% * var(--seed-k)), transparent);
     --color-fill-pressed: color-mix(in srgb, var(--seed-fg) 11%, transparent);
-    --color-fill-strong: color-mix(in srgb, var(--seed-fg) 16%, transparent);
+    --color-fill-strong: color-mix(in srgb, var(--seed-fg) 11%, transparent);
     --color-card: color-mix(in srgb, var(--color-surface) 92%, transparent);
     --color-tile: color-mix(in srgb, var(--seed-fg) 4.5%, transparent);
     --color-tile-hover: color-mix(in srgb, var(--seed-fg) 7%, transparent);
@@ -114,21 +114,21 @@
     --shadow-card:
       0 0 0 0.5px color-mix(in srgb, var(--seed-fg) calc(7% * var(--seed-k)), transparent),
       0 1px 1.5px color-mix(in srgb, var(--seed-fg) 3%, transparent);
-    --color-border: color-mix(in srgb, var(--seed-fg) calc(7% * var(--seed-k)), transparent);
+    --color-border: color-mix(in srgb, var(--seed-fg) calc(12% * var(--seed-k)), transparent);
     --color-border-strong: color-mix(
       in srgb,
-      var(--seed-fg) calc(13% * var(--seed-k)),
+      var(--seed-fg) calc(12% * var(--seed-k)),
       transparent
     );
-    --row-hover-ink: color-mix(in srgb, var(--seed-fg) 4%, transparent);
-    --row-active-ink: color-mix(in srgb, var(--seed-fg) calc(7.5% * var(--seed-k)), transparent);
-    --row-pressed-ink: color-mix(in srgb, var(--seed-fg) 10%, transparent);
-    --row-rim-ink: inset 0 0 0 1px color-mix(in srgb, var(--seed-fg) 3%, transparent);
+    --row-hover-ink: color-mix(in srgb, var(--seed-fg) 7%, transparent);
+    --row-active-ink: color-mix(in srgb, var(--seed-fg) calc(11% * var(--seed-k)), transparent);
+    --row-pressed-ink: color-mix(in srgb, var(--seed-fg) 11%, transparent);
+    --row-rim-ink: inset 0 0 0 1px color-mix(in srgb, var(--seed-fg) 12%, transparent);
     --row-hover: var(--row-hover-ink);
     --row-active: var(--row-active-ink);
     --row-pressed: var(--row-pressed-ink);
     --row-rim: var(--row-rim-ink);
-    --segment-thumb: rgb(255 255 255 / 42%);
+    --segment-thumb: var(--color-float);
     --shadow-segment-thumb:
       0 0 0 0.5px color-mix(in srgb, var(--seed-fg) 5%, transparent),
       0 1px 2px color-mix(in srgb, var(--seed-fg) 5%, transparent);
@@ -138,24 +138,24 @@
       0 1px 3px color-mix(in srgb, var(--seed-fg) 10%, transparent);
     --scroll-thumb: color-mix(in srgb, var(--seed-fg) 20%, transparent);
     --scroll-thumb-hover: color-mix(in srgb, var(--seed-fg) 34%, transparent);
-    --color-label-secondary: color-mix(in oklab, var(--seed-fg) 69%, var(--seed-bg));
-    --color-muted: color-mix(in srgb, var(--seed-fg) calc(42% + 20% * var(--seed-k)), transparent);
-    --color-faint: color-mix(in srgb, var(--seed-fg) calc(18% + 24% * var(--seed-k)), transparent);
+    --color-label-secondary: color-mix(in srgb, var(--seed-fg) 76%, transparent);
+    --color-muted: color-mix(in srgb, var(--seed-fg) calc(46% + 20% * var(--seed-k)), transparent);
+    --color-faint: color-mix(in srgb, var(--seed-fg) calc(30% + 24% * var(--seed-k)), transparent);
     --color-control: var(--color-float);
     --color-control-hover: color-mix(in oklab, var(--seed-fg) 2.5%, var(--color-float));
     --color-control-pressed: color-mix(in oklab, var(--seed-fg) 6%, var(--color-float));
-    --color-field: color-mix(in srgb, var(--seed-fg) 6%, transparent);
-    --color-field-hover: color-mix(in srgb, var(--seed-fg) 9%, transparent);
-    --color-field-ring: color-mix(in srgb, var(--seed-fg) 14%, transparent);
+    --color-field: color-mix(in srgb, var(--seed-fg) 7%, transparent);
+    --color-field-hover: color-mix(in srgb, var(--seed-fg) 7%, transparent);
+    --color-field-ring: var(--seed-accent);
     --color-raise: color-mix(in srgb, var(--seed-fg) 7%, transparent);
     --color-raise-active: color-mix(in srgb, var(--seed-fg) 10%, transparent);
     --color-thumb: #fff;
-    --color-track: color-mix(in oklab, var(--seed-fg) calc(10.8% * var(--seed-k)), var(--seed-bg));
+    --color-track: color-mix(in srgb, var(--seed-fg) 11%, transparent);
     --color-lit: color-mix(in oklab, var(--seed-fg) 96%, var(--seed-bg));
     --color-lit-hover: color-mix(in oklab, var(--seed-fg) 88%, var(--seed-bg));
     --color-on-lit: var(--color-float);
     --color-lit-soft: color-mix(in srgb, var(--color-lit) 12%, transparent);
-    --color-ring: color-mix(in srgb, var(--seed-fg) 40%, transparent);
+    --color-ring: var(--seed-accent);
     --color-product-plate: var(--color-float);
     --shadow-control:
       0 0.5px 1.5px color-mix(in srgb, var(--seed-fg) 10%, transparent),

@@ -50,7 +50,7 @@
   }
 
   .ui-list-row:disabled {
-    opacity: 0.45;
+    opacity: 0.34;
   }
 
   .ui-list-row:hover:not(:disabled) {

@@ -145,7 +145,7 @@ pub fn themed_ground(light: bool) -> Option<[u8; 3]> {
 
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 pub fn ground(light: bool) -> [u8; 3] {
-    themed_ground(light).unwrap_or(if light { [230, 230, 233] } else { [31, 31, 34] })
+    themed_ground(light).unwrap_or(if light { [236, 234, 231] } else { [36, 36, 40] })
 }
 
 /// The ground laid over the material, as RGBA, or nothing at the untinted
@@ -424,7 +424,7 @@ mod tests {
         assert!(theme_changed("ui.window-tint", "0"));
         assert!(theme_changed("ui.theme-contrast", "50"));
         assert!(!theme_changed("ui.accent", "sky"));
-        assert_eq!(ground(false), [31, 31, 34]);
+        assert_eq!(ground(false), [36, 36, 40]);
         assert_eq!(tint(false), None);
         assert!(theme_changed("ui.theme", "nord"));
         assert!(theme_changed("ui.window-tint", "100"));

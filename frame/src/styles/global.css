@@ -128,10 +128,10 @@ button {
 }
 
 /* Pointer focus is shown by the control's own state. Only keyboard focus
-   draws a ring, and it is neutral. */
+   draws a ring, drawn inside the control in the key colour. */
 :where(button, [role="button"], [role="separator"], [role="option"]):focus-visible {
   outline: 2px solid var(--color-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 input:focus-visible,
@@ -235,20 +235,20 @@ kbd {
 /* Native material samples arbitrary content. Keep text stronger than on solid
    surfaces, with hierarchy carried by shape and weight rather than opacity. */
 :root[data-material="liquid_glass"] :is(.browser-sidebar, [data-glass-text]) {
-  --color-muted: rgb(244 244 246 / 0.78);
-  --color-faint: rgb(244 244 246 / 0.55);
+  --color-muted: rgb(242 241 240 / 0.78);
+  --color-faint: rgb(242 241 240 / 0.55);
 }
 :root[data-material="liquid_glass"][data-theme="light"] :is(.browser-sidebar, [data-glass-text]) {
-  --color-muted: rgb(27 28 33 / 0.72);
-  --color-faint: rgb(27 28 33 / 0.55);
+  --color-muted: rgb(37 37 41 / 0.72);
+  --color-faint: rgb(37 37 41 / 0.55);
 }
 
 /* A light sidebar reads in ink a step back from black, as the platform's own
    sidebars do, and everything lit in it is lifted rather than inked, so the
    current tab, the field, the kept sites and the profile share one tone. */
 :root[data-theme="light"] .browser-sidebar {
-  --color-text: rgb(28 28 31 / 0.9);
-  --color-label-secondary: rgb(28 28 31 / 0.76);
+  --color-text: rgb(37 37 41 / 0.9);
+  --color-label-secondary: rgb(37 37 41 / 0.76);
   --color-fill: rgb(255 255 255 / 0.14);
   --color-tile: var(--lift);
   --color-tile-hover: var(--lift-pressed);
@@ -257,7 +257,7 @@ kbd {
   --row-pressed: var(--lift-pressed);
   --row-rim: var(--lift-rim);
   --sidebar-row-weight-current: 500;
-  --color-row-current: rgb(28 28 31 / 0.84);
+  --color-row-current: rgb(37 37 41 / 0.84);
 }
 
 /* Menus opening from the column float on their own white material, where a

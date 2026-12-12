@@ -23,7 +23,7 @@
 .chrome-button:active:not(:disabled),
 .window-button:active:not(:disabled),
 .icon-button:active:not(:disabled) {
-  transform: scale(0.94);
+  transform: scale(0.95);
   transition-duration: var(--motion-fast), var(--motion-fast), var(--motion-fast);
 }
 
@@ -34,7 +34,7 @@
 }
 
 .press:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.95);
   transition-duration: var(--motion-fast), var(--motion-fast);
 }
 
@@ -80,7 +80,7 @@
 .icon-button:disabled {
   cursor: default;
   color: var(--color-faint);
-  opacity: 0.45;
+  opacity: 0.34;
 }
 
 .icon-button:disabled:hover {

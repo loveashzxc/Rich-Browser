@@ -26,15 +26,15 @@
 }
 
 :root[data-material="vibrancy"] {
-  --wash-raised: 56%;
-  --wash-launcher: 56%;
+  --wash-raised: 86%;
+  --wash-launcher: 86%;
 }
 
 /* Liquid Glass tints and lenses on its own, so it needs less from us than
    plain vibrancy or the interface reads muddy through both layers. */
 :root[data-material="liquid_glass"] {
-  --wash-raised: 50%;
-  --wash-launcher: 48%;
+  --wash-raised: 86%;
+  --wash-launcher: 86%;
 }
 
 /* Let the native acrylic carry the depth; a light theme wash preserves text
@@ -42,10 +42,10 @@
 :root[data-material="acrylic"] {
   --wash-window: 28%;
   --material-window-ground: color-mix(in srgb, var(--color-chrome) var(--wash-window), transparent);
-  --wash-raised: 56%;
+  --wash-raised: 74%;
 
   /* Light enough that the launcher reads as the acrylic it is, not a slab. */
-  --wash-launcher: 64%;
+  --wash-launcher: 74%;
 }
 
 /* Windows 11's dark acrylic is a light grey haze on its own; the dark theme
@@ -60,6 +60,13 @@
 :root[data-material="mica_alt"] {
   --wash-window: 20%;
   --material-window-ground: color-mix(in srgb, var(--color-chrome) var(--wash-window), transparent);
-  --wash-raised: 70%;
+  --wash-raised: 86%;
   --wash-launcher: 86%;
+}
+
+/* No material at all: every wash is opaque, which is the tier the system
+   must survive alone. */
+:root[data-material="none"] {
+  --wash-raised: 100%;
+  --wash-launcher: 100%;
 }

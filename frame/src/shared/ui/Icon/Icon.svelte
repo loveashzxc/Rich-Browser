@@ -42,7 +42,7 @@
     label?: string;
   };
 
-  let { icon, size = 16, strokeWidth = 1.7, class: className, style, label }: Props = $props();
+  let { icon, size = 16, strokeWidth = 1.5, class: className, style, label }: Props = $props();
 
   // Drawn as markup rather than through the library's imperative renderer, which
   // rebuilt each icon with innerHTML on mount and never redrew when `icon`

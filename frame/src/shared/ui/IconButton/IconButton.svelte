@@ -135,7 +135,7 @@
   .icon-button[data-variant="glass"]:active:not(:disabled) {
     background: var(--color-control-pressed);
     transform: none;
-    scale: 0.96;
+    scale: 0.95;
     transition-duration: var(--motion-fast);
   }
 

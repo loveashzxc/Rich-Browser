@@ -180,11 +180,11 @@ test("settings is a page in the stage, not a card over it", async () => {
   // The rail stands on the window's chrome ground, lighter than the page
   // colour the content is painted with — the vertical column's own ground.
   const rail = screen.container.querySelector<HTMLElement>(".settings-stage-nav")!;
-  expect(getComputedStyle(rail).backgroundColor).toBe("rgb(31, 31, 34)");
+  expect(getComputedStyle(rail).backgroundColor).toBe("rgb(36, 36, 40)");
   expect(
     getComputedStyle(screen.container.querySelector<HTMLElement>(".settings-shell")!)
       .backgroundColor,
-  ).toBe("rgb(26, 26, 29)");
+  ).toBe("rgb(30, 30, 34)");
   internal.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(screen.container.querySelector(".internal-stage")).not.toBeNull();

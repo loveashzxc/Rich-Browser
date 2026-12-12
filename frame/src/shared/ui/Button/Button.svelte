@@ -54,15 +54,15 @@
 
   .ui-button:focus-visible {
     outline: 2px solid var(--color-ring);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 
   .ui-button:disabled {
-    opacity: 0.5;
+    opacity: 0.34;
   }
 
   .ui-button:active:not(:disabled) {
-    scale: 0.97;
+    scale: 0.95;
     transition-duration: var(--motion-fast);
   }
 

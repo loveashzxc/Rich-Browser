@@ -11,11 +11,11 @@
      every state and each rung has to be separable at a glance: the old ladder
      spanned five names across four points of L* and read as one flat field.
      A card has to lift off its page without either of them going black. */
-  --color-canvas: #1a1a1d;
-  --color-page: #1a1a1d;
-  --color-chrome: #1f1f22;
-  --color-surface: #26262a;
-  --color-raised: #2c2c30;
+  --color-canvas: #242428;
+  --color-page: #1e1e22;
+  --color-chrome: #242428;
+  --color-surface: #2e2e33;
+  --color-raised: #2e2e33;
 
   /* The menu's own ground, and deliberately not the raised rung. Glass is only
      visible as the difference between the sheet and what is under it, so a
@@ -23,7 +23,7 @@
      matter how low the alpha goes — there is nothing to see through to. This
      rung sits well above the page so the sheet stays legible while most of
      what is behind it comes through. */
-  --color-float: #3d3d44;
+  --color-float: #2e2e33;
   --color-menu: color-mix(in srgb, var(--color-float) var(--wash-raised), transparent);
 
   /* The menu layer. Rows here are taller than anywhere else in the product:
@@ -37,7 +37,7 @@
   --menu-row: 34px;
   --menu-item-inset: 8px;
   --menu-gutter: 16px;
-  --color-menu-separator: rgb(255 255 255 / 0.1);
+  --color-menu-separator: rgb(242 241 240 / 0.12);
 
   /* One wash recipe, four native tiers. The alphas are the only thing a
      material changes; every surface below composes against them, so Liquid
@@ -45,23 +45,23 @@
      100% is the opaque tier, which is the one the system must survive alone.
      Neither the chrome nor the page has a wash: the chrome is the native
      material and nothing else, and the page is solid. See global.css. */
-  --wash-raised: 62%;
-  --wash-launcher: 100%;
+  --wash-raised: 86%;
+  --wash-launcher: 86%;
 
-  --color-fill: rgb(255 255 255 / 0.05);
-  --color-fill-hover: rgb(255 255 255 / 0.08);
-  --color-fill-active: var(--white-a12);
-  --color-fill-pressed: rgb(255 255 255 / 0.16);
-  --color-fill-strong: rgb(255 255 255 / 0.22);
-  --color-card: rgb(255 255 255 / 0.05);
+  --color-fill: rgb(242 241 240 / 0.05);
+  --color-fill-hover: rgb(242 241 240 / 0.07);
+  --color-fill-active: rgb(242 241 240 / 0.11);
+  --color-fill-pressed: rgb(242 241 240 / 0.11);
+  --color-fill-strong: rgb(242 241 240 / 0.11);
+  --color-card: rgb(242 241 240 / 0.05);
 
   /* What sits on the glass itself: a kept site's tile, the tool case and the
      address field. Its own rung, because a page's card is set on a solid page
      and these are set on a material that changes with the desktop. */
-  --color-tile: rgb(255 255 255 / 0.06);
-  --color-tile-hover: rgb(255 255 255 / 0.1);
-  --color-address: rgb(255 255 255 / 0.065);
-  --color-address-hover: rgb(255 255 255 / 0.095);
+  --color-tile: rgb(242 241 240 / 0.06);
+  --color-tile-hover: rgb(242 241 240 / 0.1);
+  --color-address: rgb(242 241 240 / 0.07);
+  --color-address-hover: rgb(242 241 240 / 0.11);
   --shadow-tile: none;
 
   /* A grouped card's edge. On a dark page the luminance step is the edge; on
@@ -69,34 +69,34 @@
   --shadow-card: none;
 
   --newtab-image-dim: rgb(0 0 0 / 35%);
-  --color-border: rgb(255 255 255 / 0.07);
-  --color-border-strong: rgb(255 255 255 / 0.13);
+  --color-border: rgb(242 241 240 / 0.12);
+  --color-border-strong: rgb(242 241 240 / 0.12);
 
   /* Sidebar rows. Hover is a whisper and the active row is a real plate, so
      the two can never be confused. The generic fills stay where they are:
      an icon button needs a heavier hover than a 34px row does. */
-  --row-hover: rgb(255 255 255 / 0.04);
-  --row-active: rgb(255 255 255 / 0.075);
-  --row-pressed: rgb(255 255 255 / 0.1);
-  --row-rim: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  --row-hover: rgb(242 241 240 / 0.07);
+  --row-active: rgb(242 241 240 / 0.11);
+  --row-pressed: rgb(242 241 240 / 0.11);
+  --row-rim: inset 0 0 0 1px rgb(242 241 240 / 0.12);
 
   /* A segmented control's thumb is a thing that moves, not a selected row,
      so it lifts the way the platform's does: in dark the row's own plate, in
      light a frosted white capsule. */
-  --segment-thumb: var(--row-active);
+  --segment-thumb: var(--color-raised);
   --shadow-segment-thumb: var(--row-rim);
-  --segment-thumb-card: var(--row-active);
+  --segment-thumb-card: var(--color-raised);
   --shadow-segment-thumb-card: var(--row-rim);
 
   /* The scroll thumb, which is the whole scrollbar: there is no track, no
      buttons and no gutter shading anywhere in this product. */
-  --scroll-thumb: rgb(255 255 255 / 0.16);
-  --scroll-thumb-hover: rgb(255 255 255 / 0.28);
+  --scroll-thumb: rgb(242 241 240 / 0.16);
+  --scroll-thumb-hover: rgb(242 241 240 / 0.28);
 
-  --color-text: #f4f4f6;
-  --color-label-secondary: #d8d8db;
-  --color-muted: rgb(244 244 246 / 0.68);
-  --color-faint: rgb(244 244 246 / 0.44);
+  --color-text: #f2f1f0;
+  --color-label-secondary: rgb(242 241 240 / 0.88);
+  --color-muted: rgb(242 241 240 / 0.66);
+  --color-faint: rgb(242 241 240 / 0.54);
 
   /* Controls are fill and nothing else, on the same ladder as a field, so a
      button, a chip, a checkbox and an input in one row are the same material
@@ -104,28 +104,28 @@
      light on all of them: at 6% fill the ring was the loudest thing in the
      control, which is how a button ends up reading as an outline of a button.
      The label is plain text — at 80% it reads as switched off. */
-  --color-control: rgb(255 255 255 / 0.09);
-  --color-control-hover: rgb(255 255 255 / 0.13);
-  --color-control-pressed: rgb(255 255 255 / 0.17);
+  --color-control: rgb(242 241 240 / 0.07);
+  --color-control-hover: rgb(242 241 240 / 0.07);
+  --color-control-pressed: rgb(242 241 240 / 0.11);
   --color-on-control: var(--color-text);
   --color-on-control-strong: var(--color-text);
 
   /* Fields and tracks sit level with the surface and only ring when editing. */
-  --color-field: rgb(255 255 255 / 0.09);
-  --color-field-hover: rgb(255 255 255 / 0.12);
-  --color-field-ring: rgb(255 255 255 / 0.16);
+  --color-field: rgb(242 241 240 / 0.07);
+  --color-field-hover: rgb(242 241 240 / 0.07);
+  --color-field-ring: var(--color-accent);
 
   /* A raised fill is the one lit shape: the filled part of a value slider,
      a selected segment, a switch thumb. */
-  --color-raise: rgb(255 255 255 / 0.08);
-  --color-raise-active: rgb(255 255 255 / 0.12);
-  --color-thumb: #e5e5e8;
-  --color-track: rgb(255 255 255 / 0.14);
+  --color-raise: rgb(242 241 240 / 0.08);
+  --color-raise-active: rgb(242 241 240 / 0.12);
+  --color-thumb: #ffffff;
+  --color-track: rgb(242 241 240 / 0.11);
 
   /* Stepped down from the lit rung so a white thumb still separates from it. */
-  --color-track-on: var(--gray-400);
-  --color-switch-thumb: var(--gray-0);
-  --color-switch-thumb-off: var(--gray-200);
+  --color-track-on: var(--color-accent);
+  --color-switch-thumb: var(--color-page);
+  --color-switch-thumb-off: var(--gray-0);
   --color-switch-glass: rgb(255 255 255 / 0.1);
   --color-switch-rim: rgb(255 255 255 / 0.85);
 
@@ -133,18 +133,18 @@
      the thing that is on is simply the brightest thing in the frame. Reserved
      for genuine state — never decoration — and neutral whatever tint is set,
      so an on-state cannot drift with the wallpaper the way a hue does. */
-  --color-lit: #ededf0;
+  --color-lit: #f2f1f0;
   --color-lit-hover: #f7f7fa;
-  --color-on-lit: #161619;
-  --color-lit-soft: rgb(237 237 240 / 0.16);
+  --color-on-lit: #1e1e22;
+  --color-lit-soft: rgb(242 241 240 / 0.16);
 
-  /* The accent follows the space tint. It defaults to the lit rung, so the
-     product ships neutral and a chosen tint colours only what it should. */
-  --color-accent: var(--color-lit);
-  --color-accent-hover: var(--color-lit-hover);
-  --color-on-accent: var(--color-on-lit);
+  /* The accent is the warm key colour. A chosen space tint still replaces
+     it; untinted, the key is the one hue the interface carries. */
+  --color-accent: #ff9e7c;
+  --color-accent-hover: color-mix(in oklab, var(--color-accent) 84%, #fff);
+  --color-on-accent: #1e1e22;
   --color-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
-  --color-ring: var(--white-a50);
+  --color-ring: var(--color-accent);
   --color-tint-graphite: var(--gray-400);
   --color-tint-sky: #7fb3f5;
   --color-tint-sage: #86c9a4;
@@ -340,9 +340,9 @@
      as a stack of pills rather than as a list. */
   --radius-swatch: 3px; /* a colour key in a chart's legend or tooltip */
   --radius-inset: 8px; /* a glyph plate or keycap inside something else */
-  --radius-row: 12px; /* a row in a column, and a field sharing that column */
-  --radius-control-compact: 10px; /* a control around 24-26px */
-  --radius-control: 14px; /* a control around 30-34px: button, field, select */
+  --radius-row: 11px; /* a row in a column, and a field sharing that column */
+  --radius-control-compact: 11px; /* a control around 24-26px */
+  --radius-control: 11px; /* a control around 30-34px: button, field, select */
   --radius-control-large: 18px; /* a control around 40-46px */
   --radius-card: 18px; /* a group of rows */
   --radius-panel: 22px; /* a floating sheet */
@@ -381,17 +381,23 @@
      to lift the thumb off the fill, never state a height. The track takes a
      hairline and nothing else — an inset gradient reads as a groove pressed
      into the surface, which is a different, older control. */
-  --shadow-switch-track: inset 0 0 0 1px rgb(0 0 0 / 0.07);
-  --shadow-thumb: 0 1px 2.5px rgb(0 0 0 / 0.2), 0 0 0 0.5px rgb(0 0 0 / 0.07);
+  --shadow-switch-track: inset 0 0 0 1px rgb(242 241 240 / 0.12);
+  --shadow-thumb: 0 1px 3px rgb(0 0 0 / 0.2);
   --shadow-thumb-grab: 0 2px 6px rgb(0 0 0 / 0.3), 0 0 0 0.5px rgb(0 0 0 / 0.12);
 
   /* Three elevations, and a surface only takes one if it genuinely floats
      above what is behind it; everything else separates by fill. Each is a
      single soft drop and a hairline rim, because stacked drops read as
      weight rather than as height — which is what made the old set heavy. */
-  --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.16), 0 0 0 0.5px rgb(255 255 255 / 0.06);
-  --shadow-float: 0 6px 22px rgb(0 0 0 / 0.34), 0 0 0 0.5px rgb(255 255 255 / 0.08);
-  --shadow-overlay: 0 12px 36px rgb(0 0 0 / 0.3), 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  --shadow-raised:
+    0 1px 2px #19140f0a, 0 6px 16px #2b202008, inset 0 0 0 1px var(--color-border),
+    inset 0 1px #ffffff18;
+  --shadow-float:
+    0 12px 40px #0e101825, 0 2px 6px #0b0c1511, inset 0 0 0 1px var(--color-border),
+    inset 0 1px #ffffff18;
+  --shadow-overlay:
+    0 12px 40px #0e101825, 0 2px 6px #0b0c1511, inset 0 0 0 1px var(--color-border),
+    inset 0 1px #ffffff18;
   --shadow-popover: var(--shadow-float);
 
   /* The hidden sidebar's card's own edge, out over the page. */
@@ -402,7 +408,9 @@
      read as weight pressing down rather than as height, which is what makes a
      floating panel look pasted on. The rim is what actually separates the
      panel from the page; the drop only has to say which one is in front. */
-  --shadow-menu: 0 0 0 1px rgb(255 255 255 / 0.08), 0 14px 44px -10px rgb(0 0 0 / 0.34);
+  --shadow-menu:
+    0 12px 40px #0e101825, 0 2px 6px #0b0c1511, inset 0 0 0 1px var(--color-border),
+    inset 0 1px #ffffff18;
 
   /* Light caught by the edges of something that floats: a line along the top
      where the light falls and a fainter one along the foot, as on the
@@ -468,6 +476,11 @@
   --search-height: 28px;
   --row-sidebar: 36px;
   --row-page: 58px;
+
+  /* The density unit and its gap, standard size. The window composition
+     reads these instead of restating 32/6 wherever a control is sized. */
+  --u: 32px;
+  --g: 6px;
 
   /* One optical axis for the whole chrome column. Every band measures its
      horizontal position from this, so glyphs line up from the address field
@@ -630,43 +643,43 @@
      card and a popover go white, but a page now sits above its chrome rather
      than below it. That inversion is the platform convention in both themes
      and it keeps chrome reading as the thing you look through. */
-  --color-page: #f1f1f3;
-  --color-canvas: #f1f1f3;
-  --color-chrome: var(--gray-150);
-  --color-surface: var(--gray-0);
-  --color-raised: var(--gray-0);
-  --color-float: var(--gray-0);
+  --color-page: #f7f6f4;
+  --color-canvas: #eceae7;
+  --color-chrome: #eceae7;
+  --color-surface: #fffefd;
+  --color-raised: #fffefd;
+  --color-float: #fffefd;
   --color-menu: color-mix(in srgb, var(--color-float) var(--wash-raised), transparent);
-  --color-menu-separator: rgb(24 24 27 / 0.09);
+  --color-menu-separator: rgb(37 37 41 / 0.12);
 
   /* Chrome states are the dark theme's recipe with ink for light: a faint
      translucent overlay on the material, never an opaque plate. A white
      plate on light glass reads as a sticker laid on the window; a breath of
      ink lets the glass show through every state, as the platform's own light
      sidebars do. */
-  --color-fill: var(--ink-a5);
-  --color-fill-hover: rgb(24 24 27 / 0.08);
-  --color-fill-active: rgb(24 24 27 / 0.075);
-  --color-fill-pressed: rgb(24 24 27 / 0.11);
-  --color-fill-strong: var(--ink-a16);
-  --color-card: rgb(255 255 255 / 0.92);
-  --color-tile: rgb(24 24 27 / 0.045);
-  --color-tile-hover: rgb(24 24 27 / 0.07);
+  --color-fill: rgb(37 37 41 / 0.05);
+  --color-fill-hover: rgb(37 37 41 / 0.07);
+  --color-fill-active: rgb(37 37 41 / 0.11);
+  --color-fill-pressed: rgb(37 37 41 / 0.11);
+  --color-fill-strong: rgb(37 37 41 / 0.11);
+  --color-card: var(--color-surface);
+  --color-tile: rgb(37 37 41 / 0.045);
+  --color-tile-hover: rgb(37 37 41 / 0.07);
 
   /* A field in a light sidebar is lighter than its ground, as the platform's
      own are; a darker one reads as a control that is switched off. */
-  --color-address: var(--lift);
-  --color-address-hover: var(--lift-pressed);
+  --color-address: rgb(37 37 41 / 0.07);
+  --color-address-hover: rgb(37 37 41 / 0.11);
   --shadow-tile: none;
-  --shadow-card: 0 0 0 0.5px rgb(24 24 27 / 0.07), 0 1px 1.5px rgb(24 24 27 / 0.03);
+  --shadow-card: 0 0 0 0.5px rgb(37 37 41 / 0.12), 0 1px 1.5px rgb(37 37 41 / 0.03);
 
-  --color-border: var(--ink-a7);
-  --color-border-strong: rgb(24 24 27 / 0.13);
+  --color-border: rgb(37 37 41 / 0.12);
+  --color-border-strong: rgb(37 37 41 / 0.12);
 
-  --row-hover-ink: rgb(24 24 27 / 0.04);
-  --row-active-ink: rgb(24 24 27 / 0.075);
-  --row-pressed-ink: rgb(24 24 27 / 0.1);
-  --row-rim-ink: inset 0 0 0 1px rgb(24 24 27 / 0.03);
+  --row-hover-ink: rgb(37 37 41 / 0.07);
+  --row-active-ink: rgb(37 37 41 / 0.11);
+  --row-pressed-ink: rgb(37 37 41 / 0.11);
+  --row-rim-ink: inset 0 0 0 1px rgb(37 37 41 / 0.12);
   --row-hover: var(--row-hover-ink);
   --row-active: var(--row-active-ink);
   --row-pressed: var(--row-pressed-ink);
@@ -681,34 +694,34 @@
 
   /* Lifts are the dark theme's recipe read for light: a breath of white on
      the material with its edge catching the light, never a white plate. */
-  --segment-thumb: rgb(255 255 255 / 0.42);
-  --shadow-segment-thumb: 0 0 0 0.5px rgb(24 24 27 / 0.05), 0 1px 2px rgb(24 24 27 / 0.05);
-  --segment-thumb-card: rgb(255 255 255);
-  --shadow-segment-thumb-card: 0 0 0 0.5px rgb(24 24 27 / 0.08), 0 1px 3px rgb(24 24 27 / 0.1);
-  --scroll-thumb: rgb(24 24 27 / 0.2);
-  --scroll-thumb-hover: rgb(24 24 27 / 0.34);
+  --segment-thumb: var(--color-raised);
+  --shadow-segment-thumb: 0 0 0 0.5px rgb(37 37 41 / 0.05), 0 1px 2px rgb(37 37 41 / 0.05);
+  --segment-thumb-card: var(--color-raised);
+  --shadow-segment-thumb-card: 0 0 0 0.5px rgb(37 37 41 / 0.08), 0 1px 3px rgb(37 37 41 / 0.1);
+  --scroll-thumb: rgb(37 37 41 / 0.2);
+  --scroll-thumb-hover: rgb(37 37 41 / 0.34);
 
-  --color-text: #1c1c1f;
-  --color-label-secondary: #55555c;
-  --color-muted: rgb(28 28 31 / 0.62);
-  --color-faint: rgb(28 28 31 / 0.42);
+  --color-text: #252529;
+  --color-label-secondary: rgb(37 37 41 / 0.76);
+  --color-muted: rgb(37 37 41 / 0.66);
+  --color-faint: rgb(37 37 41 / 0.54);
 
-  --color-control: #ffffff;
-  --color-control-hover: #f9f9f9;
-  --color-control-pressed: #f0f0f0;
-  --color-on-control: #18181b;
-  --color-on-control-strong: #18181b;
+  --color-control: #fffefd;
+  --color-control-hover: rgb(37 37 41 / 0.07);
+  --color-control-pressed: rgb(37 37 41 / 0.11);
+  --color-on-control: #252529;
+  --color-on-control-strong: #252529;
 
-  --color-field: rgb(228 228 230 / 0.7);
-  --color-field-hover: rgb(170 170 170 / 0.2);
-  --color-field-ring: rgb(0 0 0 / 0.14);
+  --color-field: rgb(37 37 41 / 0.07);
+  --color-field-hover: rgb(37 37 41 / 0.07);
+  --color-field-ring: var(--color-accent);
 
   --color-raise: rgb(219 219 219 / 0.4);
   --color-raise-active: rgb(219 219 219 / 0.6);
   --color-thumb: #ffffff;
-  --color-track: #d7d7da;
-  --color-track-on: var(--gray-500);
-  --color-switch-thumb: var(--gray-0);
+  --color-track: rgb(37 37 41 / 0.11);
+  --color-track-on: var(--color-accent);
+  --color-switch-thumb: var(--color-page);
   --color-switch-thumb-off: var(--gray-0);
   --color-switch-glass: rgb(255 255 255 / 0.3);
   --color-switch-rim: rgb(255 255 255 / 0.95);
@@ -716,11 +729,13 @@
   /* On a light ground the brightest rung cannot be the loudest one, so the
      lit end of the ladder inverts to ink. Everything that reads it — the on
      switch, the checked box, a primary button — inverts with it. */
-  --color-lit: #222226;
+  --color-lit: #252529;
   --color-lit-hover: #2e2e35;
-  --color-on-lit: var(--gray-0);
-  --color-lit-soft: rgb(34 34 38 / 0.12);
-  --color-ring: var(--ink-a40);
+  --color-on-lit: #f7f6f4;
+  --color-lit-soft: rgb(37 37 41 / 0.12);
+  --color-accent: #a94229;
+  --color-on-accent: #f7f6f4;
+  --color-ring: var(--color-accent);
   --color-tint-graphite: #5e5e64;
   --color-tint-sky: #3b82e6;
   --color-tint-sage: #2f8a5e;
@@ -780,16 +795,24 @@
   --shadow-field-focus: inset 0 0 0 1px var(--color-field-ring);
   --shadow-raise: inset 0 0 0 1px rgb(24 24 27 / 0.07), inset 0 -1px 0 0 rgb(24 24 27 / 0.05);
   --shadow-track: inset 0 1px 2px rgb(24 24 27 / 0.1), inset 0 0 0 1px rgb(24 24 27 / 0.04);
-  --shadow-switch-track: inset 0 0 0 1px rgb(24 24 27 / 0.06);
-  --shadow-thumb: 0 1px 2.5px rgb(24 24 27 / 0.16), 0 0 0 0.5px rgb(24 24 27 / 0.06);
+  --shadow-switch-track: inset 0 0 0 1px rgb(37 37 41 / 0.12);
+  --shadow-thumb: 0 1px 3px rgb(0 0 0 / 0.2);
   --shadow-thumb-grab: 0 2px 6px rgb(24 24 27 / 0.22), 0 0 0 0.5px rgb(24 24 27 / 0.1);
-  --shadow-raised: 0 1px 2px rgb(24 24 27 / 0.08), 0 0 0 0.5px rgb(24 24 27 / 0.06);
-  --shadow-float: 0 6px 22px rgb(24 24 27 / 0.16), 0 0 0 0.5px rgb(24 24 27 / 0.1);
-  --shadow-overlay: 0 12px 36px rgb(24 24 27 / 0.14), 0 0 0 0.5px rgb(24 24 27 / 0.1);
-  --sidebar-card-edge: rgb(24 24 27 / 0.12);
+  --shadow-raised:
+    0 1px 2px #19140f0a, 0 6px 16px #2b202008, inset 0 0 0 1px var(--color-border),
+    inset 0 1px #ffffff18;
+  --shadow-float:
+    0 12px 40px #0e101825, 0 2px 6px #0b0c1511, inset 0 0 0 1px var(--color-border),
+    inset 0 1px #ffffff18;
+  --shadow-overlay:
+    0 12px 40px #0e101825, 0 2px 6px #0b0c1511, inset 0 0 0 1px var(--color-border),
+    inset 0 1px #ffffff18;
+  --sidebar-card-edge: rgb(37 37 41 / 0.12);
   --sidebar-card: var(--color-chrome);
   --shadow-popover: var(--shadow-float);
-  --shadow-menu: 0 0 0 1px rgb(24 24 27 / 0.09), 0 14px 44px -10px rgb(24 24 27 / 0.16);
+  --shadow-menu:
+    0 12px 40px #0e101825, 0 2px 6px #0b0c1511, inset 0 0 0 1px var(--color-border),
+    inset 0 1px #ffffff18;
   --shine: inset 0 1px 0 0 rgb(255 255 255 / 0.3);
   --shine-top: inset 0 1px 0 0 rgb(255 255 255 / 0.55);
   --shadow-sheet: 0 -10px 40px -20px rgb(24 24 27 / 0.14);

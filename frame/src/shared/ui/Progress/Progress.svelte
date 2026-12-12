@@ -22,7 +22,7 @@
 
   progress {
     width: 100%;
-    height: 6px;
+    height: 5px;
     border: 0;
     border-radius: var(--radius-capsule);
     overflow: hidden;

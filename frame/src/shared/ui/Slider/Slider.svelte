@@ -216,7 +216,7 @@
   }
 
   .field[data-disabled="true"] {
-    opacity: 0.5;
+    opacity: 0.34;
   }
 
   .fill {
@@ -334,7 +334,7 @@
   }
 
   .slim[data-disabled="true"] {
-    opacity: 0.5;
+    opacity: 0.34;
   }
 
   .rail {
@@ -360,7 +360,7 @@
     inset-block: 0;
     inset-inline-start: 0;
     width: calc(var(--ratio) * 100%);
-    background: var(--color-lit);
+    background: var(--color-accent);
     transition: width var(--motion-base) var(--ease-out);
   }
 

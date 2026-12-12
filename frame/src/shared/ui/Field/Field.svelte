@@ -89,7 +89,7 @@
   }
 
   .ui-input:disabled {
-    opacity: 0.5;
+    opacity: 0.34;
   }
 
   .ui-input:hover:not(:disabled, :focus) {

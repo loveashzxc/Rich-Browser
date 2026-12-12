@@ -26,11 +26,11 @@
 
 .ui-shine-press:focus-visible {
   outline: 2px solid var(--color-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .ui-shine-press:disabled {
-  opacity: 0.5;
+  opacity: 0.34;
 }
 
 .ui-shine-press:is([data-state="open"], [aria-expanded="true"], [aria-pressed="true"]) {
@@ -43,7 +43,7 @@
 
 .ui-shine-press:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--row-pressed);
-  scale: 0.97;
+  scale: 0.95;
   transition-duration: var(--motion-instant);
 }
 

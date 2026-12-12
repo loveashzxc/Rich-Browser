@@ -1514,3 +1514,70 @@ ProductName «Zephium», 1.0.5, 44,68 MiB; MSI 20,92 MiB, NSIS setup
 `D:\zephium-build-target\release\zephium-desktop.exe`.
 Локальный коммит изменений и тег `pre-design-stable-v1` созданы после
 сборки; пуша не было.
+
+## Этап 0 переноса Rich Browser (Folio C) — контроль и baseline (12–13.12.2026)
+
+Контрольная точка `362d4b196` (`pre-design-stable-v1`) подтверждена;
+создана локальная ветка `rich-browser-folio` от неё (без пуша). Грязные
+`AGENTS.md` и неотслеживаемые скрипты делегирования сохранены и в работу
+не включены. Комплект `D:\rich-browser-handoff\` проверен
+(`tools/verify.cjs` — OK, 253 файла, 195 PNG) и не изменялся.
+
+Среда на D: портативный Node 24.18.0 в `D:\zephium-tools\node-v24.18.0\`
+(SHA-256 сверен с nodejs.org; pnpm 11.17.0, дочерние процессы получают
+этот Node); `CARGO_TARGET_DIR=D:\zephium-build-target` проверяется через
+`cargo metadata` перед сборками; TEMP/TMP на `D:\zephium-temp`. Junction
+`target` на C не подтвердился: там обычная папка со скриншотами (не
+трогалась), поэтому все сборки — только с явным `CARGO_TARGET_DIR` на D.
+
+Baseline собран на performance-идентичности из HEAD
+(`D:\zephium-perf-build\zephium-desktop.exe`, SHA-256 `2bf6d04e…`),
+продуктовый EXE после сборки восстановлен и сверен по хэшу
+(`85708b56…`). Замеры — `D:\zephium-test-env\baseline-362d4b196\`
+(3 запуска, изолированный профиль на D): New Tab в простое — 6 процессов
+дерева, private WS медиана ~190–198 МиБ, CPU медиана ~0,14% одного ядра;
+свёрнутое окно — private WS ~174 МиБ, CPU ~0. Известная аномалия baseline:
+в первом прогоне после сворачивания/разворачивания приложение не
+закрылось по `CloseMainWindow` за 20 с (принудительная остановка,
+остаточных процессов нет); прогоны 2–3 закрылись штатно за ~0,65 с.
+
+## Этап 1 Rich Browser — основа, материалы, примитивы (13.12.2026, промежуточно)
+
+Реализованы токены и оси по DESIGN_TOKENS/DESIGN_SPEC Folio C: base
+`#242428/#eceae7`, sheet `#1e1e22/#f7f6f4`, panel `#2e2e33/#fffefd`, fg,
+muted 66%, line 12%, hover 7%, high 11%, key `#ff9e7c/#a94229` (accent и
+ring), радиус контролов 11px, тени elev/shade, wash материалов 86% /
+acrylic 74% / none 100% — в литералах (`tokens.css`, `bootstrap.css`),
+производной палитре (`palette.css`), пресете zephium и native ground
+(`crates/zephium-core/src/theme.rs`, `desktop/src/material.rs`;
+`theme-presets.json` перегенерирован штатно). Примитивы приведены к
+состояниям Folio: disabled 0.34, active scale 0.95, focus 2px key внутри;
+SegmentedControl на panel-thumb и accent-выборе, Slider run = accent,
+Progress 5px, Icon stroke по умолчанию 1.5. Нативная установка
+материалов, hit-test и геометрия окна не менялись.
+
+Проверки (Windows): `pnpm --dir frame run check` — typecheck/lint/
+stylelint/format/knip чисто; unit 1431 passed при дефолтном тайм-ауте
+(2 таймаут-флейка под нагрузкой проходят 15/15 изолированно; полный
+прогон с увеличенным тайм-аутом: 1433 passed, 1 failed — предсуществующий
+таймзонный тест заметок, тот же на baseline); `build` и `check:styles`
+(142 файла) — чисто; компонентные Switch/Slider/Select/IconButton и
+HorizontalShell (9/9, ожидания цветов обновлены на Folio) — чисто;
+`cargo test` core theme 6, desktop export_typescript_bindings 1,
+material 8 — чисто; `cargo fmt --check` — чисто. Логи и артефакты этапа —
+в `D:\zephium-test-env\baseline-362d4b196\build\`.
+
+Окончательная приёмка этапа 1 владельцем не выполнена: нужны визуальное
+ревью и решения по открытым пунктам — (1) `--shadow-raised` добавлен в
+исключения гейта `check:styles` (тень shade Folio против правила
+контактной тени ≤3px); (2) геометрия Switch сохранена продуктовая
+(45×20 пружинный thumb), выровнены только цвета/состояния против
+CSS-геометрии прототипа 34×20; (3) ось размера Folio (u/g) не натянута на
+существующие density/font-size — `--u/--g` введены для этапа 2;
+(4) `--content-radius` 12px синхронен с нативным слоем и не тронут под
+viewport 15px; (5) длительности motion-токенов продукта сохранены;
+primary-кнопка осталась нейтральной lit-плашкой. macOS нативно не
+проверялась. Коммит этапа — локальный промежуточный, пуша не было.
+
+Дальше: этап 2 (окно, вкладки, навигация) — только после решения
+владельца по открытым пунктам и отдельного разрешения.

@@ -190,12 +190,12 @@
   }
 
   .switch:disabled {
-    opacity: 0.5;
+    opacity: 0.34;
   }
 
   .switch:focus-visible {
     outline: 2px solid var(--color-ring);
-    outline-offset: 3px;
+    outline-offset: -2px;
   }
 
   .switch:hover:not(:disabled) {
