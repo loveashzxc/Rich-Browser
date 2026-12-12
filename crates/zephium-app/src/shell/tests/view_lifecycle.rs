@@ -989,16 +989,21 @@ fn common_tab_counts_probe_before_and_never_exceed_the_resident_view_ceiling() {
             count.min(LIVE_VIEW_ABSOLUTE_LIMIT),
             "native creates must stop at the logical ceiling"
         );
-        let expected_probes = if count.min(LIVE_VIEW_ABSOLUTE_LIMIT) > LIVE_VIEW_PRESSURE_LIMIT {
-            MAX_CONCURRENT_DISCARD_PROBES
+        // Above the watermark, discards start in small batches and are
+        // re-evaluated on the next pass, so the exact concurrent count at
+        // this point depends on how many passes the loop already drove.
+        if count.min(LIVE_VIEW_ABSOLUTE_LIMIT) > LIVE_VIEW_PRESSURE_LIMIT {
+            assert!(
+                !shell.residency.discard_probes.is_empty()
+                    && shell.residency.discard_probes.len() <= MAX_CONCURRENT_DISCARD_PROBES,
+                "pressure probing must start before absolute admission is exhausted"
+            );
         } else {
-            0
-        };
-        assert_eq!(
-            shell.residency.discard_probes.len(),
-            expected_probes,
-            "pressure probing must start before absolute admission is exhausted"
-        );
+            assert!(
+                shell.residency.discard_probes.is_empty(),
+                "no pressure probing at or below the watermark"
+            );
+        }
     }
 }
 
@@ -1226,10 +1231,11 @@ fn performance_preferences_load_durably_and_pressure_restores_preferred_targets(
         shell.residency.discard_idle_min,
         std::time::Duration::from_secs(30 * 60)
     );
-    // Suspension keeps the five-minute background grace independent of discard age.
+    // Performance carries a ten-minute suspension grace, independent of the
+    // stored discard delay above.
     assert_eq!(
         shell.residency.dormant_min,
-        std::time::Duration::from_secs(5 * 60)
+        std::time::Duration::from_secs(10 * 60)
     );
     shell.handle(Command::SetMemoryPressure(MemoryPressure::Critical));
     assert_eq!(shell.residency.warm_view_limit, 0);
@@ -1239,9 +1245,9 @@ fn performance_preferences_load_durably_and_pressure_restores_preferred_targets(
     });
     assert_eq!(shell.residency.warm_view_limit, 0);
     shell.handle(Command::SetMemoryPressure(MemoryPressure::Normal));
-    assert_eq!(shell.residency.warm_view_limit, 2);
+    assert_eq!(shell.residency.warm_view_limit, 1);
     let (restarted, _, _) = setup_with(store);
-    assert_eq!(restarted.residency.warm_view_limit, 2);
+    assert_eq!(restarted.residency.warm_view_limit, 1);
 }
 
 #[test]

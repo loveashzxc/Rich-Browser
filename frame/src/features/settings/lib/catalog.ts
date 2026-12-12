@@ -549,6 +549,7 @@ export const fields = {
     initial: "15",
     options: [
       { value: "5", label: m.pref_performance_after_option_0 },
+      { value: "10", label: m.pref_performance_after_option_4 },
       { value: "15", label: m.pref_performance_after_option_1 },
       { value: "30", label: m.pref_performance_after_option_2 },
       { value: "60", label: m.pref_performance_after_option_3 },
@@ -560,8 +561,8 @@ export const fields = {
     description: m.pref_performance_memory_help,
     initial: "balanced",
     options: [
-      { value: "balanced", label: m.pref_performance_memory_option_0 },
       { value: "save-memory", label: m.pref_performance_memory_option_1 },
+      { value: "balanced", label: m.pref_performance_memory_option_0 },
       { value: "keep-ready", label: m.pref_performance_memory_option_2 },
     ],
   },

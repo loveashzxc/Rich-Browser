@@ -103,6 +103,7 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
   var mediaReadyState = captureGetter(HTMLMediaElement.prototype, 'readyState');
   var mediaMuted = captureGetter(HTMLMediaElement.prototype, 'muted');
   var mediaVolume = captureGetter(HTMLMediaElement.prototype, 'volume');
+  var mediaCurrentTime = captureGetter(HTMLMediaElement.prototype, 'currentTime');
   var mediaSrcObject = captureGetter(HTMLMediaElement.prototype, 'srcObject');
   var pictureInPicture = captureGetter(Document.prototype, 'pictureInPictureElement');
   var videoPresentation = globalThis.HTMLVideoElement && captureGetter(HTMLVideoElement.prototype, 'webkitPresentationMode');
@@ -355,7 +356,10 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
   function liveTrack(track) {
     return callGetter(trackReadyState, track) === 'live';
   }
-  function report() {
+  var MAX_SUBFRAME_REPORTS = 16;
+  var MAX_FRAME_DEPTH = 3;
+  function report(depth) {
+    var level = typeof depth === 'number' && depth > 0 ? depth : 0;
     var dirtyForm = false;
     var editable = false;
     var media = false;
@@ -363,6 +367,8 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
     var audioContext = false;
     var capture = false;
     var frameInput = false;
+    var positioned = false;
+    var subMaskBits = 0;
     var localUncertain = uncertain;
     var localIncomplete = incomplete;
     try {
@@ -471,6 +477,12 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
           playing = true;
           if (!callGetter(mediaMuted, element) && callGetter(mediaVolume, element) > 0) media = true;
         }
+        // Browsers pause muted media in hidden tabs, but a reload still
+        // loses its position. Mid-playback media vetoes discard (bit 256
+        // below) whether or not it is playing right now; suspension checks
+        // only playback bits and is unaffected.
+        if (!callGetter(mediaEnded, element) && callGetter(mediaReadyState, element) > 0 &&
+            callGetter(mediaCurrentTime, element) > 0) positioned = true;
         var stream = callGetter(mediaSrcObject, element);
         if (stream && getTracks) {
           var tracks = apply(getTracks, stream, []);
@@ -481,10 +493,41 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
         if (callGetter(contextState, context) === 'running') audioContext = true;
       });
       pruneTracked(captureTracks, endedTrack, function() { capture = true; });
-      // Native playback state cannot tell muted from audible. A complete scan
-      // of a frameless document whose playing media is all muted explains it.
-      mutedOnly = playing && !media && complete && elements.length <= MAX_TRACKED &&
-          collect('iframe,frame').length === 0;
+      // Native playback state cannot tell muted from audible. Playing media
+      // in this document that is all muted still vetoes; same-origin
+      // subframes fold their own reports in below.
+      mutedOnly = playing && !media && elements.length <= MAX_TRACKED;
+      // Playing media past the tracking cap is unexplained playback: veto
+      // like audible media instead of dropping the muted-only verdict.
+      if (playing && !media && elements.length > MAX_TRACKED) media = true;
+      // Same-origin subframes run this same report in their own realm;
+      // fold their masks in (recursion carries the depth). A subframe that
+      // cannot be asked — cross-origin, still loading, past the caps — is
+      // uncertainty: it vetoes discard but not suspension, which keeps
+      // every byte of state and resumes on show. No CDP or site-isolation
+      // bypass is involved; cross-origin frames are never entered.
+      var frames = collect('iframe,frame');
+      if (frames.length > MAX_SUBFRAME_REPORTS ||
+          (frames.length !== 0 && level >= MAX_FRAME_DEPTH)) {
+        localUncertain = true;
+      } else {
+        for (var f = 0; f < frames.length; f++) {
+          var subReport = null;
+          try {
+            var subWindow = frames[f].contentWindow;
+            subReport = subWindow ? subWindow.__zephium_discard_safety_v1__ : null;
+          } catch (_) { subReport = null; }
+          if (typeof subReport !== 'function') { localUncertain = true; continue; }
+          var subMask = null;
+          try { subMask = subReport(level + 1); } catch (_) { subMask = null; }
+          if (typeof subMask !== 'number' || (subMask | 0) !== subMask ||
+              subMask < 0 || subMask > 4095 || (subMask & 1) !== 1) {
+            localUncertain = true;
+          } else {
+            subMaskBits |= subMask;
+          }
+        }
+      }
       // Focus still inside a child frame needs no observed transition.
       var active = innermost(document.activeElement);
       frameInput = active instanceof HTMLIFrameElement || active instanceof HTMLFrameElement ||
@@ -493,10 +536,12 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
     } catch (_) { localUncertain = true; }
 
     // Fixed primitive bitmask: ready=bit0; every protection/uncertainty fact
-    // occupies bits1..11; bit 1024 is informational (playback is muted, see
-    // above) and never vetoes on its own. Native JSON conversion
-    // can therefore produce at most four ASCII bytes and never traverses a
-    // page-controlled toJSON. Media inside child frames is covered natively.
+    // occupies bits1..11; bit 1024 marks playing muted media (see above) and
+    // vetoes suspension and discard like audible playback. Native JSON
+    // conversion can therefore produce at most four ASCII bytes and never
+    // traverses a page-controlled toJSON. Same-origin subframe masks fold
+    // in above; a cross-origin subframe sets the uncertainty bit, so
+    // discard refuses while suspension may still freeze and resume it.
     var at = apply(now, performance, []);
     // Many sites register beforeunload unconditionally. It guards something
     // only once the user has entered input into this document.
@@ -506,9 +551,9 @@ pub(super) const DISCARD_SAFETY_BOOTSTRAP_JS: &str = r#"(function(){
       ((editedEver && (beforeUnload.length !== 0 || typeof globalThis.onbeforeunload === 'function')) ? 2 : 0) |
       ((editedEver && dirtyForm) ? 4 : 0) | ((editedEver && editable) ? 8 : 0) | (media ? 16 : 0) |
       (audioContext ? 32 : 0) | (capture ? 64 : 0) | (frameInput ? 128 : 0) |
-      ((localUncertain || (editedEver && localIncomplete)) ? 256 : 0) |
+      ((localUncertain || positioned || (editedEver && localIncomplete)) ? 256 : 0) |
       (at - lastActivity < 1000 ? 512 : 0) | (mutedOnly ? 1024 : 0) |
-      (at - lastEdit < EDIT_GRACE_MS ? 2048 : 0);
+      (at - lastEdit < EDIT_GRACE_MS ? 2048 : 0) | subMaskBits;
   }
   try {
     Object.defineProperty(report, 'top', {value: function(allowBootstrap) {
@@ -547,10 +592,11 @@ pub(super) const DISCARD_TOP_QUERY_JS: &str =
 pub(super) const DISCARD_BOOTSTRAP_TOP_QUERY_JS: &str =
     "(()=>{try{return globalThis.__zephium_discard_safety_v1__.top(true)}catch(_){return 256}})()";
 
-// Suspension keeps every byte of page state, so only audible or capturing
-// work vetoes it; readiness, edits and uncertainty matter only to discard.
+// Suspension keeps every byte of page state, so only audible, capturing or
+// playing-muted work vetoes it; readiness, edits and uncertainty matter only
+// to discard.
 #[cfg(target_os = "windows")]
-pub(super) const SUSPEND_ACTIVITY_QUERY_JS: &str = "(()=>{try{const mask=globalThis.__zephium_discard_safety_v1__();return typeof mask==='number'?((mask&(16|32|64))?mask:1):256}catch(_){return 256}})()";
+pub(super) const SUSPEND_ACTIVITY_QUERY_JS: &str = "(()=>{try{const mask=globalThis.__zephium_discard_safety_v1__();return typeof mask==='number'?((mask&(16|32|64|1024))?mask:1):256}catch(_){return 256}})()";
 
 // Capture native string/DOM intrinsics before page script can replace them.
 // The locked function returns one primitive string: truncation flag + at most

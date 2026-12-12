@@ -265,10 +265,11 @@ fn queue_windows_final(
 }
 
 fn renderer_report_allows_discard(result: &str) -> bool {
-    // Safe means the primitive mask contains only the ready bit, optionally
-    // with the informational muted-playback bit. Reject every alternate
-    // number/string/object representation without parsing.
-    matches!(result, "1" | "1025")
+    // Safe means the primitive mask contains only the ready bit. Any
+    // playback — audible or muted (bit 1024) — vetoes: a reload would lose
+    // the playing position. Reject every alternate number/string/object
+    // representation without parsing.
+    result == "1"
 }
 
 /// The renderer's verdict on one probe of the current document.
@@ -1883,17 +1884,23 @@ mod tests {
     #[test]
     fn discard_report_accepts_only_the_exact_safe_primitive_mask() {
         assert!(renderer_report_allows_discard("1"));
-        assert!(renderer_report_allows_discard("1025"));
         for protected in [
-            "0", "2", "3", "255", "256", "511", "1024", "1026", "1537", "null", "\"1\"", "{}", " 1",
+            "0", "2", "3", "255", "256", "511", "1024", "1025", "1026", "1537", "null", "\"1\"",
+            "{}", " 1",
         ] {
             assert!(
                 !renderer_report_allows_discard(protected),
                 "alternate renderer value must veto discard: {protected:?}"
             );
         }
+        assert!(DISCARD_SAFETY_BOOTSTRAP_JS.contains(
+            "((localUncertain || positioned || (editedEver && localIncomplete)) ? 256 : 0)"
+        ));
+        // Same-origin subframes fold their masks in; an unaskable subframe
+        // is uncertainty, never an entry into its realm.
+        assert!(DISCARD_SAFETY_BOOTSTRAP_JS.contains("subWindow.__zephium_discard_safety_v1__"));
         assert!(DISCARD_SAFETY_BOOTSTRAP_JS
-            .contains("((localUncertain || (editedEver && localIncomplete)) ? 256 : 0)"));
+            .contains("(at - lastEdit < EDIT_GRACE_MS ? 2048 : 0) | subMaskBits"));
         // A reload rebuilds ordinary scripted work, and patching these APIs
         // is visible to anti-bot scripts.
         for unpatched in [

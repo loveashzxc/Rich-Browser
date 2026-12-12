@@ -286,7 +286,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
                     .contains(&minutes)
         }),
         "focus.goal" => matches!(value, "30" | "60" | "120" | "180" | "240" | "360"),
-        "performance.after" => matches!(value, "5" | "15" | "30" | "60"),
+        "performance.after" => matches!(value, "5" | "10" | "15" | "30" | "60"),
         "performance.memory" => matches!(value, "balanced" | "save-memory" | "keep-ready"),
         // One site per line, each already in the form the shell matches on.
         "focus.blocked" | "performance.exceptions" => {
@@ -405,7 +405,7 @@ mod tests {
 
     #[test]
     fn performance_preferences_validate_modes_timing_and_normalized_exceptions() {
-        for minutes in ["5", "15", "30", "60"] {
+        for minutes in ["5", "10", "15", "30", "60"] {
             assert!(value_allowed("performance.after", minutes));
         }
         for value in ["0", "1", "05", "15 minutes", "120"] {

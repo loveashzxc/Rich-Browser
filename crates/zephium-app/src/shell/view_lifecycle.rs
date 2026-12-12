@@ -224,6 +224,9 @@ pub(super) struct ResidencyState {
     pub(super) discard_protected_until: std::collections::HashMap<ItemId, std::time::Instant>,
     /// While a warm spare may be waiting, the last browsing activity.
     pub(super) spare_activity: Option<std::time::Instant>,
+    /// Whether a completed load may warm a spare WebView2. Eco turns this
+    /// off; the spare then also goes away when the mode is applied.
+    pub(super) spare_enabled: bool,
 }
 
 impl Default for ResidencyState {
@@ -264,6 +267,7 @@ impl Default for ResidencyState {
             discard_probes: std::collections::HashMap::new(),
             discard_protected_until: std::collections::HashMap::new(),
             spare_activity: None,
+            spare_enabled: true,
         }
     }
 }
@@ -271,10 +275,13 @@ impl Default for ResidencyState {
 impl ResidencyState {
     pub(super) fn load(store: &dyn zephium_core::ports::store::Store) -> Self {
         let mut state = Self::default();
+        // Memory mode before the discard delay, so a stored custom delay
+        // still overrides its preset on load, as it did before presets
+        // learned to carry a delay of their own.
         for key in [
             "performance.sleep",
-            "performance.after",
             "performance.memory",
+            "performance.after",
             "performance.exceptions",
         ] {
             if let Some(value) = store.app_setting(key) {
@@ -293,19 +300,34 @@ impl ResidencyState {
             "performance.after" => {
                 let minutes = value.parse::<u64>().unwrap_or(30);
                 self.discard_idle_min = std::time::Duration::from_secs(minutes * 60);
-                self.dormant_min = DORMANT_GRACE;
             }
+            // Performance modes. Stored values keep their legacy names:
+            // save-memory is Eco, keep-ready is Performance, anything else
+            // (balanced, or a value from before modes existed) is Balance.
             "performance.memory" => {
-                self.preferred_limits = match value {
-                    "save-memory" => (2, 12),
-                    "keep-ready" => (10, 28),
-                    _ => (WARM_VIEW_LIMIT, LIVE_VIEW_PRESSURE_LIMIT),
-                };
-                self.heavy_page = match value {
-                    "save-memory" => (160 << 20, std::time::Duration::from_secs(60)),
-                    "keep-ready" => (512 << 20, std::time::Duration::from_secs(10 * 60)),
-                    _ => HEAVY_PAGE,
-                };
+                match value {
+                    "save-memory" => {
+                        self.preferred_limits = (1, 8);
+                        self.heavy_page = (128 << 20, std::time::Duration::from_secs(60));
+                        self.discard_idle_min = std::time::Duration::from_secs(10 * 60);
+                        self.dormant_min = std::time::Duration::from_secs(2 * 60);
+                        self.spare_enabled = false;
+                    }
+                    "keep-ready" => {
+                        self.preferred_limits = (10, 28);
+                        self.heavy_page = (512 << 20, std::time::Duration::from_secs(10 * 60));
+                        self.discard_idle_min = std::time::Duration::from_secs(60 * 60);
+                        self.dormant_min = std::time::Duration::from_secs(10 * 60);
+                        self.spare_enabled = true;
+                    }
+                    _ => {
+                        self.preferred_limits = (WARM_VIEW_LIMIT, LIVE_VIEW_PRESSURE_LIMIT);
+                        self.heavy_page = HEAVY_PAGE;
+                        self.discard_idle_min = DISCARD_IDLE_GRACE;
+                        self.dormant_min = DORMANT_GRACE;
+                        self.spare_enabled = true;
+                    }
+                }
                 self.update_limits();
             }
             "performance.exceptions" => {
@@ -361,6 +383,10 @@ impl Shell {
     pub(super) fn apply_performance_setting(&mut self, key: &str, value: &str) {
         if key.starts_with("performance.") {
             self.residency.apply_setting(key, value);
+            if key == "performance.memory" && !self.residency.spare_enabled {
+                self.engine.release_spare();
+                self.residency.spare_activity = None;
+            }
             self.maintain_views();
         }
     }
@@ -392,6 +418,9 @@ impl Shell {
 
     /// A completed load in `id`'s partition: warm a spare for the next page.
     pub(super) fn warm_spare_after_load(&mut self, id: ItemId) {
+        if !self.residency.spare_enabled {
+            return;
+        }
         self.engine.warm_spare(self.partition_of(id));
         self.residency.spare_activity = Some(std::time::Instant::now());
     }
@@ -948,7 +977,19 @@ impl Shell {
 
         let available =
             MAX_CONCURRENT_DISCARD_PROBES.saturating_sub(self.residency.discard_probes.len());
-        for id in candidates.into_iter().take(available) {
+        // Above the live-view watermark, free memory in small batches and
+        // re-evaluate on the next pass instead of discarding everything at
+        // once. Critical OS pressure and a waiting foreground page are
+        // exempt: there the alternative is the OS killing renderers.
+        let batch_cap = if urgent
+            && self.residency.memory_pressure != MemoryPressure::Critical
+            && self.residency.capacity_requests.is_empty()
+        {
+            available.min(2)
+        } else {
+            available
+        };
+        for id in candidates.into_iter().take(batch_cap) {
             let Some(next) = self.residency.next_discard_probe.checked_add(1) else {
                 // Reusing a process-local correlation id could accept a very
                 // late callback. Saturation permanently disables new probes.
@@ -995,6 +1036,13 @@ impl Shell {
 
     pub(super) fn discard_protected_leaves(&self) -> std::collections::HashSet<ItemId> {
         let mut protected: std::collections::HashSet<ItemId> = std::collections::HashSet::new();
+        // A pinned tab is kept resident: discarding it would silently turn
+        // a kept page back into a reload.
+        for id in self.items.view_ids() {
+            if self.is_pinned_tab(id) {
+                protected.insert(id);
+            }
+        }
         let Some(window) = self.windows.focused() else {
             return protected;
         };
@@ -1048,7 +1096,16 @@ impl Shell {
     /// OS killing renderers outright, may still discard. A page that keeps
     /// running is not asked: the probe would refuse it, and over and over.
     fn wants_discard(&self, id: ItemId, live_count: usize, warm: &Warmth) -> bool {
-        if self.site_kept_awake(id, false) || self.keeps_running(id) {
+        if self.site_kept_awake(id, false)
+            || self.keeps_running(id)
+            || self.is_pinned_tab(id)
+            // A page waiting on the person (permission, authentication)
+            // loses that prompt and its answer path to a reload.
+            || self
+                .items
+                .tab(id)
+                .is_some_and(|tab| tab.page_request.is_some())
+        {
             return false;
         }
         if self.discard_is_urgent(live_count) {
@@ -1343,6 +1400,17 @@ impl Shell {
         active == Some(id) && self.item_in_scope(id, window.profile, window.space)
     }
 
+    /// Whether `id` sits in a space's pinned section.
+    fn is_pinned_tab(&self, id: ItemId) -> bool {
+        matches!(
+            self.items.get(id).map(|item| item.placement),
+            Some(Placement::Space {
+                section: SpaceSection::Pinned,
+                ..
+            })
+        ) && self.items.tab(id).is_some()
+    }
+
     /// Whether a live page could be asked to sleep, idle time aside.
     fn may_sleep(&self, id: ItemId, shown: &std::collections::HashSet<ItemId>) -> bool {
         self.residency.sleeping
@@ -1351,10 +1419,9 @@ impl Shell {
             && !shown.contains(&id)
             && !self.minimized_active_page(id)
             && !self.residency.discard_probes.contains_key(&id)
-            && self
-                .items
-                .tab(id)
-                .is_some_and(|tab| tab.has_view() && !tab.loading && tab.url.is_some())
+            && self.items.tab(id).is_some_and(|tab| {
+                tab.has_view() && !tab.loading && tab.page_request.is_none() && tab.url.is_some()
+            })
     }
 
     /// Replaces the engine's desired dormant set under a new request number.
