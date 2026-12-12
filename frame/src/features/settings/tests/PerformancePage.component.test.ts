@@ -3,7 +3,11 @@ import { render } from "vitest-browser-svelte";
 import { preferences } from "$domain/preferences";
 import PerformancePage from "../components/sections/PerformancePage.svelte";
 
-const saveState = vi.hoisted(() => ({ failed: false }));
+const saveState = vi.hoisted(() => ({
+  failed: false,
+  mode: "balanced",
+  custom: "5,30,2,24,1,256,3",
+}));
 
 vi.mock("$domain/preferences", () => ({
   preferences: {
@@ -11,7 +15,8 @@ vi.mock("$domain/preferences", () => ({
       ({
         "performance.sleep": "true",
         "performance.after": "15",
-        "performance.memory": "balanced",
+        "performance.memory": saveState.mode,
+        "performance.custom": saveState.custom,
         "performance.exceptions": "kept.example",
       })[key],
     saving: () => false,
@@ -54,6 +59,34 @@ test("choosing Eco atomically writes mode and discard delay in one call", async 
     .mock.calls.slice(setBaseline)
     .filter(([key]) => key === "performance.memory" || key === "performance.after");
   expect(pairWrites).toHaveLength(0);
+});
+
+test("choosing Auto atomically writes the auto mode with the Balance delay", async () => {
+  const baseline = vi.mocked(preferences.setPerformanceMode).mock.calls.length;
+  const screen = await render(PerformancePage);
+  await screen.getByText("Balance", { exact: true }).first().click();
+  await screen.getByRole("option", { name: "Auto" }).click();
+  await vi.waitFor(() => expect(preferences.setPerformanceMode).toHaveBeenCalledWith("auto", "30"));
+  const modeCalls = vi.mocked(preferences.setPerformanceMode).mock.calls.slice(baseline);
+  expect(modeCalls).toHaveLength(1);
+});
+
+test("choosing Custom shows its controls and reset restores Balance defaults", async () => {
+  saveState.mode = "custom";
+  saveState.custom = "2,15,4,16,0,128,5";
+  const screen = await render(PerformancePage);
+  expect(screen.container.textContent).toContain("Warm tabs kept ready");
+  expect(screen.container.textContent).toContain("Resident tab limit");
+  await screen.getByRole("button", { name: "Reset Custom to Balance defaults" }).click();
+  await vi.waitFor(() =>
+    expect(preferences.setPerformanceMode).toHaveBeenCalledWith(
+      "custom",
+      "30",
+      "5,30,2,24,1,256,3",
+    ),
+  );
+  saveState.mode = "balanced";
+  saveState.custom = "5,30,2,24,1,256,3";
 });
 
 test("a failed atomic mode write leaves no partial pair writes", async () => {

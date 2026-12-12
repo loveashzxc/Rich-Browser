@@ -1467,8 +1467,12 @@ impl Shell {
             Command::SetAppSetting { key, value } => {
                 let _ = self.operation_set_app_setting(key, value);
             }
-            Command::SetPerformanceMode { memory, after } => {
-                let _ = self.operation_set_performance_mode(memory, after);
+            Command::SetPerformanceMode {
+                memory,
+                after,
+                custom,
+            } => {
+                let _ = self.operation_set_performance_mode(memory, after, custom);
             }
             #[cfg(feature = "work-planning")]
             Command::SetWorkScreenshots(change) => {
@@ -1631,6 +1635,10 @@ impl Shell {
             Command::SetAppActive(active) => self.set_app_active(active),
             Command::SetSystemAwake(awake) => self.set_system_awake(awake),
             Command::SetMemoryPressure(pressure) => self.on_memory_pressure(pressure),
+            Command::SystemLoadSample {
+                available_percent,
+                cpu_percent,
+            } => self.on_system_sample(available_percent, cpu_percent),
             Command::FocusWake => self.focus_wake(),
             Command::AudioWake => self.audio_wake(),
             Command::VisitTitlesWake => self.flush_visit_titles(),

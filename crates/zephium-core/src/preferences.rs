@@ -50,6 +50,7 @@ pub const KEYS: &[&str] = &[
     "performance.sleep",
     "performance.after",
     "performance.memory",
+    "performance.custom",
     "performance.exceptions",
     "updates.auto-check",
     "notice.seen-version",
@@ -201,6 +202,24 @@ pub fn feature_enabled(stored: impl Fn(&str) -> Option<String>, feature: &str) -
     }
 }
 
+/// Custom performance configuration, one comma-separated record:
+/// suspend minutes, discard minutes, warm views, resident limit, spare
+/// (0/1), heavy-page MiB, heavy-page grace minutes. Every field is drawn
+/// from its bounded option set; anything else is not a valid value.
+fn performance_custom_valid(value: &str) -> bool {
+    let parts: Vec<&str> = value.split(',').collect();
+    parts.len() == 7
+        && matches!(parts[0], "1" | "2" | "5" | "10" | "30")
+        && matches!(parts[1], "5" | "10" | "15" | "30" | "60")
+        && parts[2]
+            .parse::<usize>()
+            .is_ok_and(|warm| parts[2] == warm.to_string() && warm <= 10)
+        && matches!(parts[3], "8" | "12" | "16" | "24" | "32" | "40")
+        && matches!(parts[4], "0" | "1")
+        && matches!(parts[5], "64" | "128" | "256" | "512" | "1024")
+        && matches!(parts[6], "1" | "3" | "5" | "10" | "30")
+}
+
 pub fn value_allowed(key: &str, value: &str) -> bool {
     match key {
         "search.shortcuts" => crate::search::ShortcutRegistry::from_setting(value).is_some(),
@@ -287,7 +306,13 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         }),
         "focus.goal" => matches!(value, "30" | "60" | "120" | "180" | "240" | "360"),
         "performance.after" => matches!(value, "5" | "10" | "15" | "30" | "60"),
-        "performance.memory" => matches!(value, "balanced" | "save-memory" | "keep-ready"),
+        "performance.memory" => {
+            matches!(
+                value,
+                "balanced" | "save-memory" | "keep-ready" | "auto" | "custom"
+            )
+        }
+        "performance.custom" => performance_custom_valid(value),
         // One site per line, each already in the form the shell matches on.
         "focus.blocked" | "performance.exceptions" => {
             let sites: Vec<&str> = value.lines().collect();
@@ -411,10 +436,35 @@ mod tests {
         for value in ["0", "1", "05", "15 minutes", "120"] {
             assert!(!value_allowed("performance.after", value));
         }
-        for mode in ["balanced", "save-memory", "keep-ready"] {
+        for mode in ["balanced", "save-memory", "keep-ready", "auto", "custom"] {
             assert!(value_allowed("performance.memory", mode));
         }
         assert!(!value_allowed("performance.memory", "unlimited"));
+        // Custom record: Balance defaults and option-set extremes pass;
+        // anything outside the bounded sets (or malformed) does not.
+        assert!(value_allowed("performance.custom", "5,30,2,24,1,256,3"));
+        assert!(value_allowed("performance.custom", "1,5,0,8,0,64,1"));
+        assert!(value_allowed("performance.custom", "30,60,10,40,1,1024,30"));
+        for invalid in [
+            "",
+            "5,30,2,24,1,256",
+            "5,30,2,24,1,256,3,9",
+            "4,30,2,24,1,256,3",
+            "5,7,2,24,1,256,3",
+            "5,30,11,24,1,256,3",
+            "5,30,02,24,1,256,3",
+            "5,30,2,41,1,256,3",
+            "5,30,2,24,2,256,3",
+            "5,30,2,24,1,255,3",
+            "5,30,2,24,1,256,2",
+            "5,30,2,24,1,256,3 ",
+            "a,b,c,d,e,f,g",
+        ] {
+            assert!(
+                !value_allowed("performance.custom", invalid),
+                "invalid custom config must be refused: {invalid:?}"
+            );
+        }
         assert!(value_allowed("performance.sleep", "false"));
         assert!(value_allowed(
             "performance.exceptions",

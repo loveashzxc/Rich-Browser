@@ -5594,7 +5594,8 @@ fn setting_set(
 }
 
 /// Atomically persists a performance mode and its discard delay in one
-/// store transaction (see `Command::SetPerformanceMode`).
+/// store transaction (see `Command::SetPerformanceMode`). `custom` is the
+/// encoded Custom record, persisted in the same transaction when present.
 #[tauri::command]
 #[specta::specta]
 fn performance_mode_set(
@@ -5603,6 +5604,7 @@ fn performance_mode_set(
     shell: State<'_, Handle>,
     memory: String,
     after: String,
+    custom: Option<String>,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "performance_mode_set") {
         return rejected_operation();
@@ -5612,8 +5614,19 @@ fn performance_mode_set(
     }
     if setting_value_allowed("performance.memory", &memory)
         && setting_value_allowed("performance.after", &after)
+        && custom
+            .as_deref()
+            .is_none_or(|value| setting_value_allowed("performance.custom", value))
     {
-        return dispatch_operation(&app, &shell, Command::SetPerformanceMode { memory, after });
+        return dispatch_operation(
+            &app,
+            &shell,
+            Command::SetPerformanceMode {
+                memory,
+                after,
+                custom,
+            },
+        );
     }
     rejected_operation()
 }

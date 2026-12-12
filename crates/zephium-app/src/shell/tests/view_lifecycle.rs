@@ -1258,6 +1258,7 @@ fn performance_mode_switch_persists_and_applies_the_pair_atomically() {
     shell.handle(Command::SetPerformanceMode {
         memory: "save-memory".into(),
         after: "10".into(),
+        custom: None,
     });
     // Eco preset and its delay land together: no maintenance pass ever
     // observes the new mode with the old delay or the reverse.
@@ -1288,6 +1289,7 @@ fn performance_mode_switch_persists_and_applies_the_pair_atomically() {
     shell.handle(Command::SetPerformanceMode {
         memory: "keep-ready".into(),
         after: "60".into(),
+        custom: None,
     });
     assert_eq!(shell.residency.warm_view_limit, 1);
     assert_eq!(
@@ -1302,6 +1304,202 @@ fn performance_mode_switch_persists_and_applies_the_pair_atomically() {
         store.app_setting("performance.after").as_deref(),
         Some("10")
     );
+}
+
+#[test]
+fn auto_mode_loads_as_balance_then_adapts_with_hysteresis() {
+    let store = Arc::new(FakeStore::default());
+    assert!(store.set_app_setting("performance.memory".into(), "auto".into()));
+    assert!(store.set_app_setting("performance.after".into(), "30".into()));
+    let (mut shell, _, _) = setup_with(store);
+    shell.handle(Command::Bootstrap);
+    // Initial Auto behavior is exactly Balance.
+    assert!(shell.residency.auto_enabled);
+    assert_eq!(shell.residency.auto_level, 0);
+    assert_eq!(shell.residency.warm_view_limit, 2);
+    assert_eq!(shell.residency.live_view_pressure_limit, 24);
+    assert!(shell.residency.spare_allowed());
+
+    let sample = |shell: &mut Shell, avail: u8, cpu: u8| {
+        shell.handle(Command::SystemLoadSample {
+            available_percent: avail,
+            cpu_percent: cpu,
+        });
+    };
+    // One low-memory sample only arms escalation; the second confirms.
+    sample(&mut shell, 10, 10);
+    assert_eq!(shell.residency.auto_level, 0);
+    sample(&mut shell, 10, 10);
+    assert_eq!(shell.residency.auto_level, 2);
+    assert_eq!(shell.residency.warm_view_limit, 1);
+    assert_eq!(shell.residency.live_view_pressure_limit, 8);
+    assert_eq!(shell.residency.heavy_threshold(), 128 << 20);
+    assert!(!shell.residency.spare_allowed());
+
+    // Recovery inside the dwell window does nothing, however healthy
+    // the samples look.
+    for _ in 0..3 {
+        sample(&mut shell, 40, 10);
+    }
+    assert_eq!(shell.residency.auto_level, 2);
+
+    // Past the dwell, three recovered samples step down one rung (2→1),
+    // then another three (1→0) restore the Balance policy.
+    shell.residency.auto_changed_at =
+        Some(std::time::Instant::now() - std::time::Duration::from_secs(300));
+    for _ in 0..3 {
+        sample(&mut shell, 40, 10);
+    }
+    assert_eq!(shell.residency.auto_level, 1);
+    assert_eq!(shell.residency.live_view_pressure_limit, 16);
+    shell.residency.auto_changed_at =
+        Some(std::time::Instant::now() - std::time::Duration::from_secs(300));
+    for _ in 0..3 {
+        sample(&mut shell, 40, 10);
+    }
+    assert_eq!(shell.residency.auto_level, 0);
+    assert_eq!(shell.residency.live_view_pressure_limit, 24);
+    assert!(shell.residency.spare_allowed());
+}
+
+#[test]
+fn auto_cpu_pressure_only_shortens_suspend_grace_never_discard() {
+    let store = Arc::new(FakeStore::default());
+    assert!(store.set_app_setting("performance.memory".into(), "auto".into()));
+    let (mut shell, _, _) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let discard_before = shell.residency.discard_idle_min;
+    for _ in 0..2 {
+        shell.handle(Command::SystemLoadSample {
+            available_percent: 60,
+            cpu_percent: 95,
+        });
+    }
+    assert!(shell.residency.cpu_hot);
+    assert_eq!(
+        shell.residency.dormant_grace(),
+        std::time::Duration::from_secs(60)
+    );
+    assert_eq!(shell.residency.discard_idle_min, discard_before);
+    assert_eq!(
+        shell.residency.discard_idle_min,
+        std::time::Duration::from_secs(30 * 60)
+    );
+
+    // Non-Auto modes ignore samples entirely.
+    let (mut balance, _, _) = setup();
+    balance.handle(Command::Bootstrap);
+    for _ in 0..3 {
+        balance.handle(Command::SystemLoadSample {
+            available_percent: 5,
+            cpu_percent: 99,
+        });
+    }
+    assert!(!balance.residency.cpu_hot);
+    assert_eq!(balance.residency.auto_level, 0);
+    assert_eq!(
+        balance.residency.dormant_grace(),
+        balance.residency.dormant_min
+    );
+}
+
+#[test]
+fn auto_escalates_immediately_on_critical_os_tier() {
+    let store = Arc::new(FakeStore::default());
+    assert!(store.set_app_setting("performance.memory".into(), "auto".into()));
+    let (mut shell, _, _) = setup_with(store);
+    shell.handle(Command::Bootstrap);
+    shell.handle(Command::SetMemoryPressure(
+        zephium_core::ports::engine::MemoryPressure::Critical,
+    ));
+    assert_eq!(shell.residency.auto_level, 2);
+}
+
+#[test]
+fn custom_mode_loads_stored_record_and_survives_preset_roundtrip() {
+    let store = Arc::new(FakeStore::default());
+    assert!(store.set_app_setting("performance.custom".into(), "2,15,4,16,0,128,5".into()));
+    assert!(store.set_app_setting("performance.memory".into(), "custom".into()));
+    assert!(store.set_app_setting("performance.after".into(), "15".into()));
+    let (mut shell, _, _) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    assert!(shell.residency.custom_mode);
+    assert_eq!(shell.residency.warm_view_limit, 4);
+    assert_eq!(shell.residency.live_view_pressure_limit, 16);
+    assert_eq!(
+        shell.residency.dormant_min,
+        std::time::Duration::from_secs(2 * 60)
+    );
+    assert_eq!(
+        shell.residency.discard_idle_min,
+        std::time::Duration::from_secs(15 * 60)
+    );
+    assert_eq!(
+        shell.residency.heavy_page,
+        (128 << 20, std::time::Duration::from_secs(5 * 60))
+    );
+    assert!(!shell.residency.spare_enabled);
+
+    // Switching away applies the preset and leaves the stored Custom
+    // record untouched for the return trip.
+    shell.handle(Command::SetPerformanceMode {
+        memory: "save-memory".into(),
+        after: "10".into(),
+        custom: None,
+    });
+    assert!(!shell.residency.custom_mode);
+    assert_eq!(shell.residency.warm_view_limit, 1);
+    assert_eq!(
+        store.app_setting("performance.custom").as_deref(),
+        Some("2,15,4,16,0,128,5")
+    );
+
+    // Returning restores the user's configuration exactly, and it is
+    // still what a restart loads.
+    shell.handle(Command::SetPerformanceMode {
+        memory: "custom".into(),
+        after: "15".into(),
+        custom: Some("2,15,4,16,0,128,5".into()),
+    });
+    assert!(shell.residency.custom_mode);
+    assert_eq!(shell.residency.warm_view_limit, 4);
+    assert_eq!(shell.residency.live_view_pressure_limit, 16);
+    let (restarted, _, _) = setup_with(store);
+    assert!(restarted.residency.custom_mode);
+    assert_eq!(restarted.residency.warm_view_limit, 4);
+    assert_eq!(
+        restarted.residency.discard_idle_min,
+        std::time::Duration::from_secs(15 * 60)
+    );
+}
+
+#[test]
+fn custom_mode_without_a_record_uses_balance_defaults() {
+    let store = Arc::new(FakeStore::default());
+    assert!(store.set_app_setting("performance.memory".into(), "custom".into()));
+    let (shell, _, _) = setup_with(store);
+    assert!(shell.residency.custom_mode);
+    assert_eq!(shell.residency.warm_view_limit, 2);
+    assert_eq!(shell.residency.live_view_pressure_limit, 24);
+    assert_eq!(
+        shell.residency.dormant_min,
+        std::time::Duration::from_secs(5 * 60)
+    );
+    assert!(shell.residency.spare_enabled);
+}
+
+#[test]
+fn invalid_custom_record_is_rejected_without_applying_anything() {
+    let (mut shell, _, _) = setup();
+    shell.handle(Command::Bootstrap);
+    let warm_before = shell.residency.warm_view_limit;
+    shell.handle(Command::SetPerformanceMode {
+        memory: "custom".into(),
+        after: "30".into(),
+        custom: Some("9,99,99,1,3,x,y".into()),
+    });
+    assert!(!shell.residency.custom_mode);
+    assert_eq!(shell.residency.warm_view_limit, warm_before);
 }
 
 #[test]

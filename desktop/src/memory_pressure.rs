@@ -137,6 +137,27 @@ fn windows_watch(tier: zephium_core::ports::engine::MemoryPressure) -> (bool, bo
     }
 }
 
+/// Whole-percent share, 100 for an unknown total (no pressure assumed).
+#[cfg(any(test, target_os = "windows"))]
+fn percent_of(part: u64, total: u64) -> u8 {
+    if total == 0 {
+        return 100;
+    }
+    ((part as u128 * 100) / total as u128).min(100) as u8
+}
+
+/// Total CPU utilization from `GetSystemTimes` deltas. Kernel time
+/// includes idle time, so busy = kernel + user - idle.
+#[cfg(any(test, target_os = "windows"))]
+fn cpu_percent(idle_delta: u64, kernel_delta: u64, user_delta: u64) -> u8 {
+    let total = kernel_delta.saturating_add(user_delta);
+    if total == 0 {
+        return 0;
+    }
+    let busy = total.saturating_sub(idle_delta);
+    (busy as u128 * 100 / total as u128).min(100) as u8
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,6 +168,20 @@ mod tests {
         assert_eq!(windows_tier(true, false), MemoryPressure::Critical);
         assert_eq!(windows_tier(false, false), MemoryPressure::Warning);
         assert_eq!(windows_tier(false, true), MemoryPressure::Normal);
+    }
+
+    #[test]
+    fn system_sample_math_bounds_percents() {
+        assert_eq!(percent_of(50, 200), 25);
+        assert_eq!(percent_of(0, 200), 0);
+        assert_eq!(percent_of(200, 200), 100);
+        assert_eq!(percent_of(300, 200), 100);
+        assert_eq!(percent_of(1, 0), 100);
+        assert_eq!(cpu_percent(25, 100, 0), 75);
+        assert_eq!(cpu_percent(100, 100, 0), 0);
+        assert_eq!(cpu_percent(0, 40, 60), 100);
+        assert_eq!(cpu_percent(0, 0, 0), 0);
+        assert_eq!(cpu_percent(150, 100, 0), 0);
     }
 
     #[test]
@@ -170,19 +205,68 @@ mod tests {
 mod native {
     use std::sync::{Arc, Mutex};
     use windows::core::PCWSTR;
-    use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
+    use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
     use windows::Win32::System::Memory::{
         CreateMemoryResourceNotification, HighMemoryResourceNotification,
         LowMemoryResourceNotification, QueryMemoryResourceNotification,
     };
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use windows::Win32::System::Threading::{
-        CreateEventW, SetEvent, WaitForMultipleObjects, INFINITE,
+        CreateEventW, GetSystemTimes, SetEvent, WaitForMultipleObjects,
     };
     use zephium_app::{Command, Handle};
     use zephium_core::ports::engine::MemoryPressure;
 
     /// How often a critical state is read again to notice it easing.
     const CRITICAL_RECHECK_MS: u32 = 10_000;
+    /// Periodic available-memory/CPU sample cadence for Auto mode. The
+    /// wait also wakes on tier transitions, so samples ride those too.
+    const SAMPLE_MS: u32 = 30_000;
+
+    fn system_sample(previous: &mut Option<(u64, u64, u64)>) -> Option<(u8, u8)> {
+        let mut status = MEMORYSTATUSEX {
+            dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+            dwMemoryLoad: 0,
+            ullTotalPhys: 0,
+            ullAvailPhys: 0,
+            ullTotalPageFile: 0,
+            ullAvailPageFile: 0,
+            ullTotalVirtual: 0,
+            ullAvailVirtual: 0,
+            ullAvailExtendedVirtual: 0,
+        };
+        // SAFETY: status outlives the call and its length is set above.
+        unsafe { GlobalMemoryStatusEx(std::ptr::addr_of_mut!(status)) }.ok()?;
+        let available = super::percent_of(status.ullAvailPhys, status.ullTotalPhys);
+        let (mut idle, mut kernel, mut user) = (
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+        );
+        // SAFETY: all three out-params are owned across the call.
+        unsafe {
+            GetSystemTimes(
+                Some(std::ptr::addr_of_mut!(idle)),
+                Some(std::ptr::addr_of_mut!(kernel)),
+                Some(std::ptr::addr_of_mut!(user)),
+            )
+        }
+        .ok()?;
+        fn ticks(time: &FILETIME) -> u64 {
+            ((time.dwHighDateTime as u64) << 32) | time.dwLowDateTime as u64
+        }
+        let now = (ticks(&idle), ticks(&kernel), ticks(&user));
+        let cpu = match previous {
+            Some(prev) => super::cpu_percent(
+                now.0.saturating_sub(prev.0),
+                now.1.saturating_sub(prev.1),
+                now.2.saturating_sub(prev.2),
+            ),
+            None => 0,
+        };
+        *previous = Some(now);
+        Some((available, cpu))
+    }
 
     fn signaled(event: &Event) -> Option<bool> {
         let mut state = windows::core::BOOL::default();
@@ -237,6 +321,7 @@ mod native {
                     if tier != MemoryPressure::Normal {
                         let _ = shell.dispatch(Command::SetMemoryPressure(tier));
                     }
+                    let mut previous_sample: Option<(u64, u64, u64)> = None;
                     loop {
                         // Waiting on a signaled notification would return at
                         // once, so each tier waits only for what can end it.
@@ -251,7 +336,7 @@ mod native {
                         let timeout = if recheck {
                             CRITICAL_RECHECK_MS
                         } else {
-                            INFINITE
+                            SAMPLE_MS
                         };
                         // SAFETY: every handle remains owned across this wait;
                         // shutdown signals index zero before joining this thread.
@@ -268,6 +353,14 @@ mod native {
                         if next != tier {
                             tier = next;
                             let _ = shell.dispatch(Command::SetMemoryPressure(tier));
+                        }
+                        if let Some((available_percent, cpu_percent)) =
+                            system_sample(&mut previous_sample)
+                        {
+                            let _ = shell.dispatch(Command::SystemLoadSample {
+                                available_percent,
+                                cpu_percent,
+                            });
                         }
                     }
                 })

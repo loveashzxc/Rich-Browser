@@ -529,9 +529,10 @@ export const commands = {
 	settingSet: (key: string, value: string) => __TAURI_INVOKE<OperationAdmission>("setting_set", { key, value }),
 	/**
 	 *  Atomically persists a performance mode and its discard delay in one
-	 *  store transaction (see `Command::SetPerformanceMode`).
+	 *  store transaction (see `Command::SetPerformanceMode`). `custom` is the
+	 *  encoded Custom record, persisted in the same transaction when present.
 	 */
-	performanceModeSet: (memory: string, after: string) => __TAURI_INVOKE<OperationAdmission>("performance_mode_set", { memory, after }),
+	performanceModeSet: (memory: string, after: string, custom: string | null) => __TAURI_INVOKE<OperationAdmission>("performance_mode_set", { memory, after, custom }),
 	windowsDiagnosticsSettings: () => __TAURI_INVOKE<boolean>("windows_diagnostics_settings"),
 	/**  None identifies a local launch-read fallback to ON, separate from Windows policy. */
 	windowsReputationManaged: () => __TAURI_INVOKE<boolean | null>("windows_reputation_managed"),

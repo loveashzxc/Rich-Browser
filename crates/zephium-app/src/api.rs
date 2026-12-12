@@ -366,6 +366,12 @@ pub enum Command {
     SetSystemAwake(bool),
     /// Native pressure notifications only; pages cannot choose resource policy.
     SetMemoryPressure(zephium_core::ports::engine::MemoryPressure),
+    /// Periodic native system sample for Auto mode: available physical
+    /// memory and total CPU utilization, both whole percents.
+    SystemLoadSample {
+        available_percent: u8,
+        cpu_percent: u8,
+    },
     Focus(zephium_ipc::FocusControl),
     /// The running focus session reached its next change.
     FocusWake,
@@ -727,9 +733,12 @@ pub enum Command {
     /// Atomically switches the performance mode and its discard delay.
     /// Both settings persist in one store transaction and apply under one
     /// maintenance pass, so no mixed pair is ever durable or live.
+    /// `custom` carries the encoded Custom record when switching to (or
+    /// editing within) Custom mode, persisted in the same transaction.
     SetPerformanceMode {
         memory: String,
         after: String,
+        custom: Option<String>,
     },
     /// Already-revoked global image preference waiting for exact persistence.
     #[cfg(feature = "work-planning")]

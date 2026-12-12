@@ -53,6 +53,7 @@ const defaults = {
   "performance.sleep": "true",
   "performance.after": "30",
   "performance.memory": "balanced",
+  "performance.custom": "5,30,2,24,1,256,3",
   "performance.exceptions": "",
   "updates.auto-check": "true",
   "ui.theme": "zephium",
@@ -260,22 +261,32 @@ export async function set(key: PreferenceKey, next: string) {
 }
 
 /** Switches the performance mode and its discard delay as one atomic
- *  store transaction: the pair can never persist (or apply) mixed, and a
- *  failed write leaves both previous values untouched. Readback of both
- *  keys gates the local apply, exactly like `set`. */
-export async function setPerformanceMode(memory: string, after: string) {
+ *  store transaction: the group can never persist (or apply) mixed, and
+ *  a failed write leaves every previous value untouched. `custom` is the
+ *  encoded Custom record, stored in the same transaction when present.
+ *  Readback of every written key gates the local apply, exactly like `set`. */
+export async function setPerformanceMode(memory: string, after: string, custom?: string) {
   if (!initialized) {
     failed = true;
     return;
   }
   if (pending !== null) return;
-  if (values["performance.memory"] === memory && values["performance.after"] === after) return;
+  if (
+    values["performance.memory"] === memory &&
+    values["performance.after"] === after &&
+    (custom === undefined || values["performance.custom"] === custom)
+  )
+    return;
   const generation = epoch;
   const signal = lifetime?.signal;
   pending = "performance.memory";
   failed = false;
   try {
-    const result = await settle(commands.performanceModeSet(memory, after), 5000, signal);
+    const result = await settle(
+      commands.performanceModeSet(memory, after, custom ?? null),
+      5000,
+      signal,
+    );
     if (result.outcome === "failed" || result.outcome === "rejected")
       throw new Error("not processed");
     let observed = false;
@@ -285,6 +296,7 @@ export async function setPerformanceMode(memory: string, after: string) {
       if (remaining <= 0) break;
       const memoryVersion = versions["performance.memory"];
       const afterVersion = versions["performance.after"];
+      const customVersion = versions["performance.custom"];
       const storedMemory = await observe(
         commands.settingGet("performance.memory"),
         remaining,
@@ -299,15 +311,29 @@ export async function setPerformanceMode(memory: string, after: string) {
       );
       if (generation !== epoch || signal?.aborted) return;
       if (storedAfter.state === "timeout" || storedAfter.state === "aborted") break;
+      let customMatches = custom === undefined;
+      if (custom !== undefined) {
+        const storedCustom = await observe(
+          commands.settingGet("performance.custom"),
+          remaining,
+          signal,
+        );
+        if (generation !== epoch || signal?.aborted) return;
+        if (storedCustom.state === "timeout" || storedCustom.state === "aborted") break;
+        customMatches = storedCustom.state === "received" && storedCustom.value === custom;
+      }
       if (
         storedMemory.state === "received" &&
         storedAfter.state === "received" &&
         storedMemory.value === memory &&
-        storedAfter.value === after
+        storedAfter.value === after &&
+        customMatches
       ) {
         observed = true;
         if (versions["performance.memory"] === memoryVersion) apply("performance.memory", memory);
         if (versions["performance.after"] === afterVersion) apply("performance.after", after);
+        if (custom !== undefined && versions["performance.custom"] === customVersion)
+          apply("performance.custom", custom);
         break;
       }
       await pause(Math.min(100, Math.max(0, deadline - performance.now())), signal);

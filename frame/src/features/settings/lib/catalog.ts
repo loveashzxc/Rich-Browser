@@ -562,8 +562,10 @@ export const fields = {
     initial: "balanced",
     options: [
       { value: "save-memory", label: m.pref_performance_memory_option_1 },
+      { value: "auto", label: m.pref_performance_memory_option_3 },
       { value: "balanced", label: m.pref_performance_memory_option_0 },
       { value: "keep-ready", label: m.pref_performance_memory_option_2 },
+      { value: "custom", label: m.pref_performance_memory_option_4 },
     ],
   },
   "performance.exceptions": {

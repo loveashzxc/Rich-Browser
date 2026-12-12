@@ -34,6 +34,16 @@ pub(super) const SPARE_IDLE: std::time::Duration = std::time::Duration::from_sec
 pub(super) const DISCARD_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 pub(super) const DISCARD_PROTECTED_RETRY: std::time::Duration =
     std::time::Duration::from_secs(5 * 60);
+// Auto adaptation: escalation needs two confirming samples, recovery
+// three, and level changes dwell at least two minutes apart (a Critical
+// OS tier escalates immediately). CPU relief needs two samples at/above
+// 85% and clears after two below 60%.
+const AUTO_MIN_DWELL: std::time::Duration = std::time::Duration::from_secs(2 * 60);
+const AUTO_ESCALATE_SAMPLES: u8 = 2;
+const AUTO_RECOVER_SAMPLES: u8 = 3;
+const AUTO_CPU_HOT_PCT: u8 = 85;
+const AUTO_CPU_COOL_PCT: u8 = 60;
+const AUTO_CPU_CONFIRM: u8 = 2;
 const CAPACITY_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
 
 pub(super) struct CapacityRequest {
@@ -188,6 +198,102 @@ impl NotificationSleepState {
     }
 }
 
+/// User-owned Custom configuration, persisted under
+/// `performance.custom` as one comma-separated record (validated by
+/// `zephium_core::preferences::value_allowed`). Defaults are Balance.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct CustomConfig {
+    suspend_min: u64,
+    discard_min: u64,
+    warm: usize,
+    limit: usize,
+    spare: bool,
+    heavy_mib: u64,
+    heavy_grace_min: u64,
+}
+
+impl Default for CustomConfig {
+    fn default() -> Self {
+        Self {
+            suspend_min: 5,
+            discard_min: 30,
+            warm: WARM_VIEW_LIMIT,
+            limit: LIVE_VIEW_PRESSURE_LIMIT,
+            spare: true,
+            heavy_mib: 256,
+            heavy_grace_min: 3,
+        }
+    }
+}
+
+impl CustomConfig {
+    fn parse(value: &str) -> Option<Self> {
+        let mut parts = value.split(',');
+        let suspend_min: u64 = match parts.next()? {
+            "1" => 1,
+            "2" => 2,
+            "5" => 5,
+            "10" => 10,
+            "30" => 30,
+            _ => return None,
+        };
+        let discard_min: u64 = match parts.next()? {
+            "5" => 5,
+            "10" => 10,
+            "15" => 15,
+            "30" => 30,
+            "60" => 60,
+            _ => return None,
+        };
+        let warm: usize = parts.next()?.parse().ok()?;
+        if warm > 10 {
+            return None;
+        }
+        let limit: usize = match parts.next()? {
+            "8" => 8,
+            "12" => 12,
+            "16" => 16,
+            "24" => 24,
+            "32" => 32,
+            "40" => 40,
+            _ => return None,
+        };
+        let spare = match parts.next()? {
+            "1" => true,
+            "0" => false,
+            _ => return None,
+        };
+        let heavy_mib: u64 = match parts.next()? {
+            "64" => 64,
+            "128" => 128,
+            "256" => 256,
+            "512" => 512,
+            "1024" => 1024,
+            _ => return None,
+        };
+        let heavy_grace_min: u64 = match parts.next()? {
+            "1" => 1,
+            "3" => 3,
+            "5" => 5,
+            "10" => 10,
+            "30" => 30,
+            _ => return None,
+        };
+        if parts.next().is_some() {
+            return None;
+        }
+        Some(Self {
+            suspend_min,
+            discard_min,
+            warm,
+            limit,
+            spare,
+            heavy_mib,
+            heavy_grace_min,
+        })
+    }
+}
+
 pub(super) struct ResidencyState {
     sleeping: bool,
     notifications: NotificationSleepState,
@@ -227,6 +333,26 @@ pub(super) struct ResidencyState {
     /// Whether a completed load may warm a spare WebView2. Eco turns this
     /// off; the spare then also goes away when the mode is applied.
     pub(super) spare_enabled: bool,
+    /// Auto mode (`performance.memory=auto`): the base preset is Balance;
+    /// periodic system samples and OS pressure tiers move `auto_level`
+    /// between Balance (0), Watch (1) and Pressure (2) with dwell/streak
+    /// hysteresis. Effective limits/graces derive from the level; the
+    /// stored preset fields above always hold the Balance base.
+    pub(super) auto_enabled: bool,
+    pub(super) auto_level: u8,
+    pub(super) auto_changed_at: Option<std::time::Instant>,
+    auto_pending_level: u8,
+    auto_pending_count: u8,
+    /// Sustained high CPU in Auto: safe background pages suspend sooner.
+    /// Never shortens any discard grace — CPU alone never discards.
+    pub(super) cpu_hot: bool,
+    cpu_hot_streak: u8,
+    cpu_cool_streak: u8,
+    /// The persisted user Custom configuration (survives preset
+    /// switches in the store; applied to the base fields only while
+    /// Custom is the active mode).
+    pub(super) custom_mode: bool,
+    pub(super) custom_config: CustomConfig,
 }
 
 impl Default for ResidencyState {
@@ -268,18 +394,48 @@ impl Default for ResidencyState {
             discard_protected_until: std::collections::HashMap::new(),
             spare_activity: None,
             spare_enabled: true,
+            auto_enabled: false,
+            auto_level: 0,
+            auto_changed_at: None,
+            auto_pending_level: 0,
+            auto_pending_count: 0,
+            cpu_hot: false,
+            cpu_hot_streak: 0,
+            cpu_cool_streak: 0,
+            custom_mode: false,
+            custom_config: CustomConfig::default(),
         }
     }
+}
+
+/// Auto level a fresh sample argues for: available-memory bands merged
+/// with the OS pressure tier, whichever is stricter.
+fn auto_sample_level(available_percent: u8, tier: MemoryPressure) -> u8 {
+    let by_avail = if available_percent < 12 {
+        2
+    } else if available_percent < 22 {
+        1
+    } else {
+        0
+    };
+    let by_tier = match tier {
+        MemoryPressure::Critical => 2,
+        MemoryPressure::Warning => 1,
+        MemoryPressure::Normal => 0,
+    };
+    by_avail.max(by_tier)
 }
 
 impl ResidencyState {
     pub(super) fn load(store: &dyn zephium_core::ports::store::Store) -> Self {
         let mut state = Self::default();
-        // Memory mode before the discard delay, so a stored custom delay
-        // still overrides its preset on load, as it did before presets
-        // learned to carry a delay of their own.
+        // The Custom record loads before the mode so `custom` can copy it
+        // into the base fields; the mode applies before the discard
+        // delay, so a stored delay still overrides its preset on load,
+        // as it did before presets learned to carry a delay of their own.
         for key in [
             "performance.sleep",
+            "performance.custom",
             "performance.memory",
             "performance.after",
             "performance.exceptions",
@@ -291,7 +447,7 @@ impl ResidencyState {
         state
     }
 
-    fn apply_setting(&mut self, key: &str, value: &str) {
+    pub(super) fn apply_setting(&mut self, key: &str, value: &str) {
         if !zephium_core::preferences::value_allowed(key, value) {
             return;
         }
@@ -301,11 +457,25 @@ impl ResidencyState {
                 let minutes = value.parse::<u64>().unwrap_or(30);
                 self.discard_idle_min = std::time::Duration::from_secs(minutes * 60);
             }
+            "performance.custom" => {
+                if let Some(config) = CustomConfig::parse(value) {
+                    self.custom_config = config;
+                    if self.custom_mode {
+                        self.apply_custom_config();
+                        self.update_limits();
+                    }
+                }
+            }
             // Performance modes. Stored values keep their legacy names:
-            // save-memory is Eco, keep-ready is Performance, anything else
-            // (balanced, or a value from before modes existed) is Balance.
+            // save-memory is Eco, keep-ready is Performance, auto adapts
+            // around the Balance base, custom copies the stored user
+            // record, anything else (balanced, or a value from before
+            // modes existed) is Balance.
             "performance.memory" => {
+                self.auto_enabled = value == "auto";
+                self.custom_mode = value == "custom";
                 match value {
+                    "custom" => self.apply_custom_config(),
                     "save-memory" => {
                         self.preferred_limits = (1, 8);
                         self.heavy_page = (128 << 20, std::time::Duration::from_secs(60));
@@ -328,6 +498,7 @@ impl ResidencyState {
                         self.spare_enabled = true;
                     }
                 }
+                self.reset_auto_state();
                 self.update_limits();
             }
             "performance.exceptions" => {
@@ -337,8 +508,47 @@ impl ResidencyState {
         }
     }
 
-    fn update_limits(&mut self) {
+    /// Copies the stored Custom record into the base preset fields. The
+    /// record itself is untouched, so switching away and back restores
+    /// the user's configuration exactly.
+    fn apply_custom_config(&mut self) {
+        let config = self.custom_config;
+        self.preferred_limits = (config.warm, config.limit);
+        self.heavy_page = (
+            config.heavy_mib << 20,
+            std::time::Duration::from_secs(config.heavy_grace_min * 60),
+        );
+        self.discard_idle_min = std::time::Duration::from_secs(config.discard_min * 60);
+        self.dormant_min = std::time::Duration::from_secs(config.suspend_min * 60);
+        self.spare_enabled = config.spare;
+    }
+
+    fn reset_auto_state(&mut self) {
+        self.auto_level = 0;
+        self.auto_changed_at = None;
+        self.auto_pending_level = 0;
+        self.auto_pending_count = 0;
+        self.cpu_hot = false;
+        self.cpu_hot_streak = 0;
+        self.cpu_cool_streak = 0;
+    }
+
+    /// Base preset limits tightened by the Auto level (level 0 is the
+    /// preset itself), before OS-tier caps apply in `update_limits`.
+    fn effective_limits(&self) -> (usize, usize) {
         let (warm, pressure) = self.preferred_limits;
+        if !self.auto_enabled {
+            return (warm, pressure);
+        }
+        match self.auto_level {
+            1 => (warm.min(2), pressure.min(16)),
+            2 => (warm.min(1), pressure.min(8)),
+            _ => (warm, pressure),
+        }
+    }
+
+    fn update_limits(&mut self) {
+        let (warm, pressure) = self.effective_limits();
         (self.warm_view_limit, self.live_view_pressure_limit) = match self.memory_pressure {
             MemoryPressure::Normal => (warm, pressure),
             MemoryPressure::Warning => (warm.min(2), pressure.min(12)),
@@ -346,12 +556,140 @@ impl ResidencyState {
         };
     }
 
-    fn heavy_grace(&self) -> std::time::Duration {
-        match self.memory_pressure {
-            MemoryPressure::Normal => self.heavy_page.1,
-            MemoryPressure::Warning | MemoryPressure::Critical => {
-                self.heavy_page.1.min(WARNING_IDLE_GRACE)
+    pub(super) fn heavy_threshold(&self) -> u64 {
+        if self.auto_enabled && self.auto_level >= 2 {
+            128 << 20
+        } else {
+            self.heavy_page.0
+        }
+    }
+
+    pub(super) fn dormant_grace(&self) -> std::time::Duration {
+        let mut grace = self.dormant_min;
+        if self.auto_enabled {
+            grace = match self.auto_level {
+                1 => grace.min(std::time::Duration::from_secs(3 * 60)),
+                2 => grace.min(std::time::Duration::from_secs(2 * 60)),
+                _ => grace,
+            };
+            if self.cpu_hot {
+                grace = grace.min(std::time::Duration::from_secs(60));
             }
+        }
+        grace
+    }
+
+    pub(super) fn spare_allowed(&self) -> bool {
+        self.spare_enabled && !(self.auto_enabled && self.auto_level >= 2)
+    }
+
+    fn set_auto_level(&mut self, level: u8, now: std::time::Instant) {
+        self.auto_level = level;
+        self.auto_changed_at = Some(now);
+        self.auto_pending_level = level;
+        self.auto_pending_count = 0;
+    }
+
+    /// A Critical OS tier escalates Auto immediately, bypassing dwell
+    /// and sample confirmation. Returns whether the level changed.
+    pub(super) fn force_auto_pressure(&mut self, now: std::time::Instant) -> bool {
+        if self.auto_enabled && self.auto_level < 2 {
+            self.set_auto_level(2, now);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// One periodic system sample (available memory %, CPU %). Returns
+    /// whether the effective policy changed (level or CPU relief).
+    pub(super) fn on_system_sample(
+        &mut self,
+        available_percent: u8,
+        cpu_percent: u8,
+        now: std::time::Instant,
+    ) -> bool {
+        if !self.auto_enabled {
+            return false;
+        }
+        let mut changed = false;
+        if cpu_percent >= AUTO_CPU_HOT_PCT {
+            self.cpu_hot_streak = self.cpu_hot_streak.saturating_add(1);
+            self.cpu_cool_streak = 0;
+            if self.cpu_hot_streak >= AUTO_CPU_CONFIRM && !self.cpu_hot {
+                self.cpu_hot = true;
+                changed = true;
+            }
+        } else if cpu_percent < AUTO_CPU_COOL_PCT {
+            self.cpu_cool_streak = self.cpu_cool_streak.saturating_add(1);
+            self.cpu_hot_streak = 0;
+            if self.cpu_cool_streak >= AUTO_CPU_CONFIRM && self.cpu_hot {
+                self.cpu_hot = false;
+                changed = true;
+            }
+        } else {
+            self.cpu_hot_streak = 0;
+        }
+        let target = auto_sample_level(available_percent, self.memory_pressure);
+        if target > self.auto_level {
+            if self.auto_pending_level == target {
+                self.auto_pending_count = self.auto_pending_count.saturating_add(1);
+            } else {
+                self.auto_pending_level = target;
+                self.auto_pending_count = 1;
+            }
+            if self.auto_pending_count >= AUTO_ESCALATE_SAMPLES {
+                self.set_auto_level(target, now);
+                changed = true;
+            }
+        } else if target < self.auto_level {
+            // Recovery is stricter than escalation: the OS tier must be
+            // Normal, available memory must clear a higher band than the
+            // escalation threshold, the dwell must have passed, and the
+            // level steps down one rung at a time after three samples.
+            let recovered = self.memory_pressure == MemoryPressure::Normal
+                && match self.auto_level {
+                    2 => available_percent >= 18,
+                    1 => available_percent >= 28,
+                    _ => true,
+                };
+            let dwell_ok = self
+                .auto_changed_at
+                .is_none_or(|at| now.duration_since(at) >= AUTO_MIN_DWELL);
+            if recovered && dwell_ok {
+                let step = self.auto_level - 1;
+                if self.auto_pending_level == step {
+                    self.auto_pending_count = self.auto_pending_count.saturating_add(1);
+                } else {
+                    self.auto_pending_level = step;
+                    self.auto_pending_count = 1;
+                }
+                if self.auto_pending_count >= AUTO_RECOVER_SAMPLES {
+                    self.set_auto_level(step, now);
+                    changed = true;
+                }
+            } else {
+                self.auto_pending_count = 0;
+            }
+        } else {
+            self.auto_pending_count = 0;
+        }
+        changed
+    }
+
+    fn heavy_grace(&self) -> std::time::Duration {
+        let grace = if self.auto_enabled && self.auto_level >= 2 {
+            std::time::Duration::from_secs(60)
+        } else if self.auto_enabled && self.auto_level == 1 {
+            self.heavy_page
+                .1
+                .min(std::time::Duration::from_secs(2 * 60))
+        } else {
+            self.heavy_page.1
+        };
+        match self.memory_pressure {
+            MemoryPressure::Normal => grace,
+            MemoryPressure::Warning | MemoryPressure::Critical => grace.min(WARNING_IDLE_GRACE),
         }
     }
 
@@ -431,7 +769,7 @@ impl Shell {
 
     /// A completed load in `id`'s partition: warm a spare for the next page.
     pub(super) fn warm_spare_after_load(&mut self, id: ItemId) {
-        if !self.residency.spare_enabled {
+        if !self.residency.spare_allowed() {
             return;
         }
         self.engine.warm_spare(self.partition_of(id));
@@ -463,8 +801,33 @@ impl Shell {
             if pressure != MemoryPressure::Normal {
                 self.residency.spare_activity = None;
             }
+            // Auto escalates to Pressure immediately on a Critical tier;
+            // recovery from there is sample-gated like any other step.
+            if pressure == MemoryPressure::Critical {
+                let _ = self
+                    .residency
+                    .force_auto_pressure(std::time::Instant::now());
+            }
             self.engine.set_memory_pressure(pressure);
             self.residency.update_limits();
+            self.maintain_views();
+        }
+    }
+
+    /// One periodic system sample from the desktop monitor. Only Auto
+    /// mode consumes it; other modes ignore samples entirely.
+    pub(super) fn on_system_sample(&mut self, available_percent: u8, cpu_percent: u8) {
+        let before = self.residency.auto_level;
+        if self.residency.on_system_sample(
+            available_percent,
+            cpu_percent,
+            std::time::Instant::now(),
+        ) {
+            self.residency.update_limits();
+            if before < 2 && self.residency.auto_level >= 2 && !self.residency.spare_allowed() {
+                self.engine.release_spare();
+                self.residency.spare_activity = None;
+            }
             self.maintain_views();
         }
     }
@@ -919,7 +1282,7 @@ impl Shell {
             .filter(|id| {
                 self.may_sleep(*id, &shown)
                     && !self.residency.suspend_refused.contains(id)
-                    && self.idle_for(*id, self.residency.dormant_min)
+                    && self.idle_for(*id, self.residency.dormant_grace())
             })
             .collect();
         dormant.sort();
@@ -941,7 +1304,7 @@ impl Shell {
                 })
                 .filter_map(|id| {
                     self.last_view_activity(id)
-                        .map(|at| *at + self.residency.dormant_min)
+                        .map(|at| *at + self.residency.dormant_grace())
                 })
                 .filter(|due| *due > now)
                 .min();
@@ -1137,7 +1500,7 @@ impl Shell {
             .residency
             .page_bytes
             .get(&id)
-            .is_some_and(|bytes| *bytes >= self.residency.heavy_page.0);
+            .is_some_and(|bytes| *bytes >= self.residency.heavy_threshold());
         self.residency.sleeping
             && ((!warm.warm.contains(&id) && self.idle_for(id, self.residency.idle_grace()))
                 || (heavy

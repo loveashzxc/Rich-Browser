@@ -84,9 +84,11 @@ impl Shell {
             } => self.operation_invoke_extension_action(runtime, revision, anchor, menu),
             Command::OpenUrl { input, new_tab } => self.operation_open_url(input, new_tab),
             Command::SetAppSetting { key, value } => self.operation_set_app_setting(key, value),
-            Command::SetPerformanceMode { memory, after } => {
-                self.operation_set_performance_mode(memory, after)
-            }
+            Command::SetPerformanceMode {
+                memory,
+                after,
+                custom,
+            } => self.operation_set_performance_mode(memory, after, custom),
             #[cfg(feature = "work-planning")]
             Command::SetWorkScreenshots(change) => self.operation_set_work_screenshots(change),
             Command::Focus(control) => self.operation_focus(control),
@@ -1040,28 +1042,39 @@ impl Shell {
         &mut self,
         memory: String,
         after: String,
+        custom: Option<String>,
     ) -> OperationDisposition {
         if !zephium_core::preferences::value_allowed("performance.memory", &memory)
             || !zephium_core::preferences::value_allowed("performance.after", &after)
+            || custom.as_deref().is_some_and(|value| {
+                !zephium_core::preferences::value_allowed("performance.custom", value)
+            })
         {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
         }
-        // One atomic store group: admission either queues the whole pair
-        // or nothing, and durability lands both keys in one transaction.
-        if !self.store.set_app_settings_atomic(vec![
+        // One atomic store group: admission either queues the whole group
+        // or nothing, and durability lands every key in one transaction.
+        let mut group = vec![
             ("performance.memory".to_owned(), memory.clone()),
             ("performance.after".to_owned(), after.clone()),
-        ]) {
+        ];
+        if let Some(custom) = &custom {
+            group.push(("performance.custom".to_owned(), custom.clone()));
+        }
+        if !self.store.set_app_settings_atomic(group) {
             return operation_result(
                 OperationOutcome::Rejected,
                 OperationReason::StoreAdmissionRejected,
             );
         }
+        if let Some(custom) = &custom {
+            self.residency.apply_setting("performance.custom", custom);
+            self.tab_preferences.apply("performance.custom", custom);
+        }
         self.tab_preferences.apply("performance.memory", &memory);
         self.tab_preferences.apply("performance.after", &after);
-        // Both halves apply before the single maintenance pass below, so
-        // live policy never observes the new mode with the old delay (or
-        // the reverse) even transiently.
+        // Every half applies before the single maintenance pass below, so
+        // live policy never observes a mixed pair even transiently.
         self.apply_performance_mode(&memory, &after);
         (self.emit)(Projection::UiCommand(format!(
             "preference.performance.memory={memory}"
@@ -1069,6 +1082,11 @@ impl Shell {
         (self.emit)(Projection::UiCommand(format!(
             "preference.performance.after={after}"
         )));
+        if let Some(custom) = &custom {
+            (self.emit)(Projection::UiCommand(format!(
+                "preference.performance.custom={custom}"
+            )));
+        }
         operation_result(
             OperationOutcome::Deferred,
             OperationReason::StoreWorkPending,
