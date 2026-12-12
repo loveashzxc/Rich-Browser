@@ -26,7 +26,7 @@ implementation; see [CONTRIBUTING](../CONTRIBUTING.md).
 
 - [Architecture](architecture.md): process model, crate ownership and native boundaries.
 - [Frontend](frontend.md): interface structure and component contracts.
-- [Work](work.md): execution composition, persistence and the sidebar assistant.
+- [Work](work.md): execution composition and persistence.
 - [Browser execution](agentic-browsing.md): observation, action and authority.
 - [Security model](security-model.md): security design and review material.
 

@@ -12,7 +12,7 @@ use zephium_core::commands::{self, Group, KeymapError, ResolvedCommand};
 use zephium_core::ports::engine::Shortcut;
 
 const SETTING: &str = "keymap";
-const FEATURES: [&str; 5] = ["ai", "work", "notes", "tasks", "time"];
+const FEATURES: [&str; 4] = ["work", "notes", "tasks", "time"];
 const MAX_ACCELERATOR_BYTES: usize = 64;
 
 type EngineTable = Box<dyn Fn(Vec<Shortcut>) + Send + Sync>;
@@ -162,10 +162,6 @@ impl Keymap {
             .iter()
             .position(|known| *known == feature)
             .is_none_or(|index| !self.off[index].load(Ordering::Acquire))
-    }
-
-    pub(crate) fn ai_enabled(&self) -> bool {
-        self.feature_on("ai")
     }
 
     /// Whether a command's feature is on, so it is matched, listed and run.
@@ -547,11 +543,11 @@ mod tests {
     fn each_feature_switch_takes_only_its_own_keys() {
         let keymap = Keymap::default();
         keymap.follow_preference("notes.enabled", "false");
-        keymap.follow_preference("ai.enabled", "false");
+        keymap.follow_preference("work.enabled", "false");
         assert!(!keymap.offers("tool.notes") && !keymap.offers("note.new"));
-        assert!(!keymap.offers("work.dictate"));
+        assert!(!keymap.offers("work.dictate") && !keymap.offers("work.pane.close"));
         assert!(keymap.offers("tool.tasks") && keymap.offers("tool.time"));
-        assert!(keymap.offers("work.pane.close") && keymap.offers("tab.new"));
+        assert!(keymap.offers("tab.new"));
         assert!(!keymap.engine_table().iter().any(|s| s.id == "tool.notes"));
         assert!(!keymap.follow_preference("ui.theme", "nord"));
     }
@@ -562,7 +558,7 @@ mod tests {
         keymap.work_pane_shown.store(true, Ordering::Release);
         assert!(keymap.follow_preference("work.enabled", "false"));
         assert!(!keymap.follow_preference("work.enabled", "false"));
-        assert!(keymap.ai_enabled());
+        assert!(keymap.offers("tool.notes"));
         assert!(!keymap.offers("work.pane.close"));
         assert!(!keymap
             .engine_table()

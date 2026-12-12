@@ -34,7 +34,7 @@
   const review = $derived(account?.billing_review === true);
   const change = $derived(account?.plan_change ?? null);
   // Off, the plan stays and Zephium AI's usage and credits leave with Work.
-  const ai = $derived(preferences.aiEnabled());
+  const ai = $derived(preferences.workEnabled());
   /** Credits exist only where the server states how many units make one. */
   const per = $derived(usage?.credit_units ?? null);
 

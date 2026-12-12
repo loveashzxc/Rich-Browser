@@ -102,20 +102,6 @@ step.
 Work ships with 25 skills, including trip planning, research, compare and
 choose, plan my day, fix a bug and weekly status. You can write your own.
 
-## Ask Zephium
-
-An assistant in the sidebar, on `⌘ E` (`Ctrl E` on Windows). It reads the page
-you are on and answers about it, points at what is worth your time, and opens
-what you choose in new tabs. Ask it to take a few steps on the page, or to
-restyle a site you visit every day, and it does it in place. When a job
-outgrows a chat, **Continue in Work** carries it to the canvas, with the page
-along.
-
-<p align="center">
-  <img src=".github/assets/ask.webp" alt="Ask Zephium beside Hacker News: three stories picked, opened in new tabs, and the front page re-set as calm cards" width="960" />
-</p>
-<p align="center"><sub>Asked what is worth reading, it picks three stories, opens them, and re-sets the front page as calm cards.</sub></p>
-
 ## Browse
 
 ### Fast and light

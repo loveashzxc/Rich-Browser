@@ -44,7 +44,7 @@ These groups locate work; they do not define a dependency graph.
 | Work composition | `zephium-work-composition`, `zephium-app/src/work_*`, `desktop/src/work_*` |
 | Provider and decision services | `zephium-agent-provider-transport`, `zephium-agent-model-catalog`, `zephium-decision` |
 | Account and credentials | `zephium-account`, `zephium-credentials` |
-| Sidebar assistance and voice | `zephium-page-assist`, `zephium-voice`, desktop adapters |
+| Voice | `zephium-voice`, desktop adapters |
 | Search map | `zephium-map` (pure logic, depends only on `zephium-core`), `zephium-public-fetch` (anonymous public reads and the public-address guard), `zephium-map-driver` (runs one search session over a results source and the anonymous reader, and projects it for the interface) |
 | External protocol integration | `zephium-mcp` |
 | Development and qualification | `xtask`, `scripts/`, `zephium-terra-macos-probe` |
@@ -165,11 +165,6 @@ policy admission, and completion evidence. A provider reply is input to these
 mechanisms, not permission to execute an arbitrary browser action.
 See [Work](work.md) for product composition and [agentic browsing](agentic-browsing.md)
 for the browser-execution substrate and qualification references.
-
-The sidebar service lives in `zephium-work-composition/src/page_assist/`, with
-`zephium-page-assist` contracts and native readers. It has its own conversation
-and lifecycle. Do not infer Work resource or action authority
-from access to sidebar text, or treat the two interfaces as the same session.
 
 ## 8. Native services and file workflows
 

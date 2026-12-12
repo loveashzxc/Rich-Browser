@@ -66,8 +66,6 @@ type SemanticParkCompletion = Box<dyn FnOnce(bool)>;
 /// Receives the survey's closed decimal code, or an empty string when the
 /// document could not answer.
 type SurveyCompletion = Box<dyn FnOnce(String)>;
-/// Receives an Ask panel recipe's validated answer, or none.
-type RecipeCompletion = Box<dyn FnOnce(Option<String>)>;
 
 /// Synchronous refusal before one exact invocation enters the native channel.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -166,10 +164,6 @@ enum PendingInvocation {
     Survey {
         completion: SurveyCompletion,
     },
-    Recipe {
-        recipe: crate::platform::page_recipe::PageRecipe,
-        completion: RecipeCompletion,
-    },
     Observation {
         invocation: SemanticRuntimeInvocation,
         completion: SemanticCompletion,
@@ -193,7 +187,6 @@ impl PendingInvocation {
             }
             Self::Media { invocation, .. } => invocation.as_str(),
             Self::Survey { .. } => zephium_agentic::SEMANTIC_RUNTIME_HUMAN_SURVEY,
-            Self::Recipe { recipe, .. } => recipe.as_str(),
             Self::Observation { invocation, .. } => invocation.as_str(),
             Self::Action { invocation, .. } => invocation.as_str(),
         }
@@ -247,10 +240,6 @@ enum CompletionAction {
         completion: SurveyCompletion,
         wire: String,
     },
-    Recipe {
-        completion: RecipeCompletion,
-        outcome: Option<String>,
-    },
     Observation {
         completion: SemanticCompletion,
         outcome: Result<Box<SemanticSnapshot>, AgentSemanticRuntimeFailure>,
@@ -269,7 +258,6 @@ impl CompletionAction {
             Self::Action { .. }
             | Self::Privacy { .. }
             | Self::Survey { .. }
-            | Self::Recipe { .. }
             | Self::Media { .. } => {
                 panic!("expected observation completion")
             }
@@ -418,18 +406,6 @@ impl SemanticRuntimeChannelState {
             return Err(completion);
         }
         self.pending = Some(PendingInvocation::Survey { completion });
-        Ok(self.prepare_pump())
-    }
-
-    fn dispatch_recipe(
-        &mut self,
-        recipe: crate::platform::page_recipe::PageRecipe,
-        completion: RecipeCompletion,
-    ) -> Result<ChannelActions, RecipeCompletion> {
-        if self.admission_failure().is_some() {
-            return Err(completion);
-        }
-        self.pending = Some(PendingInvocation::Recipe { recipe, completion });
         Ok(self.prepare_pump())
     }
 
@@ -742,10 +718,6 @@ impl SemanticRuntimeChannelState {
                     completion,
                     wire: String::new(),
                 },
-                PendingInvocation::Recipe { completion, .. } => CompletionAction::Recipe {
-                    completion,
-                    outcome: None,
-                },
                 PendingInvocation::Observation { completion, .. } => {
                     CompletionAction::Observation {
                         completion,
@@ -864,10 +836,6 @@ impl SemanticRuntimeChannelState {
                     completion,
                     wire: String::new(),
                 },
-                PendingInvocation::Recipe { completion, .. } => CompletionAction::Recipe {
-                    completion,
-                    outcome: None,
-                },
                 PendingInvocation::Observation { completion, .. } => {
                     CompletionAction::Observation {
                         completion,
@@ -929,15 +897,6 @@ impl SemanticRuntimeChannelState {
                         .filter(|wire| wire.len() <= 2)
                         .and_then(crate::platform::work_human_survey::decode)
                         .unwrap_or_default(),
-                },
-                true,
-            ),
-            PendingInvocation::Recipe { recipe, completion } => (
-                CompletionAction::Recipe {
-                    completion,
-                    outcome: (self.phase == DocumentPhase::Ready)
-                        .then(|| recipe.decode(bytes))
-                        .flatten(),
                 },
                 true,
             ),
@@ -1358,29 +1317,6 @@ impl AgentSemanticRuntimeController {
         };
         dispatched.map(|actions| self.execute(actions))
     }
-    /// Runs one closed Ask panel recipe through the document's pull; the
-    /// completion receives none when the document could not answer.
-    pub(crate) fn dispatch_recipe(
-        &self,
-        recipe: crate::platform::page_recipe::PageRecipe,
-        completion: impl FnOnce(Option<String>) + 'static,
-    ) {
-        let completion: RecipeCompletion = Box::new(completion);
-        let dispatched = match self.state.try_borrow_mut() {
-            Ok(mut state) => state.dispatch_recipe(recipe, completion),
-            Err(_) => Err(completion),
-        };
-        match dispatched {
-            Ok(actions) => self.execute(actions),
-            Err(completion) => invoke_completion(
-                CompletionAction::Recipe {
-                    completion,
-                    outcome: None,
-                },
-                self.on_callback_panic.as_ref(),
-            ),
-        }
-    }
     fn pending_semantic_for_audit(&self) -> Option<bool> {
         let state = self.state.try_borrow().ok()?;
         let pending = state.pending.is_some();
@@ -1586,10 +1522,6 @@ fn invoke_completion(completion: CompletionAction, on_panic: &dyn Fn()) {
             outcome,
         } => completion(outcome),
         CompletionAction::Survey { completion, wire } => completion(wire),
-        CompletionAction::Recipe {
-            completion,
-            outcome,
-        } => completion(outcome),
         CompletionAction::Observation {
             completion,
             outcome,

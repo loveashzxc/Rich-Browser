@@ -17,14 +17,6 @@ const MAX_EMAIL_INPUT_BYTES: usize = 320;
 const MAX_SERVER_INPUT_BYTES: usize = 512;
 const MAX_NAME_INPUT_BYTES: usize = 512;
 const MAX_CURSOR_INPUT_BYTES: usize = 256;
-/// When to read an unconfirmed hosted call's receipt again: soon, then after
-/// the service's recovery has had time to settle or refund it.
-const RECEIPT_CHECKS: [std::time::Duration; 3] = [
-    std::time::Duration::from_secs(3),
-    std::time::Duration::from_secs(30),
-    std::time::Duration::from_secs(180),
-];
-
 static SERVICE: OnceLock<Arc<Service>> = OnceLock::new();
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, specta::Type, Eq, PartialEq)]
@@ -483,55 +475,11 @@ mod hosted {
                         work: work.clone(),
                     },
                     WorkCallSource::Voice => CallSource::Voice,
-                    WorkCallSource::Page {
-                        conversation,
-                        reply,
-                    } => {
-                        super::super::page_assist::hosted_sourced(request_id, conversation, *reply);
-                        CallSource::Page
-                    }
                 },
             );
         }
-        fn recorded(&self, record: LeadCloudRecord) {
+        fn recorded(&self, _record: LeadCloudRecord) {
             self.0.usage_changed();
-            let per_credit =
-                |service: &Service| service.view().usage.and_then(|usage| usage.credit_units());
-            let unsettled = record.unsettled();
-            if let (Some(id), zephium_agentic::lead::LeadCloudAccounting::Settled { charged }) =
-                (&record.request_id, &record.accounting)
-            {
-                super::super::page_assist::hosted_charged(
-                    id,
-                    charged.as_deref().and_then(|units| units.parse().ok()),
-                    per_credit(&self.0),
-                );
-            }
-            let Some(id) = record.request_id.filter(|_| unsettled) else {
-                return;
-            };
-            let service = self.0.clone();
-            // Read the receipt; a hosted call is never sent again on its own.
-            tauri::async_runtime::spawn(async move {
-                for wait in RECEIPT_CHECKS {
-                    tokio::time::sleep(wait).await;
-                    match service.confirm_request(&id).await {
-                        Ok(receipt) if receipt.settled() => {
-                            super::super::page_assist::hosted_charged(
-                                &id,
-                                receipt
-                                    .charged
-                                    .as_deref()
-                                    .and_then(|units| units.parse().ok()),
-                                per_credit(&service),
-                            );
-                            return;
-                        }
-                        Err(AccountError::SignedOut | AccountError::NotFound) => return,
-                        _ => {}
-                    }
-                }
-            });
         }
     }
 
@@ -560,7 +508,8 @@ mod hosted {
     pub(super) fn install(service: Arc<Service>) {
         SIGNED_IN.store(service.signed_in(), Ordering::Release);
         work_models::install_cloud_session(Arc::new(Hosted(service)));
-        refresh_catalog();
+        // No catalog refresh at startup: the models view refreshes a stale
+        // catalog on read, and a sign-in/out refreshes it via account_changed.
     }
 
     /// Only a sign-in or sign-out changes what the picker offers.

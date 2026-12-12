@@ -23,7 +23,6 @@ pub const KEYS: &[&str] = &[
     "ui.newtab-focus",
     "ui.tab-layout",
     "onboarding",
-    "ai.enabled",
     "work.enabled",
     "work.screenshots",
     "ui.language",
@@ -167,6 +166,14 @@ pub fn migrations(stored: impl Fn(&str) -> Option<String>) -> Vec<(&'static str,
         }
         writes.push(("ui.accent", "graphite".to_owned()));
     }
+    // The AI switch is gone; its off choice gated Work too, so it carries
+    // into `work.enabled`. The retired key is left stored: once Work is
+    // off, the carry finds nothing left to do.
+    if stored("ai.enabled").as_deref() == Some("false")
+        && stored("work.enabled").as_deref() != Some("false")
+    {
+        writes.push(("work.enabled", "false".to_owned()));
+    }
     writes
 }
 
@@ -184,16 +191,9 @@ fn retired_accent(id: &str) -> Option<(crate::theme::Rgb, crate::theme::Rgb)> {
     })
 }
 
-/// AI: models, agents and dictation. Off, nothing model-backed runs and
-/// no AI surface is shown; keys and data stay.
-pub fn ai_enabled(stored: impl Fn(&str) -> Option<String>) -> bool {
-    stored("ai.enabled").as_deref() != Some("false")
-}
-
 /// Whether a feature switch (`work`, `notes`, `tasks`, `time`) is on.
 pub fn feature_enabled(stored: impl Fn(&str) -> Option<String>, feature: &str) -> bool {
     match feature {
-        "ai" => ai_enabled(stored),
         "work" => stored("work.enabled").as_deref() != Some("false"),
         "notes" => stored("notes.enabled").as_deref() != Some("false"),
         "tasks" => stored("tasks.enabled").as_deref() != Some("false"),
@@ -357,7 +357,6 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "ui.newtab-wordmark"
         | "ui.newtab-trackers"
         | "ui.newtab-focus"
-        | "ai.enabled"
         | "work.enabled"
         | "notes.enabled"
         | "tasks.enabled"
@@ -570,7 +569,7 @@ mod tests {
         assert!(value_allowed("ui.text-size", "large"));
         assert!(value_allowed("ui.tab-layout", "horizontal"));
         assert!(value_allowed("onboarding", "done"));
-        for key in ["ai.enabled", "work.enabled", "work.screenshots"] {
+        for key in ["work.enabled", "work.screenshots"] {
             assert!(KEYS.contains(&key));
             assert!(value_allowed(key, "true"));
             assert!(value_allowed(key, "false"));
@@ -802,14 +801,14 @@ mod tests {
 
     #[test]
     fn every_feature_switch_defaults_on_and_stands_alone() {
-        for feature in ["ai", "work", "notes", "tasks", "time"] {
+        for feature in ["work", "notes", "tasks", "time"] {
             let key: &'static str = Box::leak(format!("{feature}.enabled").into_boxed_str());
             assert!(KEYS.contains(&key) && value_allowed(key, "false"));
             assert!(feature_enabled(stored(&[]), feature));
             let off: &'static [(&'static str, &'static str)] =
                 Box::leak(Box::new([(key, "false")]));
             assert!(!feature_enabled(stored(off), feature));
-            for other in ["ai", "work", "notes", "tasks", "time"]
+            for other in ["work", "notes", "tasks", "time"]
                 .iter()
                 .filter(|o| **o != feature)
             {
@@ -820,6 +819,13 @@ mod tests {
             }
         }
         assert!(carried(&[("work.enabled", "false"), ("ai.enabled", "false")]).is_empty());
+        // The retired AI switch carries its off choice into Work's, once.
+        assert_eq!(
+            carried(&[("ai.enabled", "false")]),
+            vec![("work.enabled", "false".to_owned())]
+        );
+        assert!(carried(&[("ai.enabled", "true")]).is_empty());
+        assert!(carried(&[]).is_empty());
     }
 
     #[test]

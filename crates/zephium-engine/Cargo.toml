@@ -48,10 +48,6 @@ agentic-browser-qa = ["agentic-browser", "objc2-web-kit/WKHTTPCookieStore"]
 # Page script evaluation for the protection QA benchmark driver. Only the
 # desktop `adblock-qa` feature enables it; optimized builds refuse it.
 blocker-bench = []
-# Builds the headless loopback qualification of the Ask panel's Browse
-# reader and its measurements. Never part of a shipped binary.
-page-reader-probe = ["agentic-browser"]
-
 [[bin]]
 name = "macos-agentic-liveness-probe"
 path = "src/bin/macos_agentic_liveness_probe.rs"
@@ -66,11 +62,6 @@ required-features = ["native-isolation-probes"]
 name = "macos-page-permission-probe"
 path = "src/bin/macos_page_permission_probe.rs"
 required-features = ["native-page-permission-probes"]
-
-[[bin]]
-name = "macos-page-reader-probe"
-path = "src/bin/macos_page_reader_probe.rs"
-required-features = ["page-reader-probe"]
 
 [[bin]]
 name = "macos-agentic-input-probe"

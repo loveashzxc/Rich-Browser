@@ -51,7 +51,7 @@
             tabs={tabs.tabs()}
             spaceName={tabs.spaces().find((space) => space.id === owner.space)?.name ?? ""}
             currentTabId={tabs.activeId()}
-            aiEnabled={preferences.value("ai.enabled") !== "false"}
+            aiEnabled={preferences.enabled("work")}
             onopen={(id: string) => void browse(id)}
             onnewtab={() => void browse()}
           />{/snippet}</LazyView

@@ -24,7 +24,7 @@
   );
   let detail = $derived.by(() => {
     if (!signedIn)
-      return preferences.aiEnabled()
+      return preferences.workEnabled()
         ? m.settings_identity_sign_in_desc()
         : m.settings_identity_sign_in_desc_plain();
     const plan = planName(account?.plan);

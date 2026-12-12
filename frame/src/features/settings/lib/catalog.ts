@@ -598,12 +598,6 @@ export const fields = {
     description: m.ai_jev_key_desc,
     initial: "",
   },
-  "ai.enabled": {
-    section: "features",
-    label: m.feature_ai_title,
-    description: m.feature_ai_on,
-    initial: true,
-  },
   "work.enabled": {
     section: "features",
     label: m.feature_work_title,

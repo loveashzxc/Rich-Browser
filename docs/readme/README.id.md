@@ -108,21 +108,6 @@ Work hadir dengan 25 skill, termasuk perencanaan perjalanan, riset,
 membandingkan dan memilih, merencanakan hari saya, memperbaiki bug, dan status
 mingguan. Anda bisa menulis skill sendiri.
 
-## Ask Zephium
-
-Asisten di bilah samping, dengan `⌘ E` (`Ctrl E` di Windows). Asisten ini membaca
-halaman yang sedang Anda buka dan menjawab seputar halaman itu, menunjukkan apa
-yang layak Anda luangkan waktu, dan membuka pilihan Anda di tab baru. Minta ia
-menjalankan beberapa langkah di halaman, atau menata ulang tampilan situs yang
-Anda kunjungi setiap hari, dan ia mengerjakannya di tempat. Saat tugas terlalu
-besar untuk sebuah obrolan, **Continue in Work** membawanya ke kanvas, lengkap
-dengan halamannya.
-
-<p align="center">
-  <img src="../../.github/assets/ask.webp" alt="Ask Zephium di samping Hacker News: tiga cerita dipilih, dibuka di tab baru, dan halaman depan ditata ulang menjadi kartu yang tenang" width="960" />
-</p>
-<p align="center"><sub>Ketika ditanya apa yang layak dibaca, ia memilih tiga cerita, membukanya, dan menata ulang halaman depan menjadi kartu yang tenang.</sub></p>
-
 ## Browse
 
 ### Cepat dan ringan

@@ -424,12 +424,6 @@ pub const REGISTRY: &[CommandSpec] = &[
         Group::Window,
     ),
     command(
-        "tool.ai",
-        "Ask Zephium",
-        Keys::same("CmdOrCtrl+E"),
-        Group::Window,
-    ),
-    command(
         "tool.tasks",
         "Tasks",
         split("CmdOrCtrl+Shift+K", "Ctrl+Shift+K"),
@@ -671,12 +665,12 @@ pub fn runs_as(id: &str) -> &str {
 /// Applies keymap overrides onto the defaults. An override with an empty
 /// string removes the shortcut; unknown ids, fixed commands and overrides
 /// that no longer validate fall back to the default.
-/// The feature switch a command belongs to (`ai`, `work`, `notes`, `tasks`,
+/// The feature switch a command belongs to (`work`, `notes`, `tasks`,
 /// `time`), so a command whose feature is off is neither offered nor run.
 /// Mirrored by `commandOffered` in the frame's preferences domain.
 pub fn feature_of(id: &str) -> Option<&'static str> {
     match id {
-        "work.dictate" | "tool.ai" | "mode.choose" => Some("ai"),
+        "work.dictate" | "mode.choose" => Some("work"),
         "browser.work" | "mode.work" => Some("work"),
         "tool.notes" | "browser.notes" | "note.new" => Some("notes"),
         "tool.tasks" | "browser.tasks" => Some("tasks"),
@@ -897,14 +891,6 @@ mod tests {
     }
 
     #[test]
-    fn ask_panel_takes_the_bare_e_and_stays_rebindable() {
-        let ask = get("tool.ai").expect("ask command");
-        assert_eq!(ask.keys.on(Platform::Mac), Some("CmdOrCtrl+E"));
-        assert_eq!(ask.keys.on(Platform::Other), Some("CmdOrCtrl+E"));
-        assert!(ask.customizable());
-    }
-
-    #[test]
     fn the_private_window_keys_sit_beside_new_private_and_leave_the_system_cycle_alone() {
         let new = get("window.newPrivate").expect("new private command");
         assert_eq!(new.keys, Keys::same("CmdOrCtrl+Shift+N"));
@@ -1066,8 +1052,7 @@ mod tests {
 
     #[test]
     fn every_feature_command_names_its_switch() {
-        assert_eq!(feature_of("work.dictate"), Some("ai"));
-        assert_eq!(feature_of("tool.ai"), Some("ai"));
+        assert_eq!(feature_of("work.dictate"), Some("work"));
         assert_eq!(feature_of("work.pane.close"), Some("work"));
         assert_eq!(feature_of("browser.work"), Some("work"));
         for id in ["tool.notes", "browser.notes", "note.new"] {

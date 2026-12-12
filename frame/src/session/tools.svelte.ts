@@ -1,10 +1,8 @@
 import { surface as browser } from "$domain/surface";
 import { setPanelExtent } from "./sidebar-mode.svelte";
 import { events } from "$shared/ipc/native-events";
-export type ToolKind = "notes" | "tasks" | "ai" | "time" | "history" | "downloads" | "bookmarks";
+export type ToolKind = "notes" | "tasks" | "time" | "history" | "downloads" | "bookmarks";
 let tool = $state<ToolKind | null>(null);
-/** The assistant's conversation breathes wider than a list. */
-const extentOf = (kind: ToolKind) => (kind === "ai" ? 372 : 336);
 let queued: ToolKind | null = null;
 let stop: (() => void) | null = null;
 let generation = 0;
@@ -21,7 +19,7 @@ export function open(kind: ToolKind) {
   }
   // The column widens at once; native slides the page aside to make room.
   tool = kind;
-  setPanelExtent(extentOf(kind));
+  setPanelExtent(336);
 }
 export function close() {
   queued = null;
@@ -34,7 +32,7 @@ async function initialize(owner: number) {
     const kind = payload.slice(5);
     if (
       payload.startsWith("tool.") &&
-      ["notes", "tasks", "ai", "time", "history", "downloads", "bookmarks"].includes(kind)
+      ["notes", "tasks", "time", "history", "downloads", "bookmarks"].includes(kind)
     ) {
       // A tool's own shortcut closes it again.
       if (tool === kind && browser.currentPage() === null) close();

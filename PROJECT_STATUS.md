@@ -1186,3 +1186,203 @@ core/app/desktop и fmt чисты. Нативная проверка и пол�
 не пушилось. Ограничения прежние: macOS нативно не проверялась;
 живой нативный прогон Auto-сэмплера под реальным давлением памяти
 не выполнялся (покрыт юнит-тестами и компиляцией).
+
+## Удаление Page Assist / Ask Zephium (12.12.2026)
+
+Обычный встроенный ИИ-ассистент удалён полностью; Work, его модели, MCP,
+агентные инструменты, заметки, задачи, время и фокусировка сохранены.
+Жизненный цикл Work не менялся (ленивая инициализация — следующий этап).
+База: `e4056f461`. Итог: 169 файлов, +239/−38696 строк (без предсуществующих
+изменений `AGENTS.md` и delegation-скриптов пользователя).
+
+Удалено целиком:
+
+- Крейт `crates/zephium-page-assist/**` (18 файлов) и запись в workspace
+  `Cargo.toml`/`Cargo.lock` (−10 строк блокировки).
+- Сервис `crates/zephium-work-composition/src/page_assist/**`, зависимость
+  `zephium-page-assist` из фичи `durable-runtime`.
+- IPC `crates/zephium-ipc/src/page_assist.rs`; `ToolKind::Ai`.
+- Desktop `desktop/src/page_assist.rs`; регистрации 22 команд и события
+  `PageAssistChanged` в `lib.rs`; eager `page_assist::install` и трекинг
+  вкладок (`observe_items`/`observe_tab`/`preference_changed`).
+- Frame `features/assist/**` (41 файл), `ChatView.svelte`, пункт Ask в полке
+  и лаунчере онбординга, хоткей `tool.ai` (`CmdOrCtrl+E`) в core commands.
+- Engine: `page_reader.rs`, `host/page_reader.rs`, `platform/page_recipe.rs`,
+  `platform/page_reader_recipes.js`, `platform/page_reader_bootstrap.js`,
+  `platform/{windows,macos}/browse_reader.rs`, `page_glow.rs` (обе платформы),
+  macOS-пробы reader/glow и bin `macos-page-reader-probe`, фича
+  `page-reader-probe`. Зависимости проверены: CDP-путь рецептов использовался
+  только Windows BrowseReader, macOS — напрямую; Work идёт отдельным
+  semantic-рантаймом. Общий `host/picker_kit.js` сохранён (scripts.rs,
+  content_filter_qualification).
+- Мёртвый код по цепочкам: `set_page_style` (core-порт → engine →
+  host/content_styles, включая поле `page_styles` и JS-аргументы page-style),
+  `protect_assistant_edit`/`has_assistant_edit` в navigation_epoch и его
+  условие в discard, Recipe-канал macOS semantic_runtime, CDP
+  `invoke/decode_action_recipe_*` (Work на Windows идёт через
+  `invoke_runtime_command`), `work_product::admit_run`, hosted-хуки
+  ассистента в account.rs (receipt-поллинг остался только для usage),
+  `WorkCallSource::Page`, `loadModelPicker`/`loadVoice` реэкспорты,
+  xtask-границы `page_assist_boundary`/`page_reader_boundary`.
+
+Гейт `ai.enabled` мигрирован в `work.enabled`: ключ и переключатель «AI»
+убраны из core preferences, keymap, каталога настроек и FeatureSwitch;
+`WorkOperations` держит только `work_enabled`. Миграция в
+`preferences::migrations`: сохранённый `ai.enabled=false` при
+`work.enabled != false` один раз пишет `work.enabled=false` (прежний
+эффективный выбор «Work выключен» сохранён); retired-ключ в БД не
+трогается и больше никем не читается. Frame-гейт `aiEnabled` заменён на
+`workEnabled` (= `work.enabled`); страницы Models/Skills/Memory/Sites/MCP
+по-прежнему гейтятся им же и ведут себя как при прежнем `ai.enabled=false`
+для Work.
+
+Сохранено без изменений: роль модели `Page` (Work-субагенты в
+`work_lead/parts.rs` и др.), `CallSource::Page` в persisted-леджере
+account (совместимость формата; новые записи Page не создаются),
+store-чаты ассистента и их миграции (данные пользователя не удаляются,
+UI/сервиса больше нет), site styles как данные (применяющий движок убран
+вместе с сеттером), заметки/задачи/время/фокус, account/hosted-биллинг Work.
+
+Перегенерации штатными процедурами: TS-биндинги
+(`cargo test -p zephium-desktop export_typescript_bindings`, −496 строк),
+i18n (`pnpm --dir frame run i18n` после удаления 177–180 ключей из всех
+13 словарей), бюджеты (`pnpm --dir frame run budgets`: чанки AssistPanel
+272454 js / 48424 css и PageStyles исчезли из `bundle-budgets.json`).
+
+Проверки (Windows, хост Lenovo LOQ; сборка на D:
+`CARGO_TARGET_DIR=D:\zephium-c-target`, `TEMP/TMP=D:\zephium-temp`, `-j 1`
+из-за LLVM OOM на 16 ГБ):
+
+- Rust: `cargo fmt --check` — OK; clippy `-D warnings` по core/ipc/
+  work-composition (включая `durable-runtime`), engine (`agentic-browser`),
+  app, desktop, xtask check — чисто. Тесты: core preferences 20 +
+  commands 16, engine navigation_epoch 23 + content_styles 8,
+  desktop work_operations 7, app `switching_work_off_...` — ok.
+- Frame: typecheck 0/0, lint, stylelint, knip, format — OK.
+  Unit: 1433 passed, 1 failed — предсуществующий таймзонный тест заметок
+  (тот же на baseline). Компонентные целевые (ToolShelf, SidebarLook,
+  Launcher онбординга, WorkSwitch, FeaturesLook, AccountPage, AboutPage):
+  51 passed. `check:styles` — OK (142 CSS).
+- Среда: диск C был заполнен (3,8 ГБ свободно); кэш `target/` (19,2 ГБ)
+  перенесён на D (`D:\zephium-c-target`), на C оставлен junction
+  `target -> D:\zephium-c-target`. Полная продуктовая сборка не запускалась;
+  нативная проверка Windows и macOS не проводилась.
+
+Ограничения: README и его 12 переводов всё ещё содержат раздел «Ask
+Zephium» (документационная чистка — отдельно); старые диалоги ассистента
+в профилях остаются в БД без UI; macOS-пути движка после удаления
+BrowseReader компилируются только в составе общего кода (нативного хоста
+macOS нет).
+
+## Этап 3.2 — ленивая композиция Work и освобождение при отключении (12.12.2026)
+
+Продолжение после удаления Page Assist (коммита нет, как заказывалось).
+Изменены только `desktop/src/work_product.rs`, `work_operations.rs`,
+`work_human.rs`, `work_alerts.rs`, `account.rs` и тест keymap; интерфейс,
+IPC и режимы производительности не тронуты.
+
+Ленивая инициализация провайдеров:
+
+- `WorkProductState` при старте держит только пустой реестр операций и
+  параметры будущей композиции (engine/store/frames/routes, AppHandle).
+  `WorkProviders` (_native composition, activity, браузер) больше не
+  строится в `work_product::install`; наблюдатели activity/human/alerts
+  регистрируются при построении. Строится по первому фактическому
+  использованию: запуск операции (`providers_for_run` — только при
+  включённом Work, отклонённый допуск ничего не строит), чтение activity,
+  очистка website data. Проекции и монтирование workspace ничего не строят.
+- Убран стартовый спавн `refresh_cloud_catalog` в `hosted::install`
+  (account.rs): каталог и так освежается при чтении моделей и при
+  sign-in/sign-out, стартовый путь мог трогать vault без действия
+  пользователя.
+- Глобальные синки WorkProviders идемпотентны (OnceLock/RwLock),
+  перестроение после освобождения безопасно и уже было таким по дизайну
+  dormant-композиции.
+
+Освобождение:
+
+- `maybe_retire()`: когда Work выключен и ни одна операция не выполняется,
+  слот провайдеров очищается (composition, activity-кеши и их Arc'и
+  освобождаются). Вызывается после обработки каждой disposition и после
+  `observe` в статусе операции. Задачи держат собственный
+  `Arc<WorkProviders>`, поэтому освобождение слота активные и фоновые
+  задачи не прерывает; существующая семантика «выключение останавливает
+  запущенное» (abort в preference_processed) не менялась.
+- Доступы без запуска переведены на `providers_if_present`: human-страницы
+  (Read возвращает пусто, мутации — Unavailable), alerts (пустой список —
+  бейдж снимается), `release_human_presentations`, `page_frame`.
+  `retire_profile` при пустом слоте по-прежнему ретайрит durable frames.
+- Retained WebView2-страницы shell-ресурсов при отключении НЕ
+  уничтожаются: отдельного безопасного API для этого нет (страницы
+  принадлежат app work_resources до shutdown/удаления профиля), а
+  принудительное разрушение сломало бы просмотр результатов после
+  повторного включения. MCP-процессы и так спавнятся только по
+  использованию; их кеши не трогались.
+
+Проверки (Windows; D:`zephium-c-target`, TEMP `D:\zephium-temp`, `-j 1`):
+
+- `cargo fmt --check` — OK; clippy `-D warnings` desktop — чисто.
+- Тесты: desktop work_operations 7, admission_tests 2, work_activity 3,
+  keymap 7 (исправлен мой ошибочный ассерт этапа Page Assist:
+  `work.pane.close` при выключенном Work не предлагается) — ok.
+- Продуктовая сборка и нативная проверка не запускались; macOS не
+  проверялась. Коммита нет до совместной приёмки обоих этапов.
+
+## Совместная приёмка 3.1 + 3.2 (12.12.2026)
+
+База `e4056f461`; коммит и тег `work-stable-v1` созданы после проверок
+(локально, без пуша). Все сборки и тестовые данные — на D
+(`D:\zephium-build-target`, `D:\zephium-c-target`, `D:\zephium-temp`,
+`D:\zephium-test-env`, junction `target` на C сохранён); Cargo `-j 2`
+из-за LLVM OOM на 16 ГБ. Личный профиль (`app.zephium`) не затрагивался:
+лог продукта не менялся с 12.12 14:54.
+
+Проверено статически:
+
+- `Ask Zephium`/`tool.ai`/`pageAssist*` отсутствуют в `frame/src`,
+  `desktop/src`, `crates/` и в собранном `frame/dist` (grep — пусто).
+- Разделы Ask удалены из корневого README и всех 12 переводов
+  `docs/readme/`; ассет `.github/assets/ask.webp` удалён.
+
+Собрано:
+
+- Продуктовый EXE штатным `pnpm build` (последним, после perf-сборки):
+  `D:\zephium-build-target\release\zephium-desktop.exe`, ProductName
+  «Zephium», 1.0.5, 44,68 MiB; MSI 20,92 MiB, NSIS setup 16,08 MiB.
+- Performance-идентичность (`app.zephium.performance`) для нативной
+  проверки: EXE в `D:\zephium-perf-build\zephium-desktop.exe`; тестовый
+  профиль — копия прежнего perf-профиля в
+  `D:\zephium-test-env\Roaming` (APPDATA/LOCALAPPDATA перенаправлены на D;
+  стартовый лог вопреки этому пишется в прежний perf-каталог на C — это
+  тестовая идентичность, не личный профиль).
+
+Нативно (Windows, UIA + PrintWindow-скриншоты сессии 12.12):
+
+- Запуск: New Tab открывается, Ask в интерфейсе нет (панели/полки/меню
+  профиля проверены визуально).
+- Work открывается (холст, композер); создание задачи
+  «Acceptance probe» проходит, задача сохраняется в store и после
+  перезапуска находится в списке Work и открывается (dump+скриншот).
+  Запуск агента без ключа честно отказывает (`no_model` в логе,
+  «Модель или браузер сейчас недоступны») — полноценный агентный прогон
+  без аккаунта/API-ключа не проверялся, это ограничение приёмки.
+- Ленивость по логу: в новом билде `work: event=session_started`
+  отсутствует во всех сессиях запуска/открытия Work/настроек и появляется
+  ровно один раз — в момент первого admission запуска задачи
+  (сессия acc6). В старом билде строка была на каждом старте.
+- Настройки моделей открываются (список провайдеров, ключей нет).
+- Work off/on: диалог подтверждения, после выключения разделы Work и
+  переключатель режима исчезают, после включения возвращаются.
+- Производительность: страница открывается, режим переключён Авто → Eco
+  нативно (кнопка показала Eco, задержка сменилась 30→10 мин); обратно
+  в Авто тестовый D-профиль не вернули (автоматика не нашла кнопку —
+  профиль disposable).
+- Профили: страница профилей открывается (Personal). Вкладки: новая
+  вкладка + `example.com` загружается и сохраняется рядом с New Tab.
+  Пятирежимная матрица (Eco/Balance/Performance/Auto/Custom) нативно
+  не перепроверялась — она принята этапами 2.4–2.5 и компонентными
+  тестами; здесь подтверждён только живой переход режима в UI.
+
+Ограничения приёмки: macOS нативно не проверялась; агентный прогон с
+моделью не проверялся (нет ключа); retained-страницы при выключении Work
+не освобождаются (см. этап 3.2); DPI кроме 100% не проверялся.

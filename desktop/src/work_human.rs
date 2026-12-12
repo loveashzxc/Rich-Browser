@@ -33,7 +33,13 @@ async fn human_command(
         ))]
         {
             let owner = app.state::<WorkProductState>();
-            let browser = &owner.providers.browser;
+            let Some(providers) = owner.providers_if_present() else {
+                return match operation {
+                    Operation::Read => Ok((false, Vec::new())),
+                    _ => Err(WorkError::Unavailable),
+                };
+            };
+            let browser = &providers.browser;
             let accepted = match operation {
                 Operation::Read => false,
                 Operation::Present(id, region) => {
@@ -177,11 +183,15 @@ pub(crate) async fn work_human_check(
             any(target_os = "macos", target_os = "windows")
         ))]
         {
-            app.state::<WorkProductState>()
-                .providers
-                .browser
-                .check_human_page(profile, work, page)
-                .await
+            match app.state::<WorkProductState>().providers_if_present() {
+                Some(providers) => {
+                    providers
+                        .browser
+                        .check_human_page(profile, work, page)
+                        .await
+                }
+                None => WorkHumanCheckOutcomeV1::Unavailable,
+            }
         }
         #[cfg(not(all(
             feature = "work-product",

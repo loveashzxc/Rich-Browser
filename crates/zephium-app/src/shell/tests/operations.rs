@@ -763,7 +763,7 @@ fn switching_work_off_refuses_work_and_returns_its_window_to_browse() {
     navigate_and_commit(&mut shell, tab, "switch-off.example");
     shell.handle_operation(Command::ShowBrowserPage(Some(crate::BrowserPage::Work)));
     assert_eq!(shell.active_browser_page(), Some(crate::BrowserPage::Work));
-    shell.operation_set_app_setting("ai.enabled".into(), "false".into());
+    shell.operation_set_app_setting("notes.enabled".into(), "false".into());
     assert_eq!(shell.active_browser_page(), Some(crate::BrowserPage::Work));
     let off = shell.operation_set_app_setting("work.enabled".into(), "false".into());
     assert_eq!(off.reason, OperationReason::StoreWorkPending);

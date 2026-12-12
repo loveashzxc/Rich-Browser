@@ -50,11 +50,6 @@ mod page_open;
 mod page_ops;
 #[cfg(target_os = "macos")]
 mod page_permissions;
-#[cfg(all(
-    feature = "agentic-browser",
-    any(target_os = "macos", target_os = "windows")
-))]
-pub(crate) mod page_reader;
 mod permits;
 mod popup_sites;
 mod profiles;
@@ -306,13 +301,6 @@ struct ObservedView {
     find: Option<crate::platform::imp::FindSession>,
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     store_button: store_button::StoreButtonSlot,
-    // Before `view`: the Ask panel's reader removes its scripts and
-    // handlers from the view's controller while the view lives.
-    #[cfg(all(
-        feature = "agentic-browser",
-        any(target_os = "macos", target_os = "windows")
-    ))]
-    page_reader: page_reader::ReaderSlot,
     view: WebView,
     // Keep this after `view`: fields drop in declaration order, so the native
     // WebView wrapper completes its teardown path before capacity can be
@@ -619,8 +607,6 @@ pub(crate) struct EngineHost {
     /// Certificates people chose to continue past, per profile, until quit.
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     certificate_exceptions: HashMap<ProfileId, certificates::SharedExceptions>,
-    /// Ask panel page styles: validated CSS per registrable site.
-    page_styles: HashMap<ProfileId, HashMap<String, Arc<str>>>,
     picker: Option<Arc<element_picker::PickerSession>>,
     next_picker: u64,
     // Declarative native objects are content-addressed by the SHA-256 of the

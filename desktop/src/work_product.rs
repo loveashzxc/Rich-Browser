@@ -8,12 +8,113 @@ use zephium_ipc::work::{WorkOperationResponseV1, WorkOperationStateV1, WorkOpera
 #[cfg(feature = "work-product")]
 pub(crate) struct WorkProductState {
     pub(crate) operations: super::work_operations::WorkOperations,
-    providers: std::sync::Arc<super::work_provider::WorkProviders>,
+    /// The heavy provider composition, built on first actual use and
+    /// released again once Work is off and nothing is running. Running
+    /// tasks hold their own `Arc`, so retiring the slot never stops them.
+    providers: std::sync::Mutex<Option<std::sync::Arc<super::work_provider::WorkProviders>>>,
+    engine: std::sync::Arc<zephium_engine::WebviewEngine>,
+    store: std::sync::Arc<zephium_store::SqliteStore>,
+    frames: Option<std::sync::Arc<zephium_store::WorkFrameStore>>,
+    public_routes: Option<zephium_agentic::public_asset::RouteSource>,
+    app: tauri::AppHandle,
 }
 #[cfg(feature = "work-product")]
 impl WorkProductState {
+    fn build_providers(&self) -> std::sync::Arc<super::work_provider::WorkProviders> {
+        let providers = std::sync::Arc::new(super::work_provider::WorkProviders::new(
+            self.engine.clone(),
+            self.store.clone(),
+            self.frames.clone(),
+        ));
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        if let Some(routes) = &self.public_routes {
+            providers.browser.set_public_routes(routes.clone());
+        }
+        {
+            let app = self.app.clone();
+            providers
+                .activity
+                .set_page_observer(std::sync::Arc::new(move |change| {
+                    super::emit_to_privileged(
+                        &app,
+                        super::MAIN_LABEL,
+                        "zephium:work-changed",
+                        &change,
+                    );
+                }));
+        }
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        {
+            let app = self.app.clone();
+            let alerts = alerts::WorkAlerts::default();
+            providers
+                .browser
+                .set_human_page_observer(std::sync::Arc::new(move |change| {
+                    super::emit_to_privileged(
+                        &app,
+                        super::MAIN_LABEL,
+                        "zephium:work-human-changed",
+                        &change,
+                    );
+                    alerts.refresh(&app);
+                }));
+        }
+        providers
+    }
+
+    /// The provider composition, constructed on first actual use. A dormant
+    /// composition starts no runtime, page or provider call.
+    pub(crate) fn providers(&self) -> std::sync::Arc<super::work_provider::WorkProviders> {
+        let mut slot = self
+            .providers
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if slot.is_none() {
+            *slot = Some(self.build_providers());
+        }
+        slot.clone().expect("providers just built")
+    }
+
+    pub(crate) fn providers_if_present(
+        &self,
+    ) -> Option<std::sync::Arc<super::work_provider::WorkProviders>> {
+        self.providers
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// For a new run: present composition, or build it only while Work is
+    /// enabled, so a refused admission never constructs anything.
+    pub(crate) fn providers_for_run(
+        &self,
+    ) -> Option<std::sync::Arc<super::work_provider::WorkProviders>> {
+        match self.providers_if_present() {
+            Some(providers) => Some(providers),
+            None if self.operations.work_enabled() => Some(self.providers()),
+            None => None,
+        }
+    }
+
+    /// Releases the unused composition once Work is off and no operation is
+    /// running. Tasks in flight keep their own `Arc` until they settle.
+    pub(crate) fn maybe_retire(&self) {
+        if self.operations.work_enabled() || self.operations.running() {
+            return;
+        }
+        if let Ok(mut slot) = self.providers.lock() {
+            *slot = None;
+        }
+    }
+
     pub(crate) fn retire_profile(&self, profile: ProfileId) -> std::io::Result<()> {
-        self.providers.activity.retire_profile(profile)
+        if let Some(providers) = self.providers_if_present() {
+            return providers.activity.retire_profile(profile);
+        }
+        if let Some(frames) = &self.frames {
+            frames.retire_profile(profile)?;
+        }
+        Ok(())
     }
 
     pub(crate) fn page_frame(
@@ -21,35 +122,13 @@ impl WorkProductState {
         attempt: zephium_core::work::WorkAttemptId,
         step: zephium_core::work::WorkStepId,
     ) -> Option<std::sync::Arc<Vec<u8>>> {
-        self.providers.activity.frame(attempt, step)
+        self.providers_if_present()?.activity.frame(attempt, step)
     }
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub(crate) fn clear_website_data(&self, profile: ProfileId) -> std::sync::mpsc::Receiver<bool> {
-        self.providers.clear_website_data(profile)
+        self.providers().clear_website_data(profile)
     }
 }
-/// Admits a Work run that Rust itself starts (the Ask panel's "Run in
-/// Work"), through the same operation owner as the panel's own runs.
-#[cfg(feature = "work-product")]
-pub(crate) fn admit_run(
-    app: &tauri::AppHandle,
-    profile: ProfileId,
-    operation: WorkCommandId,
-    input: WorkOperationV1,
-) -> Result<WorkOperationStateV1, WorkError> {
-    let owner = app
-        .try_state::<WorkProductState>()
-        .ok_or(WorkError::Unavailable)?;
-    let provider = owner.providers.clone();
-    let shell = app.state::<zephium_app::Handle>().inner().clone();
-    let task_input = input.clone();
-    owner
-        .operations
-        .admit((profile, operation), input, async move {
-            provider.run(shell, profile, task_input).await
-        })
-}
-
 /// Durable last frames of pages the agent read, managed beside the media blobs.
 pub(crate) struct WorkFrames(pub(crate) std::sync::Arc<zephium_store::WorkFrameStore>);
 
@@ -67,23 +146,10 @@ pub(crate) fn install(
     #[cfg(feature = "work-integration-qa")]
     super::work_captures::install(app);
     zephium_app::work_screenshots::initialize(store.app_setting_readback("work.screenshots"));
-    let ai_enabled = store.app_setting("ai.enabled").as_deref() != Some("false");
     let work_enabled = store.app_setting("work.enabled").as_deref() != Some("false");
-    let providers = std::sync::Arc::new(super::work_provider::WorkProviders::new(
-        engine, store, frames,
-    ));
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    providers.browser.set_public_routes(public_routes);
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    drop(public_routes);
-    {
-        let app = app.clone();
-        providers
-            .activity
-            .set_page_observer(std::sync::Arc::new(move |change| {
-                super::emit_to_privileged(&app, super::MAIN_LABEL, "zephium:work-changed", &change);
-            }));
-    }
+    // Only the empty operations registry is built at startup. The provider
+    // composition is constructed on first actual use (see `providers()`),
+    // so a browser that never runs Work pays nothing for it.
     {
         let app = app.clone();
         super::work_decision::set_observer(Box::new(move |change| {
@@ -95,28 +161,21 @@ pub(crate) fn install(
             );
         }));
     }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let public_routes = {
+        drop(public_routes);
+        None
+    };
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    {
-        let app = app.clone();
-        let alerts = alerts::WorkAlerts::default();
-        providers
-            .browser
-            .set_human_page_observer(std::sync::Arc::new(move |change| {
-                super::emit_to_privileged(
-                    &app,
-                    super::MAIN_LABEL,
-                    "zephium:work-human-changed",
-                    &change,
-                );
-                alerts.refresh(&app);
-            }));
-    }
+    let public_routes = Some(public_routes);
     app.manage(WorkProductState {
-        operations: super::work_operations::WorkOperations::with_enablement(
-            ai_enabled,
-            work_enabled,
-        ),
-        providers,
+        operations: super::work_operations::WorkOperations::with_enablement(work_enabled),
+        providers: std::sync::Mutex::new(None),
+        engine,
+        store,
+        frames,
+        public_routes,
+        app: app.clone(),
     })
 }
 
@@ -127,6 +186,7 @@ pub(crate) fn preference_processed(
     #[cfg(feature = "work-product")]
     if let Some(owner) = app.try_state::<WorkProductState>() {
         owner.operations.preference_processed(disposition);
+        owner.maybe_retire();
     }
     #[cfg(not(feature = "work-product"))]
     let _ = (app, disposition);
@@ -231,7 +291,8 @@ pub(crate) async fn work_activity(
         };
         #[cfg(feature = "work-product")]
         {
-            let activity = &app.state::<WorkProductState>().providers.activity;
+            let providers = app.state::<WorkProductState>().providers();
+            let activity = &providers.activity;
             Ok((activity.read(&state), activity.read_pages(&state)))
         }
         #[cfg(not(feature = "work-product"))]
@@ -277,7 +338,9 @@ pub(crate) async fn work_operation(
         #[cfg(feature = "work-product")]
         {
             let owner = app.state::<WorkProductState>();
-            let provider = owner.providers.clone();
+            let Some(provider) = owner.providers_for_run() else {
+                return Err(WorkError::Unavailable);
+            };
             let shell = app.state::<zephium_app::Handle>().inner().clone();
             let task_input = input.clone();
             owner
@@ -482,11 +545,12 @@ pub(crate) async fn work_operation_status(
         let profile = selected_work(&app, &expected_profile, work).await?;
         #[cfg(feature = "work-product")]
         {
-            app.state::<WorkProductState>().operations.observe(
-                (profile, operation),
-                work,
-                acknowledge,
-            )
+            let owner = app.state::<WorkProductState>();
+            let state = owner
+                .operations
+                .observe((profile, operation), work, acknowledge);
+            owner.maybe_retire();
+            state
         }
         #[cfg(not(feature = "work-product"))]
         {
@@ -666,7 +730,9 @@ pub(crate) fn release_human_presentations(app: &tauri::AppHandle) {
         any(target_os = "macos", target_os = "windows")
     ))]
     if let Some(owner) = app.try_state::<WorkProductState>() {
-        owner.providers.browser.release_presented_human_pages();
+        if let Some(providers) = owner.providers_if_present() {
+            providers.browser.release_presented_human_pages();
+        }
     }
     #[cfg(not(all(
         feature = "work-product",

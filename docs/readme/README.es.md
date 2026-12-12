@@ -107,20 +107,6 @@ Work incluye 25 skills, entre ellas planificar un viaje, investigar, comparar y
 elegir, planificar mi día, corregir un error y estado semanal. Puedes escribir
 las tuyas.
 
-## Ask Zephium
-
-Un asistente en la barra lateral, con `⌘ E` (`Ctrl E` en Windows). Lee la página
-en la que estás y responde sobre ella, señala lo que merece tu tiempo y abre en
-pestañas nuevas lo que elijas. Pídele que dé unos pasos en la página, o que
-cambie el aspecto de un sitio que visitas a diario, y lo hace allí mismo. Cuando
-una tarea se queda grande para un chat, **Continue in Work** la lleva al lienzo,
-junto con la página.
-
-<p align="center">
-  <img src="../../.github/assets/ask.webp" alt="Ask Zephium junto a Hacker News: tres historias elegidas, abiertas en pestañas nuevas, y la portada recompuesta en tarjetas serenas" width="960" />
-</p>
-<p align="center"><sub>Al preguntarle qué merece la pena leer, elige tres historias, las abre y recompone la portada en tarjetas serenas.</sub></p>
-
 ## Browse
 
 ### Rápido y ligero

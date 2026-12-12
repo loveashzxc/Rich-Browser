@@ -76,11 +76,6 @@ pub enum WorkCallSource {
         work: String,
     },
     Voice,
-    /// One assistant reply, so its charge can be added to the reply.
-    Page {
-        conversation: String,
-        reply: u32,
-    },
 }
 
 /// A signed-in Zephium Cloud session, installed by the sign-in flow.

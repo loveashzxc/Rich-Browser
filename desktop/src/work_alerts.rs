@@ -20,7 +20,10 @@ impl WorkAlerts {
         let Some(owner) = app.try_state::<WorkProductState>() else {
             return;
         };
-        let waiting = owner.providers.browser.pages_waiting_for_person();
+        let waiting = owner
+            .providers_if_present()
+            .map(|providers| providers.browser.pages_waiting_for_person())
+            .unwrap_or_default();
         if let Some(window) = app.get_webview_window(crate::MAIN_LABEL) {
             #[cfg(target_os = "windows")]
             crate::taskbar_badge::show(&window, waiting.len());

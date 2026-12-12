@@ -90,8 +90,8 @@
   let masked = $derived(
     step === "welcome" || step === "import" || step === "ai" || step === "ready",
   );
-  // Work and its models are offered only while Work and AI are on.
-  let ai = $derived(preferences.aiEnabled());
+  // Work and its models are offered only while Work is on.
+  let ai = $derived(preferences.workEnabled());
   let place = $derived(position(step, ai));
 
   // The name forms once the window is actually on screen and its sky in

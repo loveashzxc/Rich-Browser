@@ -30,17 +30,9 @@ mod agentic_semantic_probe;
 #[cfg(feature = "native-agentic-foreground-probe")]
 pub(crate) use agentic_foreground_probe::ForegroundRenderingLease;
 mod apps;
-mod automatic_pip;
-#[cfg(feature = "agentic-browser")]
-pub(crate) mod browse_reader;
-pub(crate) mod browsing_data;
-#[cfg(feature = "agentic-browser")]
-pub(crate) mod page_glow;
-#[cfg(feature = "page-reader-probe")]
-mod page_reader_probe;
-#[cfg(feature = "page-reader-probe")]
-pub(crate) use page_reader_probe::run as run_page_reader_probe;
 pub(crate) mod audio;
+mod automatic_pip;
+pub(crate) mod browsing_data;
 pub(crate) mod capture;
 pub(crate) mod fullscreen;
 pub(crate) use automatic_pip::{after_document_fullscreen, automatic_pip};

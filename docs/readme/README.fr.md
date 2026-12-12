@@ -109,20 +109,6 @@ Work est livré avec 25 skills, dont l'organisation de voyage, la recherche,
 comparer et choisir, planifier ma journée, corriger un bug et le point
 hebdomadaire. Vous pouvez écrire les vôtres.
 
-## Ask Zephium
-
-Un assistant dans la barre latérale, sur `⌘ E` (`Ctrl E` sur Windows). Il lit la
-page où vous êtes et répond à son sujet, signale ce qui mérite votre temps et
-ouvre dans de nouveaux onglets ce que vous choisissez. Demandez-lui de faire
-quelques gestes sur la page, ou de restyler un site que vous visitez chaque
-jour, et il le fait sur place. Quand une tâche dépasse le cadre d'une
-conversation, **Continue in Work** l'emmène sur le canevas, avec la page.
-
-<p align="center">
-  <img src="../../.github/assets/ask.webp" alt="Ask Zephium à côté de Hacker News : trois articles choisis, ouverts dans de nouveaux onglets, et la page d'accueil remise en forme en cartes apaisées" width="960" />
-</p>
-<p align="center"><sub>Invité à dire ce qui vaut la peine d'être lu, il choisit trois articles, les ouvre et remet la page d'accueil en forme, en cartes apaisées.</sub></p>
-
 ## Browse
 
 ### Rapide et léger

@@ -383,9 +383,9 @@ test("a readable sign-in shows no Keychain warning", async () => {
   expect(screen.getByText("can’t read your sign-in", { exact: false }).elements()).toHaveLength(0);
 });
 
-test("with Work and AI off the plan stays and Zephium AI's usage and credits go", async () => {
+test("with Work off the plan stays and Zephium AI's usage and credits go", async () => {
   await page.viewport(1100, 1200);
-  native.settings = { "ai.enabled": "false" };
+  native.settings = { "work.enabled": "false" };
   await preferences.init();
   native.get.mockResolvedValue(reply(signedIn));
   const screen = await render(AccountPage);

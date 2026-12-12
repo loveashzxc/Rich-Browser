@@ -5,7 +5,6 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-pub mod page_assist;
 mod time;
 pub mod work;
 mod zoom;
@@ -675,7 +674,6 @@ pub enum SearchAction {
 pub enum ToolKind {
     Notes,
     Tasks,
-    Ai,
     History,
     Downloads,
     Bookmarks,

@@ -54,15 +54,11 @@ mod cookie_storage_diagnostic;
 #[cfg(feature = "native-agentic-work-lifetime-diagnostic")]
 pub(crate) use cookie_storage_diagnostic::shutdown_admission as diagnose_shutdown_admission;
 #[cfg(feature = "agentic-browser")]
-pub(crate) mod browse_reader;
-#[cfg(feature = "agentic-browser")]
 // The host is the sole transaction owner. Physical Windows qualification is
 // still required before claiming runtime behavior beyond cross-compilation.
 mod cookie_transfer;
 pub(crate) mod extension_navigation;
 pub(crate) mod extensions;
-#[cfg(feature = "agentic-browser")]
-pub(crate) mod page_glow;
 mod page_layer;
 #[cfg(feature = "agentic-browser")]
 mod semantic_action;

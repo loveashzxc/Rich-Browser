@@ -91,7 +91,7 @@ async function shoot(name: string, section: SettingsSection) {
   document.documentElement.dataset.theme = "dark";
 }
 
-test("Features, and the Work group as AI and Work go off, both themes", async () => {
+test("Features, and the Work group as Work goes off, both themes", async () => {
   await page.viewport(1280, 1100);
   await preferences.init();
   await render(SettingsLookStage);
@@ -101,17 +101,17 @@ test("Features, and the Work group as AI and Work go off, both themes", async ()
   await shoot("models", "ai");
 
   settings.select("features");
-  await page.getByRole("switch", { name: "AI" }).click();
+  await page.getByRole("switch", { name: "Work" }).click();
   await settle();
   for (const theme of ["dark", "light"]) {
     document.documentElement.dataset.theme = theme;
     await settle(250);
-    await page.screenshot({ path: `${shots}/ai-confirm-${theme}.png` });
+    await page.screenshot({ path: `${shots}/work-confirm-${theme}.png` });
   }
   await page.getByRole("button", { name: "Cancel" }).click();
 
-  emitNativeEvent("uiCommand", "preference.ai.enabled=false");
+  emitNativeEvent("uiCommand", "preference.work.enabled=false");
   emitNativeEvent("uiCommand", "preference.notes.enabled=false");
   await shoot("features-off", "features");
-  await shoot("work-ai-off", "work");
+  await shoot("work-off", "work");
 });

@@ -25,7 +25,7 @@ export function accountFoot(options: { private?: () => boolean } = {}) {
       account?.billing === true &&
       !account.plan_change &&
       !account.billing_review &&
-      preferences.aiEnabled() &&
+      preferences.workEnabled() &&
       account.offers.some((offer) => offer.kind === "top_up"),
   );
 

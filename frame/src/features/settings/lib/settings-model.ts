@@ -174,11 +174,11 @@ export const sections = allSections.filter(
 const featureSections: Partial<Record<SettingsSection, () => boolean>> = {
   work: () => preferences.enabled("work"),
   focus: () => preferences.enabled("time"),
-  ai: preferences.aiEnabled,
-  skills: preferences.aiEnabled,
-  memory: preferences.aiEnabled,
-  sites: preferences.aiEnabled,
-  mcp: preferences.aiEnabled,
+  ai: preferences.workEnabled,
+  skills: preferences.workEnabled,
+  memory: preferences.workEnabled,
+  sites: preferences.workEnabled,
+  mcp: preferences.workEnabled,
 };
 export const shownSections = () =>
   sections.filter((section) => featureSections[section.id]?.() ?? true);

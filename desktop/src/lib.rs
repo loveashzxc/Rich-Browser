@@ -106,7 +106,6 @@ mod notes;
 #[cfg(target_os = "windows")]
 mod onboarding_host;
 mod overlay;
-mod page_assist;
 mod page_source;
 #[cfg(target_os = "macos")]
 mod panel;
@@ -2007,28 +2006,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             voice::voice_stop,
             voice::voice_cancel,
             voice::voice_open_privacy,
-            page_assist::page_assist_status,
-            page_assist::page_assist_ask,
-            page_assist::page_assist_stop,
-            page_assist::page_assist_cite,
-            page_assist::page_assist_focus,
-            page_assist::page_assist_decide,
-            page_assist::page_assist_resume,
-            page_assist::page_assist_continue,
-            page_assist::page_assist_new,
-            page_assist::page_assist_history,
-            page_assist::page_assist_open,
-            page_assist::page_assist_delete,
-            page_assist::page_assist_pick,
-            page_assist::page_assist_pick_cancel,
-            page_assist::page_assist_detach,
-            page_assist::page_assist_close,
-            page_assist::page_styles,
-            page_assist::page_style_toggle,
-            page_assist::page_style_remove,
-            page_assist::page_styles_all,
-            page_assist::page_style_toggle_for,
-            page_assist::page_style_remove_for,
             account::account_get,
             account::account_send_code,
             account::account_verify,
@@ -2254,7 +2231,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             work_models::WorkModelsChanged,
             voice::VoiceChanged,
             voice::VoiceLevels,
-            page_assist::PageAssistChanged,
             swipe::SwipeScroll,
             account::AccountChanged,
             ItemsChanged,
@@ -4381,7 +4357,6 @@ fn execute_command_or(
         id,
         "tool.notes"
             | "tool.tasks"
-            | "tool.ai"
             | "tool.time"
             | "tool.history"
             | "tool.downloads"
@@ -5570,7 +5545,7 @@ fn setting_set(
             return dispatch_operation(&app, &shell, Command::SetWorkScreenshots(change));
         }
         #[cfg(feature = "work-product")]
-        if matches!(key.as_str(), "ai.enabled" | "work.enabled") {
+        if key == "work.enabled" {
             let Some(owner) = app.try_state::<work_product::WorkProductState>() else {
                 return rejected_operation();
             };
@@ -7792,13 +7767,11 @@ fn finish_browser_setup(
             #[cfg(feature = "adblock-qa")]
             blocker_bench::items(&state);
             spaces::follow(&emit_handle, &state);
-            page_assist::observe_items(&state);
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_ITEMS, &state)
         }
         Projection::Tab(tab) => {
             #[cfg(feature = "adblock-qa")]
             blocker_bench::tab(&tab);
-            page_assist::observe_tab(&tab);
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_TAB, &tab)
         }
         Projection::Favicons(favicons) => emit_to_privileged(
@@ -7872,7 +7845,6 @@ fn finish_browser_setup(
                 .strip_prefix("preference.")
                 .and_then(|rest| rest.split_once('='))
             {
-                page_assist::preference_changed(key, value);
                 if material::theme_changed(key, value) {
                     reinstall_native_materials(&emit_handle);
                 }
@@ -8149,8 +8121,6 @@ fn finish_browser_setup(
         );
         return Err(error.into());
     }
-    #[cfg(feature = "work-product")]
-    page_assist::install(app, engine.clone(), store.clone());
     notes::install(app, &data_dir, store.clone(), &shell);
     external_links::adopt(app);
     #[cfg(feature = "work-product")]

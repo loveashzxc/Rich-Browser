@@ -470,7 +470,6 @@ pub(crate) fn install(
             native_tab_download_ask: None,
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             certificate_exceptions: HashMap::new(),
-            page_styles: HashMap::new(),
             picker: None,
             next_picker: 0,
             declarative_content_policy_cache: HashMap::new(),

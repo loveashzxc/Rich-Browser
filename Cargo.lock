@@ -7944,15 +7944,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "zephium-page-assist"
-version = "0.1.0"
-dependencies = [
- "cssparser 0.37.0",
- "proptest",
- "zephium-ipc",
-]
-
-[[package]]
 name = "zephium-private-fs"
 version = "0.1.0"
 dependencies = [
@@ -8116,7 +8107,6 @@ dependencies = [
  "zephium-core",
  "zephium-engine",
  "zephium-ipc",
- "zephium-page-assist",
  "zephium-store",
 ]
 

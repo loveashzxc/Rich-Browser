@@ -754,16 +754,6 @@ impl EngineHost {
         #[cfg(target_os = "windows")]
         let navigation_site_scope = site_scope.clone();
         let navigation = NavigationEpochTracker::new();
-        #[cfg(all(
-            feature = "agentic-browser",
-            any(target_os = "macos", target_os = "windows")
-        ))]
-        let page_reader: super::page_reader::ReaderSlot = Rc::default();
-        #[cfg(all(
-            feature = "agentic-browser",
-            any(target_os = "macos", target_os = "windows")
-        ))]
-        let load_reader = Rc::downgrade(&page_reader);
         #[cfg(target_os = "macos")]
         super::webext::bind_auth_cleanup_fence(
             partition.profile(),
@@ -1362,8 +1352,6 @@ impl EngineHost {
         #[cfg(target_os = "macos")]
         {
             let replay = replay_safety.clone();
-            #[cfg(feature = "agentic-browser")]
-            let action_reader = Rc::downgrade(&page_reader);
             let auth_tab = id.clone();
             let action_app_link = app_link.clone();
             let action_refused = navigation_refused.clone();
@@ -1421,13 +1409,6 @@ impl EngineHost {
                     && action_refused(&target, action.target_is_main_frame == Some(false))
                 {
                     return false;
-                }
-                #[cfg(feature = "agentic-browser")]
-                if admitted && action.target_is_main_frame == Some(true) {
-                    super::page_reader::back_forward(
-                        &action_reader,
-                        action.navigation_type == wry::AppleNavigationType::BackForward,
-                    );
                 }
                 if admitted {
                     replay.observe(&target, action.clone());
@@ -1556,12 +1537,8 @@ impl EngineHost {
         #[cfg(target_os = "macos")]
         {
             let scope = site_scope.clone();
-            #[cfg(feature = "agentic-browser")]
-            let attempt_reader = Rc::downgrade(&page_reader);
             builder = builder.with_main_frame_navigation_attempt_handler(move |target| {
                 scope.navigating(&target);
-                #[cfg(feature = "agentic-browser")]
-                super::page_reader::attempt(&attempt_reader, &target);
             });
         }
         for script in wry_document_start_scripts(&scripts) {
@@ -2011,8 +1988,6 @@ impl EngineHost {
                     if let Some(watch) = load_certificates.upgrade() {
                         watch.navigating(&event.url);
                     }
-                    #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
-                    super::page_reader::begin_load(&load_reader);
                     #[cfg(target_os = "macos")]
                     super::page_permissions::queue_navigation_revocation(
                         id,
@@ -2057,15 +2032,6 @@ impl EngineHost {
                     // SourceChanged ordering, authorizes rendered-content
                     // attribution to the final redirect destination.
                     if load_navigation.is_current(epoch) {
-                        #[cfg(all(
-                            feature = "agentic-browser",
-                            any(target_os = "macos", target_os = "windows")
-                        ))]
-                        super::page_reader::commit(
-                            &load_reader,
-                            epoch.presentation_id().into_raw(),
-                            &event.url,
-                        );
                         queue_navigation_commit(id, &load_permit, &load_navigation, epoch);
                     }
                 }
@@ -2231,23 +2197,6 @@ impl EngineHost {
         #[cfg(target_os = "macos")]
         if zephium_webext_macos::tracing() {
             unsafe { crate::platform::imp::native_webview(&view).setInspectable(true) };
-        }
-        // Private windows never get the Ask panel's reader.
-        #[cfg(all(feature = "agentic-browser", target_os = "macos"))]
-        if !matches!(partition, Partition::Ephemeral(_)) {
-            let committed = navigation.clone();
-            let settled = navigation.clone();
-            *page_reader.borrow_mut() = crate::platform::macos::browse_reader::BrowseReader::new(
-                &crate::platform::imp::native_webview(&view),
-                id.clone(),
-                super::page_reader::enabled(),
-                Rc::new(move || {
-                    committed
-                        .current_committed()
-                        .map(|epoch| epoch.presentation_id().into_raw())
-                }),
-                Rc::new(move || settled.current() == settled.current_committed()),
-            );
         }
         #[cfg(all(unix, not(target_os = "macos")))]
         {
@@ -2523,21 +2472,6 @@ impl EngineHost {
             !report_failure && !native_popup,
         )
         .ok();
-        // Private windows never get the Ask panel's reader.
-        #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
-        if !matches!(partition, Partition::Ephemeral(_)) {
-            let committed = navigation.clone();
-            *page_reader.borrow_mut() = crate::platform::windows::browse_reader::BrowseReader::new(
-                wry::WebViewExtWindows::webview(&view),
-                id.clone(),
-                super::page_reader::enabled(),
-                Rc::new(move || {
-                    committed
-                        .current_committed()
-                        .map(|epoch| epoch.presentation_id().into_raw())
-                }),
-            );
-        }
         #[cfg(all(unix, not(target_os = "macos")))]
         if let Err(error) = crate::platform::imp::configure(
             &view,
@@ -2975,11 +2909,6 @@ impl EngineHost {
             store_button,
             #[cfg(target_os = "windows")]
             store_button: Default::default(),
-            #[cfg(all(
-                feature = "agentic-browser",
-                any(target_os = "macos", target_os = "windows")
-            ))]
-            page_reader,
             view,
             native_resource: None,
         })

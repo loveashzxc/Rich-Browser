@@ -24,7 +24,6 @@ Use [CONTRIBUTING](../CONTRIBUTING.md) for check commands and host requirements.
 | Conversation and delegated parts | [app work_lead](../crates/zephium-app/src/work_lead/) |
 | Desktop composition and native presentation | [desktop work.rs](../desktop/src/work.rs), [work_product.rs](../desktop/src/work_product.rs) and [work_human.rs](../desktop/src/work_human.rs) |
 | Retained browser ownership | [app work_resources.rs](../crates/zephium-app/src/work_resources.rs) |
-| Sidebar assistant | [Sidebar assistant](#sidebar-assistant) below |
 
 Keep business admission in Rust. The interface submits typed intentions and
 renders projections; it cannot mint an execution permit by changing local state.
@@ -180,33 +179,6 @@ Keep raw page content and credentials out of content-free diagnostics.
 Follow the media custody types when handling screenshots; do not add generic
 serialization to move private native images across boundaries.
 The browser guide links the relevant evidence and media owners.
-
-## Sidebar assistant
-
-The sidebar assistant operates on Browse pages and has its own conversation
-lifecycle. It is a separate service from the Work lead and retained-page owner,
-even where it can explicitly start Work.
-
-[desktop/page_assist.rs](../desktop/src/page_assist.rs) admits main-window
-commands and binds platform services.
-[work-composition/page_assist](../crates/zephium-work-composition/src/page_assist/)
-owns the conversation service, readouts, tools and effect admission.
-[zephium-page-assist](../crates/zephium-page-assist/src/lib.rs) is the pure core
-for page framing, references, citations, streams, policies, styles and steps.
-It owns no I/O, threads or async runtime.
-
-The service keeps a conversation per Space and binds effects to facts actually
-read. Committing page steps wait for the person.
-Stop, disabling the assistant or closing its conversation must stop activity.
-Use the service's admission path for marks, styles and new tabs rather than
-calling the engine directly from a tool implementation.
-
-Page-reading adapters are platform-specific:
-[macOS](../crates/zephium-engine/src/platform/macos/browse_reader.rs) and
-[Windows](../crates/zephium-engine/src/platform/windows/browse_reader.rs).
-Page text is data, and stale document references cannot authorize an action.
-Keep CSS validation and page-step policy in the pure core; keep native access
-in the ports and adapters.
 
 ## Changing the contracts
 

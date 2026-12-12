@@ -108,20 +108,6 @@ Work ma w zestawie 25 umiejętności, między innymi planowanie podróży, badan
 tematu, porównywanie i wybór, planowanie dnia, naprawę błędu i cotygodniowy
 raport. Możesz napisać własne.
 
-## Ask Zephium
-
-Asystent na pasku bocznym, pod `⌘ E` (`Ctrl E` w Windows). Czyta stronę, na
-której jesteś, i odpowiada na jej temat, wskazuje to, co warto Twojego czasu, i
-otwiera w nowych kartach to, co wybierzesz. Poproś go, żeby wykonał kilka kroków
-na stronie albo zmienił wygląd serwisu, który odwiedzasz codziennie, a zrobi to
-na miejscu. Gdy zadanie wykracza poza rozmowę, **Continue in Work** przenosi je
-na kanwę razem ze stroną.
-
-<p align="center">
-  <img src="../../.github/assets/ask.webp" alt="Ask Zephium obok Hacker News: wybrane trzy artykuły, otwarte w nowych kartach, a strona główna ułożona na nowo w spokojne kafelki" width="960" />
-</p>
-<p align="center"><sub>Zapytany, co warto przeczytać, wybiera trzy artykuły, otwiera je i układa stronę główną na nowo w spokojne kafelki.</sub></p>
-
 ## Browse
 
 ### Szybko i lekko

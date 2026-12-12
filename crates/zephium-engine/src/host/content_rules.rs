@@ -1473,7 +1473,6 @@ impl EngineHost {
         if let Some(slot) = self.blocker_navigation.remove(&profile) {
             slot.replace(Default::default());
         }
-        self.page_styles.remove(&profile);
         self.blocker_statistics.remove(&profile);
         for waiters in self.declarative_content_policy_compilations.values_mut() {
             waiters.retain(|(waiting_profile, _)| *waiting_profile != profile);

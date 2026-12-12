@@ -43,7 +43,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 vi.mock("$domain/preferences", () => ({
   preferences: {
     value: (key: string) => ({ "updates.auto-check": "true" })[key],
-    aiEnabled: () => true,
+    workEnabled: () => true,
     enabled: () => true,
     saving: () => false,
     saveFailed: () => false,

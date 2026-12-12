@@ -91,7 +91,7 @@ it("takes each feature's pages out of navigation and search while its switch is 
     return {
       preferences: {
         ...real.preferences,
-        aiEnabled: () => !off.has("ai"),
+        workEnabled: () => !off.has("work"),
         enabled: (feature: string) => !off.has(feature),
       },
     };
@@ -99,18 +99,15 @@ it("takes each feature's pages out of navigation and search while its switch is 
   const { shownSections, searchSettings, searchSections } = await import("../lib/settings-model");
   const shown = () => shownSections().map((section) => section.id);
   expect(shown()).toEqual(expect.arrayContaining(["work", "ai", "focus", "features"]));
-  off.add("ai");
-  const gone = new Set(["ai", "skills", "memory", "sites", "mcp"]);
+  off.add("work");
+  const gone = new Set(["ai", "skills", "memory", "sites", "mcp", "work"]);
   expect(shown().filter((id) => gone.has(id))).toEqual([]);
-  expect(shown()).toContain("work");
   for (const query of ["models", "skills", "memory", "site access", "MCP", "API key", "dictation"])
     expect(searchSettings(query).some((result) => gone.has(result.section))).toBe(false);
   expect(searchSections("models").some((section) => gone.has(section.id))).toBe(false);
-  off.add("work");
   off.add("time");
-  expect(shown()).not.toContain("work");
   expect(shown()).not.toContain("focus");
-  expect(searchSettings("AI").map((result) => result.target)).toContain("ai.enabled");
+  expect(searchSettings("AI").map((result) => result.target)).not.toContain("ai.enabled");
   vi.doUnmock("$domain/preferences");
 });
 

@@ -23,7 +23,6 @@ struct Operation {
 }
 struct Registry {
     closing: bool,
-    ai_enabled: bool,
     work_enabled: bool,
     preference: Option<PendingPreference>,
     entries: BTreeMap<Key, Operation>,
@@ -31,14 +30,12 @@ struct Registry {
 }
 struct PendingPreference {
     operation_id: String,
-    ai: bool,
     enabled: bool,
 }
 impl Default for Registry {
     fn default() -> Self {
         Self {
             closing: false,
-            ai_enabled: true,
             work_enabled: true,
             preference: None,
             entries: BTreeMap::new(),
@@ -81,9 +78,8 @@ impl Drop for Registry {
 pub(crate) struct WorkOperations(Arc<Mutex<Registry>>);
 
 impl WorkOperations {
-    pub(crate) fn with_enablement(ai_enabled: bool, work_enabled: bool) -> Self {
+    pub(crate) fn with_enablement(work_enabled: bool) -> Self {
         Self(Arc::new(Mutex::new(Registry {
-            ai_enabled,
             work_enabled,
             closing: false,
             preference: None,
@@ -100,11 +96,9 @@ impl WorkOperations {
         value: &str,
         dispatch: impl FnOnce() -> zephium_ipc::OperationAdmission,
     ) -> Result<zephium_ipc::OperationAdmission, WorkError> {
-        let ai = match key {
-            "ai.enabled" => true,
-            "work.enabled" => false,
-            _ => return Err(WorkError::Invalid),
-        };
+        if key != "work.enabled" {
+            return Err(WorkError::Invalid);
+        }
         if !matches!(value, "true" | "false") {
             return Err(WorkError::Invalid);
         }
@@ -125,7 +119,6 @@ impl WorkOperations {
                 .ok_or(WorkError::Unavailable)?;
             registry.preference = Some(PendingPreference {
                 operation_id,
-                ai,
                 enabled,
             });
         }
@@ -151,11 +144,7 @@ impl WorkOperations {
         if disposition.outcome == zephium_ipc::OperationOutcome::Deferred
             && disposition.reason == zephium_ipc::OperationReason::StoreWorkPending
         {
-            if pending.ai {
-                registry.ai_enabled = pending.enabled;
-            } else {
-                registry.work_enabled = pending.enabled;
-            }
+            registry.work_enabled = pending.enabled;
             // Switched off, running work stops the way shutdown stops it: the
             // dropped attempt is abandoned on its runtime lane, and its
             // observation settles as unknown.
@@ -169,6 +158,12 @@ impl WorkOperations {
                 }
             }
         }
+    }
+
+    /// Whether Work admissions are on; the lazy provider slot reads it to
+    /// retire unused composition once Work is switched off.
+    pub(crate) fn work_enabled(&self) -> bool {
+        self.0.lock().is_ok_and(|registry| registry.work_enabled)
     }
 
     /// Whether any work is running now, so turning Work off can say it stops.
@@ -209,7 +204,7 @@ impl WorkOperations {
                 Err(WorkError::Conflict)
             };
         }
-        if registry.preference.is_some() || !registry.ai_enabled || !registry.work_enabled {
+        if registry.preference.is_some() || !registry.work_enabled {
             return Err(WorkError::Unavailable);
         }
         let active = registry
@@ -353,8 +348,8 @@ mod tests {
 
     #[tokio::test]
     async fn independent_enablement_blocks_fresh_work_and_preserves_replay_observation() {
-        for (ai, work) in [(false, true), (true, false), (false, false)] {
-            let owner = WorkOperations::with_enablement(ai, work);
+        for work in [false] {
+            let owner = WorkOperations::with_enablement(work);
             let key = (1.into(), 2.into());
             assert_eq!(
                 owner.admit(key, input(1), async {
@@ -385,7 +380,7 @@ mod tests {
         .await
         .unwrap();
         owner
-            .preference("ai.enabled", "false", || queued("pref"))
+            .preference("work.enabled", "false", || queued("pref"))
             .unwrap();
         owner.preference_processed(&processed("pref", true));
         assert_eq!(
@@ -410,16 +405,18 @@ mod tests {
     async fn setting_admission_and_store_refusal_never_publish_false_disabled_state() {
         let owner = WorkOperations::default();
         let rejected = owner
-            .preference("ai.enabled", "false", || zephium_ipc::OperationAdmission {
-                operation_id: None,
-                accepted: false,
+            .preference("work.enabled", "false", || {
+                zephium_ipc::OperationAdmission {
+                    operation_id: None,
+                    accepted: false,
+                }
             })
             .unwrap();
         assert!(!rejected.accepted);
-        assert!(owner.0.lock().unwrap().ai_enabled);
+        assert!(owner.0.lock().unwrap().work_enabled);
         assert!(owner.0.lock().unwrap().preference.is_none());
         owner
-            .preference("ai.enabled", "false", || queued("pref"))
+            .preference("work.enabled", "false", || queued("pref"))
             .unwrap();
         let key = (1.into(), 2.into());
         assert_eq!(
@@ -429,7 +426,7 @@ mod tests {
         owner.preference_processed(&processed("unrelated", true));
         assert!(owner.0.lock().unwrap().preference.is_some());
         owner.preference_processed(&processed("pref", false));
-        assert!(owner.0.lock().unwrap().ai_enabled);
+        assert!(owner.0.lock().unwrap().work_enabled);
         assert!(owner.0.lock().unwrap().preference.is_none());
         owner.admit(key, input(1), std::future::pending()).unwrap();
         assert!(owner.shutdown().await);
@@ -437,13 +434,13 @@ mod tests {
 
     #[tokio::test]
     async fn switching_off_stops_running_work_once_the_setting_lands() {
-        for setting in ["ai.enabled", "work.enabled"] {
+        {
             let owner = WorkOperations::default();
             let key = (1.into(), 2.into());
             owner.admit(key, input(1), std::future::pending()).unwrap();
             assert!(owner.running());
             owner
-                .preference(setting, "false", || queued("pref"))
+                .preference("work.enabled", "false", || queued("pref"))
                 .unwrap();
             // Admission alone is not the setting: nothing stops before Store has it.
             assert!(owner.running());
@@ -477,7 +474,7 @@ mod tests {
         let key = (1.into(), 2.into());
         owner.admit(key, input(1), std::future::pending()).unwrap();
         owner
-            .preference("ai.enabled", "false", || queued("pref"))
+            .preference("work.enabled", "false", || queued("pref"))
             .unwrap();
         owner.preference_processed(&processed("pref", false));
         tokio::task::yield_now().await;

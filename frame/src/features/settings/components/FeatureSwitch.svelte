@@ -2,7 +2,6 @@
   import {
     Briefcase02Icon,
     CheckListIcon,
-    ChipIcon,
     Clock01Icon,
     Note01Icon,
   } from "@hugeicons/core-free-icons";
@@ -13,23 +12,10 @@
   import Icon from "$shared/ui/Icon";
   import Switch from "$shared/ui/Switch";
 
-  type Feature = "ai" | "work" | "notes" | "tasks" | "time";
+  type Feature = "work" | "notes" | "tasks" | "time";
   let { feature, card = false }: { feature: Feature; card?: boolean } = $props();
 
   const copy = {
-    ai: {
-      icon: ChipIcon,
-      title: m.feature_ai_title,
-      on: m.feature_ai_on,
-      off: m.feature_ai_off,
-      confirm: m.feature_ai_confirm_title,
-      leaves: [
-        m.feature_ai_leaves_agents,
-        m.feature_ai_leaves_models,
-        m.feature_ai_leaves_dictation,
-        m.feature_ai_leaves_settings,
-      ],
-    },
     work: {
       icon: Briefcase02Icon,
       title: m.feature_work_title,
@@ -59,8 +45,8 @@
   };
   const item = $derived(copy[feature]);
   const key = $derived(`${feature}.enabled` as PreferenceKey);
-  const on = $derived(feature === "ai" ? preferences.aiEnabled() : preferences.enabled(feature));
-  // AI and Work stop what runs, so turning them off is asked first and held
+  const on = $derived(preferences.enabled(feature));
+  // Work stops what runs, so turning it off is asked first and held
   // off while it saves; a refusal brings the switch back.
   let asking = $state(false);
   let leaving = $state(false);
