@@ -23,7 +23,7 @@
   import { DownloadPulse, DownloadStatus } from "$features/downloads";
   import { loadMediaPlayer } from "$features/media";
   import { mediaPlayer } from "$domain/media-player";
-  import { UpdateNotice } from "$features/updates";
+  import { UpdateNotice, updateNotices } from "$features/updates";
   import { EssentialsRail } from "$features/essentials";
   import { chooseFromButtonMenu, ExtensionsSection, PinnedExtensions } from "$features/extensions";
   import { loadWebExtensionManager, StoreInstallRail } from "$features/webext";
@@ -113,6 +113,13 @@
     handleNativeSection("settings.section.search");
     void browserPage.open("settings");
   }
+  const updateNotice = $derived(updateNotices.current());
+  const profileWarning = $derived(
+    !incognito &&
+      horizontal &&
+      !updateNotice.pill &&
+      (updateNotice.card?.kind === "security" || updateNotice.card?.kind === "cleanup"),
+  );
   function openAbout() {
     handleNativeSection("settings.section.about");
     void browserPage.open("settings");
@@ -745,6 +752,7 @@
       compact
       roomy
       menu
+      onwarning={profileWarning ? openAbout : undefined}
       ontabs={(anchor) => toolHost.open("openTabs", anchor)}
       onPanelOpen={(panel) => {
         // One floating surface at a time: the profile stack takes the
@@ -845,9 +853,10 @@
           >
         </div>{/if}
 
-      {#if horizontal}<UpdateNotice view="glyph" onabout={openAbout} /><PrivateReturn
-          compact
-        />{/if}
+      {#if horizontal}{#if !profileWarning}<UpdateNotice
+            view="glyph"
+            onabout={openAbout}
+          />{/if}<PrivateReturn compact />{/if}
     </div>
   </div>
   <div class="body-row top-body">

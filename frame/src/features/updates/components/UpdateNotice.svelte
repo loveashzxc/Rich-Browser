@@ -5,7 +5,8 @@
 <script lang="ts">
   import * as notices from "../lib/notices.svelte";
 
-  let { view, onabout = () => {} }: { view: "cards" | "glyph"; onabout?: () => void } = $props();
+  let { view, onabout = () => {} }: { view: "cards" | "glyph" | "menu"; onabout?: () => void } =
+    $props();
 
   let current = $derived(notices.current());
   let shown = $derived(current.card !== null || current.pill !== null);
@@ -30,6 +31,6 @@
 
 {#if shown && view === "cards" && Cards}
   <Cards />
-{:else if shown && view === "glyph" && Glyph}
-  <Glyph {onabout} />
+{:else if shown && view !== "cards" && Glyph}
+  <Glyph {onabout} menu={view === "menu"} />
 {/if}

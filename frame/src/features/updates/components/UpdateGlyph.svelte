@@ -7,7 +7,7 @@
   import * as notices from "../lib/notices.svelte";
   import { PILL_ICON, activatePill, cardView, pillBusy, pillLabel } from "../lib/present";
 
-  let { onabout }: { onabout: () => void } = $props();
+  let { onabout, menu = false }: { onabout: () => void; menu?: boolean } = $props();
 
   let selected = $derived(notices.current());
   let card = $derived(selected.card ? cardView(selected.card) : null);
@@ -24,7 +24,12 @@
   }
 </script>
 
-{#if pill || card}
+{#if menu && card && !pill}
+  <button type="button" class="ui-menu-item" role="menuitem" onclick={open}>
+    <span class="ui-menu-icon"><Icon icon={card.icon} size={16} /></span>
+    <span>{label}</span>
+  </button>
+{:else if !menu && (pill || card)}
   <button
     type="button"
     class="update-plate"

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { UpdateNotice } from "$features/updates";
   import * as m from "$shared/i18n/messages";
   import { onMount } from "svelte";
   import {
@@ -36,12 +37,14 @@
     compact = false,
     roomy = false,
     menu = false,
+    onwarning,
     ontabs,
     onPanelOpen,
     onPanelClose,
   }: {
     compact?: boolean;
     roomy?: boolean;
+    onwarning?: () => void;
     /** The wide named menu the top band opens over the page, instead of the
      *  rail's glyph stack: profile, the kept places, the extra tools, then
      *  help, settings and quit. The column and rail keep the stack. */
@@ -206,7 +209,8 @@
           icon={UserIcon}
           size={compact ? 16 : 17}
           strokeWidth={1.7}
-        />{/if}{#if compact}<NoticePip />{/if}{/snippet}
+        />{/if}{#if onwarning}<span class="warning-dot" aria-hidden="true"
+        ></span>{/if}{#if compact}<NoticePip />{/if}{/snippet}
     {#if menu}<div class="shelf-panel-head">
         <span class="shelf-panel-icon"><Icon icon={UserCircleIcon} size={20} /></span><b
           >{m.import_profile()}</b
@@ -265,6 +269,7 @@
         </div>{/if}
     </div>
     {#if menu}
+      {#if onwarning}<UpdateNotice view="menu" onabout={onwarning} />{/if}
       {@render row(SidebarLeftIcon, m.open_tabs(), null, 9, (event) =>
         ontabs?.(caseButton(event.currentTarget as Element)),
       )}
@@ -805,6 +810,17 @@
 
   :global(:root[data-reduce-motion="true"]) .shelf :global(.shelf-stack) {
     transition-delay: 0s;
+  }
+
+  .warning-dot {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    pointer-events: none;
   }
 
   .band-initial {
