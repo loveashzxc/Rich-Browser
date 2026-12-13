@@ -1,3 +1,8 @@
+import { flushSync } from "svelte";
+import type { SidebarNodeView } from "$shared/ipc/bindings";
+import { emitNativeEvent } from "$shared/testing/native-events";
+import { tabFixture, revision } from "$shared/testing/fixtures";
+import * as tabLayout from "$session/tab-layout.svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -25,6 +30,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
     pagePermissionCardHost: async () => {},
+    tabLayoutSet: async () => {},
     tabsBootstrap: async () => {},
     sidebarSetHidden: async () => {},
     sidebarPeek: async () => {},
@@ -37,6 +43,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 });
 
 afterEach(() => {
+  tabLayout.dispose();
   favicons.dispose();
   surface.dispose();
   tabs.dispose();
@@ -72,3 +79,65 @@ for (const [material, glass] of Object.entries(BACKDROPS))
       expect(screen.container.querySelector('[aria-label="Close"]')).toBeNull();
     });
   }
+
+async function gripShell(count: number) {
+  await page.viewport(1100, 700);
+  await surface.init();
+  await tabs.init();
+  await preferences.init();
+  const all = [
+    ...Array.from({ length: count }, (_, i) => (i === 0 ? "a" : i === 1 ? "b" : `tab-${i}`)),
+    "p1",
+  ].map((id) => tabFixture({ id, title: `Tab ${id}` }));
+  const nodes: SidebarNodeView[] = all.map((tab) => ({
+    id: tab.id,
+    parent_id: null,
+    section: tab.id === "p1" ? "pinned" : "today",
+    kind: { type: "tab", tab_id: tab.id },
+  }));
+  emitNativeEvent("itemsChanged", {
+    projection_revision: revision(7),
+    profile: null,
+    spaces: [],
+    active_space_id: null,
+    nodes,
+    tabs: all,
+    active: "a",
+    split_group: null,
+  });
+  const screen = await render(Shell);
+  tabLayout.adopt();
+  await tabLayout.init();
+  flushSync();
+  return screen;
+}
+
+test.each(
+  ["horizontal", "vertical"].flatMap((layout) =>
+    [1, 5, 12, 30].map((count) => ({ layout, count })),
+  ),
+)(
+  "the window grip stays clear in $layout with $count tabs and a pin",
+  async ({ layout, count }) => {
+    native.settings = { "ui.tab-layout": layout };
+    const screen = await gripShell(count);
+    const strip = screen.container.querySelector<HTMLElement>(".strip-tabs")!;
+    if (layout === "horizontal") expect(strip.hasAttribute("data-tauri-drag-region")).toBe(true);
+    for (const [width, height] of [
+      [1366, 768],
+      [2560, 1440],
+    ] as const) {
+      await page.viewport(width, height);
+      for (const size of [28, 32, 37]) {
+        screen.container
+          .querySelector<HTMLElement>(".top-chrome")!
+          .style.setProperty("--u", size + "px");
+        const grip = screen.container.querySelector<HTMLElement>(".strip-space, .window-grip")!;
+        const box = grip.getBoundingClientRect();
+        expect(box.width).toBeGreaterThanOrEqual(64);
+        expect(box.right).toBeLessThan(width - 129);
+        expect(document.elementFromPoint(box.left + 32, box.top + box.height / 2)).toBe(grip);
+      }
+    }
+  },
+);

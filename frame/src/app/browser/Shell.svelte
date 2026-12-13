@@ -836,7 +836,8 @@
                 />{/key}{/if}</button
           >
         </div>{/if}
-      {#if !horizontal}{@render endControls()}{/if}
+      {#if !horizontal}<div class="window-grip" data-tauri-drag-region aria-hidden="true"></div>
+        {@render endControls()}{/if}
       {#if horizontal && splitting}<div class="flex shrink-0 items-center gap-1">
           <p class="text-[12px] text-accent" aria-live="polite">{m.choose_split()}</p>
           <Button variant="ghost" bind:ref={splitCancel} onclick={() => finishSplit()}
@@ -1284,6 +1285,11 @@
     gap: 4px;
     min-width: 0;
     padding-inline: 0;
+  }
+
+  .window-grip {
+    flex: 0 0 64px;
+    align-self: stretch;
   }
 
   .band-actions {

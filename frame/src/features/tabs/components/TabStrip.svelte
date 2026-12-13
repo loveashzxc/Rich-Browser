@@ -277,8 +277,14 @@
     </ul>
     <span class="strip-divider" aria-hidden="true"></span>
   {/if}
-  <div bind:this={todayScroller} class="strip-scroller" data-tabs-drop data-tab-list-background>
-    <ul bind:this={todayList} class="strip-tabs" role="list">
+  <div
+    bind:this={todayScroller}
+    class="strip-scroller"
+    data-tauri-drag-region
+    data-tabs-drop
+    data-tab-list-background
+  >
+    <ul bind:this={todayList} class="strip-tabs" data-tauri-drag-region role="list">
       {#each todayTabs as tab, index (tab.id)}
         <TabChip
           cascade={index + 1}
@@ -378,7 +384,10 @@
 
   .strip-pinned {
     display: flex;
-    flex: none;
+    flex: 0 1 auto;
+    max-width: 35%;
+    overflow-x: auto;
+    scrollbar-width: none;
     align-items: center;
     gap: 3px;
   }
@@ -486,7 +495,7 @@
   }
 
   .strip-space {
-    flex: 0 0 0;
+    flex: 0 0 64px;
     align-self: stretch;
     min-width: 0;
   }
