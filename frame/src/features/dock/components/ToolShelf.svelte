@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { UpdateNotice } from "$features/updates";
   import * as m from "$shared/i18n/messages";
-  import { onMount } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import {
     Cancel01Icon,
     FlashIcon,
@@ -37,14 +36,14 @@
     compact = false,
     roomy = false,
     menu = false,
-    onwarning,
+    warning,
     ontabs,
     onPanelOpen,
     onPanelClose,
   }: {
     compact?: boolean;
     roomy?: boolean;
-    onwarning?: () => void;
+    warning?: Snippet;
     /** The wide named menu the top band opens over the page, instead of the
      *  rail's glyph stack: profile, the kept places, the extra tools, then
      *  help, settings and quit. The column and rail keep the stack. */
@@ -209,7 +208,7 @@
           icon={UserIcon}
           size={compact ? 16 : 17}
           strokeWidth={1.7}
-        />{/if}{#if onwarning}<span class="warning-dot" aria-hidden="true"
+        />{/if}{#if warning}<span class="warning-dot" aria-hidden="true"
         ></span>{/if}{#if compact}<NoticePip />{/if}{/snippet}
     {#if menu}<div class="shelf-panel-head">
         <span class="shelf-panel-icon"><Icon icon={UserCircleIcon} size={20} /></span><b
@@ -269,7 +268,7 @@
         </div>{/if}
     </div>
     {#if menu}
-      {#if onwarning}<UpdateNotice view="menu" onabout={onwarning} />{/if}
+      {@render warning?.()}
       {@render row(SidebarLeftIcon, m.open_tabs(), null, 9, (event) =>
         ontabs?.(caseButton(event.currentTarget as Element)),
       )}

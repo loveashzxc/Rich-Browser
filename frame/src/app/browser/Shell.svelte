@@ -113,13 +113,6 @@
     handleNativeSection("settings.section.search");
     void browserPage.open("settings");
   }
-  const updateNotice = $derived(updateNotices.current());
-  const profileWarning = $derived(
-    !incognito &&
-      horizontal &&
-      !updateNotice.pill &&
-      (updateNotice.card?.kind === "security" || updateNotice.card?.kind === "cleanup"),
-  );
   function openAbout() {
     handleNativeSection("settings.section.about");
     void browserPage.open("settings");
@@ -464,6 +457,13 @@
   // so choosing one leaves the internal page it was opened over, the way a
   // tab click leaves a settings page in a conventional browser.
   let horizontal = $derived(tabLayout.isHorizontal());
+  const updateNotice = $derived(updateNotices.current());
+  const profileWarning = $derived(
+    !incognito &&
+      horizontal &&
+      !updateNotice.pill &&
+      (updateNotice.card?.kind === "security" || updateNotice.card?.kind === "cleanup"),
+  );
   const downloadProfile = $derived(incognito ? undefined : tabs.profile()?.id);
   const transfers = $derived(downloadProfile ? new DownloadSession(downloadProfile) : null);
   $effect(() => {
@@ -735,6 +735,7 @@
       ><Icon icon={Briefcase02Icon} size={16} /></button
     >{/if}
 {/snippet}
+{#snippet warningRow()}<UpdateNotice view="menu" onabout={openAbout} />{/snippet}
 {#snippet endControls()}
   <button
     class="band-action"
@@ -752,7 +753,7 @@
       compact
       roomy
       menu
-      onwarning={profileWarning ? openAbout : undefined}
+      warning={profileWarning ? warningRow : undefined}
       ontabs={(anchor) => toolHost.open("openTabs", anchor)}
       onPanelOpen={(panel) => {
         // One floating surface at a time: the profile stack takes the
