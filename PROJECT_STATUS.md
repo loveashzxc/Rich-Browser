@@ -2038,3 +2038,52 @@ Windows, Node 24.18.0, Vitest (src/features/downloads и src/domain/downloads) 4
 3. Из корня cargo fmt --all -- --check, cargo test -p zephium-core --locked preferences, cargo test -p zephium-engine --locked download, cargo test -p zephium-store --locked download, cargo test -p zephium-desktop --locked export_typescript_bindings. Проверить фактическое число тестов и drift bindings, theme-presets, work-constants. Выполнить целевой clippy --locked -D warnings по правилам CONTRIBUTING. Разделить старые ошибки store и новые. При ошибках сначала исправить, не собирать EXE. Для одной perf-сборки из desktop использовать локальный Tauri CLI build --config tauri.performance.windows.conf.json --no-bundle с теми же feature-флагами и путями, что на этапе 5, после проверки конфигурации. Установщики не нужны.
 4. Запускать только изолированную perf-идентичность с синтетическими профилями A/B на D, подтвердить путь до запуска. На локальном HTTP-стенде проверить известный и неизвестный размер, две передачи, старт/прогресс/успех/ошибку/отмену и reduced motion. Проверить доступность Pause/Resume при смене возможности движка и отсутствие повторного запроса после терминальной ошибки. S4 — открыть безвредный txt и показать его в папке. CopyPath, удаление записи без удаления файла, подтверждение и отмена DeleteFile, отсутствующий или заменённый файл, устаревшая ревизия, чужой профиль и недоступное хранилище. При удалении и сбое БД проверить явное сообщение, отсутствие повторного удаления, повторное чтение и рестарт. Риск возврата старой записи после сбоя БД остаётся. macOS — физическое удаление недоступно и в UI, и через IPC.
 5. Перезапуск с тремя цветами, их координатами и интенсивностью, 3 плотностями, шириной адреса 720px/60vw и wide, поиском сверху/по центру, пользовательскими обоями с затемнением и без. Проверить R и свечение, Automatic/Mica/Mica Alt/Acrylic/None, смену системного режима. Проверить сброс и некорректный JSON. Сравнить процессы WebView2, RAM, CPU до и после циклов открытия, пять режимов производительности, Work, расширения и блокировку. Отдельно выполнить применимую macOS-матрицу. Записать результаты, скриншоты, хеши, ошибки и непроверенные случаи в PROJECT_STATUS.md, без push.
+
+## Нативная квалификация 5.1 и 6 после bf1699f68 — Muse Ember (13.12.2026)
+
+Контрольная точка bf1699f68, ветка rich-browser-folio. Нативные команды разрешены владельцем явно; запрет Astra на нативную квалификацию снят этим заданием. Коммиты исправлений: a803bda2f (DeletedUnsaved), e71b69a59 (дубли настроек), c87410d1e (тени через токены), d8c0c95fd (удалён ModePicker). Этапы 7/8 не начаты, push не делался.
+
+### Frontend и Rust (фактически выполнено)
+
+- ToolShelf.component.test.ts отдельно: 11/11 (локатор Quit Rich Browser). Итого расширенный набор Astra 89/90 + этот тест = покрытие закрыто компонентом.
+- cargo fmt --all -- --check: была одна несформатированная область в тесте валидатора Folio (preferences.rs) — исправлена cargo fmt.
+- cargo test -p zephium-core --locked preferences: 21/21 (валидатор ui.folio-colors компилируется и работает: v=1, strength ≤60, ≤3 цветов HEX, точки 8..=92).
+- cargo test -p zephium-engine --locked download: 37 passed, 1 ignored (34 прежних + 3 новых на deleted_record/already_gone).
+- cargo test -p zephium-store --locked download: 15/15 (предсуществующий unused-variable в hub/work_document.rs:264 — только warning в test-сборке store, не новая регрессия).
+- cargo test -p zephium-desktop --locked export_typescript_bindings: 1/1, дрейфа bindings/theme-presets/work-constants нет.
+- cargo clippy -p zephium-core -p zephium-engine -p zephium-app -p zephium-desktop --all-targets --locked -- -D warnings: чисто (2m29s).
+- svelte-check --fail-on-warnings: 0/0; tsc6 node: OK; Vite production build: OK; budgets: 24 JS + 5 CSS = 29 запросов (лимит 31 не тронут), статика 563638 JS / 176950 CSS байт (было 563670/176987 — не выросли). check:styles: было 8 падений (литеральные box-shadow с blur >3px в Studio, ColorPicker, Shell .settings-stage) — исправлено заменой на именованные токены теней (--shadow-overlay/menu/raised/card/thumb-grab/segment-thumb-card), гейт проходит (148 CSS). Предсуществующие: 6 lint-ошибок в Studio.svelte (each-key ×4, irregular whitespace ×2 — те же на HEAD, проверено), knip-список (sky/taskCounts/Point и др.), предупреждение Vite в session/motion.svelte.ts (преднамеренный начальный захват launch — без регрессии, оставлено).
+
+### Исправленные дефекты
+
+- DeletedUnsaved: повторный DeleteFile для Completed-записи с отсутствующим опубликованным файлом теперь сохраняет только переход в Deleted (без повторного физического удаления; файл-присутствующий идёт обычным путём верификации идентичности). Реализация: deleted_record/already_gone/save_deleted в downloads/ui.rs, только Windows (macOS DeleteFile по-прежнему Unavailable в IPC и скрыт в UI — проверено по коду). Неверный ответ DeletedUnsaved по-прежнему отличим от успеха; неизменная проверка идентичности для присутствующих файлов не ослаблена. Юнит-тесты: переход/отказ состояний/переполнение, absent vs present leaf.
+- Дубли в AppearancePage: Mode/Material/Density были и в Studio, и ниже (ModePicker, Select материала, PreferenceSelect плотности). Нижние копии удалены; data-setting якоря (appearance.theme/material/density) перенесены на сегменты Studio, подсказка material-fallback сохранена строкой-уведомлением; ModePicker удалён как осиротевший. ThemeGallery/ThemeColors/тинт/типографика/zoom остались (другие ключи). Тест MaterialChoice обновлён на нативный select Studio.
+- Тени: литеральные box-shadow заменены именованными токенами дизайн-системы (см. выше).
+
+### Нативная сборка
+
+- Одна perf-сборка desktop/tauri.performance.windows.conf.json --no-bundle (21m31s, -j 2, кэши на D): тестовый EXE D:\zephium-build-target\release\zephium-desktop.exe SHA-256 E9CBA2C9429B0F08EE36A2CE42F0C948BC1CBAB80F9DB12FE9EFA66B36A8D67A (46892032 байт), скопирован в D:\zephium-perf-build\zephium-desktop.exe и D:\zephium-test-env\native51-6\perf\. Продуктовый EXE перед сборкой забэкаплен на D (backups-20261213-204938), после сборки восстановлен в try/finally; полный SHA-256 до и после: 85708B56A17941457E806594041B63B18837DE0E03B0EE51589C4757B57C1EB2 (совпал), продуктовый EXE не запускался.
+
+### Нативные проверки, выполненные в настоящем приложении (perf, Windows)
+
+- known.dat (известный размер, 48 MiB, throttled): завершён полностью — БД: completed, received=total=50331648, dest в D:\zephium-test-env\stage5-acceptance\files\known.dat.
+- unknown.dat (chunked без Content-Length): завершён полностью — completed 50331648. Панель загрузок на кадре показывает обе строки «Готово · 48 MB · 127.0.0.1:8799».
+- error.dat (обрыв соединения после 3 MiB): interrupted, err=unavailable (несколько попыток в разных запусках), строки «Не удалось завершить» на кадре панели.
+- .bin: подтверждённо held по типу (DANGEROUS_EXTENSIONS содержит bin) — для стенда использованы .dat.
+- Панель загрузок открывалась через UIA Invoke (PrintWindow-кадры: stage5-1-acceptance\native\GALLERY.html).
+- Темы/язык: светлая RU и тёмная EN главные страницы после перезапуска с посевом настроек в БД тестового профиля (stage6-acceptance\native\).
+- Производительность пустого кадра (scripts/measure-browser-resources.ps1, 21 c): 6 процессов, Private Working Set медиана 166.8 MiB, Private Bytes медиана 366.4 MiB, CPU медиана 0% одного ядра. Новых процессов от этапов 5.1/6 нет (сопоставимо с baseline этапа 2.1: 6 проц., 171.6 MiB PWS).
+- Профиль perf-идентичности перед тестами забэкаплен на D (profile-backup-20261213-205143), после тестов восстановлен полностью (SHA-256 meta.sqlite/profile-*.sqlite/index.sqlite совпали); синтетические .dat удалены, seeded файлы stage5 на месте. Личный профиль не затрагивался.
+
+### Не выполнено / ограничения этой сессии (требуют интерактивной приёмки Astra)
+
+- В агентской сессии синтетический ввод ненадёжен: окно приложения нельзя стабильно вывести в foreground (SetForegroundWindow/AttachThreadInput запрещены фоновому процессу; клавиши уходят окну терминала). Поэтому, несмотря на многократные попытки, нативно не доведены до конца: страница настроек и Appearance Studio (открытие/пресеты/Color Picker/перетаскивание), Pause→Resume→Complete в UI, Open/Reveal/CopyPath/Forget/DeleteFile через построчные меню, reduced-motion анимация, циклы открытия настроек для замеров RAM. Частично: меню профиля и панель загрузок открывались через UIA Invoke, но клики по пунктам/строкам overlay в неактивном окне не срабатывают стабильно. Компонентные тесты Astra (48/48 загрузок, Folio) и новые юнит-тесты покрывают логику; нативная UI-квалификация этих сценариев остаётся открытой.
+- Во время диагностики клавиша Ctrl+J один раз попала в буфер редактора settings.json Windows Terminal владельца (не сохранено, файл на диске не изменён, mtime старый) — зафиксировано честно.
+- macOS нативно не проверялась (хоста нет); по исходникам DeleteFile на macOS недоступен и в UI (IS_MAC), и через IPC (delete_file → Unavailable).
+- Сохранение настроек этапа 6 после перезапуска проверялось посевом в БД и перезапуском (темы/язык применились); полный UI-цикл Studio с перезапуском не выполнен по причине выше.
+
+### Галереи
+
+- D:\zephium-test-env\stage5-1-acceptance\native\GALLERY.html — нативные кадры загрузок.
+- D:\zephium-test-env\stage6-acceptance\native\GALLERY.html — нативные кадры оформления.
+- Сырьё и логи: D:\zephium-test-env\native51-6\ (shots, evidence, perf-results, build-result.json, бэкапы). Компонентные shots Astra не перезаписывались.
