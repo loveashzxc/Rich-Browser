@@ -10,18 +10,22 @@
   import { TransferRate, transferLine } from "../lib/transfer";
   import { downloadReason } from "../lib/errors";
 
-  let { profile, onopen }: { profile: string; onopen: () => void } = $props();
-  let session = $state.raw(untrack(() => new DownloadSession(profile)));
+  let {
+    profile,
+    onopen,
+    shared,
+  }: { profile: string; onopen: () => void; shared?: DownloadSession } = $props();
+  const session = $derived(shared ?? new DownloadSession(profile));
   /** The finished download whose card has gone, by id and state. */
   let dismissed = $state<string | null>(null);
   let leaving = $state(false);
   let hovered = $state(false);
   const rates = new TransferRate();
   $effect(() => {
-    const next = new DownloadSession(profile);
-    session = next;
+    if (shared) return;
+    const next = session;
     // Read one bounded native snapshot, then listen without idle polling.
-    void next.start(false);
+    untrack(() => void next.start(false));
     return () => next.stop();
   });
 
@@ -166,7 +170,7 @@
         >
       </div>
     {:else if current.state === "pending" || current.state === "receiving" || current.state === "paused"}
-      {#if current.state === "receiving"}<IconButton
+      {#if current.state === "receiving" && current.can_toggle_transfer}<IconButton
           icon={PauseIcon}
           label={m.download_pause()}
           size={13}

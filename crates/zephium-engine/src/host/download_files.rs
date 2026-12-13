@@ -251,60 +251,10 @@ pub(super) fn verify_node(path: &Path, expected: &FileIdentity) -> Result<File, 
     Ok(file)
 }
 
-/// Deletes exactly the verified leaf: the parent directory and leaf are
-/// opened descriptor-relative with `O_NOFOLLOW`, identity is checked on the
-/// held leaf descriptor, and only the fixed leaf name is unlinked from the
-/// held parent. A substituted symlink or directory is refused whole.
-pub(super) fn delete_file(path: &Path, expected: &FileIdentity) -> Result<(), DownloadError> {
-    let parent_path = path.parent().ok_or(DownloadError::Destination)?;
-    let leaf = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or(DownloadError::Destination)?;
-    let leaf_c = CString::new(leaf).map_err(|_| DownloadError::Destination)?;
-    let parent = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
-        .open(parent_path)
-        .map_err(map_io)?;
-    // SAFETY: both descriptors and the fixed NUL-terminated leaf are owned
-    // here; O_NOFOLLOW refuses a leaf swapped for a link.
-    let fd = unsafe {
-        libc::openat(
-            parent.as_raw_fd(),
-            leaf_c.as_ptr(),
-            libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
-        )
-    };
-    if fd < 0 {
-        let error = map_io(std::io::Error::last_os_error());
-        return Err(if error == DownloadError::Destination {
-            DownloadError::MissingFile
-        } else {
-            error
-        });
-    }
-    let file = unsafe { File::from_raw_fd(fd) };
-    let metadata = file.metadata().map_err(map_io)?;
-    let actual = identity(&metadata);
-    if expected.file_high != 0
-        || !metadata.is_file()
-        || metadata.nlink() != 1
-        || actual.volume != expected.volume
-        || actual.file != expected.file
-        || actual.bytes != expected.bytes
-        || expected
-            .modified
-            .is_some_and(|modified| actual.modified != Some(modified))
-    {
-        return Err(DownloadError::ChangedFile);
-    }
-    // SAFETY: parent descriptor and leaf name are the verified ones above.
-    let removed = unsafe { libc::unlinkat(parent.as_raw_fd(), leaf_c.as_ptr(), 0) };
-    if removed != 0 {
-        return Err(map_io(std::io::Error::last_os_error()));
-    }
-    parent.sync_all().map_err(map_io)
+/// A verified descriptor cannot pin the directory entry for a later unlinkat.
+/// Keep this operation unavailable until deletion can bind to the same object.
+pub(super) fn delete_file(_path: &Path, _expected: &FileIdentity) -> Result<(), DownloadError> {
+    Err(DownloadError::Unavailable)
 }
 
 /// Reaps only a journalled private staging directory with the same native
@@ -611,7 +561,7 @@ mod tests {
     }
 
     #[test]
-    fn delete_file_removes_only_the_verified_original() {
+    fn delete_file_refuses_even_the_verified_original() {
         let directory = tempfile::tempdir().unwrap();
         let output = directory.path().join("report.txt");
         let destination =
@@ -621,7 +571,7 @@ mod tests {
         fs::write(&published, b"changed payload").unwrap();
         assert_eq!(
             delete_file(&published, &receipt),
-            Err(DownloadError::ChangedFile)
+            Err(DownloadError::Unavailable)
         );
         assert_eq!(fs::read(&published).unwrap(), b"changed payload");
         let destination =
@@ -635,8 +585,11 @@ mod tests {
         std::os::unix::fs::symlink(&victim, &swapped).unwrap();
         assert!(delete_file(&swapped, &receipt).is_err());
         assert_eq!(fs::read(&victim).unwrap(), b"keep");
-        delete_file(&published, &receipt).unwrap();
-        assert!(!published.exists());
+        assert_eq!(
+            delete_file(&published, &receipt),
+            Err(DownloadError::Unavailable)
+        );
+        assert_eq!(fs::read(&published).unwrap(), b"download");
     }
 
     #[test]

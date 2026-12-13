@@ -1409,7 +1409,9 @@ export type DownloadPreferences = {
 	directory_identity?: string | null,
 };
 
-export type DownloadResponse = { kind: "updates"; entries: DownloadView[]; removed: string[]; cleanup: DownloadCleanup } | { kind: "page"; entries: DownloadView[]; next: string | null; supported: boolean; cleanup: DownloadCleanup } | { kind: "preferences"; preferences: DownloadPreferences; supported: boolean; site_downloads_require_confirmation: boolean } | { kind: "accepted" } | { kind: "applied" } |
+export type DownloadResponse =
+/**  File removal succeeded but the history write did not settle. */
+{ kind: "deleted_unsaved" } | { kind: "updates"; entries: DownloadView[]; removed: string[]; cleanup: DownloadCleanup } | { kind: "page"; entries: DownloadView[]; next: string | null; supported: boolean; cleanup: DownloadCleanup } | { kind: "preferences"; preferences: DownloadPreferences; supported: boolean; site_downloads_require_confirmation: boolean } | { kind: "accepted" } | { kind: "applied" } |
 /**  The verified published path, for an explicit copy-to-clipboard. */
 { kind: "path"; path: string } | { kind: "error"; error: DownloadError };
 
@@ -1421,6 +1423,8 @@ export type DownloadState = "pending" | "receiving" | "paused" | "held" | "cance
 "deleted" | "cancelled" | "interrupted" | "failed";
 
 export type DownloadView = {
+	/**  Pause while receiving or resume while paused. Never granted by history. */
+	can_toggle_transfer?: boolean,
 	id: string,
 	revision: string,
 	created_at: string,

@@ -7,6 +7,7 @@ import type {
   DownloadResponse,
   DownloadView,
 } from "$shared/ipc/bindings";
+import { IS_MAC } from "$shared/platform";
 import DownloadsList from "../components/DownloadsList.svelte";
 
 const native = vi.hoisted(() => ({
@@ -29,6 +30,7 @@ test("resuming after a pause starts a fresh time-left estimate", async () => {
     total: "10000",
     error: null,
     insecure: false,
+    can_toggle_transfer: true,
   };
   native.call.mockImplementation(async (_profile: string, call: DownloadCall) => ({
     kind: call.kind === "list" ? "page" : "updates",
@@ -96,6 +98,7 @@ test("retrying a live error while loading more reconciles the loaded history", a
     total: "100",
     error: null,
     insecure: false,
+    can_toggle_transfer: true,
   };
   const latest = { ...history, id: "00000000000000000000000003", filename: "latest.zip" };
   const olderPage: DownloadResponse = {
@@ -153,6 +156,7 @@ test("native completion replaces cancellation with ID-scoped open and reveal act
     total: "100",
     error: null,
     insecure: false,
+    can_toggle_transfer: true,
   };
   native.call.mockImplementation(async (_profile: string, call: DownloadCall) => {
     if (call.kind === "list")
@@ -218,6 +222,7 @@ test("a folder the system refused says so once and offers another folder", async
     total: null,
     error: "permission",
     insecure: false,
+    can_toggle_transfer: true,
   };
   native.call.mockImplementation(async (_profile: string, call: DownloadCall) => {
     if (call.kind === "list")
@@ -268,6 +273,7 @@ test.each<[DownloadError, string]>([
       total: "100",
       error,
       insecure: false,
+      can_toggle_transfer: true,
     };
     native.call.mockImplementation(async (_profile: string, call: DownloadCall) =>
       call.kind === "list"
@@ -311,6 +317,7 @@ test("retry resumes a retained interrupted transfer by ID and keeps cancellation
     total: "100",
     error: "connection_lost",
     insecure: false,
+    can_toggle_transfer: true,
   };
   native.call.mockImplementation(async (_profile: string, call: DownloadCall) => {
     if (call.kind === "resume") {
@@ -362,6 +369,7 @@ test("a resumable short response explains retry without presenting a finished co
     total: "100",
     error: "integrity",
     insecure: false,
+    can_toggle_transfer: true,
   };
   native.call.mockImplementation(async (_profile: string, call: DownloadCall) =>
     call.kind === "list"
@@ -433,7 +441,19 @@ const base: DownloadView = {
   total: "100",
   error: null,
   insecure: false,
+  can_toggle_transfer: true,
 };
+
+test("a revoked transfer still permits cancellation but cannot be paused", async () => {
+  const profile = "00000000000000000000000001";
+  serving({ ...base, can_toggle_transfer: false }, () => null);
+  const screen = await render(DownloadsList, { profile });
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Pause" })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Pause" })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("menuitem", { name: "Cancel" })).toBeVisible();
+  await screen.unmount();
+});
 
 test("a receiving download can be paused and then resumed, and a pause is not shown as a problem", async () => {
   const profile = "00000000000000000000000001";
@@ -522,9 +542,9 @@ test("a completed download's actions copy the verified path and forget separatel
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   for (const name of ["Open", "Show in folder", "Copy path", "Remove from list"])
     await expect.element(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
-  await expect
-    .element(page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }))
-    .toBeVisible();
+  const erase = page.getByRole("menuitem", { name: "Delete file from disk…", exact: true });
+  if (IS_MAC) await expect.element(erase).not.toBeInTheDocument();
+  else await expect.element(erase).toBeVisible();
 
   await page.getByRole("menuitem", { name: "Copy path", exact: true }).click();
   expect(native.call).toHaveBeenCalledWith(profile, { kind: "copy_path", id: base.id });
@@ -534,46 +554,49 @@ test("a completed download's actions copy the verified path and forget separatel
   await screen.unmount();
 });
 
-test("deleting the file from disk asks first, and forgetting stays a separate act", async () => {
-  const profile = "00000000000000000000000001";
-  serving({ ...base, state: "completed", received: "100" }, (call) =>
-    call.kind === "delete_file"
-      ? { ...base, revision: "00000002", state: "deleted" as const, received: "100" }
-      : call.kind === "forget"
-        ? null
-        : null,
-  );
-  const screen = await render(DownloadsList, { profile });
-  await page.getByRole("button", { name: "Actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }).click();
-  await expect
-    .element(page.getByText("Delete setup.exe from disk?", { exact: true }))
-    .toBeVisible();
-  // Backing out deletes nothing and focuses the safe choice first.
-  await expect.poll(() => document.activeElement?.textContent?.trim()).toBe("Cancel");
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "delete_file", id: base.id });
+test.skipIf(IS_MAC)(
+  "deleting the file from disk asks first, and forgetting stays a separate act",
+  async () => {
+    const profile = "00000000000000000000000001";
+    serving({ ...base, state: "completed", received: "100" }, (call) =>
+      call.kind === "delete_file"
+        ? { ...base, revision: "00000002", state: "deleted" as const, received: "100" }
+        : call.kind === "forget"
+          ? null
+          : null,
+    );
+    const screen = await render(DownloadsList, { profile });
+    await page.getByRole("button", { name: "Actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }).click();
+    await expect
+      .element(page.getByText("Delete setup.exe from disk?", { exact: true }))
+      .toBeVisible();
+    // Backing out deletes nothing and focuses the safe choice first.
+    await expect.poll(() => document.activeElement?.textContent?.trim()).toBe("Cancel");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "delete_file", id: base.id });
 
-  await page.getByRole("button", { name: "Actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }).click();
-  await page.getByRole("button", { name: "Delete file from disk…", exact: true }).click();
-  expect(native.call).toHaveBeenCalledWith(profile, { kind: "delete_file", id: base.id });
-  expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "forget", id: base.id });
-  await expect.element(page.getByText(/File deleted/u)).toBeVisible();
+    await page.getByRole("button", { name: "Actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }).click();
+    await page.getByRole("button", { name: "Delete file from disk…", exact: true }).click();
+    expect(native.call).toHaveBeenCalledWith(profile, { kind: "delete_file", id: base.id });
+    expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "forget", id: base.id });
+    await expect.element(page.getByText(/File deleted/u)).toBeVisible();
 
-  // The deleted row offers only forgetting the entry.
-  await page.getByRole("button", { name: "Actions", exact: true }).click();
-  await expect
-    .element(page.getByRole("menuitem", { name: "Remove from list", exact: true }))
-    .toBeVisible();
-  await expect
-    .element(page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }))
-    .not.toBeInTheDocument();
-  await expect
-    .element(page.getByRole("menuitem", { name: "Open", exact: true }))
-    .not.toBeInTheDocument();
-  await screen.unmount();
-});
+    // The deleted row offers only forgetting the entry.
+    await page.getByRole("button", { name: "Actions", exact: true }).click();
+    await expect
+      .element(page.getByRole("menuitem", { name: "Remove from list", exact: true }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("menuitem", { name: "Open", exact: true }))
+      .not.toBeInTheDocument();
+    await screen.unmount();
+  },
+);
 
 test("a terminal failure cannot be replayed, so its menu offers only forgetting", async () => {
   const profile = "00000000000000000000000001";

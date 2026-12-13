@@ -164,6 +164,7 @@ impl DownloadRecord {
 
     pub fn view(&self) -> DownloadView {
         DownloadView {
+            can_toggle_transfer: false,
             id: self.id.to_string(),
             revision: format!("{:08x}", self.revision),
             created_at: self.created_at.to_string(),
@@ -181,6 +182,9 @@ impl DownloadRecord {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 pub struct DownloadView {
+    /// Pause while receiving or resume while paused. Never granted by history.
+    #[serde(default)]
+    pub can_toggle_transfer: bool,
     pub id: String,
     pub revision: String,
     pub created_at: String,
@@ -560,6 +564,8 @@ pub fn canonical_id(id: &str) -> bool {
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DownloadResponse {
+    /// File removal succeeded but the history write did not settle.
+    DeletedUnsaved,
     Updates {
         entries: Vec<DownloadView>,
         removed: Vec<String>,

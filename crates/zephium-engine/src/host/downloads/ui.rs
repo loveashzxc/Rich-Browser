@@ -1,6 +1,18 @@
 use super::*;
 
 impl Downloads {
+    fn project_actions(&self, entries: &mut [DownloadView], partition: Partition) {
+        for entry in entries {
+            if matches!(
+                entry.state,
+                DownloadState::Receiving | DownloadState::Paused
+            ) {
+                entry.can_toggle_transfer = DownloadId::parse(&entry.id)
+                    .is_some_and(|id| self.transfer_enabled(partition, id, entry.state));
+            }
+        }
+    }
+
     pub(crate) fn call(
         self: &Rc<Self>,
         partition: Partition,
@@ -37,6 +49,7 @@ impl Downloads {
                     .filter(|transfer| transfer.partition.profile() == partition.profile())
                     .map(|transfer| transfer.record.view()),
             );
+            self.project_actions(&mut records, partition);
             let removed = self
                 .forgotten
                 .borrow()
@@ -300,8 +313,10 @@ impl Downloads {
                 } else {
                     None
                 };
+                let mut entries: Vec<_> = records.iter().map(DownloadRecord::view).collect();
+                self.project_actions(&mut entries, partition);
                 done.finish(DownloadResponse::Page {
-                    entries: records.iter().map(DownloadRecord::view).collect(),
+                    entries,
                     next,
                     supported: true,
                     cleanup: self.cleanup_status(partition.profile()),
@@ -367,6 +382,12 @@ impl Downloads {
                 let erase = matches!(call, DownloadCall::DeleteFile { .. });
                 #[cfg(target_os = "windows")]
                 let source = record.source.clone();
+                if erase && record.revision == u32::MAX {
+                    done.finish(DownloadResponse::Error {
+                        error: DownloadError::Capacity,
+                    });
+                    return;
+                }
                 let snapshot = erase.then(|| Box::new((*record).clone()));
                 self.calls.borrow_mut().insert(
                     token,
@@ -568,27 +589,19 @@ impl Downloads {
                 let profile = request.partition.profile();
                 {
                     let mut recent = self.recent.borrow_mut();
-                    for (owner, old) in recent.iter_mut() {
-                        if owner.profile() == profile && old.id == record.id {
-                            *old = (*record).clone();
-                        }
-                    }
+                    recent.retain(|(owner, old)| owner.profile() != profile || old.id != record.id);
+                    recent.push_front((request.partition, (*record).clone()));
+                    recent.truncate(RECENT_LIMIT);
                 }
                 if matches!(request.partition, Partition::Ephemeral(_)) {
                     self.changed(profile);
                     request.done.finish(DownloadResponse::Applied);
                     return;
                 }
-                // Allocate a fresh token like finish_directory_selection does.
-                let token = self.next_call.get();
-                let Some(next) = token.checked_add(1) else {
-                    request.done.finish(DownloadResponse::Error {
-                        error: DownloadError::Capacity,
-                    });
-                    return;
-                };
-                self.next_call.set(next);
+                // The verification token was removed above. Reuse it for the save
+                // so no allocation can fail after irreversible file removal.
                 let partition = request.partition;
+                self.changed(profile);
                 self.calls.borrow_mut().insert(
                     token,
                     UiCall {
@@ -596,7 +609,12 @@ impl Downloads {
                         call: DownloadCall::DeleteFile {
                             id: record.id.to_string(),
                         },
-                        done: request.done,
+                        done: DownloadCompletion::new(move |response| {
+                            request.done.finish(match response {
+                                DownloadResponse::Applied => DownloadResponse::Applied,
+                                _ => DownloadResponse::DeletedUnsaved,
+                            });
+                        }),
                     },
                 );
                 self.ui_store(token, partition, DownloadStoreCall::Save(record));

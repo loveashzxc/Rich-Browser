@@ -1250,6 +1250,7 @@
   "download_pending": "Waiting to save",
   "download_receiving": "Downloading",
   "download_finalizing": "Finishing",
+  "download_deleted_unsaved": "The file was deleted from disk, but the history change could not be saved.",
   "download_completed": "Completed",
   "download_cancelled": "Cancelled",
   "download_interrupted": "Interrupted",

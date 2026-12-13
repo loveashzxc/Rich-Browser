@@ -19,6 +19,7 @@
   import { AddressField, NavControls, SiteDetails, SiteHead, findInPage } from "$features/address";
   import { SidebarPagePermission } from "$features/permissions";
   import { Dock, ToolShelf } from "$features/dock";
+  import { DownloadSession } from "$domain/downloads";
   import { DownloadPulse, DownloadStatus } from "$features/downloads";
   import { loadMediaPlayer } from "$features/media";
   import { mediaPlayer } from "$domain/media-player";
@@ -456,6 +457,14 @@
   // so choosing one leaves the internal page it was opened over, the way a
   // tab click leaves a settings page in a conventional browser.
   let horizontal = $derived(tabLayout.isHorizontal());
+  const downloadProfile = $derived(incognito ? undefined : tabs.profile()?.id);
+  const transfers = $derived(downloadProfile ? new DownloadSession(downloadProfile) : null);
+  $effect(() => {
+    const current = transfers;
+    if (!current) return;
+    untrack(() => void current.start(false));
+    return () => current.stop();
+  });
   function selectTopTab(id: string) {
     if (splitting) {
       if (id === tabs.activeId()) return;
@@ -815,7 +824,9 @@
             data-panel-anchor
             aria-label={m.menu_downloads()}
             onclick={(event) => toolHost.open("downloads", event.currentTarget)}
-            ><Icon icon={Download04Icon} size={16} /></button
+            ><Icon icon={Download04Icon} size={16} />{#if transfers}{#key transfers}<DownloadPulse
+                  session={transfers}
+                />{/key}{/if}</button
           >
         </div>{/if}
       {#if !horizontal}{@render endControls()}{/if}
@@ -825,9 +836,7 @@
             >{m.action_cancel()}</Button
           >
         </div>{/if}
-      {#if horizontal && tabs.profile()?.id && !inWork}<DownloadPulse
-          profile={tabs.profile()!.id}
-        />{/if}
+
       {#if horizontal}<UpdateNotice view="glyph" onabout={openAbout} /><PrivateReturn
           compact
         />{/if}
@@ -874,7 +883,8 @@
                 </SidebarBody>
                 <!-- Brief notices and downloads sit at the foot of the column, by the dock. -->
                 <SidebarNotice />
-                {#if tabs.profile()?.id}<DownloadStatus
+                {#if transfers}<DownloadStatus
+                    shared={transfers}
                     profile={tabs.profile()!.id}
                     onopen={() => toolHost.open("downloads")}
                   />{/if}
@@ -891,11 +901,10 @@
             compact
           />{:else if compact && incognito}{@render player(true)}<PrivateBar
             compact
-          />{:else if compact}{@render player(
-            true,
-          )}{#if tabs.profile()?.id && !inWork}<DownloadPulse
-              profile={tabs.profile()?.id ?? ""}
-            />{/if}<PrivateReturn compact /><UpdateNotice view="glyph" onabout={openAbout} /><Dock
+          />{:else if compact}{@render player(true)}<PrivateReturn compact /><UpdateNotice
+            view="glyph"
+            onabout={openAbout}
+          /><Dock
             compact
             roomy={besideRail}
             tools={!inWork}
@@ -1253,6 +1262,7 @@
   }
 
   .band-action {
+    position: relative;
     height: var(--u);
     width: var(--u);
     flex: none;

@@ -29,6 +29,8 @@ export class DownloadSession {
   loading = $state(false);
   busy = $state(false);
   next = $state<string | null>(null);
+  hasSnapshot = $state(false);
+  deletedUnsaved = $state(false);
   private requestError = $state<DownloadError | null>(null);
   private updateError = $state<DownloadError | null>(null);
   private generation = 0;
@@ -119,11 +121,18 @@ export class DownloadSession {
       if (response.kind === "updates") {
         this.cleanup = response.cleanup;
         if (this.loading) this.cleanupUpdatedDuringLoad = true;
+        this.hasSnapshot = true;
         const records = new SvelteMap(this.entries.map((entry) => [entry.id, entry]));
         for (const entry of response.entries) {
           if (this.loading) this.updatedDuringLoad.add(entry.id);
           const old = records.get(entry.id);
-          if (!old || entry.revision > old.revision) records.set(entry.id, entry);
+          if (
+            !old ||
+            entry.revision > old.revision ||
+            (entry.revision === old.revision &&
+              entry.can_toggle_transfer !== old.can_toggle_transfer)
+          )
+            records.set(entry.id, entry);
         }
         for (const id of response.removed) {
           records.delete(id);
@@ -293,6 +302,10 @@ export class DownloadSession {
       if (generation !== this.generation) return null;
       if (response.kind === "error") {
         if (response.error !== "cancelled") this.requestError = response.error;
+        if (call.kind === "pause" || call.kind === "resume") await this.refresh();
+      } else if (response.kind === "deleted_unsaved") {
+        this.deletedUnsaved = true;
+        await this.reload();
       } else if (response.kind === "preferences") {
         this.preferences = response.preferences;
         this.siteDownloadsRequireConfirmation = response.site_downloads_require_confirmation;

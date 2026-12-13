@@ -178,6 +178,9 @@
   aria-label={m.browser_downloads_title()}
   aria-busy={session.loading}
 >
+  {#if session.deletedUnsaved}
+    <div class="notice" role="alert">{m.download_deleted_unsaved()}</div>
+  {/if}
   {#if session.error}
     <div class="notice" role="alert">
       <p>{downloadErrors[session.error]()}</p>
@@ -234,7 +237,11 @@
               onclick={() => void session.perform({ kind: "open", id: entry.id })}
             >
               <FileGlyph filename={entry.filename} />
-              <span class="copy">{@render name(entry)}<span class="line">{line(entry)}</span></span>
+              <span class="copy"
+                >{@render name(entry)}<span class="line"
+                  ><span class="complete">{m.download_completed()} · </span>{line(entry)}</span
+                ></span
+              >
             </button>{:else}<div class="body">
               <FileGlyph filename={entry.filename} alert={problem} />
               <span class="copy"
@@ -288,14 +295,14 @@
                 ></span
               >{/if}
             <div class="quick">
-              {#if entry.state === "receiving"}<IconButton
+              {#if entry.state === "receiving" && entry.can_toggle_transfer}<IconButton
                   icon={PauseIcon}
                   label={m.download_pause()}
                   size={16}
                   buttonSize={32}
                   disabled={session.busy}
                   onclick={() => void session.perform({ kind: "pause", id: entry.id })}
-                />{:else if entry.state === "paused"}<IconButton
+                />{:else if entry.state === "paused" && entry.can_toggle_transfer}<IconButton
                   icon={PlayIcon}
                   label={entry.error ? m.download_resume() : m.download_resume_paused()}
                   size={16}
@@ -356,7 +363,7 @@
                   onclick={() => void copyPath(entry)}
                   ><Icon icon={Copy01Icon} size={16} /><span>{m.download_copy_path()}</span></button
                 >{/if}
-              {#if entry.state === "receiving"}<button
+              {#if entry.state === "receiving" && entry.can_toggle_transfer}<button
                   type="button"
                   role="menuitem"
                   class="option"
@@ -366,7 +373,7 @@
                     void session.perform({ kind: "pause", id: entry.id });
                   }}><Icon icon={PauseIcon} size={16} /><span>{m.download_pause()}</span></button
                 >{/if}
-              {#if entry.state === "paused"}<button
+              {#if entry.state === "paused" && entry.can_toggle_transfer}<button
                   type="button"
                   role="menuitem"
                   class="option"
@@ -400,7 +407,7 @@
                     void session.perform({ kind: "forget", id: entry.id });
                   }}><Icon icon={Clock01Icon} size={16} /><span>{m.download_forget()}</span></button
                 >{/if}
-              {#if entry.state === "completed"}<button
+              {#if entry.state === "completed" && !IS_MAC}<button
                   type="button"
                   role="menuitem"
                   class="option danger"
@@ -410,7 +417,8 @@
                   ></button
                 >{/if}
             </div>{/if}
-          {#if confirmId === entry.id}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div
+          {#if confirmId === entry.id}<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <div
               class="options confirm"
               role="group"
               aria-label={m.download_delete_file_confirm({ name: entry.filename })}
@@ -562,6 +570,7 @@
   }
 
   .copy {
+    container-type: inline-size;
     display: grid;
     flex: 1;
     gap: 2px;
@@ -604,6 +613,16 @@
     )
     .name {
     color: var(--color-muted);
+  }
+
+  @container (width < 168px) {
+    .complete {
+      display: none;
+    }
+  }
+
+  li:is([data-state="failed"], [data-state="interrupted"]) .line {
+    color: var(--color-accent);
   }
 
   .track {

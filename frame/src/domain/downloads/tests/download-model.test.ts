@@ -14,6 +14,7 @@ const entry: DownloadView = {
   total: null,
   error: null,
   insecure: false,
+  can_toggle_transfer: true,
 };
 describe("native download progress", () => {
   it("keeps an unknown transfer length indeterminate", () => {

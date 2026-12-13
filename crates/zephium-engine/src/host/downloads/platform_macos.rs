@@ -189,6 +189,44 @@ impl Downloads {
 
     /// The person paused a download. WebKit has no pause: stopping it hands
     /// back the data to continue from, which is what a pause keeps.
+    pub(super) fn transfer_enabled(
+        &self,
+        partition: Partition,
+        id: DownloadId,
+        state: DownloadState,
+    ) -> bool {
+        let active = self.active.borrow();
+        let Some(t) = active.get(&id) else {
+            return false;
+        };
+        if t.partition != partition || t.record.state != state {
+            return false;
+        }
+        if state == DownloadState::Receiving {
+            return may_pause(
+                state,
+                t.cancelling,
+                t.user_pausing,
+                t.persisting_terminal,
+                t.destination.is_some(),
+            );
+        }
+        if state != DownloadState::Paused
+            || t.cancelling
+            || t.destination.is_none()
+            || t.deadline.expired(Instant::now())
+        {
+            return false;
+        }
+        if t.resuming || t.resume.is_none() {
+            return false;
+        }
+        let native = t.native.clone();
+        drop(active);
+        // SAFETY: native download retained on the main thread.
+        unsafe { native.webView() }.is_some()
+    }
+
     pub(super) fn user_pause(
         self: &Rc<Self>,
         partition: Partition,

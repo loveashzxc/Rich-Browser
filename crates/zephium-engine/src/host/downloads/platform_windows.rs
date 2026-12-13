@@ -825,6 +825,46 @@ impl Downloads {
 
     /// The person paused a download. WebView2 stops the transfer and reports
     /// it as interrupted by the user; `user_paused` settles it from there.
+    pub(super) fn transfer_enabled(
+        &self,
+        partition: Partition,
+        id: DownloadId,
+        state: DownloadState,
+    ) -> bool {
+        let active = self.active.borrow();
+        let Some(t) = active.get(&id) else {
+            return false;
+        };
+        if t.partition != partition
+            || t.record.state != state
+            || !retry_source_alive(&t.native.permit)
+        {
+            return false;
+        }
+        if state == DownloadState::Receiving {
+            return may_pause(
+                state,
+                t.cancelling,
+                t.user_pausing,
+                t.persisting_terminal,
+                t.destination.is_some(),
+            );
+        }
+        if state != DownloadState::Paused
+            || t.cancelling
+            || t.destination.is_none()
+            || t.deadline.expired(Instant::now())
+        {
+            return false;
+        }
+        if self.work.get() >= MAX_BACKGROUND_WORK {
+            return false;
+        }
+        let operation = t.native.operation.clone();
+        drop(active);
+        Self::check_resume(&operation).is_ok()
+    }
+
     pub(super) fn user_pause(
         self: &Rc<Self>,
         partition: Partition,
@@ -884,6 +924,27 @@ impl Downloads {
         true
     }
 
+    fn check_resume(operation: &ICoreWebView2DownloadOperation) -> Result<(), DownloadError> {
+        let mut can_resume = windows::core::BOOL::default();
+        let mut state = COREWEBVIEW2_DOWNLOAD_STATE::default();
+        let mut reason = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default();
+        unsafe {
+            operation
+                .State(&mut state)
+                .and_then(|_| operation.InterruptReason(&mut reason))
+                .and_then(|_| operation.CanResume(&mut can_resume))
+        }
+        .map_err(|_| DownloadError::Unavailable)?;
+        if state != COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED
+            || !(resumable_reason(reason)
+                || reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_PAUSED)
+            || !can_resume.as_bool()
+        {
+            return Err(DownloadError::Unavailable);
+        }
+        Ok(())
+    }
+
     pub(super) fn resume(
         self: &Rc<Self>,
         partition: Partition,
@@ -906,23 +967,7 @@ impl Downloads {
             })
             .map(|transfer| transfer.native.operation.clone())
             .ok_or(DownloadError::Invalid)?;
-        let mut can_resume = windows::core::BOOL::default();
-        let mut state = COREWEBVIEW2_DOWNLOAD_STATE::default();
-        let mut reason = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default();
-        unsafe {
-            operation
-                .State(&mut state)
-                .and_then(|_| operation.InterruptReason(&mut reason))
-                .and_then(|_| operation.CanResume(&mut can_resume))
-        }
-        .map_err(|_| DownloadError::Unavailable)?;
-        if state != COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED
-            || !(resumable_reason(reason)
-                || reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_PAUSED)
-            || !can_resume.as_bool()
-        {
-            return Err(DownloadError::Unavailable);
-        }
+        Self::check_resume(&operation)?;
         // No RefCell borrow crosses a COM call. Resume retains the original
         // native operation, its cookies/body, and the admitted staging path.
         if let Some(transfer) = self.active.borrow_mut().get_mut(&id).filter(|transfer| {

@@ -27,6 +27,7 @@ const entry: DownloadView = {
   total: "100",
   error: null,
   insecure: false,
+  can_toggle_transfer: true,
 };
 
 function serving(initial: DownloadView, next: (call: DownloadCall) => DownloadView | null) {
