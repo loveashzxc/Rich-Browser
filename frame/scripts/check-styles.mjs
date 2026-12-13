@@ -22,6 +22,9 @@ for (const file of files) {
         "--shadow-sheet",
         "--shadow-float",
         "--shadow-raised",
+        "--shadow-portal-upper",
+        "--shadow-portal-center",
+        "--shadow-suggest",
         "--shadow-thumb",
         "--shadow-thumb-grab",
       ].includes(prop)

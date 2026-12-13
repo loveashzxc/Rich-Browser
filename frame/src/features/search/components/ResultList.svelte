@@ -26,7 +26,7 @@
     onhover: (id: string) => void;
     /** `background` is set for a Command/Ctrl-click, as on a link. */
     onrun: (row: SurfaceRow, background: boolean) => void;
-    variant?: "compact" | "launcher";
+    variant?: "compact" | "launcher" | "suggest";
     ref?: HTMLElement;
   } = $props();
 
@@ -51,7 +51,7 @@
   let glide = $state<{ y: number; height: number } | null>(null);
   let gliding = $state(false);
   $effect(() => {
-    if (variant !== "launcher") return;
+    if (variant !== "launcher" && variant !== "suggest") return;
     void rows;
     const target = selected;
     const row = target
@@ -155,6 +155,12 @@
 
   :global(:root[data-theme="light"]) .glide {
     background: var(--color-fill-pressed);
+  }
+
+  /* The suggestion sheet's selection is the soft key colour washed over the
+     sheet, in both themes. */
+  :global(:root) .suggest .glide {
+    background: color-mix(in srgb, var(--color-key-soft) 12%, transparent);
   }
 
   div[role="group"]:first-child .heading {

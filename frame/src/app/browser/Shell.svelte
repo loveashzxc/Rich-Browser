@@ -385,8 +385,9 @@
     return browserPage.currentPage() === null && (!tab.loading || newTabLoad === tab.id);
   });
   // Beside a new tab the window, whatever it is made of, takes on the
-  // sky's light; it gives it back as a page arrives.
-  let skyShown = $derived(newTabShown && newTabImage() === null);
+  // sky's light; it gives it back as a page arrives. The Folio page owns
+  // its own ground now, so the sky's glass stays off in every case.
+  let skyShown = false;
 
   $effect(() => {
     const tab = tabs.activeTab();

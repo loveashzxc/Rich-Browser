@@ -79,8 +79,10 @@
     onrun: (event: MouseEvent) => void;
     /** The launcher is a place to read a list, not a dropdown under a field:
      *  its rows are taller, name what kind of thing each one is at the far
-     *  edge, and leave selection to the list's own moving highlight. */
-    variant?: "compact" | "launcher";
+     *  edge, and leave selection to the list's own moving highlight. The
+     *  suggestion sheet under a field is the same list at the sheet's own
+     *  taller pitch, its detail at the far edge and no kind named. */
+    variant?: "compact" | "launcher" | "suggest";
   } = $props();
 
   function pointermove(event: PointerEvent) {
@@ -90,6 +92,7 @@
   }
 
   let launcher = $derived(variant === "launcher");
+  let suggest = $derived(variant === "suggest");
   let detail = $derived(result ? resultDetail(result) : "");
   let range = $derived(matchRange(title, query));
   // A site the user has reached is shown by its own mark. The clock belongs to
@@ -157,6 +160,7 @@
   {id}
   class="row"
   class:launcher
+  class:suggest
   class:calculation={!!calculation}
   class:selected
   tabindex="-1"
@@ -175,7 +179,7 @@
 >
   <span class="glyph">
     {#if image}<FavIcon {image} tone={site?.tone} size={16} lit fallback={Globe02Icon} />
-    {:else}<Icon icon={glyph} size={launcher ? 18 : 16} />{/if}
+    {:else}<Icon icon={glyph} size={launcher || suggest ? 18 : 16} />{/if}
   </span>
   {#if calculation}<span class="text sum"
       ><span class="expression">{calculation.expression}</span><span
@@ -190,7 +194,7 @@
     >{/if}
   {#if shortcut.length}<span class="keys" aria-hidden="true"
       >{#each shortcut as key, i (i)}<kbd>{key}</kbd>{/each}</span
-    >{:else if launcher && kind}<span class="kind">{kind}</span>{/if}
+    >{:else if variant === "launcher" && kind}<span class="kind">{kind}</span>{/if}
 </button>
 
 <style>
@@ -385,6 +389,43 @@
     flex: none;
     font-size: 12.5px;
     color: var(--color-faint);
+  }
+
+  /* Suggestion rows under a field: taller, wider-set, the detail pushed to
+     the far edge, glyphs in the key colour and the selected row set in it.
+     Site marks keep their own colours; only drawn glyphs take the key. */
+  .row.suggest {
+    gap: 14px;
+    height: calc(var(--u) + 13px);
+    padding: 0 15px;
+    border-radius: var(--radius-suggest-row);
+  }
+
+  .row.suggest.selected {
+    background: transparent;
+  }
+
+  .row.suggest .glyph {
+    color: var(--color-accent);
+  }
+
+  .row.suggest .title {
+    font-size: 14px;
+    color: var(--color-text);
+  }
+
+  .row.suggest .detail {
+    flex: none;
+    max-width: 38%;
+    margin-inline-start: auto;
+    font-size: 12px;
+    color: var(--color-muted);
+    text-align: end;
+  }
+
+  .row.suggest.selected .title,
+  .row.suggest.selected .detail {
+    color: var(--color-accent);
   }
 
   @media (prefers-reduced-motion: reduce) {

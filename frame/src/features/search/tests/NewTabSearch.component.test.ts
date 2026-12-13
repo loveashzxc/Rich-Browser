@@ -59,7 +59,7 @@ afterEach(() => {
   delete document.documentElement.dataset.theme;
 });
 
-/** The field hangs in a notch whose height it fills, as on the page. */
+/** The field hangs in the portal, as on the page. */
 async function mount(props: { tabId: string }) {
   const screen = await render(NewTabSearch, {
     ...props,
@@ -119,15 +119,15 @@ async function replyToNew(
   return reply(query, results, completion);
 }
 
-test("the field is set into the notch and its results drop below it, best match first", async () => {
+test("the field is set into the portal and its results drop below it, best match first", async () => {
   const screen = await mount({ tabId: "tab" });
   const input = screen.getByRole("combobox");
   await expect.element(input).toHaveFocus();
-  // The notch is the field's box, so the field draws none of its own, and it
-  // speaks at the launcher's size rather than a form's.
+  // The portal is the field's box, so the field draws none of its own, and it
+  // speaks at the portal's size rather than a form's.
   const field = screen.container.querySelector<HTMLElement>(".bar .ui-search")!;
   expect(getComputedStyle(field).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-  expect(getComputedStyle(field.querySelector("input")!).fontSize).toBe("15px");
+  expect(getComputedStyle(field.querySelector("input")!).fontSize).toBe("17px");
   await userEvent.hover(field);
   expect(getComputedStyle(field).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   expect(screen.container.querySelector(".sheet")).toBeNull();
@@ -459,6 +459,37 @@ test("the field's mark is the engine while it has the focus, and the site a quer
   await vi.waitFor(() => expect(mark()).toBe("youtube"));
   await userEvent.fill(field, "cats");
   await vi.waitFor(() => expect(mark()).toBe("duckduckgo"));
+});
+
+test("the scope button narrows the suggestions to the chosen area", async () => {
+  await preferences.init();
+  const screen = await mount({ tabId: "tab" });
+  const field = screen.getByRole("combobox");
+  await userEvent.fill(field, "fig");
+  await reply("fig", [
+    search("fig"),
+    tab("Figma"),
+    { ...search("figma.com"), kind: "history", detail: "https://www.figma.com/" },
+  ]);
+  await expect.element(screen.getByRole("option", { name: /Figma/u }).first()).toBeVisible();
+  expect(screen.container.querySelectorAll('[role="option"]')).toHaveLength(3);
+
+  await screen.getByRole("button", { name: "Search", exact: true }).click();
+  await expect.element(page.getByRole("menuitemcheckbox", { name: "Tabs" })).toBeVisible();
+  await page.getByRole("menuitemcheckbox", { name: "Tabs" }).click();
+  await vi.waitFor(() => {
+    const options = [...screen.container.querySelectorAll('[role="option"]')];
+    expect(options).toHaveLength(1);
+    expect(options[0]!.textContent).toContain("Figma");
+  });
+
+  await screen.getByRole("button", { name: "Tabs", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "History" }).click();
+  await vi.waitFor(() => {
+    const options = [...screen.container.querySelectorAll('[role="option"]')];
+    expect(options).toHaveLength(1);
+    expect(options[0]!.textContent).toContain("figma.com");
+  });
 });
 
 test("the engine menu puts a shortcut's keyword in front of the query", async () => {

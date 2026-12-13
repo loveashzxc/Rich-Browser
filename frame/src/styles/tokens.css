@@ -345,6 +345,10 @@
   --radius-control: 11px; /* a control around 30-34px: button, field, select */
   --radius-control-large: 18px; /* a control around 40-46px */
   --radius-address: 12px; /* the address field, a step rounder than a control */
+  --radius-portal: 21px; /* the top-attached search portal's foot */
+  --radius-portal-button: 13px; /* the portal's submit key */
+  --radius-suggest: 19px; /* the suggestion sheet under a field */
+  --radius-suggest-row: 13px; /* a row inside that sheet */
   --radius-card: 18px; /* a group of rows */
   --radius-panel: 22px; /* a floating sheet */
   --radius-capsule: 999px; /* only what is genuinely a pill, a disc or a hairline cap */
@@ -474,6 +478,20 @@
 
   /* The editing field's outer ring: 3px of the soft key at 18%. */
   --shadow-focus-ring: 0 0 0 3px color-mix(in srgb, var(--color-key-soft) 18%, transparent);
+
+  /* The monogram's own finish: a hairline of light above, shade below, and
+     the fold's deep ink it mixes toward. Same in both themes. */
+  --filter-letter: drop-shadow(0 1px 0 #ffffff17) drop-shadow(0 -1px 1px #0000000c);
+  --letter-fold-ink: #171719;
+
+  /* The search portal's shadows: a short top-attached drop, a deeper lift
+     when it stands in the page centre, and the suggestion sheet's own. */
+  --shadow-portal-upper: 0 12px 30px -12px #160e1b30, inset 0 -1px var(--color-border);
+  --shadow-portal-center:
+    0 20px 46px -14px #120e1926, 0 4px 12px -4px #13131a12, inset 0 1px 0 #ffffff26,
+    inset 0 0 0 1px var(--color-border);
+  --shadow-suggest:
+    0 16px 46px -8px #0e10182b, 0 1px 5px #0b0c1511, inset 0 0 0 1px var(--color-border);
 
   --control-height: 24px; /* every button, select trigger and text input in a row */
   --control-compact: var(--control-height);

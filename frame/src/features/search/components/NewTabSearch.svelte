@@ -2,13 +2,22 @@
   import { onMount, untrack } from "svelte";
   import { fade } from "svelte/transition";
   import { reducedMotion } from "$shared/lib/motion";
-  import { Cancel01Icon } from "@hugeicons/core-free-icons";
+  import {
+    ArrowDown01Icon,
+    ArrowRight01Icon,
+    Cancel01Icon,
+    Globe02Icon,
+    HistoryIcon,
+    SidebarLeftIcon,
+  } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import SearchField from "$shared/ui/SearchField";
   import IconButton from "$shared/ui/IconButton";
+  import Icon from "$shared/ui/Icon";
+  import type { MenuEntry } from "$shared/ui/Menu";
   import ResultList from "./ResultList.svelte";
   import EngineMenu from "./EngineMenu.svelte";
-  import { createSearchSurface } from "../lib/search-surface.svelte";
+  import { createSearchSurface, type SearchScope } from "../lib/search-surface.svelte";
   import { parkCaret } from "$shared/lib/parked-caret";
 
   let {
@@ -24,6 +33,15 @@
     onactive?: (active: boolean) => void;
   } = $props();
 
+  // The portal's area: web by default, narrowed to open tabs or to history
+  // from the scope button. The engine choice stays its own control beside it.
+  let scope = $state<SearchScope>("web");
+  const scopeLabels: Record<SearchScope, () => string> = {
+    web: m.panel_search_mode,
+    tabs: m.search_tabs,
+    history: m.search_history,
+  };
+
   // The search session is bound to one blank tab for the life of this
   // component; Shell keys the surface on the active tab, so a change is a
   // remount, never a reassignment underneath a live session.
@@ -31,7 +49,51 @@
     tabId: untrack(() => tabId),
     destinations: [],
     onTool: () => {},
+    scope: () => scope,
   });
+
+  // The scope menu loads lazily like the engine menu beside it.
+  let MenuView = $state<(typeof import("$shared/ui/Menu"))["default"] | null>(null);
+  let scopeOpen = $state(false);
+  let scopeLoading: Promise<void> | null = null;
+  function loadScopeMenu(opening = false) {
+    if (!loadMenu) return;
+    scopeLoading ??= loadMenu()
+      .then((module) => {
+        MenuView = module.default;
+      })
+      .catch(() => {
+        scopeLoading = null;
+      });
+    if (opening) void scopeLoading.then(() => (scopeOpen = true));
+  }
+  const scopeEntries = $derived<MenuEntry[]>([
+    {
+      kind: "item",
+      id: "web",
+      label: scopeLabels.web(),
+      icon: Globe02Icon,
+      checked: scope === "web",
+    },
+    {
+      kind: "item",
+      id: "tabs",
+      label: scopeLabels.tabs(),
+      icon: SidebarLeftIcon,
+      checked: scope === "tabs",
+    },
+    {
+      kind: "item",
+      id: "history",
+      label: scopeLabels.history(),
+      icon: HistoryIcon,
+      checked: scope === "history",
+    },
+  ]);
+  function pickScope(id: string) {
+    scope = id as SearchScope;
+    input?.focus();
+  }
 
   let input = $state<HTMLInputElement>();
   let root: HTMLDivElement;
@@ -134,6 +196,23 @@
   });
 </script>
 
+{#snippet scopeTrigger()}
+  {#if scope === "web"}<svg
+      class="search-r"
+      width="23"
+      height="21"
+      viewBox="0 0 124 108"
+      fill="currentColor"
+      aria-hidden="true"
+      ><path
+        d="M0 0H84C107 0 124 16 124 37C124 56 110 72 88 74L122 108H89L37 55V108H1L15 63Q18 50 32 50H86C103 50 104 24 86 24H22Z"
+      /></svg
+    >{:else if scope === "tabs"}<Icon icon={SidebarLeftIcon} size={20} />{:else}<Icon
+      icon={HistoryIcon}
+      size={20}
+    />{/if}<Icon icon={ArrowDown01Icon} size={13} />
+{/snippet}
+
 <div
   bind:this={root}
   class="dock"
@@ -184,13 +263,31 @@
         oncompositionend: (event) => surface.compositionEnd(event.currentTarget.value),
       }}
     >
-      {#snippet lead()}<EngineMenu
-          query={surface.query}
-          awake={focused || parked || active}
-          {loadMenu}
-          {onsettings}
-          onpick={picked}
-        />{/snippet}
+      {#snippet lead()}<span class="lead-group">
+          {#if MenuView}<MenuView
+              label={scopeLabels[scope]()}
+              entries={scopeEntries}
+              triggerClass="scope-btn"
+              returnFocus={() => false}
+              onselect={pickScope}
+              bind:open={scopeOpen}
+              trigger={scopeTrigger}
+            />{:else}<button
+              type="button"
+              class="scope-btn"
+              aria-label={scopeLabels[scope]()}
+              aria-haspopup={loadMenu ? "menu" : undefined}
+              onpointerenter={() => loadScopeMenu()}
+              onfocus={() => loadScopeMenu()}
+              onclick={() => loadScopeMenu(true)}>{@render scopeTrigger()}</button
+            >{/if}<EngineMenu
+            query={surface.query}
+            awake={focused || parked || active}
+            {loadMenu}
+            {onsettings}
+            onpick={picked}
+          /><span class="divider" aria-hidden="true"></span>
+        </span>{/snippet}
     </SearchField>
     {#if surface.query}
       <span class="clear">
@@ -204,6 +301,14 @@
         />
       </span>
     {/if}
+    <button
+      type="button"
+      class="submit"
+      aria-label={m.search_web()}
+      onclick={() => surface.submit()}
+    >
+      <Icon icon={ArrowRight01Icon} size={17} />
+    </button>
   </div>
 
   {#if visible}
@@ -228,7 +333,7 @@
             query={surface.answered}
             listId="newtab-search-results"
             busy={surface.pending}
-            variant="launcher"
+            variant="suggest"
             bind:ref={list}
             onhover={surface.hover}
             onrun={surface.activate}
@@ -240,60 +345,151 @@
 </div>
 
 <style>
-  /* The field fills the notch, centred in it with a little glass all round. */
   .dock {
     position: relative;
-    display: flex;
-    align-items: center;
-    block-size: 100%;
-    padding-block: 3px;
+    inline-size: 100%;
     text-align: start;
   }
 
+  /* The portal: attached to the window's top edge in the upper layout, a
+     floating sheet in the centre one. Its glass is the raised surface at
+     the material's wash, blurred once — a static capacity, no animation. */
   .bar {
     position: relative;
-    inline-size: 100%;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    block-size: calc(var(--u) + 26px);
+    padding-inline: 13px;
+    border-radius: 0 0 var(--radius-portal) var(--radius-portal);
+    background: color-mix(in srgb, var(--color-raised) var(--wash-raised), transparent);
+    backdrop-filter: blur(24px);
+    box-shadow: var(--shadow-portal-upper);
+    transition: box-shadow 0.16s;
   }
 
-  /* The notch is the field's shape and material, so the field inside it is
-     only its words. Set here rather than as a size of the shared field, which
-     every page would pay for on behalf of this one. */
+  :global(.newtab[data-upper="false"]) .bar {
+    block-size: calc(var(--u) + 34px);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-portal-center);
+  }
+
+  :global(.newtab[data-upper="false"]) .bar:focus-within {
+    box-shadow: var(--shadow-portal-center), var(--shadow-focus-ring);
+  }
+
+  .lead-group {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .divider {
+    flex: none;
+    inline-size: 1px;
+    block-size: 20px;
+    background: var(--color-border);
+  }
+
+  :global(.scope-btn) {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    block-size: 39px;
+    padding-inline: 8px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-text);
+    cursor: default;
+    transition:
+      background-color 0.14s,
+      color 0.14s;
+  }
+
+  :global(.scope-btn:hover) {
+    background: var(--color-fill-hover);
+  }
+
+  :global(.scope-btn .search-r) {
+    color: var(--newtab-control);
+    transition: color 0.18s ease;
+  }
+
+  :global(.scope-btn:hover .search-r) {
+    color: var(--color-text);
+  }
+
+  :global(.scope-btn svg:last-child) {
+    color: var(--color-muted);
+  }
+
+  /* The shared field inside the portal is only its words: the portal carries
+     the shape and material, so the field draws none of its own. */
   .dock .bar :global(.ui-search[data-size]),
   .dock .bar :global(.ui-search[data-size]:hover),
   .dock .bar :global(.ui-search[data-size]:focus-within) {
-    min-height: 44px;
-    padding-inline: 18px;
-    gap: 11px;
+    flex: 1;
+    min-width: 0;
+    block-size: 82%;
+    min-height: 0;
+    padding-inline: 0;
+    gap: 15px;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
   }
 
-  .dock .bar :global(.ui-search[data-size] > svg) {
-    inline-size: 16px;
-    block-size: 16px;
-  }
-
   .dock .bar :global(.ui-search[data-size] input) {
-    height: 44px;
-    font-size: 15px;
-    letter-spacing: -0.008em;
+    block-size: 100%;
+    font-size: calc(1em + 4px);
+    letter-spacing: -0.02em;
   }
 
   .clear {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: 10px;
     display: flex;
+    flex: none;
     align-items: center;
   }
 
-  /* The results drop out of the notch into the page below it, read as the
-     launcher's list: rows that name their kind at the edge and one
-     highlight that glides between them. */
+  .submit {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 38px;
+    block-size: 38px;
+    min-inline-size: 38px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-portal-button);
+    background: var(--color-fill-hover);
+    color: var(--color-muted);
+    cursor: default;
+    transition:
+      background-color 0.16s,
+      color 0.16s,
+      scale var(--motion-fast) var(--ease-smooth);
+  }
+
+  .submit:active {
+    scale: 0.95;
+  }
+
+  .submit:hover,
+  .dock .bar:focus-within .submit {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  /* The suggestion sheet under the portal: the raised surface at the
+     material's wash, the same glass as the portal above it, opening with
+     the sheet's short settle from the field's edge. */
   .sheet {
-    --row-radius: calc(var(--radius-panel) - 6px);
-    --gap: 6px;
+    --row-radius: var(--radius-suggest-row);
+    --gap: 8px;
 
     position: absolute;
     inset-block-start: calc(100% + var(--gap));
@@ -301,26 +497,11 @@
     z-index: 1;
     max-block-size: var(--available);
     overflow: hidden;
-    border-radius: var(--radius-panel);
-
-    /* A sheet of frosted glass on the sky: the sky's own frost, laid where
-       the picture lies beneath it, under the glass's tint. Stretching a
-       small picture is the blur, so nothing is blurred as it opens. */
-    background:
-      linear-gradient(var(--sky-card), var(--sky-card)),
-      var(--sky-frost, none) var(--sky-frost-x, 0) calc(var(--sky-frost-y, 0px) - var(--gap)) /
-        var(--sky-frost-size, cover) no-repeat,
-      var(--color-raised);
-    box-shadow:
-      inset 0 0 0 0.5px var(--sky-card-edge, var(--color-border)),
-      inset 0 1px 0 var(--sky-card-rim, transparent),
-      var(--shadow-float);
+    border-radius: var(--radius-suggest);
+    background: color-mix(in srgb, var(--color-raised) var(--wash-raised), transparent);
+    box-shadow: var(--shadow-suggest);
     transform-origin: 50% 0;
-    animation: sheet-in 340ms var(--ease-emphasized) backwards;
-
-    /* Its own layer while it shows: as it grows and settles, the sky under
-       it is uncovered from what is already painted, never painted again. */
-    will-change: transform;
+    animation: sheet-in 160ms ease-out backwards;
   }
 
   /* The height goes straight for each answer as it lands, longer or
@@ -330,18 +511,11 @@
     transition: block-size var(--motion-slow) var(--ease-emphasized);
   }
 
-  /* It unfolds out of the field: the edge travels down from the top while
-     the sheet settles into place. The clip reaches past the sides and foot
-     so its shadow is never cut, and only the opening is animated. */
   @keyframes sheet-in {
     from {
       opacity: 0;
-      transform: translateY(-6px);
-      clip-path: inset(0 -48px calc(100% - 12px) -48px);
-    }
-
-    to {
-      clip-path: inset(0 -48px -48px -48px);
+      translate: 0 -6px;
+      scale: 0.98;
     }
   }
 

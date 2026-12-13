@@ -29,6 +29,11 @@ export type Destination = {
 /** Short confirmation of something done without leaving the launcher. */
 export type SurfaceNotice = "opened" | "copied" | "answer";
 
+/** The portal's search areas. `web` is the unfiltered answer set; `tabs` and
+ *  `history` narrow the same rows to those kinds. Only the New Tab portal
+ *  offers a choice; the launcher passes no scope and keeps every row. */
+export type SearchScope = "web" | "tabs" | "history";
+
 export type SurfaceRow = {
   id: string;
   title: string;
@@ -54,6 +59,8 @@ export function createSearchSurface(options: {
   /** Saves the typed line as a task; resolves to the title saved, or null. */
   onCapture?: (text: string) => Promise<string | null>;
   captureKeys?: string[];
+  /** The portal's current area, read live; absent means every row shows. */
+  scope?: () => SearchScope;
 }) {
   const anchored = options.tabId !== null;
 
@@ -128,7 +135,7 @@ export function createSearchSurface(options: {
   // and New Tab, which offers places rather than answers, never asks.
   const calculation = $derived(anchored ? null : calculate(query));
 
-  const rows = $derived<SurfaceRow[]>([
+  const allRows = $derived<SurfaceRow[]>([
     // A sum typed into the field is a question; its answer is what Enter
     // should act on, ahead of searching the sum itself.
     ...(calculation
@@ -189,6 +196,28 @@ export function createSearchSurface(options: {
         ]
       : []),
   ]);
+
+  // The portal's area narrows the one row set the keyboard, Enter and the
+  // list all share, so selection can never point at a row the area hides.
+  const rows = $derived.by<SurfaceRow[]>(() => {
+    const scope = options.scope?.() ?? null;
+    if (scope === null || scope === "web") return allRows;
+    return allRows.filter((row) =>
+      scope === "tabs"
+        ? row.result?.kind === "tab"
+        : row.result?.kind === "history" || row.result?.kind === "search_history",
+    );
+  });
+
+  // Changing area starts selection over: the aimed-at row may not exist here.
+  $effect(() => {
+    void options.scope?.();
+    untrack(() => {
+      moved = false;
+      selected = null;
+      queued = null;
+    });
+  });
 
   /** The row the field is currently showing the user, when a completion has
    *  been applied. Safari highlights this row, and Enter opens it. */
