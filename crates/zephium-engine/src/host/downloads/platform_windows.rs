@@ -459,9 +459,15 @@ impl Downloads {
         let Some(origin) = source_origin(&uri, controller) else {
             return;
         };
-        // DownloadStarting says neither who clicked nor which frame asked, so
-        // the site's own decision is what guards a download nobody started.
-        let site = match self.site_admission(partition.profile(), ask, &origin, true) {
+        // DownloadStarting says neither who clicked nor which frame asked.
+        // The first download of a popup that a click opened carries that
+        // trusted signal from the opener; every other download keeps the
+        // site decision as its guard (see `windows_clicked`).
+        let clicked = super::site::windows_clicked(
+            initial_open,
+            ask.as_ref().is_some_and(|ask| ask.opened_by_click),
+        );
+        let site = match self.site_admission(partition.profile(), ask, &origin, clicked) {
             super::site::SiteAdmission::Refuse => return,
             super::site::SiteAdmission::Open => None,
             super::site::SiteAdmission::Hold(hold) => Some(hold),

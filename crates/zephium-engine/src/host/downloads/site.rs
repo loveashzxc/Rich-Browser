@@ -23,9 +23,10 @@ pub(in crate::host) struct SiteAsk {
     pub permit: EventPermit,
     pub sink: Sink,
     pub site: Option<PageOrigin>,
-    /// A person's click opened the new tab this download starts in. Only
-    /// macOS reads it: WebView2 never says whether a download was clicked.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    /// A person's click opened the new tab this download starts in: the
+    /// engine's word for that first download, on macOS from WebKit's
+    /// `isUserInitiated`, on Windows from WebView2's new-window
+    /// `UserInitiated`. It never describes a download in an existing tab.
     pub opened_by_click: bool,
 }
 
@@ -49,6 +50,20 @@ pub(super) struct Prompt {
     /// one unclicked download stands alone.
     gathers: bool,
     transfers: Vec<DownloadId>,
+}
+
+/// Whether a Windows download counts as clicked for the site gate.
+/// `DownloadStarting` reports neither the click nor the frame, so the one
+/// trusted signal is a native popup's first download: WebView2's
+/// `UserInitiated` for the new window, carried on the opener's ask and
+/// consumed once by the initial-download flag. A popup an allowed site
+/// opened by itself is not a click and asks per download. Every later
+/// download keeps the documented Windows approximation — the site
+/// permission is the guard — so an allowed site still opens while a new
+/// site asks and a blocked one refuses, exactly as `download_gate` says;
+/// no click is claimed where the engine cannot see one.
+pub(in crate::host) const fn windows_clicked(initial_open: bool, opened_by_click: bool) -> bool {
+    !initial_open || opened_by_click
 }
 
 /// What admission does with a page's download.
@@ -316,5 +331,63 @@ impl crate::host::EngineHost {
         if let Some(downloads) = self.downloads.clone() {
             downloads.answer_site(item, request, allow);
         }
+    }
+}
+
+#[cfg(test)]
+#[cfg(target_os = "windows")]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_first_download_of_a_clicked_popup_counts_as_clicked() {
+        // The trusted one-shot signal: a click opened the popup tab.
+        assert!(windows_clicked(true, true));
+        assert_eq!(
+            download_gate(Some(true), windows_clicked(true, true)),
+            DownloadGate::Open
+        );
+        // An allowed site that opened the popup by itself: no click, so
+        // the allowed site is asked about this one download instead of
+        // opening silently, as on macOS.
+        assert!(!windows_clicked(true, false));
+        assert_eq!(
+            download_gate(Some(true), windows_clicked(true, false)),
+            DownloadGate::Ask
+        );
+        // A new site asks either way and a blocked site always refuses:
+        // the popup signal never opens or admits by itself.
+        assert_eq!(
+            download_gate(None, windows_clicked(true, true)),
+            DownloadGate::Ask
+        );
+        assert_eq!(
+            download_gate(Some(false), windows_clicked(true, true)),
+            DownloadGate::Refuse
+        );
+        assert_eq!(
+            download_gate(Some(false), windows_clicked(true, false)),
+            DownloadGate::Refuse
+        );
+    }
+
+    #[test]
+    fn later_downloads_keep_the_site_permission_guard_on_windows() {
+        // DownloadStarting cannot see a click, so downloads after the
+        // first keep the existing approximation: the remembered site
+        // decision decides, never the click claim.
+        assert!(windows_clicked(false, false));
+        assert_eq!(
+            download_gate(Some(true), windows_clicked(false, false)),
+            DownloadGate::Open
+        );
+        assert_eq!(
+            download_gate(None, windows_clicked(false, false)),
+            DownloadGate::Ask
+        );
+        assert_eq!(
+            download_gate(Some(false), windows_clicked(false, false)),
+            DownloadGate::Refuse
+        );
     }
 }
