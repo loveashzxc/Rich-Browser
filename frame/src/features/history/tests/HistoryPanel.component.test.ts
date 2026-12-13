@@ -179,6 +179,28 @@ test("shows a few closed tabs and the rest on request", async () => {
   expect(page.getByRole("button", { name: "G", exact: true }).elements()).toHaveLength(0);
 });
 
+test("panel entries are the approved two lines: title, domain, time at the right", async () => {
+  serve([visit("Rust Book", 60)]);
+  const screen = await render(HistoryPanel, { profile: "profile", query: "" });
+  await expect.element(page.getByText("Rust Book")).toBeVisible();
+
+  const row = screen.container.querySelector<HTMLElement>(".visit")!;
+  const title = row.querySelector<HTMLElement>(".title")!;
+  const host = row.querySelector<HTMLElement>(".host")!;
+  const time = row.querySelector<HTMLElement>("time")!;
+  expect(row.getBoundingClientRect().height).toBe(53);
+  expect(host.textContent).toBe("example.com");
+  // Domain under the title, time at the row's right edge.
+  expect(host.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    title.getBoundingClientRect().bottom - 1,
+  );
+  expect(
+    Math.abs(time.getBoundingClientRect().right - (row.getBoundingClientRect().right - 10)),
+  ).toBeLessThanOrEqual(2);
+  expect(getComputedStyle(host).display).not.toBe("none");
+  expect(getComputedStyle(time).display).not.toBe("none");
+});
+
 test("the recently closed list starts collapsed for each profile", async () => {
   serve([], ["A", "B", "C", "D", "E", "F"].map(closedTab));
   const screen = await render(HistoryPanel, { profile: "first", query: "" });

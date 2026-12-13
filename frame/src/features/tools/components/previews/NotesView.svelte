@@ -7,8 +7,7 @@
   import { IS_MAC, IS_WINDOWS } from "$shared/platform";
   import LazyView from "$shared/ui/LazyView";
   import Icon from "$shared/ui/Icon";
-  import type { MenuEntry } from "$shared/ui/Menu";
-  import { Delete02Icon, Globe02Icon, PinIcon } from "@hugeicons/core-free-icons";
+  import { Delete02Icon, FullScreenIcon, Globe02Icon, PinIcon } from "@hugeicons/core-free-icons";
   import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
   import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
   import DeletePutBackIcon from "@hugeicons/core-free-icons/DeletePutBackIcon";
@@ -54,40 +53,6 @@
   let page = $derived(tabs.activeTab());
   let capturable = $derived(page?.url && /^https?:\/\//iu.test(page.url) ? page : null);
 
-  let listEntries: MenuEntry[] = $derived([
-    ...(capturable && !session?.trash
-      ? [{ kind: "item" as const, id: "capture", label: m.note_from_page(), icon: Globe02Icon }]
-      : []),
-    {
-      kind: "item",
-      id: "trash",
-      label: session?.trash ? m.note_all() : m.note_trash(),
-      icon: session?.trash ? ArrowLeft01Icon : Delete02Icon,
-    },
-    { kind: "item", id: "folder", label: m.note_reveal_folder(), icon: FolderOpenIcon },
-  ]);
-
-  let noteEntries: MenuEntry[] = $derived(
-    note?.trashed
-      ? [{ kind: "item", id: "restore", label: m.note_restore(), icon: DeletePutBackIcon }]
-      : [
-          { kind: "item", id: "copy", label: m.note_copy_markdown(), icon: Copy01Icon },
-          ...(note?.id
-            ? [
-                { kind: "item" as const, id: "reveal", label: reveal, icon: FolderOpenIcon },
-                { kind: "separator" as const },
-                {
-                  kind: "item" as const,
-                  id: "delete",
-                  label: m.note_delete(),
-                  icon: Delete02Icon,
-                  danger: true,
-                },
-              ]
-            : []),
-        ],
-  );
-
   async function expand() {
     const current = session;
     if (!current || !(await current.flush())) return;
@@ -122,15 +87,48 @@
     {...props}
     caption={false}
     scrolls={false}
-    onexpand={() => void expand()}
-    more={note ? noteEntries : listEntries}
-    moreLabel={note ? m.note_more() : m.note_list_more()}
-    onmore={(action) => void act(action)}
     searchLabel={m.note_search()}
     searchOpen={!note}
     searchFocus={false}
     onsearchdismiss={() => props.edit({ query: "" })}
   >
+    {#snippet footer()}<div class="folio-actions">
+        {#if note?.trashed}<button
+            type="button"
+            class="folio-action"
+            onclick={() => void act("restore")}
+            ><Icon icon={DeletePutBackIcon} size={15} /><span>{m.note_restore()}</span></button
+          >{:else if note}<button
+            type="button"
+            class="folio-action"
+            onclick={() => void act("copy")}
+            ><Icon icon={Copy01Icon} size={15} /><span>{m.note_copy_markdown()}</span></button
+          >{#if note.id}<button
+              type="button"
+              class="folio-action"
+              onclick={() => void act("reveal")}
+              ><Icon icon={FolderOpenIcon} size={15} /><span>{reveal}</span></button
+            ><button
+              type="button"
+              class="folio-action"
+              data-danger="true"
+              onclick={() => void act("delete")}
+              ><Icon icon={Delete02Icon} size={15} /><span>{m.note_delete()}</span></button
+            >{/if}{:else}{#if capturable && !session?.trash}<button
+              type="button"
+              class="folio-action"
+              onclick={() => void act("capture")}
+              ><Icon icon={Globe02Icon} size={15} /><span>{m.note_from_page()}</span></button
+            >{/if}<button type="button" class="folio-action" onclick={() => void act("trash")}
+            ><Icon icon={session?.trash ? ArrowLeft01Icon : Delete02Icon} size={15} /><span
+              >{session?.trash ? m.note_all() : m.note_trash()}</span
+            ></button
+          ><button type="button" class="folio-action" onclick={() => void act("folder")}
+            ><Icon icon={FolderOpenIcon} size={15} /><span>{m.note_reveal_folder()}</span></button
+          >{/if}<button type="button" class="folio-action" onclick={() => void expand()}
+          ><Icon icon={FullScreenIcon} size={15} /><span>{m.tool_open_full()}</span></button
+        >
+      </div>{/snippet}
     {#snippet heading()}
       {#if note || session?.trash}
         <button

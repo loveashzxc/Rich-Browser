@@ -57,8 +57,37 @@
   const glyphs = $derived(compact && !roomy);
   onMount(() => {
     void profiles.retain();
-    return () => profiles.release();
+    return () => {
+      profiles.release();
+      unplaceMenu();
+    };
   });
+  // The wide menu hangs from the band like every floating panel (the approved
+  // place()): its top is the band's bottom + 3 and its height stops 12px short
+  // of the window's bottom, whatever the density makes the band. Measured on
+  // open and on resize, never a fixed coordinate.
+  let menuCleanup: (() => void) | null = null;
+  function unplaceMenu() {
+    menuCleanup?.();
+    menuCleanup = null;
+  }
+  function placeMenu(panel: HTMLElement | null) {
+    unplaceMenu();
+    if (!panel || !menu) return;
+    const band = panel.closest<HTMLElement>("[data-top-chrome]");
+    const root = panel.parentElement;
+    if (!band || !root) return;
+    const apply = () => {
+      const top = Math.round(band.getBoundingClientRect().bottom) + 3;
+      const gap = Math.max(0, top - Math.round(root.getBoundingClientRect().bottom));
+      panel.style.top = `calc(100% + ${gap}px)`;
+      panel.style.maxHeight = `${Math.max(0, window.innerHeight - top - 12)}px`;
+    };
+    apply();
+    const onResize = () => apply();
+    window.addEventListener("resize", onResize);
+    menuCleanup = () => window.removeEventListener("resize", onResize);
+  }
   const name = $derived(tabs.profile()?.name ?? profiles.current()?.name ?? "");
   const others = $derived(profiles.inPrivate() ? [] : profiles.others());
   const privately = $derived(profiles.inPrivate() || tabs.profile()?.kind === "incognito");
@@ -137,10 +166,12 @@
   </button>
 {/snippet}
 
-{#snippet me(size: number)}{#if foot.face}<ProfileAvatar view={foot.face} {size} />{:else}<span
-      class="avatar"
-      style:--size={`${size}px`}
-      aria-hidden="true"
+{#snippet me(size: number)}{#if foot.face}<ProfileAvatar
+      view={foot.face}
+      {size}
+    />{:else if size >= 29}<span class="person-glyph" aria-hidden="true"
+      ><Icon icon={UserCircleIcon} size={29} /></span
+    >{:else}<span class="avatar" style:--size={`${size}px`} aria-hidden="true"
       ><Icon icon={UserIcon} size={Math.round(size * 0.58)} strokeWidth={1.8} /></span
     >{/if}{/snippet}
 
@@ -166,8 +197,14 @@
     menu
     triggerClass={["case", tools.activeTool() !== null && "case-lit"].filter(Boolean).join(" ")}
     panelClass="shelf-stack sidebar-softens"
-    onopen={(panel) => onPanelOpen?.(panel)}
-    onclose={() => onPanelClose?.()}
+    onopen={(panel) => {
+      placeMenu(panel);
+      onPanelOpen?.(panel);
+    }}
+    onclose={() => {
+      unplaceMenu();
+      onPanelClose?.();
+    }}
   >
     {#snippet trigger()}{#if menu && !foot.face && name}<span class="band-initial"
           >{Array.from(name.trim())[0]?.toLocaleUpperCase()}</span
@@ -192,7 +229,7 @@
         aria-label={`${name} — ${m.browse_profile_settings()}`}
         onclick={() => run("settings.profiles")}
       >
-        {@render me(glyphs ? 24 : 22)}
+        {@render me(glyphs ? 24 : menu ? 29 : 22)}
         {#if !glyphs}<span class="shelf-me-text"
             ><span class="shelf-me-name">{name}</span>{#if menu && status}<span
                 class="shelf-me-status">{status}</span
@@ -351,6 +388,14 @@
     content: "";
     inset: 0;
     pointer-events: none;
+  }
+
+  /* The approved person row: a bare 29px account glyph in the key colour. */
+  .person-glyph {
+    display: grid;
+    flex: none;
+    place-items: center;
+    color: var(--color-accent);
   }
 
   /* The account glyph where no picture has been chosen, small. */

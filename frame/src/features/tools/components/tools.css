@@ -406,13 +406,56 @@
   color: var(--color-muted);
 }
 
-/* The tool's More menu: its own actions, then the page and closing. */
-.ui-disclosure-panel.tool-more[data-align] {
-  min-width: 208px;
+/* A tool's wider actions, in its body's foot where they belong: full page,
+   trash, folder and the like, as quiet rows rather than a header menu. */
+.folio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 8px 8px;
 }
 
-.tool-more-rule {
-  height: 1px;
-  margin: 4px var(--menu-item-inset);
-  background: var(--color-border);
+.folio-action {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--u);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: var(--text-body);
+  text-align: start;
+  cursor: default;
+  outline: none;
+  transition:
+    background-color var(--motion-instant) var(--ease-smooth),
+    color var(--motion-instant) var(--ease-smooth),
+    scale var(--motion-fast) var(--ease-smooth);
+}
+
+.folio-action:hover,
+.folio-action:focus-visible {
+  background: var(--color-fill-hover);
+  color: var(--color-text);
+}
+
+.folio-action:active {
+  scale: 0.95;
+}
+
+.folio-action:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+
+.folio-action[data-danger="true"] {
+  color: var(--color-danger);
+}
+
+.folio-action[data-danger="true"]:hover,
+.folio-action[data-danger="true"]:focus-visible {
+  color: var(--color-danger);
 }

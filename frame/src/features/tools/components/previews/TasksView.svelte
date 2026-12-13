@@ -8,7 +8,12 @@
   import LazyView from "$shared/ui/LazyView";
   import Icon from "$shared/ui/Icon";
   import Menu, { type MenuEntry } from "$shared/ui/Menu";
-  import { ArrowDown01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
+  import {
+    ArrowDown01Icon,
+    ArrowLeft01Icon,
+    Delete02Icon,
+    FullScreenIcon,
+  } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import ToolFrame from "../ToolFrame.svelte";
 
@@ -63,15 +68,6 @@
     })),
   );
 
-  let overflow: MenuEntry[] = $derived([
-    {
-      kind: "item",
-      id: "trash",
-      label: session.trash ? m.resource_show_active() : m.resource_show_trash(),
-      icon: Delete02Icon,
-    },
-  ]);
-
   async function expand() {
     if (!(await session.flush())) return;
     const destination = taskSession(props.profile, "page");
@@ -89,24 +85,25 @@
     // The full page is the same tasks, so the panel does not stay open behind it.
     props.onclose();
   }
-
-  function act(id: string) {
-    if (id === "trash") session.showTrash(!session.trash);
-  }
 </script>
 
 <ToolFrame
   {...props}
   caption={false}
   scrolls={false}
-  onexpand={expand}
-  more={overflow}
-  moreLabel={m.task_more()}
-  onmore={act}
   searchLabel={m.tool_search_tasks()}
   searchFocus={false}
   onsearchdismiss={() => props.edit({ query: "" })}
 >
+  {#snippet footer()}<div class="folio-actions">
+      <button type="button" class="folio-action" onclick={() => session.showTrash(!session.trash)}
+        ><Icon icon={session.trash ? ArrowLeft01Icon : Delete02Icon} size={15} /><span
+          >{session.trash ? m.resource_show_active() : m.resource_show_trash()}</span
+        ></button
+      ><button type="button" class="folio-action" onclick={() => void expand()}
+        ><Icon icon={FullScreenIcon} size={15} /><span>{m.tool_open_full()}</span></button
+      >
+    </div>{/snippet}
   {#snippet heading()}
     <!--
       The title is the scope. One control instead of a name and a band of

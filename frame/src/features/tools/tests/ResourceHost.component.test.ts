@@ -84,18 +84,21 @@ test("the tasks panel keeps search in view without taking focus from the page", 
   });
   await expect.element(screen.getByRole("region", { name: "Tasks", exact: true })).toBeVisible();
 
-  // The scope is the title; More holds the tool's own actions, the page and
-  // closing.
+  // The scope is the title; the approved heading has no overflow menu beside
+  // the cross. The tool's own wider actions live in the panel foot instead.
   await expect.element(screen.getByRole("button", { name: /Show/u })).toBeVisible();
   const header = screen.container.querySelector(".shared-tool-header")!;
   expect(
     [...header.querySelectorAll('button:not([role="menuitem"])')].map((button) => button.ariaLabel),
-  ).toEqual(["Show", "More actions"]);
+  ).toEqual(["Show", "Close tool"]);
   expect(header.querySelector(".shared-tool-icon")).toBeNull();
-  await screen.getByRole("button", { name: "More actions", exact: true }).click();
-  await expect.element(screen.getByRole("menuitem", { name: "Trash" })).toBeVisible();
-  await expect.element(screen.getByRole("menuitem", { name: "Full mode" })).toBeVisible();
-  await expect.element(screen.getByRole("menuitem", { name: "Close tool" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "More actions", exact: true }))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "Trash", exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Full mode", exact: true }))
+    .toBeVisible();
   await userEvent.keyboard("{Escape}");
 
   const field = screen.getByRole("searchbox", { name: "Search tasks", exact: true });

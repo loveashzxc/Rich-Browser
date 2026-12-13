@@ -498,10 +498,13 @@
                     fallback={Globe02Icon}
                   />{/if}</span
               >
-              <span class="title">{item.title}</span>
-              {#if folder}<span class="chevron" aria-hidden="true"
+              <span class="lines"
+                ><span class="title">{item.title}</span>{#if !folder}<span class="detail"
+                    >{hostOf(item.url ?? "")}</span
+                  >{/if}</span
+              >{#if folder}<span class="chevron" aria-hidden="true"
                   ><Icon icon={ArrowRight01Icon} size={13} /></span
-                >{:else}<span class="detail">{hostOf(item.url ?? "")}</span>{/if}
+                >{/if}
             </button>
             {#if confirming === item.id}
               <!-- Escape only backs out of the question. -->
@@ -644,17 +647,18 @@
     flex: 1;
     min-height: 0;
     margin: 0;
-    padding: 2px 8px 12px;
+    padding: 2px 0 12px;
     overflow-y: auto;
     list-style: none;
   }
 
+  /* The approved entry: 53px, name over domain or folder count. */
   .row {
     position: relative;
     display: flex;
     align-items: center;
-    height: 34px;
-    border-radius: var(--radius-row);
+    min-height: 53px;
+    border-radius: var(--radius-control);
     transition: background-color var(--motion-instant) var(--ease-smooth);
   }
 
@@ -674,10 +678,10 @@
     grid-template-columns: 16px minmax(0, 1fr) auto;
     flex: 1;
     align-items: center;
-    gap: 10px;
+    gap: 11px;
     min-width: 0;
     height: 100%;
-    padding: 0 10px;
+    padding: 9px 10px;
     border: 0;
     background: none;
     color: inherit;
@@ -698,22 +702,29 @@
     margin-inline: 10px;
   }
 
+  .lines {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
   .title {
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    font-size: var(--text-label);
+    font-size: var(--text-body);
+    line-height: 1.4;
     color: var(--color-text);
   }
 
   .detail {
-    max-width: 110px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    font-size: 11.5px;
-    color: var(--color-faint);
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--color-muted);
   }
 
   /* Present but faded until the row is in hand, so revealing them never
@@ -737,8 +748,6 @@
     color: var(--color-faint);
   }
 
-  .row:hover .detail,
-  .row:focus-within .detail,
   .row:hover .chevron,
   .row:focus-within .chevron {
     visibility: hidden;
@@ -753,7 +762,7 @@
     padding-inline-end: 4px;
   }
 
-  .row:has(.confirm) :is(.detail, .chevron) {
+  .row:has(.confirm) .chevron {
     display: none;
   }
 

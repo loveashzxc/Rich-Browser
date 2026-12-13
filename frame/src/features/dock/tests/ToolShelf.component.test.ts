@@ -226,6 +226,28 @@ test("a press on the page, which takes focus away, puts the stack away", async (
   await expect.poll(() => stack.inert).toBe(true);
 });
 
+test("the wide menu hangs under the band and its person glyph is 29px", async () => {
+  const screen = await render(ToolShelf, { props: { menu: true, roomy: true } });
+  // Stand the shelf in a band 86px tall, as the top bar is at this density:
+  // the menu must open at the band's bottom + 3 (89), not under the case.
+  const band = document.createElement("div");
+  band.dataset.topChrome = "";
+  band.style.height = "86px";
+  screen.container.parentElement?.append(band);
+  band.append(screen.container);
+  const stack = screen.container.querySelector<HTMLElement>(".shelf-stack")!;
+  await screen.getByRole("button", { name: /^Tools/ }).click();
+  await expect.poll(() => stack.inert).toBe(false);
+  const bandBottom = band.getBoundingClientRect().bottom;
+  // The opening motion starts 6px up and settles onto the band's bottom + 3.
+  await expect
+    .poll(() => Math.abs(stack.getBoundingClientRect().top - (bandBottom + 3)))
+    .toBeLessThanOrEqual(2);
+  expect(stack.style.maxHeight).toBe(`${window.innerHeight - Math.round(bandBottom) - 3 - 12}px`);
+  const glyph = screen.container.querySelector<HTMLElement>(".person-glyph svg");
+  expect(glyph?.getBoundingClientRect().width).toBeGreaterThanOrEqual(28.5);
+});
+
 test("the wide menu names its places, then the extra tools and the foot", async () => {
   const ontabs = vi.fn();
   const screen = await render(ToolShelf, { props: { menu: true, roomy: true, ontabs } });

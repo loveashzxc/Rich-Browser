@@ -344,6 +344,20 @@ test("a pending add does not carry its form into another profile", async () => {
   ]);
 });
 
+test("site bookmarks are two lines: name over domain, in a 53px row", async () => {
+  native.call.mockImplementation(async (_profile: string, call: BookmarkCall) => answer(call));
+  const screen = await render(BookmarksPanel, { profile: "p", query: "" });
+  await expect.element(screen.getByRole("button", { name: /Rust docs/u })).toBeVisible();
+  const row = screen.getByRole("button", { name: /Rust docs/u }).element() as HTMLElement;
+  const title = row.querySelector<HTMLElement>(".lines .title")!;
+  const detail = row.querySelector<HTMLElement>(".lines .detail")!;
+  expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(52.5);
+  expect(detail.textContent).toBe("doc.rust-lang.org");
+  expect(detail.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    title.getBoundingClientRect().bottom - 1,
+  );
+});
+
 test("folders end in a chevron, not a count, and the top level has no crumb row", async () => {
   native.call.mockImplementation(async (_profile: string, call: BookmarkCall) => answer(call));
   const screen = await render(BookmarksPanel, { profile: "p", query: "" });

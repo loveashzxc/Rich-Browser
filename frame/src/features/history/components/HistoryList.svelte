@@ -20,7 +20,9 @@
     onopen: (url: string, newTab: boolean) => void;
   } = $props();
 
-  const heights = $derived(density === "page" ? { day: 38, visit: 44 } : { day: 32, visit: 34 });
+  // The panel row is the approved entry: 53px, title over domain, time at
+  // the right. The page keeps its denser single-line table.
+  const heights = $derived(density === "page" ? { day: 38, visit: 44 } : { day: 29, visit: 53 });
 
   let scroller: HTMLElement | undefined = $state();
   let selected = $state<string | null>(null);
@@ -161,12 +163,14 @@
           lit
           fallback={Globe02Icon}
         />
-        <span class="title"
-          >{#if range}{row.visit.title.slice(0, range[0])}<mark
-              >{row.visit.title.slice(range[0], range[1])}</mark
-            >{row.visit.title.slice(range[1])}{:else}{row.visit.title}{/if}</span
+        <span class="lines"
+          ><span class="title"
+            >{#if range}{row.visit.title.slice(0, range[0])}<mark
+                >{row.visit.title.slice(range[0], range[1])}</mark
+              >{row.visit.title.slice(range[1])}{:else}{row.visit.title}{/if}</span
+          >
+          <span class="host">{hostOf(row.visit.url)}</span></span
         >
-        <span class="host">{hostOf(row.visit.url)}</span>
         <time datetime={at.toISOString()}>{timeLabel(at)}</time>
         <span class="forget"
           ><IconButton
@@ -211,7 +215,7 @@
   }
 
   .scroller[data-density="panel"] {
-    padding: 8px 8px 12px;
+    padding: 2px 0 12px;
   }
 
   .day {
@@ -235,6 +239,7 @@
   .scroller[data-density="panel"] .day {
     position: static;
     background: none;
+    padding: 6px 10px 3px;
   }
 
   .count {
@@ -262,6 +267,11 @@
      product uses for the row it is on. */
   .visit.selected {
     background: var(--row-active);
+  }
+
+  /* The page table lays title and host out as separate grid columns. */
+  .lines {
+    display: contents;
   }
 
   .title {
@@ -337,17 +347,54 @@
     background: var(--color-fill-hover);
   }
 
+  /* The approved panel entry: favicon, title over domain, time at the right,
+     53px tall with 9px block padding. */
   .scroller[data-density="panel"] .visit {
-    grid-template-columns: 16px minmax(0, 1fr) 22px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 9px 10px;
+    border-radius: var(--radius-control);
+  }
+
+  .scroller[data-density="panel"] .lines {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
   }
 
   .scroller[data-density="panel"] .title {
-    font-size: var(--text-label);
+    font-size: var(--text-body);
+    line-height: 1.4;
   }
 
-  .scroller[data-density="panel"] .host,
+  .scroller[data-density="panel"] .host {
+    display: block;
+    max-width: none;
+    text-align: start;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
   .scroller[data-density="panel"] time {
-    display: none;
+    flex: none;
+    font-size: 12px;
+  }
+
+  /* Forgetting overlays the time column while its row is in hand, so the
+     resting row keeps the approved right edge. */
+  .scroller[data-density="panel"] .forget {
+    position: absolute;
+    inset-inline-end: 4px;
+    top: 50%;
+    translate: 0 -50%;
+  }
+
+  .scroller[data-density="panel"] .visit.selected time,
+  .scroller[data-density="panel"] .visit:focus-within time {
+    visibility: hidden;
   }
 
   @media (prefers-reduced-motion: reduce) {
