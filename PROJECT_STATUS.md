@@ -2087,3 +2087,43 @@ Windows, Node 24.18.0, Vitest (src/features/downloads и src/domain/downloads) 4
 - D:\zephium-test-env\stage5-1-acceptance\native\GALLERY.html — нативные кадры загрузок.
 - D:\zephium-test-env\stage6-acceptance\native\GALLERY.html — нативные кадры оформления.
 - Сырьё и логи: D:\zephium-test-env\native51-6\ (shots, evidence, perf-results, build-result.json, бэкапы). Компонентные shots Astra не перезаписывались.
+
+## Исправления после ручного запуска 5.1/6 и ревизии Astra — Muse Ember (13.12.2026)
+
+Старт: ветка rich-browser-folio, HEAD 5c72b516e (проверено). Этапы 5.1 и 6 по-прежнему НЕ приняты; этапы 7/8 не начаты, push не делался, финальные установщики не собирались. macOS не проверялась (Windows x64). Синтетический ввод (SendKeys/SendInput/клики в передний план/SetForegroundWindow/AttachThreadInput) не использовался: только UIA Invoke/ExpandCollapse, PrintWindow, Chromium-тесты и посев БД. Новые локальные коммиты: 6ec9d3487, f0578f454, 6c4b098c4, d2733a527, cfb53ed08.
+
+### Задача 1 — меню профиля под главной (причина подтверждена по коду)
+
+`.top-chrome` (Shell.svelte) получил `isolation: isolate; position: relative` без z-index; меню профиля — Disclosure с z-index 40 внутри этого контекста; New Tab позже в DOM со своим изолированным контекстом перекрывал меню и забирал клики. Исправление: `z-index: 35` на `.top-chrome` (выше сцены, ниже `.folio-panel` 40). Регрессия до/после (Chromium Vitest, реальная оболочка над реальной New Tab): `TopChromeStacking.component.test.ts` 5/5 падают на HEAD-коде (stash правки Shell) и 5/5 проходят после; покрыты светлая/тёмная темы, горизонтальная и вертикальная раскладки, elementFromPoint по центрам всех пунктов меню профиля, настоящие клики с проверкой обработчиков (History/Downloads панели, Settings → runCommand browser.settings + страница настроек, Extensions → свитч), трей сайта с кнопкой Manage extensions и карточка разрешения загрузки. Нативно: открыть меню профиля разрешёнными методами не удалось (кнопка Tools не поддерживает InvokePattern; ExpandCollapse.Expand не вызывает обработчик bits-ui) — «не проверено нативно, нужна ручная проверка владельца»; кадры меню в нативной галерее отсутствуют по этой причине, а не из-за рендера.
+
+### Задача 2 — DiscordSetup.exe в pending
+
+Фаза в коде: Pending = ожидание предпочтений → карточка разрешения сайта (SitePermission, до 5 мин) → выбор назначения (авто в Downloads либо отложенный picker при неактивном окне). Внешние признаки: карточка рендерится в AddressField внутри .top-chrome и без panel-cut на реальной странице была недоступна/невидима. Исправления: (а) карточка регистрирует panelOverlaySet как трей сайта (поднимается над нативной страницей); (б) DownloadView получил проекцию `waiting: site_permission | destination`, строки показывают «Ожидает разрешения сайта» / «Ожидает выбора места»; (в) отмена pending из меню строки покрыта компонентным тестом. На стенде (локальный HTTP, безвредные байты .exe, никогда не запускался): разрешённый origin → held → «Сохранить» → completed, файл в папке загрузок стенда; новый origin 127.0.0.1:8801 → карточка «Разрешить загрузки с 127.0.0.1:8801?» видна поверх реальной страницы (кадр pending-card.png), Allow по UIA Invoke → held → Discard по UIA Invoke → cancelled в БД. Отмена pending через меню «…» нативно не проверена (кнопка Actions не поддерживает Invoke); отказать («Не сейчас») на стенде не кликалось — только компонентные тесты. Реальный origin Discord нативно НЕ воспроизводился: «не проверено на реальном origin, нужна ручная проверка владельца».
+
+### Задача 3 — ложный Deleted
+
+`already_gone` теперь требует, чтобы родительский каталог сам разрешился в каталог; отсутствующий/недоступный родитель или PermissionDenied не дают Deleted (запись не меняется, воркер возвращает ошибку). Тесты: отсутствующий лист при живом каталоге → gone; отсутствующий родитель → не gone; родитель-файл → не gone; unix-only AccessDenied → не gone; существующий файл → прежний путь.
+
+### Задача 4 — ревизия Astra (проверено командами)
+
+a) Appearance: якоря data-setting (appearance.theme/material/density) на сегментах Studio, подсказка material-fallback на месте (AppearancePage), поиск настроек и строки RU/EN работают (SettingsLook/MaterialChoice — passed); осиротевших ключей локализации нет (0 из 3884 по прямому поиску использований). Предсуществующее падение на HEAD: тест «mode pictures» в AppearanceLook ждёт удалённый ModePicker (radiogroup) — тот же результат на чистом HEAD, оставлен как есть.
+b) Стартовый граф: 24 JS + 5 CSS = 29 запросов (лимит 31 не тронут, подсчёт по дистру и bootstrap-report.json). Коммит 5c72b516e — только перегенерация bundle-budgets.json (1 файл), лимиты не ослаблены. Байты выросли от самих исправлений: JS 563638 → 564105 (+467), CSS 176950 → 176961 (+11); chunk-ов не добавлено.
+c) Тени: --shadow-float/overlay/menu и --shadow-raised совпадают со значениями --elev/--shade из DESIGN_TOKENS.json handoff. Реальные мелкие отклонения: --shadow-thumb-grab добавляет 0.5px rim, которого нет в handoff (0 2px 6px #0005); тёмный --shadow-segment-thumb-card — только inset rim (row-rim) вместо handoff-drop 0 1px 4px #0002. Правок по этому пункту не вносилось.
+
+### Appearance Studio (A2/A3)
+
+Шесть lint-ошибок Studio.svelte исправлены без eslint-disable: ключи each (значение сегмента, имя пресета, значение материала, позиция точки — идентичность модели, drag покрыт тестом) и обычные пробелы вместо U+3000; eslint по файлу чист. Новый Chromium-тест StudioQualification: пресеты, HEX валидный/невалидный (aria-invalid, без записи), добавление точки, удаление средней с её цветом, интенсивность 0 и 60%, drag синтетическими PointerEvents (реальной мыши в нативном окне нет — честно: компонентный Chromium, не натив) без открытия пикера и ровно одна отложенная IPC-запись за drag, клик открывает пикер, Escape возвращает фокус на точку, лимит 3 точек (кнопка Add disabled), Reset. Нативно: посев folio-colors (2 цвета, strength 60) в БД + перезапуск → wash применён на кадре (не UI-цикл Studio). Изоляция профилей A/B нативно не проверялась (в perf-профиле один профиль; создание второго без UI невозможно разрешёнными методами) — нужна ручная проверка.
+
+### Сборка и нативные замеры
+
+Одна perf-сборка (20m23s, -j 2): тестовый EXE SHA-256 984E7238942ACC50BAD05B439DA206E5037FA7E3D602A6591D93567E4F888923 (46894592 байт) в D:\zephium-perf-build; продуктовый EXE до/после 85708B56A17941457E806594041B63B18837DE0E03B0EE51589C4757B57C1EB2 (бэкап на D, восстановлен в finally, не запускался). Продуктовый EXE не запускался. Замеры (scripts/measure-browser-resources.ps1, 3×21с, медианы): пустая главная — 6 процессов, PWS 166.7 MiB, Private 388.4 MiB, CPU медиана 0% (разброс PWS 163.6–171.2). Состояния 2–5 (меню/настройки/Studio/циклы): не измерено — открыть их разрешёнными методами не удалось (см. выше), числа не подставлялись. Сравнение с baseline 362d4b196 не делается (разные условия). Perf-профиль восстановлен из бэкапа на D, хеши meta.sqlite/profile sqlite совпали с исходными; личные профили не трогались; тестовый setup.exe из папки стенда удалён. Один локальный прокол: первые три замера по умолчанию записались в C:\Users\lovea\Zephium\target\performance-resources — каталоги немедленно перенесены на D и удалены с C (существующие файлы target не трогались).
+
+### Проверки (фактические числа)
+
+- TopChromeStacking 5/5 (до фикса 0/5); DownloadsList+DownloadStatus+AddressField+PageRequestCard+HorizontalShell+MaterialChoice батч: 79 passed, 1 skipped, 1 failed — падение HorizontalShell «settings is a page» на формате цвета, воспроизводится на чистом HEAD (предсуществующее). AppearanceLook: 14 passed, 1 failed (предсуществующее, см. 4a выше), SettingsLook passed.
+- Rust: zephium-engine download 38 passed/1 ignored; zephium-core downloads 16 passed; clippy core+engine+webext-macos -D warnings чист; cargo fmt чист.
+- Frontend: typecheck 0 ошибок/0 предупреждений; eslint по изменённым файлам чист (включая Studio); prettier по изменённым файлам чист; check:styles 148 CSS чист; budgets: 29 запросов (лимит 31), JS 564105, CSS 176961.
+
+### Галерея
+
+D:\zephium-test-env\native-fix51-6\GALLERY.html (кадры: пустая главная, панель загрузок с held, карточка pending нового origin, после Allow/Discard, посевные Folio-цвета). Сырьё: D:\zephium-test-env\native-fix51-6\ (shots, perf-results, build-result.json, бэкапы). Статус: ожидает ручной проверки владельца и ревизии Astra.
