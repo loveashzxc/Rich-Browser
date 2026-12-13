@@ -180,7 +180,7 @@
 <div class="studio" class:panel>
   {#snippet segment(key: PreferenceKey, options: string[][], label: string, setting?: string)}
     <div class="seg" role="group" aria-label={label} data-setting={setting}>
-      {#each options as option}
+      {#each options as option (option[0])}
         <button
           type="button"
           aria-pressed={preferences.value(key) === option[0]}
@@ -191,7 +191,7 @@
   {/snippet}
   {#snippet palette()}
     <div class="palette">
-      {#each presets as colors, i}
+      {#each presets as colors, i (names[i])}
         <button
           type="button"
           aria-label={names[i]}
@@ -235,7 +235,8 @@
       >{panel ? m.settings_material() : m.folio_material()}<select
         value={preferences.value("ui.material")}
         onchange={(e) => set("ui.material", e.currentTarget.value)}
-        >{#each materials as item}<option value={item.value}>{item.label}</option>{/each}</select
+        >{#each materials as item (item.value)}<option value={item.value}>{item.label}</option
+          >{/each}</select
       ></label
     >
   {/snippet}
@@ -251,7 +252,7 @@
     )}{/snippet}
   {#if panel}
     <div class="mini" bind:this={mini} style:background-image={folio.wash(c)}>
-      {#each c.colors as color, i}
+      {#each c.colors as color, i (i)}
         <button
           type="button"
           class="dot"
@@ -335,7 +336,7 @@
         >{/if}
     </div>
     <div class="field end">
-      <button type="button" onclick={reset}>↺　{m.folio_reset()}</button><button
+      <button type="button" onclick={reset}>↺ {m.folio_reset()}</button><button
         type="button"
         aria-label={m.look_mode()}
         onclick={() =>
@@ -378,7 +379,7 @@
         {m.folio_color()}<button
           type="button"
           onclick={(e) => tools.open("appearance", e.currentTarget)}
-          ><i style:background={c.colors[0] ?? "var(--color-accent)"}></i>Appearance Studio　›</button
+          ><i style:background={c.colors[0] ?? "var(--color-accent)"}></i>Appearance Studio ›</button
         >
       </div>
       <div class="field">{m.folio_palette()}{@render palette()}</div>
