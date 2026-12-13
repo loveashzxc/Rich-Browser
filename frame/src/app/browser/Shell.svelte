@@ -1259,8 +1259,14 @@
   }
 
   .top-chrome {
+    /* The band is an isolated context (the Folio wash sits behind it), which
+       would trap every dropdown inside it — profile menu, site tray, page
+       requests — under later siblings such as the New Tab page, whose own
+       context then takes the clicks. Lifting the whole band above the stage
+       (still below the floating tool panels at 40) keeps its menus on top. */
     isolation: isolate;
     position: relative;
+    z-index: 35;
   }
   .top-chrome::before {
     content: "";
