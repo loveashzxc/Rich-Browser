@@ -85,7 +85,7 @@ test("a pending download's card names the site wait and offers Cancel", async ()
   );
   await render(DownloadStatus, { props: { profile, onopen: () => {} } });
   await expect
-    .element(page.getByText("Waiting for the site to allow it", { exact: true }))
+    .element(page.getByText("Waiting for your permission to download", { exact: true }))
     .toBeVisible();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(native.call).toHaveBeenCalledWith(profile, { kind: "cancel", id: entry.id });

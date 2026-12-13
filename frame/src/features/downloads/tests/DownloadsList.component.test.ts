@@ -522,7 +522,7 @@ test("a pending download names what it waits on, and its menu can cancel it", as
   );
   const screen = await render(DownloadsList, { profile });
   await expect
-    .element(page.getByText("Waiting for the site to allow it", { exact: true }))
+    .element(page.getByText("Waiting for your permission to download", { exact: true }))
     .toBeVisible();
   await expect.element(page.getByText("Waiting to save", { exact: true })).not.toBeInTheDocument();
   await page.getByRole("button", { name: "Actions", exact: true }).click();
