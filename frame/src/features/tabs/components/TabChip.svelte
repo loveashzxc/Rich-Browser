@@ -146,9 +146,9 @@
     height: var(--u);
     container-type: inline-size;
     border-radius: var(--radius-row);
-    color: var(--color-label-secondary);
+    color: color-mix(in srgb, var(--color-text) 66%, transparent);
     font-size: var(--sidebar-row-text);
-    font-weight: var(--sidebar-row-weight);
+    font-weight: 400;
     letter-spacing: -0.005em;
     transition:
       background-color var(--motion-fast) var(--ease-out),
@@ -157,6 +157,7 @@
   }
 
   .top-tab-pinned {
+    background: var(--row-hover);
     flex: none;
     width: var(--u);
   }
@@ -231,16 +232,11 @@
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
-    mask-image: var(--mask-fade-end);
+    text-overflow: ellipsis;
   }
 
-  .tab-label:dir(rtl) {
-    mask-image: var(--mask-fade-end-rtl);
-  }
-
-  /* The room for the close control is always kept, hovered or not: a title
-     that gives its room up on hover slides under the pointer and back. */
-  .top-tab:has(.tab-close) .tab-label {
+  :global([data-close-buttons="always"]) .top-tab:has(.tab-close) .tab-label,
+  .top-tab:is(:hover, :focus-within, [data-selected="true"]):has(.tab-close) .tab-label {
     margin-inline-end: 20px;
   }
 

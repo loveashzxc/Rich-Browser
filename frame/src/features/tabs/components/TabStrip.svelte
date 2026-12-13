@@ -240,7 +240,6 @@
         />
       {/each}
     </ul>
-    <span class="strip-divider" aria-hidden="true"></span>
   {/if}
   {#if favoriteTabs.length > 0}
     <ul
@@ -359,12 +358,20 @@
     gap: 2px;
   }
 
-  /* The band has one row to give: the column's standalone spacing belongs to
-     a rail beside a panel, not to a strip that has its own height. */
-  .strip-leading :global(.mode-switch[data-standalone="true"]) {
-    margin-block: 0;
+  .strip-leading :global(.rail-spaces) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
-
+  .strip-leading :global(.rail-spaces:focus-visible) {
+    width: var(--u);
+    height: var(--u);
+    clip-path: none;
+    z-index: 2;
+    background: var(--color-chrome);
+  }
   .strip-leading :global(.rail-item) {
     border-radius: var(--radius-row);
   }
@@ -479,7 +486,7 @@
   }
 
   .strip-space {
-    flex: 0 0 16px;
+    flex: 0 0 0;
     align-self: stretch;
     min-width: 0;
   }
@@ -495,6 +502,6 @@
      Windows; the row keeps their width so no tab slides beneath them. */
   .strip-caption {
     flex: none;
-    width: 140px;
+    width: 129px;
   }
 </style>

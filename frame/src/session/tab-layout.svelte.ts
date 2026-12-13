@@ -3,7 +3,7 @@ import { commands } from "$shared/ipc/bindings";
 import { preferences } from "$domain/preferences";
 import { holdLayoutAway } from "./sidebar-mode.svelte";
 
-/** The horizontal tab layout, and the height of the chrome band it stands in.
+/** The tab layout, and the height of the chrome band it stands in.
  *
  *  The preference is the person's; this session only carries it to native
  *  geometry, the way the sidebar's width is carried. The band's height is
@@ -61,12 +61,14 @@ function publish(animate: boolean) {
     document.documentElement.style.setProperty("--chrome-top", `${baseHeight}px`);
   // Admission is not durable success and a refused command must not wedge the
   // next measurement behind a height this session only hoped native took.
-  void commands.tabLayoutSet(horizontal, Math.max(height, 56), animate).catch(() => {
-    if (publishedHorizontal === horizontal && publishedHeight === height) {
-      publishedHorizontal = null;
-      publishedHeight = 0;
-    }
-  });
+  void commands
+    .tabLayoutSet(horizontal, horizontal || !height ? Math.max(height, 56) : height, animate)
+    .catch(() => {
+      if (publishedHorizontal === horizontal && publishedHeight === height) {
+        publishedHorizontal = null;
+        publishedHeight = 0;
+      }
+    });
 }
 
 /** A stored choice reached this session, from Settings or from elsewhere:
@@ -74,7 +76,7 @@ function publish(animate: boolean) {
  *  only when the shape actually changes, so the content travels with it. */
 export function adopt() {
   holdLayoutAway(isHorizontal());
-  if (!isHorizontal()) {
+  if (publishedHorizontal !== null && publishedHorizontal !== isHorizontal()) {
     dropPanel();
     lowerPanel();
   }
@@ -154,7 +156,7 @@ function panelRect(): { x: number; y: number; width: number; height: number } | 
 }
 
 function measurePanel() {
-  if (panelOwner === null || !isHorizontal()) return;
+  if (panelOwner === null) return;
   const rect = panelRect();
   if (!rect) return;
   if (

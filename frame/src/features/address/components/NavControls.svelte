@@ -1,6 +1,6 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
-  import { ArrowLeft02Icon, ArrowRight02Icon, Refresh01Icon } from "@hugeicons/core-free-icons";
+  import { ArrowLeft01Icon, ArrowRight01Icon, ReloadIcon } from "@hugeicons/core-free-icons";
   import { tabs } from "$domain/tabs";
   import { commands } from "$shared/ipc/bindings";
   import IconButton from "$shared/ui/IconButton";
@@ -17,9 +17,9 @@
 
 <!-- The page's own travel, at the head of the address row in the top-bar
      layout: back, forward and reload act on the page in front. -->
-<div class="flex shrink-0 items-center gap-0.5" role="group" aria-label={m.ui_navigation()}>
+<div class="flex shrink-0 items-center gap-0" role="group" aria-label={m.ui_navigation()}>
   <IconButton
-    icon={ArrowLeft02Icon}
+    icon={ArrowLeft01Icon}
     label={m.ui_back()}
     shape="rounded"
     buttonSize="var(--u)"
@@ -29,7 +29,7 @@
     onmenu={(anchor) => openHistoryMenu(false, anchor)}
   />
   <IconButton
-    icon={ArrowRight02Icon}
+    icon={ArrowRight01Icon}
     label={m.ui_forward()}
     shape="rounded"
     buttonSize="var(--u)"
@@ -39,7 +39,7 @@
     onmenu={(anchor) => openHistoryMenu(true, anchor)}
   />
   <IconButton
-    icon={Refresh01Icon}
+    icon={ReloadIcon}
     label={m.ui_reload()}
     shape="rounded"
     buttonSize="var(--u)"

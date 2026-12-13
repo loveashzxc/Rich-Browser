@@ -6273,15 +6273,15 @@ fn tab_layout_set(
     chrome_top_height: f64,
     animate: bool,
 ) {
-    // The height only means anything to the band; the column mode ignores
-    // it, so it is admitted (and clamped in the shell) either way.
+    // The vertical layout has just the navigation row.
     if !authorize(&caller, CallerPolicy::Main, "tab_layout_set")
-        || (horizontal && !top_chrome_height_in_bounds(chrome_top_height))
+        || !(top_chrome_height_in_bounds(chrome_top_height)
+            || (!horizontal && (30.0..56.0).contains(&chrome_top_height)))
     {
         return;
     }
     #[cfg(target_os = "windows")]
-    platform::imp::tab_layout_top_bar(&caller, horizontal);
+    platform::imp::tab_layout_top_bar(&caller, true);
     shell.dispatch(Command::SetTopChrome {
         horizontal,
         height: chrome_top_height,

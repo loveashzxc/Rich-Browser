@@ -8,6 +8,7 @@
     ArrowUp01Icon,
     Cancel01Icon,
     Search01Icon,
+    Shield01Icon,
   } from "@hugeicons/core-free-icons";
   import { settle } from "$domain/operations";
   import { extensions } from "$domain/extensions";
@@ -124,7 +125,7 @@
   let placeholder = $derived(
     activeContent === "extension_owned"
       ? "Extension page — enter an address to open a new tab"
-      : m.ui_enter_an_address(),
+      : m.launcher_kind_address(),
   );
   let zoom = $derived(tabs.activeTab()?.zoom ?? null);
   let standardZoom = $derived(Number(preferences.value("zoom.default")));
@@ -355,8 +356,11 @@
     bind:clientWidth={fieldWidth}
     style:--address-width={fieldWidth ? `${fieldWidth}px` : undefined}
     class:shadow-[inset_0_0_0_1px_var(--color-danger)]={failed}
-    class="address-field items-center rounded-row bg-address shadow-[var(--shadow-tile)] transition-[background-color,box-shadow] duration-[var(--motion-fast)] ease-[var(--ease-out)] [--address-centering:20px]"
+    class="address-field items-center rounded-row bg-address shadow-[var(--shadow-tile)] transition-[background-color,box-shadow] duration-[var(--motion-fast)] ease-[var(--ease-out)] [--address-centering:0px]"
   >
+    {#if !compact && !finding && !activeCapture}<span class="find-glyph" aria-hidden="true"
+        ><Icon icon={sitePage ? Shield01Icon : Search01Icon} size={16} /></span
+      >{/if}
     {#if !compact && activeCapture && !editing}
       <CaptureControl
         site={activeUrl}
@@ -567,6 +571,10 @@
     box-shadow: var(--shadow-focus-ring);
   }
 
+  .address-field input[data-zephium-address]::placeholder {
+    color: color-mix(in srgb, var(--color-text) 66%, transparent);
+    opacity: 1;
+  }
   .address-field input[data-zephium-address] {
     font-size: var(--text-body);
   }

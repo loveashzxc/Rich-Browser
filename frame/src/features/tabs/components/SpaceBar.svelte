@@ -1,8 +1,8 @@
 <script lang="ts">
   import "$shared/ui/Menu/surface.css";
   import * as m from "$shared/i18n/messages";
-  import { Add01Icon, ArrowDown01Icon } from "@hugeicons/core-free-icons";
-  import { tabs } from "$domain/tabs";
+  import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
+
   import { uiCommands as ui } from "$domain/ui-commands";
   import Icon from "$shared/ui/Icon";
   import { untrack, type Snippet } from "svelte";
@@ -100,13 +100,6 @@
   </button>
   <div class="space-end">
     {@render extras?.()}
-    <button
-      type="button"
-      class="space-new-tab"
-      title={m.new_tab()}
-      aria-label={m.new_tab()}
-      onclick={tabs.open}><Icon icon={Add01Icon} size={16} /></button
-    >
   </div>
   <div
     bind:this={panel}
@@ -130,9 +123,16 @@
     align-items: center;
     gap: 4px;
     padding-inline: var(--sidebar-inset);
-    padding-block: 2px calc(var(--sidebar-row-gap) + 2px);
+    padding-block: 0;
   }
 
+  .space-chip:not(:focus-visible):not([aria-expanded="true"]) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    padding: 0;
+  }
   .space-chip {
     display: flex;
     flex: 0 1 auto;
@@ -189,39 +189,9 @@
 
   .space-end {
     display: flex;
-    flex: none;
+    flex: 1;
     align-items: center;
     gap: 2px;
-    margin-inline-start: auto;
-  }
-
-  .space-new-tab {
-    display: grid;
-    flex: none;
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--color-muted);
-    cursor: default;
-    place-items: center;
-    transition:
-      background-color var(--motion-fast) var(--ease-out),
-      color var(--motion-fast) var(--ease-out),
-      scale var(--motion-slow) var(--ease-spring);
-  }
-
-  .space-new-tab:hover,
-  .space-new-tab:focus-visible {
-    outline: none;
-    background: var(--row-hover);
-    color: var(--color-text);
-  }
-
-  .space-new-tab:active {
-    scale: 0.92;
   }
 
   /* Opens out of the chip it hangs from. */

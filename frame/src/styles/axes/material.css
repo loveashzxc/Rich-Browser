@@ -70,3 +70,16 @@
   --wash-raised: 100%;
   --wash-launcher: 100%;
 }
+
+/* Keep the neutral chrome legible above a tinted desktop. */
+:root[data-material]:not([data-material="none"]):not([data-palette]) .shell {
+  background: color-mix(in srgb, var(--color-chrome) var(--wash-raised), transparent);
+}
+
+/* Keep the new-tab illustration inside the page in neutral mode. */
+:root:not([data-palette]) .shell {
+  --sky-day-glass: transparent;
+  --sky-night-glass: transparent;
+  --sky-day-edge-strength: 0;
+  --sky-night-edge-strength: 0;
+}

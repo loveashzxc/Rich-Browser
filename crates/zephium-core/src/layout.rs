@@ -24,9 +24,7 @@ pub struct Metrics {
     pub caption: f64,
     /// The column is put away until the pointer asks for it.
     pub sidebar_hidden: bool,
-    /// In `Mode::TopBar`, the height from the window's top to the bottom of
-    /// the chrome band, as the frame measures and publishes it. Unused by the
-    /// sidebar mode, whose column width carries the geometry instead.
+    /// Measured bottom edge of the navigation band in either layout.
     pub chrome_top_height: f64,
 }
 
@@ -160,10 +158,10 @@ pub fn compute(window: Size, mode: Mode, m: Metrics, content_present: bool) -> L
 /// the chrome band, so the strip and address row stay reachable above it.
 pub fn peek_card(window: Size, mode: Mode, m: Metrics) -> Rect {
     match mode {
-        Mode::Sidebar => hidden_card(window, m),
-        Mode::TopBar => {
+        Mode::Sidebar if m.chrome_top_height <= 0.0 => hidden_card(window, m),
+        Mode::Sidebar | Mode::TopBar => {
             let inset = HIDDEN_CARD_INSET;
-            let top = clamp_top_chrome_height(m.chrome_top_height) + TOP_CHROME_GAP;
+            let top = m.chrome_top_height.clamp(30.0, MAX_TOP_CHROME_HEIGHT) + TOP_CHROME_GAP;
             Rect::new(
                 inset,
                 top,
@@ -196,17 +194,30 @@ fn sidebar(win: Size, m: Metrics, content_present: bool) -> Layout {
     } else {
         p + m.sidebar_width
     };
-    let chrome = Rect::new(0.0, 0.0, chrome_width, win.height);
+    // The existing chrome view also hosts navigation above the page.
+    // The native page remains in front of it in the content rectangle.
+    let banded = m.chrome_top_height > 0.0;
+    let chrome = Rect::new(
+        0.0,
+        0.0,
+        if banded { win.width } else { chrome_width },
+        win.height,
+    );
     let content_x = if m.sidebar_hidden {
         p
     } else {
         p + m.sidebar_width + m.gap
     };
+    let reserved = if banded {
+        (m.chrome_top_height + TOP_CHROME_GAP - p).max(m.caption)
+    } else {
+        m.caption
+    };
     let content = Rect::new(
         content_x,
-        p + m.caption,
-        win.width - content_x - p,
-        inner_h - m.caption,
+        (p + reserved).min(win.height.max(0.0)),
+        (win.width - content_x - p).max(0.0),
+        (inner_h - reserved).max(0.0),
     );
     Layout {
         chrome,
@@ -264,6 +275,20 @@ mod tests {
         sidebar_hidden: false,
         chrome_top_height: 0.0,
     };
+
+    #[test]
+    fn navigation_spans_the_column_and_page_in_vertical_mode() {
+        let m = Metrics {
+            chrome_top_height: 40.0,
+            sidebar_width: 282.0,
+            ..M
+        };
+        let win = Size::new(2560.0, 1440.0);
+        let l = compute(win, Mode::Sidebar, m, true);
+        assert_eq!(l.chrome, Rect::new(0.0, 0.0, 2560.0, 1440.0));
+        assert_eq!(l.content, Some(Rect::new(298.0, 46.0, 2254.0, 1386.0)));
+        assert_eq!(peek_card(win, Mode::Sidebar, m).y, 46.0);
+    }
 
     #[test]
     fn a_hidden_sidebar_gives_the_page_the_window_and_waits_beneath_it() {
@@ -439,10 +464,14 @@ mod tests {
     fn the_top_bar_card_stands_below_the_band() {
         let card = peek_card(Size::new(1200.0, 800.0), Mode::TopBar, TOP);
         assert_eq!(card, Rect::new(8.0, 110.0, 256.0, 682.0));
-        // The sidebar mode's card is unchanged.
+        // Both layouts keep the navigation row above the card.
         assert_eq!(
             peek_card(Size::new(1200.0, 800.0), Mode::Sidebar, TOP),
-            hidden_card(Size::new(1200.0, 800.0), TOP)
+            card
+        );
+        assert_eq!(
+            peek_card(Size::new(1200.0, 800.0), Mode::Sidebar, M),
+            hidden_card(Size::new(1200.0, 800.0), M)
         );
     }
 }

@@ -231,6 +231,9 @@
     style:--dock-columns={columns}
     class:flex-col={variant === "list"}
     class:tab-list-rows={variant === "list"}
+    class:pin-row={section === "pinned" &&
+      variant === "list" &&
+      displayUnits.every((unit) => unit.kind === "tab" && unit.depth === 0)}
     data-tab-list-background={variant === "list" || undefined}
     role="list"
   >
@@ -352,5 +355,27 @@
   /* One pixel between rows read as a stack of stripes rather than a list. */
   .tab-list-rows {
     gap: var(--sidebar-row-gap);
+  }
+  .tab-list-rows.pin-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .pin-row > :global(.browse-tab) {
+    flex: 0 0 var(--u);
+    min-width: 0;
+    background: var(--row-hover);
+  }
+  .pin-row > :global(.browse-tab[data-selected="true"]) {
+    background: var(--row-active);
+  }
+  .pin-row :global(.tab-open) {
+    padding-inline: 0 !important;
+    justify-content: center;
+    gap: 0;
+  }
+  .pin-row :global(.tab-label) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
   }
 </style>

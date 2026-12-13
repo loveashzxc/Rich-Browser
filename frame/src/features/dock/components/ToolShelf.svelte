@@ -152,10 +152,9 @@
     onopen={(panel) => onPanelOpen?.(panel)}
     onclose={() => onPanelClose?.()}
   >
-    {#snippet trigger()}{#if foot.face}<ProfileAvatar
-          view={foot.face}
-          size={compact ? 36 : 40}
-        />{:else}<Icon
+    {#snippet trigger()}{#if menu && !foot.face && name}<span class="band-initial"
+          >{Array.from(name.trim())[0]?.toLocaleUpperCase()}</span
+        >{:else if foot.face}<ProfileAvatar view={foot.face} size={compact ? 36 : 40} />{:else}<Icon
           icon={UserIcon}
           size={compact ? 16 : 17}
           strokeWidth={1.7}
@@ -654,5 +653,20 @@
 
   :global(:root[data-reduce-motion="true"]) .shelf :global(.shelf-stack) {
     transition-delay: 0s;
+  }
+  .band-initial {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--color-text);
+    color: var(--color-chrome);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  :global([data-top-chrome]) .shelf[data-compact="true"] :global(.case) {
+    width: 28px;
+    height: 28px;
   }
 </style>

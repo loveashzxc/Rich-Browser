@@ -1113,14 +1113,17 @@ impl Shell {
                 } else {
                     layout::Mode::Sidebar
                 };
-                let height = layout::clamp_top_chrome_height(height);
+                let height = if !horizontal && height.is_finite() {
+                    height.clamp(30.0, layout::MAX_TOP_CHROME_HEIGHT)
+                } else {
+                    layout::clamp_top_chrome_height(height)
+                };
                 let Some(win) = self.windows.focused_mut() else {
                     self.pending_mode = mode;
                     self.pending_metrics.chrome_top_height = height;
                     return;
                 };
-                let changed =
-                    win.mode != mode || (horizontal && win.metrics.chrome_top_height != height);
+                let changed = win.mode != mode || win.metrics.chrome_top_height != height;
                 win.mode = mode;
                 win.metrics.chrome_top_height = height;
                 if !changed {

@@ -32,6 +32,7 @@
     toolPanel,
     browserBody,
     dock,
+    bandNavigation = false,
     topBar = false,
     cardOut = false,
   }: {
@@ -41,6 +42,7 @@
     dock: Snippet<[boolean]>;
     /** The horizontal layout: the column is never in the window's flow, and
      *  never comes out at the edge; the shell shows it by `cardOut` alone. */
+    bandNavigation?: boolean;
     topBar?: boolean;
     /** In the top-bar layout, whether the card is out. */
     cardOut?: boolean;
@@ -632,7 +634,7 @@
     />{/if}
   <!-- Settings runs the column's full height under the lights' row. A tool
        keeps the window's row across the rail and its panel. -->
-  {#if !settings && !topBar}<SidebarHeader
+  {#if !settings && !topBar && !bandNavigation}<SidebarHeader
       compact={headerCompact}
       launcher={tool !== null && !fullColumnShown()}
       ontoggle={toggleShape}
@@ -727,7 +729,7 @@
 
   /* In the top-bar layout the card stands under the chrome band, at the
      height the frame publishes for it, so the strip stays reachable above. */
-  :global(.shell[data-tab-layout="top"]) .browser-sidebar[data-hidden] {
+  :global(.shell[data-tab-layout]) .browser-sidebar[data-hidden] {
     inset-block-start: calc(var(--chrome-top, 96px) + 6px);
   }
 

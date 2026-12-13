@@ -88,18 +88,10 @@
   the difference by having no close control.
 -->
 <!-- Opening a tab never scrolls away with the tabs it adds to. -->
-{#if spaced}<SpaceBar {extras} onOpenChange={(open) => (spacePanelOpen = open)} />{:else}<div
-    class="new-tab-slot"
-    data-cascade
-    style:--cascade={0}
-  >
-    <button type="button" class="new-tab" onclick={tabs.open}>
-      <Icon icon={Add01Icon} size={16} />
-      <span>{m.new_tab()}</span>
-    </button>
-    {@render extras?.()}
-  </div>{/if}
-
+{#if spaced}<SpaceBar
+    {extras}
+    onOpenChange={(open) => (spacePanelOpen = open)}
+  />{:else}{@render extras?.()}{/if}
 <div
   bind:this={stage}
   class="space-stage"
@@ -129,10 +121,6 @@
         {onSelect}
       />
 
-      {#if pinned.length > 0}
-        <div class="tab-divider" aria-hidden="true"></div>
-      {/if}
-
       <TabList
         {selection}
         {rangeOrder}
@@ -145,6 +133,9 @@
         {splitting}
         {onSelect}
       />
+      <button type="button" class="new-tab" aria-label={m.new_tab()} onclick={tabs.open}
+        ><Icon icon={Add01Icon} size={16} /></button
+      >
     </div>
     <TabSelectionBar {selection} />
     {#if peeking && after}<SpacePeek space={after} side="next" />{/if}
@@ -171,6 +162,7 @@
   }
 
   .tab-scroller {
+    padding: 4px 12px 0 3px;
     min-height: 0;
     flex: 1;
     overflow-y: auto;
@@ -178,22 +170,11 @@
     padding-block-end: 4px;
   }
 
-  .tab-divider {
-    height: 1px;
-    margin: 5px calc(var(--sidebar-inset) + 8px);
-    background: var(--color-border);
+  .tab-scroller :global(.tab-list + .tab-list:not([hidden])) {
+    margin-block-start: max(0px, calc(var(--g) - 4px));
   }
-
-  .new-tab-slot {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 2px;
-    padding-inline: var(--sidebar-inset);
-    padding-block: 2px calc(var(--sidebar-row-gap) + 2px);
-  }
-
   .new-tab {
+    justify-content: center;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -202,7 +183,7 @@
     padding-inline: 8px;
     border: 0;
     border-radius: var(--radius-row);
-    background: transparent;
+    background: var(--row-hover);
     color: var(--color-muted);
     font: inherit;
     font-size: var(--sidebar-row-text);

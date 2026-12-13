@@ -61,15 +61,24 @@
   import { loadNewTabSearch } from "$features/search";
   import { loadNewTab } from "$features/newtab";
   import {
-    ModeTabs,
     PrivateBar,
     PrivateReturn,
     Sidebar,
-    SidebarSearch,
     SidebarNotice,
     UtilityTray,
   } from "$features/sidebar";
-  import { IS_WINDOWS } from "$shared/platform";
+  import Icon from "$shared/ui/Icon";
+  import {
+    SidebarLeftIcon,
+    Briefcase02Icon,
+    ListViewIcon,
+    Bookmark02Icon,
+    Download04Icon,
+    ArrowLeft01Icon,
+    ArrowRight01Icon,
+  } from "@hugeicons/core-free-icons";
+  import { isHidden, toggleMode } from "$session/sidebar-mode.svelte";
+  import { IS_MAC, IS_WINDOWS } from "$shared/platform";
   import { installChromeMenu } from "$shared/lib/chrome-menu";
   import { tabs } from "$domain/tabs";
   import { preferences } from "$domain/preferences";
@@ -581,6 +590,54 @@
 
 <!-- The chrome view starts at the window's corner in every shape and draws
      the gutter itself, which stays a place to drag the window by. -->
+{#snippet layoutControls()}
+  <button
+    type="button"
+    class="band-action"
+    title={m.pref_tabs_layout()}
+    aria-label={m.pref_tabs_layout()}
+    onclick={() => void preferences.set("ui.tab-layout", horizontal ? "vertical" : "horizontal")}
+    oncontextmenu={(event) => {
+      const trigger = document.querySelector<HTMLButtonElement>(
+        horizontal ? ".strip-leading .rail-spaces" : ".browser-sidebar .space-chip",
+      );
+      if (trigger) {
+        event.preventDefault();
+        trigger.click();
+      }
+    }}
+  >
+    <Icon icon={SidebarLeftIcon} size={16} /></button
+  >
+  {#if !horizontal}<button
+      type="button"
+      class="band-action"
+      aria-label={m.native_toggle_sidebar()}
+      onclick={toggleMode}
+      ><Icon icon={isHidden() ? ArrowRight01Icon : ArrowLeft01Icon} size={16} /></button
+    >{/if}
+  {#if !incognito && preferences.enabled("work")}<button
+      class="band-action"
+      type="button"
+      aria-pressed={inWork}
+      aria-label={m.mode_work()}
+      onclick={() => void browserPage.open(inWork ? null : "work")}
+      ><Icon icon={Briefcase02Icon} size={16} /></button
+    >{/if}
+{/snippet}
+{#snippet endControls()}
+  <button class="band-action" type="button" aria-label={m.open_tabs()} onclick={openSwitcher}
+    ><Icon icon={ListViewIcon} size={16} /></button
+  >
+  {#if !incognito}<ToolShelf
+      compact
+      roomy
+      menu
+      ontabs={focusActiveTab}
+      onPanelOpen={(panel) => tabLayout.showPanel(shelfPanel, panel)}
+      onPanelClose={() => tabLayout.hidePanel(shelfPanel)}
+    />{/if}
+{/snippet}
 <div
   class="shell flex h-screen w-screen flex-col p-2"
   data-tauri-drag-region
@@ -592,82 +649,89 @@
   data-private={incognito || undefined}
 >
   {#if !newTabImage()}<SkyLight shown={skyShown} />{/if}
-  {#if horizontal}
-    <!-- The top band: tabs across the top, the address row under them. Its
+  <!-- The top band: tabs across the top, the address row under them. Its
          measured bottom edge is the height native tiles the page below. -->
-    <div class="top-chrome" data-top-chrome data-tauri-drag-region bind:this={band}>
-      <TabStrip
+  <div class="top-chrome" data-top-chrome data-tauri-drag-region bind:this={band}>
+    {#if horizontal}<TabStrip
         pinned={tree.pinned}
         favorites={tree.favorites}
         today={tree.today}
         {splitting}
         onSelect={selectTopTab}
       >
-        {#snippet leading()}<ModeTabs compact standalone />{/snippet}
-        {#snippet trailing()}<SidebarSearch small />{#if !incognito}<ToolShelf
-              compact
-              roomy
-              menu
-              ontabs={focusActiveTab}
-              onPanelOpen={(panel) => tabLayout.showPanel(shelfPanel, panel)}
-              onPanelClose={() => tabLayout.hidePanel(shelfPanel)}
-            />{/if}{/snippet}
+        {#snippet leading()}{@render layoutControls()}{/snippet}
+        {#snippet trailing()}{@render endControls()}{/snippet}
         {#snippet essentialTile(props)}<EssentialTile {...props} />{/snippet}
-      </TabStrip>
-      <div class="address-row">
-        <NavControls />
-        <div class="address-grow">
-          <AddressField compact={false} sidebarVisible={false} bottomGap={false}>
-            {#snippet trailing(page)}
-              <UtilityTray
-                label={page === null
-                  ? m.utilities()
-                  : page.warning
-                    ? m.site_info_label_status({ status: page.warning })
-                    : m.site_info_label()}
-                warning={page?.warning}
-                onopen={(panel) => tabLayout.showPanel(utilityPanel, panel)}
-                onclose={() => tabLayout.hidePanel(utilityPanel)}
-              >
-                {#snippet children(open)}
-                  {#snippet siteHead(name: string | null, control?: Snippet)}
-                    <SiteHead {page} label={name}>{@render control?.()}</SiteHead>
-                  {/snippet}
-                  <BlockerShield {open} head={page ? siteHead : undefined} />
-                  <ExtensionsSection />
-                  <SiteDetails {page} {open} />
-                {/snippet}
-              </UtilityTray>
-            {/snippet}
-          </AddressField>
-        </div>
-        {#if splitting}<div class="flex shrink-0 items-center gap-1">
-            <p class="text-[12px] text-accent" aria-live="polite">{m.choose_split()}</p>
-            <Button variant="ghost" bind:ref={splitCancel} onclick={() => finishSplit()}
-              >{m.action_cancel()}</Button
+      </TabStrip>{/if}
+    <div
+      class="address-row"
+      class:vertical={!horizontal}
+      class:mac={!horizontal && IS_MAC}
+      data-tauri-drag-region
+    >
+      {#if !horizontal}{@render layoutControls()}{/if}
+      <NavControls />
+      <div class="address-grow">
+        <AddressField compact={false} sidebarVisible={true} bottomGap={false}>
+          {#snippet trailing(page)}
+            <UtilityTray
+              label={page === null
+                ? m.utilities()
+                : page.warning
+                  ? m.site_info_label_status({ status: page.warning })
+                  : m.site_info_label()}
+              warning={page?.warning}
+              onopen={(panel) => tabLayout.showPanel(utilityPanel, panel)}
+              onclose={() => tabLayout.hidePanel(utilityPanel)}
             >
-          </div>{/if}
-        {#if tabs.profile()?.id && !inWork}<DownloadPulse profile={tabs.profile()!.id} />{/if}
-        <UpdateNotice view="glyph" onabout={openAbout} />
-        <PrivateReturn compact />
+              {#snippet children(open)}
+                {#snippet siteHead(name: string | null, control?: Snippet)}
+                  <SiteHead {page} label={name}>{@render control?.()}</SiteHead>
+                {/snippet}
+                <BlockerShield {open} head={page ? siteHead : undefined} />
+                <ExtensionsSection />
+                <SiteDetails {page} {open} />
+              {/snippet}
+            </UtilityTray>
+          {/snippet}
+        </AddressField>
       </div>
+      {#if !incognito}<div class="band-actions">
+          <button
+            type="button"
+            class="band-action"
+            aria-label={m.tool_bookmarks()}
+            onclick={() => toolHost.open("bookmarks")}
+            ><Icon icon={Bookmark02Icon} size={16} /></button
+          >
+          <button
+            type="button"
+            class="band-action"
+            aria-label={m.menu_downloads()}
+            onclick={() => toolHost.open("downloads")}
+            ><Icon icon={Download04Icon} size={16} /></button
+          >
+        </div>{/if}
+      {#if !horizontal}{@render endControls()}{/if}
+      {#if horizontal && splitting}<div class="flex shrink-0 items-center gap-1">
+          <p class="text-[12px] text-accent" aria-live="polite">{m.choose_split()}</p>
+          <Button variant="ghost" bind:ref={splitCancel} onclick={() => finishSplit()}
+            >{m.action_cancel()}</Button
+          >
+        </div>{/if}
+      {#if horizontal && tabs.profile()?.id && !inWork}<DownloadPulse
+          profile={tabs.profile()!.id}
+        />{/if}
+      {#if horizontal}<UpdateNotice view="glyph" onabout={openAbout} /><PrivateReturn
+          compact
+        />{/if}
     </div>
-  {/if}
-  <div class="body-row" class:top-body={horizontal}>
-    <Sidebar topBar={horizontal} cardOut={cardShown}
-      >{#snippet browserBody(compact, sidebarVisible)}
+  </div>
+  <div class="body-row top-body">
+    <Sidebar bandNavigation topBar={horizontal} cardOut={cardShown}
+      >{#snippet browserBody(compact)}
         {#if horizontal}{@render topCardBody()}
-        {:else}{#if compact && (inWork || besideRail)}
-            {#if !inWork && !(toolPage && !paneled)}<AddressField {compact} /><StoreInstallRail
-              />{/if}
-            {#if paneled && IS_WINDOWS}
-              {#if browserPage.currentPage() === "settings"}<ModeTabs compact standalone />{/if}
-              <div class="rail-search"><SidebarSearch /></div>
-            {:else if paneled}<ModeTabs compact standalone />{/if}
-          {:else if compact}<AddressField {compact} /><StoreInstallRail />
-          {:else if !incognito && preferences.enabled("work")}<div class="sidebar-head">
-              <ModeTabs />
-            </div>{/if}
+        {:else}{#if compact && !inWork}<StoreInstallRail />{/if}
           <!-- One column in both environments: only what it lists changes, and the
            new list settles in where the old one was. -->
           {#key inWork}<div class="sidebar-mode-body" data-arriving={modeSwitched}>
@@ -681,32 +745,6 @@
                   roomy={besideRail || inWork}
                 />
               {:else}
-                <!--
-            The switch sits above the address field because it governs the
-            whole column, field included; the tray rides the field itself,
-            because everything in it acts on the page the field names.
-          -->
-                <AddressField {compact} {sidebarVisible}>
-                  {#snippet trailing(page)}
-                    <UtilityTray
-                      label={page === null
-                        ? m.utilities()
-                        : page.warning
-                          ? m.site_info_label_status({ status: page.warning })
-                          : m.site_info_label()}
-                      warning={page?.warning}
-                    >
-                      {#snippet children(open)}
-                        {#snippet siteHead(name: string | null, control?: Snippet)}
-                          <SiteHead {page} label={name}>{@render control?.()}</SiteHead>
-                        {/snippet}
-                        <BlockerShield {open} head={page ? siteHead : undefined} />
-                        <ExtensionsSection />
-                        <SiteDetails {page} {open} />
-                      {/snippet}
-                    </UtilityTray>
-                  {/snippet}
-                </AddressField>
                 <!-- Work floats its page over the whole window, sidebar included. -->
                 {#if !inWork}<SidebarPagePermission />{/if}
 
@@ -1022,6 +1060,14 @@
 
   /* The top band starts 4px from the window's top edge, not at the shell's
      full padding: the strip's own 2px and the header's 4px are one measure. */
+  .shell[data-tab-layout="sidebar"]:not(.pb-0) {
+    padding-bottom: var(--g);
+  }
+  .shell[data-tab-layout="sidebar"] {
+    padding-inline-start: var(--g);
+    padding-top: var(--g);
+    --sidebar-row-gap: var(--g);
+  }
   .shell[data-tab-layout="top"] {
     padding-top: 4px;
   }
@@ -1040,10 +1086,41 @@
     height: calc(var(--u) + 2px);
     gap: 4px;
     min-width: 0;
-    padding-inline: 2px;
+    padding-inline: 0;
   }
 
+  .band-actions {
+    display: flex;
+    flex: none;
+    min-width: calc(3 * var(--u));
+    justify-content: flex-end;
+  }
+  .band-action {
+    height: var(--u);
+    width: var(--u);
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-row);
+    color: var(--color-text);
+  }
+  .band-action:hover,
+  .band-action[aria-pressed="true"] {
+    background: var(--color-fill-hover);
+  }
+  .band-action:active {
+    scale: 0.95;
+  }
+  .vertical.mac {
+    padding-inline-start: var(--traffic-light-inset);
+  }
+  .shell[data-caption] .vertical {
+    /* Leave 139px after the profile for the three 44px native controls
+       and their 3px outer insets. */
+    padding-inline: 4px 127px;
+  }
   .address-grow {
+    margin-inline: 6px;
     flex: 1;
     min-width: 0;
   }
@@ -1119,12 +1196,6 @@
   :global(.shell[data-tab-layout="top"]) .settings-stage :global(.settings-shell) {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
-  }
-
-  .rail-search {
-    display: flex;
-    justify-content: center;
-    margin-block: 8px 14px;
   }
 
   .sidebar-mode-body {

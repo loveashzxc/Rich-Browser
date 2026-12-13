@@ -16,6 +16,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   return mockBindings({
     pagePermissionCardHost: async () => {},
     tabsBootstrap: async () => {},
+    tabLayoutSet: async () => {},
     sidebarSetHidden: async () => {},
     sidebarPeek: async () => {},
     sidebarSetWidth: async () => {},
@@ -69,7 +70,9 @@ test("the column's document cannot scroll sideways in a column-wide view", async
   render(Shell);
   await settle();
   // Focused as the keyboard does: a click opens the launcher instead.
-  document.querySelector<HTMLInputElement>("aside input[data-zephium-address]")!.focus();
+  document
+    .querySelector<HTMLInputElement>("[data-top-chrome] input[data-zephium-address]")!
+    .focus();
   await settle();
 
   const root = document.scrollingElement!;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, type Snippet } from "svelte";
-  import { Alert02Icon, Settings05Icon } from "@hugeicons/core-free-icons";
+  import { Alert02Icon, ArrowDown01Icon } from "@hugeicons/core-free-icons";
   import Icon from "$shared/ui/Icon";
   import Disclosure from "$shared/ui/Disclosure";
 
@@ -55,7 +55,7 @@
   onopen={opened}
   onclose={closed}
 >
-  {#snippet trigger()}<Icon icon={warning ? Alert02Icon : Settings05Icon} size={15} />{/snippet}
+  {#snippet trigger()}<Icon icon={warning ? Alert02Icon : ArrowDown01Icon} size={15} />{/snippet}
   <div class="tray-body" data-tray-body tabindex="-1" bind:this={body}>
     {@render children(open)}
   </div>
@@ -88,7 +88,7 @@
 
   /* In the top-bar layout the field's row is the window's own band, always
      at hand; there is no column for the pointer to enter first. */
-  :global(.shell[data-tab-layout="top"] .utilities-trigger) {
+  :global([data-top-chrome] .utilities-trigger) {
     opacity: 1;
     transition-delay: 0ms;
   }

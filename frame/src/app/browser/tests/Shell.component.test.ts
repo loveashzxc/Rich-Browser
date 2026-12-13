@@ -1,7 +1,7 @@
 import "$styles/global.css";
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { page, userEvent } from "vitest/browser";
+import { page } from "vitest/browser";
 import { flushSync } from "svelte";
 import type { SidebarNodeView } from "$shared/ipc/bindings";
 import { emitNativeEvent } from "$shared/testing/native-events";
@@ -28,6 +28,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     },
     tabsBootstrap: async () => {},
     tabsActivate: native.activate,
+    tabLayoutSet: async () => {},
     sidebarSetHidden: async () => {},
   });
 });
@@ -110,7 +111,7 @@ test("Settings takes the whole column and returns to the same web tab", async ()
   expect(screen.container.querySelector(".settings-sidebar-navigation")).not.toBeNull();
   // Settings is the column's only content: no tab rail beside it.
   expect(screen.container.querySelector(`[data-zephium-tab-id="${tab.id}"]`)).toBeNull();
-  expect(screen.container.querySelector("aside")!.style.width).not.toBe("56px");
+  expect(screen.container.querySelector("aside")!.style.width).not.toBe("49px");
   emitNativeEvent("browserReturn", { ...items, projection_revision: revision(42) });
   expect(screen.container.querySelector('[data-zephium-surface="browse"]')).not.toBeNull();
   const tabRows = () => screen.container.querySelectorAll(`[data-zephium-tab-id="${tab.id}"]`);
@@ -138,24 +139,25 @@ test("Work keeps the column as the rail of tabs, and a tab chosen there opens ov
   });
   const screen = await render(Shell);
   const column = screen.container.querySelector("aside")!;
-  expect(screen.container.querySelector(".shelf")).not.toBeNull();
+  expect(column.querySelector(".shelf")).not.toBeNull();
 
   emitNativeEvent("uiCommand", "browser.work");
-  await expect.poll(() => column.style.width).toBe("56px");
+  await expect.poll(() => column.style.width).toBe("49px");
   await expect.poll(() => screen.container.querySelector("[data-work-stage-stub]")).not.toBeNull();
   // The account closes the rail, where Browse keeps its tools.
   await expect.element(screen.getByRole("button", { name: "Account" })).toBeVisible();
   await page.viewport(900, 640);
-  const rail = page.elementLocator(column);
-  await rail.screenshot({ path: "../../../../../target/work-shell/rail-work.png" });
-  await screen.getByRole("button", { name: "Work", exact: true }).click();
-  await expect.element(screen.getByRole("button", { name: "Browse", exact: true })).toBeVisible();
-  await new Promise((done) => setTimeout(done, 400));
-  await rail.screenshot({ path: "../../../../../target/work-shell/rail-work-open.png" });
-  await userEvent.keyboard("{Escape}");
+  const work = screen.getByRole("button", { name: "Work", exact: true });
+  await expect.element(work).toHaveAttribute("aria-pressed", "true");
+  await work.click();
+  await expect.poll(() => surface.currentPage()).toBeNull();
+  await expect.element(work).toHaveAttribute("aria-pressed", "false");
+  await work.click();
+  await expect.poll(() => surface.currentPage()).toBe("work");
+  await expect.poll(() => column.style.width).toBe("49px");
   // The same column, not a new one: the rail, its tabs, no tool case.
   expect(screen.container.querySelector("aside")).toBe(column);
-  expect(screen.container.querySelector(".shelf")).toBeNull();
+  await expect.poll(() => column.querySelector(".shelf")).toBeNull();
   const rowSelector = `[data-zephium-tab-id="${tab.id}"] button`;
   await expect.poll(() => screen.container.querySelector(rowSelector)).not.toBeNull();
   const row = screen.container.querySelector<HTMLElement>(rowSelector)!;
@@ -165,7 +167,7 @@ test("Work keeps the column as the rail of tabs, and a tab chosen there opens ov
   expect(surface.currentPage()).toBe("work");
 
   emitNativeEvent("uiCommand", "browser.return");
-  await expect.poll(() => screen.container.querySelector(".shelf")).not.toBeNull();
+  await expect.poll(() => column.querySelector(".shelf")).not.toBeNull();
   expect(screen.container.querySelector("aside")).toBe(column);
   await expect.poll(() => screen.container.querySelector(".account-trigger")).toBeNull();
 });
@@ -191,15 +193,21 @@ test("leaving Work or Settings gives back the column the window had", async () =
   const shown = () => ({
     width: column.style.width,
     resize: !!screen.container.querySelector('[aria-label="Resize sidebar"]'),
-    toggle: !!screen.container.querySelector('[aria-label="Toggle sidebar"]'),
-    modes: !!screen.container.querySelector('[aria-label="Switch between Browse and Work"]'),
+    toggle: !!screen.container.querySelector('[aria-label="Toggle Sidebar"]'),
+    modes: !!screen.container.querySelector('[data-top-chrome] [aria-label="Work"]'),
   });
   const browse = { width: expanded, resize: true, toggle: true, modes: true };
   expect(shown()).toEqual(browse);
+  const band = screen.container.querySelector("[data-top-chrome]")!;
+  expect(band.querySelectorAll("[data-zephium-address]")).toHaveLength(1);
+  expect(column.querySelector("[data-zephium-address]")).toBeNull();
+  expect(band.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    column.getBoundingClientRect().top,
+  );
 
   for (let round = 0; round < 2; round++) {
     emitNativeEvent("uiCommand", "browser.work");
-    await expect.poll(() => column.style.width).toBe("56px");
+    await expect.poll(() => column.style.width).toBe("49px");
     emitNativeEvent("uiCommand", "browser.return");
     await expect.poll(shown).toEqual(browse);
   }

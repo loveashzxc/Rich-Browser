@@ -150,9 +150,9 @@
     align-items: center;
     height: var(--row-sidebar);
     border-radius: var(--radius-row);
-    color: var(--color-label-secondary);
+    color: color-mix(in srgb, var(--color-text) 66%, transparent);
     font-size: var(--sidebar-row-text);
-    font-weight: var(--sidebar-row-weight);
+    font-weight: 400;
     letter-spacing: -0.005em;
     transition:
       background-color var(--motion-fast) var(--ease-out),
@@ -235,16 +235,13 @@
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
-    mask-image: var(--mask-fade-end);
+    text-overflow: ellipsis;
     transition: margin-inline-end var(--motion-fast) var(--ease-out);
-  }
-
-  .tab-label:dir(rtl) {
-    mask-image: var(--mask-fade-end-rtl);
   }
 
   /* While the close control shows, the title dissolves before it rather than
      running underneath it. */
+  .browse-tab[data-selected="true"]:has(.tab-close) .tab-label,
   .browse-tab:is(:hover, :focus-within) .tab-label,
   :global([data-close-buttons="always"]) .browse-tab:has(.tab-close) .tab-label {
     margin-inline-end: 22px;
@@ -287,6 +284,7 @@
     opacity: 1;
   }
 
+  .browse-tab[data-selected="true"] .tab-close,
   .browse-tab:hover .tab-close {
     opacity: 1;
   }
@@ -300,5 +298,17 @@
     .tab-label {
       mask-image: none;
     }
+  }
+  .browse-tab[data-selected="true"]::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 2px;
+    top: 50%;
+    translate: 0 -50%;
+    width: 2px;
+    height: 42%;
+    border-radius: 3px;
+    background: var(--color-key-soft);
+    pointer-events: none;
   }
 </style>
