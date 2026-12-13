@@ -281,6 +281,6 @@ test("the wide menu names its places, then the extra tools and the foot", async 
   expect(toolsSession.activePanel()).toBe("extensions");
   toolsSession.close();
   await tools.click();
-  await screen.getByRole("menuitem", { name: "Quit Zephium" }).click();
+  await screen.getByRole("menuitem", { name: "Quit Rich Browser" }).click();
   expect(native.closeWindow).toHaveBeenCalledOnce();
 });
