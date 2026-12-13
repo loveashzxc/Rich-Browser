@@ -151,7 +151,7 @@
   .settings-shell {
     height: 100%;
     min-width: 0;
-    background: color-mix(in srgb, var(--color-page) 85%, var(--color-surface));
+    background: var(--color-page);
     border-radius: 0;
     container-type: size;
   }
