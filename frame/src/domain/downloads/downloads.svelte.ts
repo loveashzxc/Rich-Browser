@@ -130,7 +130,8 @@ export class DownloadSession {
             !old ||
             entry.revision > old.revision ||
             (entry.revision === old.revision &&
-              entry.can_toggle_transfer !== old.can_toggle_transfer)
+              (entry.can_toggle_transfer !== old.can_toggle_transfer ||
+                entry.waiting !== old.waiting))
           )
             records.set(entry.id, entry);
         }

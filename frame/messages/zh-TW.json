@@ -1216,6 +1216,8 @@
   "launcher_capture": "將「{text}」加入待辦事項",
   "launcher_captured": "已將「{title}」加入待辦事項",
   "download_pending": "等待儲存",
+  "download_pending_site": "Waiting for the site to allow it",
+  "download_pending_destination": "Waiting to choose where to save it",
   "download_receiving": "下載中",
   "download_finalizing": "完成中",
   "download_completed": "已完成",

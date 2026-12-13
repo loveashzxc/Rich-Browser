@@ -1216,6 +1216,8 @@
   "launcher_capture": "将“{text}”添加到任务",
   "launcher_captured": "已将“{title}”添加到任务",
   "download_pending": "等待保存",
+  "download_pending_site": "Waiting for the site to allow it",
+  "download_pending_destination": "Waiting to choose where to save it",
   "download_receiving": "正在下载",
   "download_finalizing": "正在完成",
   "download_completed": "已完成",

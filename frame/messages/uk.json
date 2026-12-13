@@ -1216,6 +1216,8 @@
   "launcher_capture": "Додати «{text}» до завдань",
   "launcher_captured": "«{title}» додано до завдань",
   "download_pending": "Очікує на збереження",
+  "download_pending_site": "Waiting for the site to allow it",
+  "download_pending_destination": "Waiting to choose where to save it",
   "download_receiving": "Завантаження",
   "download_finalizing": "Завершення",
   "download_completed": "Завершено",

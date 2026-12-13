@@ -78,7 +78,11 @@
       case "receiving":
         return transferLine(current, rate) || m.download_receiving();
       case "pending":
-        return m.download_pending();
+        return current.waiting === "site_permission"
+          ? m.download_pending_site()
+          : current.waiting === "destination"
+            ? m.download_pending_destination()
+            : m.download_pending();
       case "cancelling":
         return m.download_cancelling();
       case "finalizing":

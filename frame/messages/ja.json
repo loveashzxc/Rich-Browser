@@ -1216,6 +1216,8 @@
   "launcher_capture": "「{text}」をタスクに追加",
   "launcher_captured": "「{title}」をタスクに追加しました",
   "download_pending": "保存を待っています",
+  "download_pending_site": "Waiting for the site to allow it",
+  "download_pending_destination": "Waiting to choose where to save it",
   "download_receiving": "ダウンロード中",
   "download_finalizing": "仕上げ中",
   "download_completed": "完了",

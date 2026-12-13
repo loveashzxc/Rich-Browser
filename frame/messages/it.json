@@ -1216,6 +1216,8 @@
   "launcher_capture": "Aggiungi “{text}” alle Attività",
   "launcher_captured": "“{title}” aggiunta alle Attività",
   "download_pending": "In attesa di salvataggio",
+  "download_pending_site": "Waiting for the site to allow it",
+  "download_pending_destination": "Waiting to choose where to save it",
   "download_receiving": "Download in corso",
   "download_finalizing": "Completamento",
   "download_completed": "Completato",

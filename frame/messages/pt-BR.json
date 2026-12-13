@@ -1216,6 +1216,8 @@
   "launcher_capture": "Adicionar “{text}” às Tarefas",
   "launcher_captured": "“{title}” adicionada às Tarefas",
   "download_pending": "Aguardando para salvar",
+  "download_pending_site": "Waiting for the site to allow it",
+  "download_pending_destination": "Waiting to choose where to save it",
   "download_receiving": "Baixando",
   "download_finalizing": "Finalizando",
   "download_completed": "Concluído",

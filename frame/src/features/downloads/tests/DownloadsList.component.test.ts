@@ -513,6 +513,34 @@ test("a download of a risky type asks before it is kept and can be deleted inste
   await screen.unmount();
 });
 
+test("a pending download names what it waits on, and its menu can cancel it", async () => {
+  const profile = "00000000000000000000000001";
+  serving(
+    { ...base, revision: "00000002", state: "pending", waiting: "site_permission" },
+    (call) =>
+      call.kind === "cancel" ? { ...base, revision: "00000003", state: "cancelled" } : null,
+  );
+  const screen = await render(DownloadsList, { profile });
+  await expect
+    .element(page.getByText("Waiting for the site to allow it", { exact: true }))
+    .toBeVisible();
+  await expect.element(page.getByText("Waiting to save", { exact: true })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Cancel", exact: true }).click();
+  expect(native.call).toHaveBeenCalledWith(profile, { kind: "cancel", id: base.id });
+  await screen.unmount();
+});
+
+test("a pending download waiting on the destination picker says so", async () => {
+  const profile = "00000000000000000000000001";
+  serving({ ...base, revision: "00000002", state: "pending", waiting: "destination" }, () => null);
+  const screen = await render(DownloadsList, { profile });
+  await expect
+    .element(page.getByText("Waiting to choose where to save it", { exact: true }))
+    .toBeVisible();
+  await screen.unmount();
+});
+
 test("a completed download's actions copy the verified path and forget separately", async () => {
   const profile = "00000000000000000000000001";
   const completed = { ...base, state: "completed" as const, received: "100" };

@@ -77,6 +77,20 @@ test("a file held for its type asks in the card, with the choice under the quest
     .not.toBeInTheDocument();
 });
 
+test("a pending download's card names the site wait and offers Cancel", async () => {
+  serving(
+    { ...entry, revision: "00000002", state: "pending", waiting: "site_permission" },
+    (call) =>
+      call.kind === "cancel" ? { ...entry, revision: "00000003", state: "cancelled" } : null,
+  );
+  await render(DownloadStatus, { props: { profile, onopen: () => {} } });
+  await expect
+    .element(page.getByText("Waiting for the site to allow it", { exact: true }))
+    .toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(native.call).toHaveBeenCalledWith(profile, { kind: "cancel", id: entry.id });
+});
+
 test("a download in flight offers Pause beside Cancel", async () => {
   serving(entry, (call) =>
     call.kind === "pause" ? { ...entry, revision: "00000002", state: "paused" } : null,

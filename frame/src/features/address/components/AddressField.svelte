@@ -25,6 +25,7 @@
   import * as find from "../lib/find.svelte";
   import { flushSync, untrack, type Snippet } from "svelte";
   import { duration, easing, reducedMotion } from "$shared/lib/motion";
+  import * as tabLayout from "$session/tab-layout.svelte";
   import { isComposing } from "$shared/lib/keyboard";
   import {
     addressSecurity,
@@ -327,6 +328,19 @@
         () => {},
       );
   });
+
+  // The card hangs below the field, over the page: on a real site the native
+  // content tile starts at the band's bottom edge, so without the panel cut
+  // the card would be painted under (and unreachable behind) the page. The
+  // site tray in this same field raises its panel the same way.
+  const requestPanelOwner = {};
+  let requestPanel: HTMLDivElement | undefined = $state();
+  $effect(() => {
+    if (pageRequest && !compact && requestPanel)
+      tabLayout.showPanel(requestPanelOwner, requestPanel);
+    else tabLayout.hidePanel(requestPanelOwner);
+    return () => tabLayout.hidePanel(requestPanelOwner);
+  });
 </script>
 
 <!--
@@ -545,9 +559,11 @@
       <Icon icon={Alert02Icon} size={14} />
     </p>
   {:else if pageRequest && RequestCard}
-    {#key `${tabs.activeId()}:${pageRequestSerial}:${JSON.stringify(pageRequest)}`}
-      <RequestCard tab={tabs.activeId()!} serial={pageRequestSerial} request={pageRequest} />
-    {/key}
+    <div bind:this={requestPanel}>
+      {#key `${tabs.activeId()}:${pageRequestSerial}:${JSON.stringify(pageRequest)}`}
+        <RequestCard tab={tabs.activeId()!} serial={pageRequestSerial} request={pageRequest} />
+      {/key}
+    </div>
   {/if}
 </form>
 

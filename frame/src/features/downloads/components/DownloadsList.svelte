@@ -148,6 +148,12 @@
       const rate = rates.observe(entry.id, Number(entry.received));
       return transferLine(entry, rate) || labels.receiving();
     }
+    if (entry.state === "pending")
+      return entry.waiting === "site_permission"
+        ? m.download_pending_site()
+        : entry.waiting === "destination"
+          ? m.download_pending_destination()
+          : labels.pending();
     if (entry.state === "paused" && !entry.error) return m.download_user_paused();
     if (entry.state === "held")
       return entry.insecure ? m.download_held_insecure_prompt() : m.download_held_prompt();

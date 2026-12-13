@@ -1216,6 +1216,8 @@
   "launcher_capture": "Ajouter « {text} » aux tâches",
   "launcher_captured": "« {title} » ajoutée aux tâches",
   "download_pending": "En attente d'enregistrement",
+  "download_pending_site": "Waiting for the site to allow it",
+  "download_pending_destination": "Waiting to choose where to save it",
   "download_receiving": "Téléchargement",
   "download_finalizing": "Finalisation",
   "download_completed": "Terminé",

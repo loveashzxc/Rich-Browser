@@ -1251,6 +1251,8 @@
   "launcher_capture": "Добавить «{text}» в Задачи",
   "launcher_captured": "«{title}» добавлено в Задачи",
   "download_pending": "Ожидает сохранения",
+  "download_pending_site": "Ожидает разрешения сайта",
+  "download_pending_destination": "Ожидает выбора места",
   "download_receiving": "Загрузка",
   "download_finalizing": "Завершение",
   "download_deleted_unsaved": "Файл удалён с диска, но изменение истории не сохранено.",

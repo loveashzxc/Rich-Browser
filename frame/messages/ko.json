@@ -1216,6 +1216,8 @@
   "launcher_capture": "“{text}” 할 일에 추가",
   "launcher_captured": "“{title}” 할 일에 추가됨",
   "download_pending": "저장 대기 중",
+  "download_pending_site": "Waiting for the site to allow it",
+  "download_pending_destination": "Waiting to choose where to save it",
   "download_receiving": "다운로드 중",
   "download_finalizing": "마무리 중",
   "download_completed": "완료됨",

@@ -1277,6 +1277,8 @@
   "launcher_capture": "Add “{text}” to Tasks",
   "launcher_captured": "Added “{title}” to Tasks",
   "download_pending": "Waiting to save",
+  "download_pending_site": "Waiting for the site to allow it",
+  "download_pending_destination": "Waiting to choose where to save it",
   "download_receiving": "Downloading",
   "download_finalizing": "Finishing",
   "download_deleted_unsaved": "The file was deleted from disk, but the history change could not be saved.",
