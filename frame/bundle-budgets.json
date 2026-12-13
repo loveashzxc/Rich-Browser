@@ -1,14 +1,14 @@
 {
   "onboarding": {
     "onboarding": {
-      "js": 248685,
+      "js": 248684,
       "css": 129971
     }
   },
   "browser-panel": {
     "browser": {
-      "js": 563638,
-      "css": 176950
+      "js": 564105,
+      "css": 176961
     },
     "lazy:app/browser/WorkWorkspace.svelte": {
       "js": 43362,
@@ -43,7 +43,7 @@
       "css": 6127
     },
     "lazy:features/downloads/components/DownloadsList.svelte": {
-      "js": 20242,
+      "js": 20368,
       "css": 5980
     },
     "lazy:features/history/components/HistoryPage.svelte": {
@@ -123,7 +123,7 @@
       "css": 2176
     },
     "lazy:features/settings/components/appearance/AppearanceEditor.svelte": {
-      "js": 14100,
+      "js": 14129,
       "css": 5288
     },
     "lazy:features/settings/components/appearance/ColorPicker.svelte": {
@@ -147,7 +147,7 @@
       "css": 4109
     },
     "lazy:features/settings/components/sections/AppearancePage.svelte": {
-      "js": 39163,
+      "js": 39192,
       "css": 16655
     },
     "lazy:features/settings/components/sections/ConnectionsPage.svelte": {
