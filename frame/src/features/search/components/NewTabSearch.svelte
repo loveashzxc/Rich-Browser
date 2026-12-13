@@ -6,8 +6,10 @@
     ArrowDown01Icon,
     ArrowRight01Icon,
     Cancel01Icon,
+    FlashIcon,
     Globe02Icon,
     HistoryIcon,
+    Settings02Icon,
     SidebarLeftIcon,
   } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
@@ -16,9 +18,12 @@
   import Icon from "$shared/ui/Icon";
   import type { MenuEntry } from "$shared/ui/Menu";
   import ResultList from "./ResultList.svelte";
-  import EngineMenu from "./EngineMenu.svelte";
   import { createSearchSurface, type SearchScope } from "../lib/search-surface.svelte";
   import { parkCaret } from "$shared/lib/parked-caret";
+  import { preferences } from "$domain/preferences";
+  import { favicons } from "$domain/favicons";
+  import { engineMarkUrl } from "$shared/ui/EngineMark";
+  import { shortcutFor, shortcutKeyword, withShortcut } from "$shared/lib/search-shortcuts";
 
   let {
     tabId,
@@ -67,32 +72,107 @@
       });
     if (opening) void scopeLoading.then(() => (scopeOpen = true));
   }
+  // One dropdown under the R: the portal's area first, then the engine a web
+  // query goes to (and the site shortcuts beside it). The approved portal
+  // carries no second mark beside the R; the choice stays reachable here.
+  const ENGINES = ["google", "duckduckgo", "bing", "brave"];
+  let shortcuts = $derived(preferences.searchShortcuts());
+  let engine = $derived(preferences.value("search.engine"));
+  let named = $derived(shortcutFor(surface.query, shortcuts));
+  const markOf = (home: string) => favicons.forPage(home);
   const scopeEntries = $derived<MenuEntry[]>([
     {
       kind: "item",
-      id: "web",
+      id: "scope:web",
       label: scopeLabels.web(),
       icon: Globe02Icon,
       checked: scope === "web",
     },
     {
       kind: "item",
-      id: "tabs",
+      id: "scope:tabs",
       label: scopeLabels.tabs(),
       icon: SidebarLeftIcon,
       checked: scope === "tabs",
     },
     {
       kind: "item",
-      id: "history",
+      id: "scope:history",
       label: scopeLabels.history(),
       icon: HistoryIcon,
       checked: scope === "history",
     },
+    { kind: "separator" },
+    { kind: "heading", label: m.search_menu_engines() },
+    ...shortcuts
+      .filter((entry) => ENGINES.includes(entry.id))
+      .map((entry): MenuEntry => ({
+        kind: "item",
+        id: `engine:${entry.id}`,
+        label: entry.name,
+        icon: Globe02Icon,
+        image: engineMarkUrl(entry.id),
+        checked: entry.id === engine,
+      })),
+    ...(shortcuts.some((entry) => entry.enabled && !ENGINES.includes(entry.id))
+      ? [
+          {
+            kind: "submenu" as const,
+            label: m.search_menu_shortcuts(),
+            icon: FlashIcon,
+            entries: shortcuts
+              .filter((entry) => entry.enabled && !ENGINES.includes(entry.id))
+              .map((entry): MenuEntry => ({
+                kind: "item",
+                id: `shortcut:${entry.id}`,
+                label: entry.name,
+                icon: Globe02Icon,
+                image: engineMarkUrl(entry.id),
+                site: {
+                  image: markOf(entry.home_url)?.image ?? null,
+                  tone: markOf(entry.home_url)?.tone,
+                },
+                hint: shortcutKeyword(entry),
+              })),
+          },
+        ]
+      : []),
+    ...(onsettings
+      ? [
+          {
+            kind: "item" as const,
+            id: "settings",
+            label: m.search_menu_edit(),
+            icon: Settings02Icon,
+          },
+        ]
+      : []),
   ]);
   function pickScope(id: string) {
     scope = id as SearchScope;
     input?.focus();
+  }
+  function pickMenu(id: string) {
+    if (id.startsWith("scope:")) {
+      pickScope(id.slice("scope:".length));
+      return;
+    }
+    if (id === "settings") {
+      onsettings?.();
+      return;
+    }
+    const [kind, value] = id.split(/:(.*)/su) as [string, string];
+    if (kind === "engine") {
+      void preferences.set("search.engine", value);
+      picked(
+        named && ENGINES.includes(named.id)
+          ? withShortcut(surface.query, "", shortcuts).trim()
+          : null,
+      );
+      return;
+    }
+    const entry = shortcuts.find((item) => item.id === value);
+    if (entry) picked(withShortcut(surface.query, shortcutKeyword(entry), shortcuts));
   }
 
   let input = $state<HTMLInputElement>();
@@ -107,9 +187,6 @@
   let available = $state(420);
 
   let active = $derived(surface.query.trim().length > 0);
-  let focused = $state(false);
-  // A parked caret stands in for the focus, so the field keeps its awake look.
-  let parked = $state(false);
 
   function picked(next: string | null) {
     if (next !== null) surface.changed(next);
@@ -187,7 +264,7 @@
     measure();
     window.addEventListener("resize", measure);
     const stop = surface.mount();
-    const unpark = input ? parkCaret(input, (value) => (parked = value)) : () => {};
+    const unpark = input ? parkCaret(input, () => {}) : () => {};
     return () => {
       window.removeEventListener("resize", measure);
       unpark();
@@ -254,11 +331,9 @@
         style: surface.query ? "padding-inline-end: 40px" : undefined,
         onkeydown: keydown,
         onfocus: () => {
-          focused = true;
           measure();
           surface.focused();
         },
-        onblur: () => (focused = false),
         oncompositionstart: surface.compositionStart,
         oncompositionend: (event) => surface.compositionEnd(event.currentTarget.value),
       }}
@@ -268,8 +343,9 @@
               label={scopeLabels[scope]()}
               entries={scopeEntries}
               triggerClass="scope-btn"
+              contentClass="portal-menu"
               returnFocus={() => false}
-              onselect={pickScope}
+              onselect={pickMenu}
               bind:open={scopeOpen}
               trigger={scopeTrigger}
             />{:else}<button
@@ -280,13 +356,7 @@
               onpointerenter={() => loadScopeMenu()}
               onfocus={() => loadScopeMenu()}
               onclick={() => loadScopeMenu(true)}>{@render scopeTrigger()}</button
-            >{/if}<EngineMenu
-            query={surface.query}
-            awake={focused || parked || active}
-            {loadMenu}
-            {onsettings}
-            onpick={picked}
-          /><span class="divider" aria-hidden="true"></span>
+            >{/if}<span class="divider" aria-hidden="true"></span>
         </span>{/snippet}
     </SearchField>
     {#if surface.query}
@@ -478,8 +548,15 @@
     scale: 0.95;
   }
 
-  .submit:hover,
-  .dock .bar:focus-within .submit {
+  /* The combined scope/engine menu, capped like the sheet below it. */
+  :global(.portal-menu) {
+    max-block-size: min(420px, var(--bits-dropdown-menu-content-available-height, 420px));
+  }
+
+  /* Accent only once there is something to send: an empty field keeps the
+     neutral fill even while focused, as the approved portal shows. */
+  .dock[data-active="true"] .submit,
+  .dock[data-active="true"] .submit:hover {
     background: var(--color-accent);
     color: var(--color-on-accent);
   }

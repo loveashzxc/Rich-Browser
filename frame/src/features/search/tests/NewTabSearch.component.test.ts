@@ -445,20 +445,37 @@ test("shortcut activation and empty Backspace update the accessible field immedi
   expect(screen.container.querySelector("[data-shortcut]")).toBeNull();
 });
 
-test("the field's mark is the engine while it has the focus, and the site a query names", async () => {
+test("no separate engine mark stands beside the R, and the empty submit stays neutral", async () => {
   await preferences.init();
   const screen = await mount({ tabId: "tab" });
-  const mark = () => screen.container.querySelector("[data-mark]")?.getAttribute("data-mark");
   const field = screen.getByRole("combobox");
-  await vi.waitFor(() => expect(mark()).toBe("duckduckgo"));
-  (field.element() as HTMLInputElement).blur();
-  await vi.waitFor(() => expect(mark()).toBe("search"));
-  await userEvent.fill(field, "yt ");
-  await vi.waitFor(() => expect(mark()).toBe("youtube"));
-  await userEvent.fill(field, "cats !yt");
-  await vi.waitFor(() => expect(mark()).toBe("youtube"));
+  // The approved portal: R and its one dropdown only — no engine icon beside it.
+  expect(screen.container.querySelector("[data-mark]")).toBeNull();
+  expect(screen.container.querySelector(".engine")).toBeNull();
+  expect(screen.container.querySelector(".search-r")).not.toBeNull();
+  expect((field.element() as HTMLInputElement).placeholder).toBe("Search or enter an address");
+
+  const submit = screen.container.querySelector<HTMLElement>(".submit")!;
+  const neutral = getComputedStyle(submit).backgroundColor;
   await userEvent.fill(field, "cats");
-  await vi.waitFor(() => expect(mark()).toBe("duckduckgo"));
+  await vi.waitFor(() => expect(getComputedStyle(submit).backgroundColor).not.toBe(neutral));
+  await userEvent.fill(field, "");
+  await vi.waitFor(() => expect(getComputedStyle(submit).backgroundColor).toBe(neutral));
+});
+
+test("the selected suggestion sits 6px inside the sheet with the sheet's row radius", async () => {
+  const screen = await mount({ tabId: "tab" });
+  await screen.getByRole("combobox").fill("rust");
+  await reply("rust", [search("rust"), tab("Rust docs")]);
+  await expect.element(screen.getByRole("option", { name: /Rust docs/u })).toBeVisible();
+  const sheet = screen.container.querySelector<HTMLElement>(".sheet")!;
+  const glide = screen.container.querySelector<HTMLElement>(".glide")!;
+  expect(glide).not.toBeNull();
+  expect(getComputedStyle(glide).borderRadius).toBe("13px");
+  const sheetRect = sheet.getBoundingClientRect();
+  const glideRect = glide.getBoundingClientRect();
+  expect(Math.round(glideRect.left - sheetRect.left)).toBe(6);
+  expect(Math.round(sheetRect.width - glideRect.width)).toBe(12);
 });
 
 test("the scope button narrows the suggestions to the chosen area", async () => {
@@ -492,17 +509,17 @@ test("the scope button narrows the suggestions to the chosen area", async () => 
   });
 });
 
-test("the engine menu puts a shortcut's keyword in front of the query", async () => {
+test("the one portal dropdown carries the engines and puts a shortcut's keyword in front", async () => {
   await preferences.init();
   const screen = await mount({ tabId: "tab" });
   const field = screen.getByRole("combobox");
   await userEvent.fill(field, "cats");
-  await screen.getByRole("button", { name: "Search engine and shortcuts" }).click();
+  await screen.getByRole("button", { name: "Search", exact: true }).click();
   await expect.element(page.getByRole("menuitemcheckbox", { name: "DuckDuckGo" })).toBeVisible();
+  await expect.element(page.getByRole("menuitemcheckbox", { name: "Tabs" })).toBeVisible();
   // The shortcuts open beside the engines.
   await page.getByRole("menuitem", { name: "Shortcuts" }).click();
   await page.getByRole("menuitem", { name: /YouTube/u }).click();
   await expect.element(field).toHaveValue("!yt cats");
   await vi.waitFor(() => expect(document.activeElement).toBe(field.element()));
-  expect(screen.container.querySelector("[data-mark]")?.getAttribute("data-mark")).toBe("youtube");
 });

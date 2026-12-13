@@ -133,7 +133,8 @@
     user-select: none;
   }
 
-  .launcher {
+  .launcher,
+  .suggest {
     position: relative;
   }
 
@@ -161,6 +162,7 @@
      sheet, in both themes. */
   :global(:root) .suggest .glide {
     background: color-mix(in srgb, var(--color-key-soft) 12%, transparent);
+    border-radius: var(--radius-suggest-row);
   }
 
   div[role="group"]:first-child .heading {

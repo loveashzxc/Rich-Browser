@@ -277,10 +277,14 @@
     fill: color-mix(in srgb, currentcolor 88%, var(--letter-fold-ink));
   }
 
+  /* The caption takes the reference body leading (13px/1.4): 29.4px at this
+     size, not the product's own 1.5, so its box — and the block's centre —
+     follows the computed Folio measure. */
   .identity span {
     font-size: 21px;
     font-weight: 600;
     letter-spacing: -0.035em;
+    line-height: 1.4;
     color: var(--newtab-caption);
     transition: color 0.18s ease;
   }
