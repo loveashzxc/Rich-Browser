@@ -3,7 +3,6 @@
   import * as m from "$shared/i18n/messages";
   import type { Snippet } from "svelte";
   import { IS_WINDOWS } from "$shared/platform";
-  import { isComposing } from "$shared/lib/keyboard";
   import * as motion from "$session/motion.svelte";
   import { surface as browserPage } from "$domain/surface";
   import { tabs } from "$domain/tabs";
@@ -29,7 +28,6 @@
 
   let {
     settingsNavigation,
-    toolPanel,
     browserBody,
     dock,
     bandNavigation = false,
@@ -37,7 +35,6 @@
     cardOut = false,
   }: {
     settingsNavigation: Snippet;
-    toolPanel: Snippet<[tools.ToolKind]>;
     browserBody: Snippet<[boolean, boolean]>;
     dock: Snippet<[boolean]>;
     /** The horizontal layout: the column is never in the window's flow, and
@@ -67,51 +64,15 @@
       settledInWork = work;
     });
   });
-  // A tool stands in a panel beside the rail, which keeps the spaces, the
-  // current tab, the way to all the others and the kept sites. Settings takes
-  // the whole column for its sections.
-  let tool = $derived(inWork ? null : tools.activeTool());
+  // Tools float over the page from the shell's host now; the column keeps
+  // only its tabs (and Settings' sections while navigating). A tool asked
+  // for in Work still closes here and opens over the canvas instead.
   let navigating = $derived(settings);
-  let paneled = $derived(settings || tool !== null);
-  // Escape leaves a field typed in first, then the tool; whatever is open
-  // inside the tool (a menu, a sheet) takes it before either.
-  function escape(event: KeyboardEvent) {
-    // In the top-bar layout the shell owns Escape for the card as a whole.
-    if (topBar) return;
-    if (
-      event.key !== "Escape" ||
-      event.defaultPrevented ||
-      isComposing(event) ||
-      fullColumnShown() ||
-      tool === null
-    )
-      return;
-    if (
-      !aside ||
-      aside.querySelector(
-        '.sidebar-tool-panel [data-open="true"], .ui-disclosure-panel[data-open="true"]',
-      )
-    )
-      return;
-    const active = document.activeElement;
-    if (
-      active instanceof HTMLElement &&
-      aside.contains(active) &&
-      (active.isContentEditable ||
-        active instanceof HTMLInputElement ||
-        active instanceof HTMLTextAreaElement)
-    ) {
-      event.preventDefault();
-      active.blur();
-      return;
-    }
-    event.preventDefault();
-    tools.close();
-  }
-  // A tool in full keeps the column as Work does, as the rail beside it;
+  let paneled = $derived(settings);
+  // A tool page in full keeps the column as Work does, as the rail beside it;
   // put away, the column stays put away.
   let railed = $derived(!fullColumnShown() && (inWork || (browserPage.toolPage() && !isHidden())));
-  let compact = $derived(!fullColumnShown() && (railed || tool !== null || isCompact()));
+  let compact = $derived(!fullColumnShown() && (railed || isCompact()));
   // Work's rail and Settings' sections want the column in view; a tool opened
   // while the column is put away comes out on the card instead.
   $effect(() => {
@@ -347,7 +308,7 @@
     const openPanel = !!aside.querySelector(
       '.ui-disclosure-panel[data-open="true"], .capture[data-open="true"]',
     );
-    return focused || openPanel || toolWaiting;
+    return focused || openPanel;
   };
   function release() {
     clearTimeout(linger);
@@ -394,21 +355,6 @@
     };
     window.addEventListener("zephium:sidebar-edge", edge);
     return () => window.removeEventListener("zephium:sidebar-edge", edge);
-  });
-  // A tool opened while the column is put away comes out on the card, and
-  // from then on the card keeps its own rules: it stays while the pointer is
-  // on it or something in it is being typed in, and goes when they leave.
-  // Opened from the keyboard, it waits for the pointer's first visit.
-  let toolWaiting = false;
-  $effect(() => {
-    if (topBar) return;
-    const open = tool !== null;
-    if (!away) return;
-    untrack(() => {
-      toolWaiting = open && !pointerIn;
-      if (open) peek();
-      else if ((peeking || chromeRaised) && !pointerIn && !atEdge) release();
-    });
   });
   $effect(() => {
     if (topBar) return;
@@ -541,7 +487,6 @@
   let pointerIn = $state(false);
   function entered() {
     pointerIn = true;
-    toolWaiting = false;
     // The top-bar card is the shell's to show and hide; the pointer only
     // tells the column beneath it whether to reveal what waits for it.
     if (topBar) return;
@@ -588,8 +533,6 @@
   }
 </script>
 
-<svelte:window onkeydown={escape} />
-
 <aside
   bind:this={aside}
   data-hidden={away || undefined}
@@ -628,15 +571,11 @@
   }}
   class="browser-sidebar relative flex shrink-0 flex-col text-text select-none"
 >
-  {#if !navigating && !railed && tool === null}<SidebarResizeHandle
-      {width}
-      disabled={reshaping}
-    />{/if}
-  <!-- Settings runs the column's full height under the lights' row. A tool
-       keeps the window's row across the rail and its panel. -->
+  {#if !navigating && !railed}<SidebarResizeHandle {width} disabled={reshaping} />{/if}
+  <!-- Settings runs the column's full height under the lights' row. -->
   {#if !settings && !topBar && !bandNavigation}<SidebarHeader
       compact={headerCompact}
-      launcher={tool !== null && !fullColumnShown()}
+      launcher={false}
       ontoggle={toggleShape}
       pageControls={!railed}
       search={!railed || inWork}
@@ -652,21 +591,10 @@
           {@render settingsNavigation()}
         </div>
       </div>
-    {:else}{#key compact}<div
-          class="sidebar-browser-column"
-          class:sidebar-tool-rail={tool !== null && !fullColumnShown()}
-        >
+    {:else}{#key compact}<div class="sidebar-browser-column">
           {@render browserBody(compact, (!hidden && !away) || (away && peeking))}
           {@render dock(compact)}
-        </div>{/key}
-      {#if tool !== null}{#key tool}<div
-            class="sidebar-tool-host sidebar-tool-panel"
-            data-sheet={tool}
-            hidden={fullColumnShown()}
-            inert={fullColumnShown()}
-          >
-            {@render toolPanel(tool)}
-          </div>{/key}{/if}{/if}
+        </div>{/key}{/if}
   </div>
 </aside>
 

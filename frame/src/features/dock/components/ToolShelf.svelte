@@ -2,14 +2,18 @@
   import * as m from "$shared/i18n/messages";
   import { onMount } from "svelte";
   import {
+    Cancel01Icon,
+    FlashIcon,
     HelpCircleIcon,
     IncognitoIcon,
     Logout01Icon,
     PuzzleIcon,
     Settings02Icon,
     SidebarLeftIcon,
+    UserCircleIcon,
     UserIcon,
   } from "@hugeicons/core-free-icons";
+  import { modeLabel } from "$shared/lib/performance-modes";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { commands } from "$shared/ipc/bindings";
   import * as tools from "$session/tools.svelte";
@@ -41,8 +45,8 @@
      *  rail's glyph stack: profile, the kept places, the extra tools, then
      *  help, settings and quit. The column and rail keep the stack. */
     menu?: boolean;
-    /** Opens the tab list card, where the band asks for the tabs by name. */
-    ontabs?: () => void;
+    /** Opens the open-tabs panel, anchored to the profile case. */
+    ontabs?: (anchor?: HTMLElement | null) => void;
     /** Told while the stack hangs from a band too shallow to hold it, with
      *  the panel to cut over the page while it hangs from the band. */
     onPanelOpen?: (panel: HTMLElement | null) => void;
@@ -74,13 +78,26 @@
   const menuMain: ToolKind[] = ["bookmarks", "history", "downloads"];
   /** Who is signed in, under the profile's name in the wide menu. */
   const status = $derived(
-    foot.signedIn ? (foot.email ?? foot.plan ?? "") : foot.available ? m.menu_sign_in() : "",
+    foot.signedIn
+      ? (foot.email ?? foot.plan ?? "")
+      : foot.available
+        ? m.menu_sign_in()
+        : m.settings_local_profile(),
   );
   const quit = () => void getCurrentWindow().close();
-  function pick(kind: ToolKind) {
+  const caseButton = (from: Element) =>
+    from.closest(".ui-disclosure")?.querySelector<HTMLElement>(":scope > button") ?? null;
+  function pick(kind: ToolKind, event?: MouseEvent) {
+    const anchor = event ? caseButton(event.currentTarget as Element) : null;
     if (tools.activeTool() === kind) tools.close();
-    else tools.open(kind);
+    else tools.open(kind, anchor);
   }
+  function closeStack(event: MouseEvent) {
+    const trigger = caseButton(event.currentTarget as Element);
+    trigger?.click();
+    trigger?.focus({ preventScroll: true });
+  }
+  let currentMode = $derived(modeLabel(preferences.value("performance.memory")));
   // Each row says its key, so the menu teaches the way past itself.
   function keysFor(command: string) {
     const accelerator = keymap.all().find((entry) => entry.id === command)?.accelerator;
@@ -102,7 +119,7 @@
   label: string,
   keys: string | null,
   step: number,
-  onclick: () => void,
+  onclick: (event: MouseEvent) => void,
   current = false,
 )}
   <button
@@ -159,6 +176,13 @@
           size={compact ? 16 : 17}
           strokeWidth={1.7}
         />{/if}{#if compact}<NoticePip />{/if}{/snippet}
+    {#if menu}<div class="shelf-panel-head">
+        <span class="shelf-panel-icon"><Icon icon={UserCircleIcon} size={20} /></span><b
+          >{m.import_profile()}</b
+        ><button type="button" class="shelf-close" aria-label={m.tool_close()} onclick={closeStack}
+          ><Icon icon={Cancel01Icon} size={16} /></button
+        >
+      </div>{/if}
     <div class="shelf-head" role="presentation" style:--step={headStep}>
       <button
         type="button"
@@ -201,23 +225,23 @@
         </div>{/if}
     </div>
     {#if menu}
-      <div class="shelf-rule" role="separator"></div>
-      {@render row(SidebarLeftIcon, m.open_tabs(), null, 7 + shelf.length, () => ontabs?.())}
+      {@render row(SidebarLeftIcon, m.open_tabs(), null, 9, (event) =>
+        ontabs?.(caseButton(event.currentTarget as Element)),
+      )}
       {#each menuMain as kind, index (kind)}
         {@const view = toolPresentation(kind)}
         {@render row(
           view.icon,
           view.label(),
           keysFor(`tool.${kind}`),
-          6 + shelf.length - index,
-          () => pick(kind),
+          8 - index,
+          (event) => pick(kind, event),
           tools.activeTool() === kind,
         )}
       {/each}
-      {@render row(PuzzleIcon, m.section_extensions(), null, 3 + shelf.length, () =>
-        run("extensions.manage"),
+      {@render row(PuzzleIcon, m.section_extensions(), null, 5, (event) =>
+        tools.open("extensions", caseButton(event.currentTarget as Element)),
       )}
-      <div class="shelf-rule" role="separator"></div>
       <div class="shelf-heading" role="presentation">{m.menu_more_tools()}</div>
       {#each shelf as kind, index (kind)}
         {@const view = toolPresentation(kind)}
@@ -225,13 +249,15 @@
           view.icon,
           view.label(),
           keysFor(`tool.${kind}`),
-          3 + shelf.length - 1 - index,
-          () => pick(kind),
+          4 - index,
+          (event) => pick(kind, event),
           tools.activeTool() === kind,
         )}
       {/each}
       <div class="shelf-rule" role="separator"></div>
-      {@render row(HelpCircleIcon, m.native_help(), null, 2, () => run("settings.about"))}
+      {@render row(FlashIcon, m.section_performance(), currentMode, 2, (event) =>
+        tools.open("performance", caseButton(event.currentTarget as Element)),
+      )}
       {@render row(
         Settings02Icon,
         m.command_browser_settings(),
@@ -239,6 +265,8 @@
         1,
         () => run("browser.settings"),
       )}
+      <div class="shelf-rule" role="separator"></div>
+      {@render row(HelpCircleIcon, m.native_help(), null, 0, () => run("settings.about"))}
       {@render row(Logout01Icon, m.menu_quit(), null, 0, quit)}
     {:else}
       {#each groups as group, at (at)}
@@ -251,7 +279,7 @@
             view.label(),
             keysFor(`tool.${kind}`),
             toolRows - before - index,
-            () => pick(kind),
+            (event) => pick(kind, event),
             tools.activeTool() === kind,
           )}
         {/each}
@@ -384,7 +412,80 @@
     bottom: auto;
     inset-inline: auto 0;
     transform-origin: top right;
-    width: min(300px, calc(100vw - 16px));
+    width: min(310px, calc(100vw - 18px));
+    padding: calc(4px + var(--g));
+    border-radius: var(--radius-aside);
+  }
+
+  /* The approved profile panel's heading and person rows. */
+  .shelf-panel-head {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-height: calc(var(--u) + 7px);
+    padding: 0 0 7px 9px;
+    user-select: none;
+  }
+
+  .shelf-panel-head b {
+    flex: 1;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+
+  .shelf-panel-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    color: var(--color-accent);
+  }
+
+  .shelf-close {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--u);
+    height: var(--u);
+    min-width: var(--u);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-text);
+    cursor: default;
+    outline: none;
+    transition:
+      background-color var(--motion-instant) var(--ease-smooth),
+      scale var(--motion-fast) var(--ease-smooth);
+  }
+
+  .shelf-close:hover {
+    background: var(--color-fill-hover);
+  }
+
+  .shelf-close:active {
+    scale: 0.95;
+  }
+
+  .shelf-close:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
+  }
+
+  :global(.shell[data-tab-layout="top"]) .shelf :global(.shelf-me) {
+    margin: 0 5px 5px;
+    padding: 8px 3px 12px;
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    border-radius: 0;
+  }
+
+  :global(.shell[data-tab-layout="top"]) .shelf :global(.shelf-item) {
+    min-height: var(--u);
+    padding: var(--g) 10px;
+    gap: 11px;
+    border-radius: var(--radius-control);
   }
 
   :global(.shell[data-tab-layout="top"]) .shelf :global(.shelf-stack:not([data-open="true"])) {
@@ -447,9 +548,12 @@
   }
 
   .shelf-heading {
-    padding: 6px var(--menu-item-inset) 2px;
-    font-size: var(--text-label);
-    color: var(--color-faint);
+    margin: 6px 9px 3px;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-border);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-muted);
   }
 
   .shelf-chips {
@@ -574,7 +678,7 @@
 
   .shelf-rule {
     height: 1px;
-    margin: 4px var(--menu-item-inset);
+    margin: 6px 9px 3px;
     background: var(--color-border);
   }
 
@@ -654,6 +758,7 @@
   :global(:root[data-reduce-motion="true"]) .shelf :global(.shelf-stack) {
     transition-delay: 0s;
   }
+
   .band-initial {
     display: grid;
     place-items: center;
@@ -665,6 +770,7 @@
     font-size: 13px;
     font-weight: 500;
   }
+
   :global([data-top-chrome]) .shelf[data-compact="true"] :global(.case) {
     width: 28px;
     height: 28px;

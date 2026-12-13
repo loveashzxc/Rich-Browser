@@ -22,7 +22,12 @@ const native = vi.hoisted(() => ({
 }));
 
 vi.mock("../WorkWorkspace.svelte", async () => await import("./StageStub.svelte"));
-vi.mock("$features/tools", () => ({ loadToolSlot: () => import("./SplitToolStub.svelte") }));
+vi.mock("$features/tools", () => ({
+  loadToolSlot: () => import("./SplitToolStub.svelte"),
+  loadOpenTabsPanel: () => import("./SplitToolStub.svelte"),
+  loadExtensionsPanel: () => import("./SplitToolStub.svelte"),
+  loadPerformancePanel: () => import("./SplitToolStub.svelte"),
+}));
 vi.mock("$features/notes", () => ({ loadNotesPage: () => import("./StageStub.svelte") }));
 vi.mock("$shared/lib/motion", async (original) => ({
   ...(await original<typeof import("$shared/lib/motion")>()),
@@ -42,6 +47,8 @@ vi.mock("$shared/ipc/bindings", async () => {
     sidebarPeek: async () => {},
     sidebarResize: async () => false,
     sidebarResizeGuide: async () => true,
+    tabLayoutSet: async () => {},
+    panelOverlaySet: async () => {},
   });
 });
 
@@ -218,10 +225,11 @@ test("Escape restores the mounted tool, its draft and the invoking control", asy
   const input = draft.element() as HTMLInputElement;
   input.value = "Unfinished note";
   input.focus();
-  const panel = input.closest<HTMLElement>(".sidebar-tool-panel")!;
+  const panel = input.closest<HTMLElement>(".folio-panel")!;
   await choose(screen);
-  expect(panel.hidden).toBe(true);
-  expect(panel.inert).toBe(true);
+  // The floating panel stays mounted over the chooser, draft intact.
+  expect(panel.hidden).toBe(false);
+  expect(panel.inert).toBe(false);
   expect(input.isConnected).toBe(true);
   expect(tools.activeTool()).toBe("notes");
   expect(screen.container.querySelector("aside")!.style.width).toBe(`${sidebar.expanded()}px`);
@@ -249,9 +257,8 @@ test("Escape restores the mounted tool, its draft and the invoking control", asy
   expect(input.value).toBe("Unfinished note");
   expect(panel.inert).toBe(false);
   expect(tools.activeTool()).toBe("notes");
-  expect(screen.container.querySelector("aside")!.style.width).toBe(
-    `${sidebar.compactWidth() + sidebar.PANEL_GAP + 336}px`,
-  );
+  // The column returns to its own shape; the panel never owned its width.
+  expect(screen.container.querySelector("aside")!.style.width).toBe(`${sidebar.expanded()}px`);
   await expect.poll(() => document.activeElement).toBe(input);
   expect(native.split).not.toHaveBeenCalled();
 });

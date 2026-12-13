@@ -110,17 +110,15 @@ test.skipIf(IS_WINDOWS).each(["pointer exit", "blur"])(
   },
 );
 
-test("a tool on the card stays while the pointer is on it and leaves with it", async () => {
+test("a tool floats outside the column: it neither mounts here nor brings the card out", async () => {
   const aside = await peek();
-  tools.open("notes");
-  await vi.advanceTimersByTimeAsync(1000);
-  expect(aside.dataset.peek).toBe("true");
-  aside.dispatchEvent(new PointerEvent("pointerenter"));
-  await vi.advanceTimersByTimeAsync(1000);
-  expect(aside.dataset.peek).toBe("true");
   await leave(aside);
   expect(aside.dataset.peek).toBeUndefined();
+  tools.open("notes");
+  await vi.advanceTimersByTimeAsync(1000);
   expect(tools.activeTool()).toBe("notes");
+  expect(aside.dataset.peek).toBeUndefined();
+  expect(aside.querySelector(".sidebar-tool-panel")).toBeNull();
 });
 
 test.each(["ui-disclosure-panel", "capture"])("an open %s holds the card", async (panel) => {
@@ -211,6 +209,7 @@ test.skipIf(IS_WINDOWS)("macOS hidden card resizes live without a native guide",
   const aside = await peek();
   const handle = aside.querySelector<HTMLElement>('[aria-label="Resize sidebar"]')!;
   vi.spyOn(handle, "setPointerCapture").mockImplementation(() => {});
+  const startWidth = Number.parseInt(aside.style.width, 10);
   handle.dispatchEvent(
     new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 240, pointerId: 1 }),
   );
@@ -218,7 +217,7 @@ test.skipIf(IS_WINDOWS)("macOS hidden card resizes live without a native guide",
     new PointerEvent("pointermove", { bubbles: true, clientX: 340, pointerId: 1 }),
   );
   await tick();
-  expect(aside.style.width).toBe("340px");
+  expect(aside.style.width).toBe(`${startWidth + 100}px`);
   expect(sidebar.sidebarResizeActive()).toBe(true);
   await leave(aside);
   expect(aside.dataset.peek).toBe("true");
@@ -236,22 +235,18 @@ test.skipIf(IS_WINDOWS)("macOS hidden card resizes live without a native guide",
   expect(native.set).toHaveBeenCalledWith("sidebar.width", "180");
 });
 
-test("Escape closes an open tool, after first leaving a field typed in", async () => {
+test("Escape in the column is the floating host's business, not the sidebar's", async () => {
   await sidebar.init();
   const screen = await render(SidebarHost);
-  const aside = document.querySelector<HTMLElement>(".browser-sidebar")!;
   tools.open("notes");
-  await expect.element(screen.getByRole("textbox", { name: "Tool field" })).toBeVisible();
-  const field = aside.querySelector<HTMLInputElement>('input[aria-label="Tool field"]')!;
+  const field = screen
+    .getByRole("textbox", { name: "Sidebar field" })
+    .element() as HTMLInputElement;
   field.focus();
-  field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 229, bubbles: true }));
-  expect(document.activeElement).toBe(field);
   await userEvent.keyboard("{Escape}");
-  expect(document.activeElement).not.toBe(field);
+  // The sidebar no longer closes tools; the shell's panel host does.
   expect(tools.activeTool()).toBe("notes");
-  await userEvent.keyboard("{Escape}");
-  expect(tools.activeTool()).toBeNull();
-  await expect.element(screen.getByRole("textbox", { name: "Sidebar field" })).toBeVisible();
+  expect(document.activeElement).toBe(field);
 });
 
 describe(IS_WINDOWS ? "Windows" : "macOS", () => {

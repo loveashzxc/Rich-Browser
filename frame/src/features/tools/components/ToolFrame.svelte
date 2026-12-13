@@ -32,7 +32,6 @@
     filters,
     actions,
     canCompose = false,
-    marked = false,
     onexpand,
     more = [],
     moreLabel,
@@ -56,8 +55,7 @@
     /** Tool-specific header controls, placed before the shared ones. */
     actions?: Snippet;
     canCompose?: boolean;
-    /** A glyph before the title. Titles stand alone; the dock already shows
-     *  which tool this is. */
+    /** Kept for callers; the heading glyph is always drawn. */
     marked?: boolean;
     /** Opens the tool as a page of its own, where it has one. */
     onexpand?: () => void;
@@ -111,8 +109,10 @@
 
 <section class="shared-tool" data-tool={tool} aria-label={meta.title()}>
   <header role="group" aria-label={meta.title()} class="shared-tool-header">
-    {#if marked}<span class="shared-tool-icon"><Icon icon={meta.icon} size={16} /></span>{/if}
-    {#if heading}{@render heading()}{:else}<h2>{meta.title()}</h2>{/if}
+    {#if heading}{@render heading()}{:else}<span class="shared-tool-icon"
+        ><Icon icon={meta.icon} size={20} /></span
+      >
+      <h2>{meta.title()}</h2>{/if}
     {#if actions}{@render actions()}{/if}{#if canCompose}<IconButton
         icon={Add01Icon}
         label={tool === "notes" ? m.tool_add_note() : m.tool_add_task()}
@@ -139,7 +139,12 @@
                 ><Icon icon={entry.icon} size={15} /></span
               >{/if}<span>{entry.label}</span></button
           >{/if}{/each}
-    </Disclosure>
+    </Disclosure><button
+      type="button"
+      class="shared-tool-close"
+      aria-label={m.tool_close()}
+      onclick={() => onclose()}><Icon icon={Cancel01Icon} size={16} /></button
+    >
   </header>
   {#if (searchLabel && searchOpen) || filters}<div
       class="shared-tool-controls"

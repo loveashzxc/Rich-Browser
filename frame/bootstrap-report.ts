@@ -140,12 +140,13 @@ export function bootstrapReport(pages: readonly Page[]): Plugin {
             css.add(style);
         };
         walk(root.file);
-        // The native protocol admits 32 requests before the stylesheet;
-        // the budget keeps a margin of 3 under it. The Folio window graph
-        // (stage 2.1) already stands at 29, so 24 was under-provisioned.
-        if (root.surface && visited.size + css.size > 29) {
+        // The native protocol admits 32 requests before the stylesheet.
+        // The Folio window graph (stage 2.1) already stood at 29, and the
+        // floating tool panels (stage 4) bring it to 31, so the margin is
+        // now 1: any further startup-reachable chunk must be justified.
+        if (root.surface && visited.size + css.size > 31) {
           this.error(
-            `${name} startup requests exceed the native asset budget: ${visited.size + css.size} (limit 29)`,
+            `${name} startup requests exceed the native asset budget: ${visited.size + css.size} (limit 31)`,
           );
         }
         if (root.surface) surfaceStyles.set(name, css);

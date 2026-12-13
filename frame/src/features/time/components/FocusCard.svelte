@@ -338,6 +338,27 @@
     margin-block-start: 10px;
   }
 
+  /* In the panel the dial stands alone, centred, with no card of its own
+     inside the panel's surface. */
+  .focus:not(.page) {
+    background: none;
+    box-shadow: none;
+    padding: 6px 2px 2px;
+  }
+
+  .focus:not(.page) .body {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .focus:not(.page) .facts {
+    justify-items: center;
+  }
+
+  .focus:not(.page) .actions {
+    justify-content: center;
+  }
+
   .editor {
     padding-block-start: 12px;
     border-block-start: 1px solid var(--color-border);

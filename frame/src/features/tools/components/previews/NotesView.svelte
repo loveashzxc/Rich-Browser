@@ -175,14 +175,7 @@
   }
 
   :global(.shared-tool[data-tool="notes"] .shared-tool-controls) {
-    padding: 0 8px 6px;
-  }
-
-  :global(.shared-tool[data-tool="notes"] .shared-tool-search) {
-    gap: 12px;
-    height: 32px;
-    box-sizing: border-box;
-    padding: 0 10px 0 11px;
+    padding: 0;
   }
 
   .notes-title {

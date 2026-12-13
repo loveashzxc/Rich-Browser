@@ -3,6 +3,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import * as notices from "$session/notice.svelte";
+import * as toolsSession from "$session/tools.svelte";
 import { preferences } from "$domain/preferences";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import type { ProfilesView } from "$shared/ipc/bindings";
@@ -242,17 +243,21 @@ test("the wide menu names its places, then the extra tools and the foot", async 
     "Notes",
     "Tasks",
     "Time",
-    "Help",
+    "Performance",
     "Settings",
+    "Help",
     "Quit Zephium",
   ]);
   expect(screen.container.textContent).toContain("More tools");
+  expect(screen.container.textContent).toContain("Profile");
+  expect(screen.container.querySelector(".shelf-close")).not.toBeNull();
 
   await screen.getByRole("menuitem", { name: "Open tabs" }).click();
   expect(ontabs).toHaveBeenCalledOnce();
   await tools.click();
   await screen.getByRole("menuitem", { name: "Extensions" }).click();
-  expect(native.run).toHaveBeenLastCalledWith("extensions.manage");
+  expect(toolsSession.activePanel()).toBe("extensions");
+  toolsSession.close();
   await tools.click();
   await screen.getByRole("menuitem", { name: "Quit Zephium" }).click();
   expect(native.closeWindow).toHaveBeenCalledOnce();

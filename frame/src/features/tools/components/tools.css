@@ -8,12 +8,15 @@
   color: var(--color-text);
 }
 
+/* The panel heading (.heading in the approved surfaces): the tool's glyph
+   in the key colour, its name at 16/600, then its actions and a direct
+   close. */
 .shared-tool-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 48px;
-  padding: 6px 8px 6px 14px;
+  gap: 11px;
+  min-height: calc(var(--u) + 7px);
+  padding: 0 0 7px 9px;
   flex: none;
   user-select: none;
 }
@@ -21,43 +24,68 @@
 .shared-tool-header h2 {
   flex: 1;
   margin: 0;
-  font-size: 14px;
-  font-weight: 550;
-  letter-spacing: -0.015em;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.shared-tool-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--u);
+  height: var(--u);
+  min-width: var(--u);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text);
+  cursor: default;
+  outline: none;
+  transition:
+    background-color var(--motion-instant) var(--ease-smooth),
+    scale var(--motion-fast) var(--ease-smooth);
+}
+
+.shared-tool-close:hover {
+  background: var(--color-fill-hover);
+}
+
+.shared-tool-close:active {
+  scale: 0.95;
+}
+
+.shared-tool-close:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
 }
 
 .shared-tool-controls {
   display: grid;
   gap: 10px;
-  padding: 0 12px 10px;
 }
 
-/* The field of the kit at the size of the column's rows: a search field as
-   the system draws one, short and rounded, so the list under it is the
-   thing to read. */
+/* The panel filter (.filter in the approved surfaces). */
 .shared-tool-search {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 11px;
   box-sizing: border-box;
-  height: var(--search-height);
-  padding-inline: 12px 6px;
-  border-radius: var(--radius-field);
-  background: var(--color-field);
+  height: calc(var(--u) + 3px);
+  margin: 2px 3px 8px;
+  padding-inline: 11px;
+  border-radius: var(--radius-control);
+  background: var(--color-fill-hover);
   color: var(--color-faint);
   transition:
     background-color var(--motion-instant) var(--ease-smooth),
     box-shadow var(--motion-instant) var(--ease-smooth);
 }
 
-.shared-tool-search:hover {
-  background: var(--color-field-hover);
-}
-
 .shared-tool-search:focus-within,
 .shared-tool-search:has(input[data-caret-parked]) {
-  background: var(--color-field-hover);
-  box-shadow: var(--shadow-field-focus);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
   color: var(--color-muted);
 }
 
@@ -100,11 +128,12 @@
   color: var(--color-text);
 }
 
+/* The views carry their own list insets (the approved entry padding), so
+   the frame adds none of its own inside the panel's padding. */
 .shared-tool-content {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 16px;
 }
 
 /* The view owns the scroller. Give it the height instead of a second one. */
@@ -184,7 +213,7 @@
   display: grid;
   place-items: center;
   flex: none;
-  color: var(--color-muted);
+  color: var(--color-accent);
 }
 
 /* A tool's one header control: everything else it offers sits in this menu. */
@@ -214,6 +243,167 @@
 .tool-overflow[data-state="open"] {
   background: var(--color-fill-hover);
   color: var(--color-text);
+}
+
+/* Inside a panel the empty state is the approved bare centred line, not a
+   page-sized illustration block. */
+.shared-tool .ui-empty {
+  padding: 18px 12px;
+  gap: 4px;
+}
+
+.shared-tool .ui-empty .icon {
+  display: none;
+}
+
+.shared-tool .ui-empty h3 {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.shared-tool .ui-empty p {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-muted);
+}
+
+/* The dedicated panels (open tabs, extensions, performance) share the
+   approved heading and wide-row geometry with the tool frames. */
+.folio-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: calc(var(--u) + 7px);
+  padding: 0 0 7px 9px;
+  user-select: none;
+}
+
+.folio-head b {
+  flex: 1;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.folio-head .shared-tool-icon {
+  color: var(--color-accent);
+}
+
+.folio-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--u);
+  padding: var(--g) 10px;
+  gap: 11px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: default;
+  outline: none;
+  transition:
+    background-color var(--motion-instant) var(--ease-smooth),
+    scale var(--motion-fast) var(--ease-smooth);
+}
+
+.folio-row:hover,
+.folio-row:focus-visible {
+  background: var(--color-fill-hover);
+}
+
+.folio-row:active {
+  scale: 0.95;
+}
+
+.folio-row:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+
+.folio-row.on {
+  background: var(--color-fill-hover);
+}
+
+.folio-row > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folio-row small {
+  flex: none;
+  font-size: 12px;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.folio-row .folio-glyph {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--color-muted);
+}
+
+.folio-filter {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: calc(var(--u) + 3px);
+  margin: 2px 3px 8px;
+  padding-inline: 11px;
+  border-radius: var(--radius-control);
+  background: var(--color-fill-hover);
+  color: var(--color-faint);
+}
+
+.folio-filter:focus-within {
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+  color: var(--color-muted);
+}
+
+.folio-filter input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+}
+
+.folio-filter input::placeholder {
+  color: var(--color-muted);
+}
+
+.folio-empty {
+  margin: 12px 0;
+  padding: 9px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.folio-rule {
+  height: 1px;
+  margin: 6px 9px 3px;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.folio-section {
+  margin: 6px 9px 3px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-muted);
 }
 
 /* The tool's More menu: its own actions, then the page and closing. */

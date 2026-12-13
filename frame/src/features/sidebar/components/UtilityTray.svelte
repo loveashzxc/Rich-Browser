@@ -139,7 +139,8 @@
     inline-size: var(--address-width, min(304px, var(--sidebar-width, 320px)));
     max-width: none;
     max-block-size: calc(100vh - 120px);
-    padding: var(--menu-pad);
+    padding: calc(4px + var(--g));
+    border-radius: var(--radius-aside);
     overflow-y: auto;
   }
 

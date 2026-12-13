@@ -26,6 +26,7 @@ const native = vi.hoisted(() => ({
   ),
   setHidden: vi.fn(async () => undefined),
   peek: vi.fn(async () => undefined),
+  setEnabled: vi.fn(async () => ({ status: "ok" as const, data: null })),
 }));
 
 vi.mock("$shared/platform", () => ({ IS_MAC: true, IS_WINDOWS: false }));
@@ -49,6 +50,55 @@ vi.mock("$shared/ipc/bindings", async () => {
           ? { kind: "closed", tabs: [] }
           : { kind: "removed", count: 0 }) as never,
     profilesGet: async () => ({ status: "error", data: null }) as never,
+    webExtensionList: async () =>
+      ({
+        status: "ok",
+        data: [
+          {
+            profile_id: "p1",
+            install_id: "i1",
+            id: "e1",
+            name: "Dark Reader",
+            version: "4.9.0",
+            description: "",
+            enabled: true,
+            icon: null,
+            state: "running",
+            error: null,
+            warnings: [],
+            limitations: [],
+            access: "all",
+            sites: [],
+            site_scoped: false,
+            has_options: false,
+            held_update: null,
+            sideloaded: false,
+            pinned: false,
+          },
+          {
+            profile_id: "p1",
+            install_id: "i2",
+            id: "e2",
+            name: "Bitwarden",
+            version: "1.0.0",
+            description: "",
+            enabled: false,
+            icon: null,
+            state: "off",
+            error: null,
+            warnings: [],
+            limitations: [],
+            access: "all",
+            sites: [],
+            site_scoped: false,
+            has_options: false,
+            held_update: null,
+            sideloaded: false,
+            pinned: false,
+          },
+        ],
+      }) as never,
+    webExtensionSetEnabled: native.setEnabled,
     searchShortcutDefaults: async () => [],
     settingGet: async (key: string) => (key === "ui.tab-layout" ? "horizontal" : null),
     settingSet: async () => ({ accepted: true, operation_id: "0000000000000001" }),
@@ -92,12 +142,14 @@ async function horizontalShell() {
   return screen;
 }
 
-/** Opens History from the band's wide menu: the tool is what brings the
- *  card out in the horizontal layout now. */
+/** Opens History from the band's wide menu: the tool floats over the page. */
 async function openHistoryCard(screen: Awaited<ReturnType<typeof horizontalShell>>) {
   await screen.getByRole("button", { name: /^Tools/ }).click();
   await screen.getByRole("menuitem", { name: /History/ }).click();
 }
+
+const folioPanel = (screen: Awaited<ReturnType<typeof horizontalShell>>) =>
+  screen.container.querySelector<HTMLElement>(".folio-panel");
 
 test("the stored horizontal choice bands the tabs over the address row", async () => {
   const screen = await horizontalShell();
@@ -127,30 +179,47 @@ test("the sidebar starts away and off the row; the stage spans the window", asyn
   expect(stage.right).toBeGreaterThan(1080);
 });
 
-test("a tool brings the card out, and Esc or an outside press puts it away", async () => {
+test("a tool floats at the top-right over the page, and Esc or an outside press puts it away", async () => {
   const screen = await horizontalShell();
   const aside = screen.container.querySelector<HTMLElement>(".browser-sidebar")!;
   const stage = screen.container.querySelector<HTMLElement>(".stage-column")!;
   const before = stage.getBoundingClientRect();
-  // No button in the band opens a panel any more.
-  expect(
-    screen.container.querySelector('[data-top-chrome] button[aria-label="Browser sidebar"]'),
-  ).toBeNull();
   await openHistoryCard(screen);
-  await expect.poll(() => aside.hasAttribute("data-peek"), { timeout: 3000 }).toBe(true);
-  expect(native.peek).toHaveBeenCalled();
+  await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 3000 }).toBe("history");
+  const panel = folioPanel(screen)!;
+  const band = screen.container.querySelector<HTMLElement>("[data-top-chrome]")!;
+  // The opening motion settles a few pixels after mount; measure once settled.
+  await expect
+    .poll(() =>
+      Math.abs(panel.getBoundingClientRect().top - (band.getBoundingClientRect().bottom + 3)),
+    )
+    .toBeLessThan(3);
+  await expect.poll(() => Math.round(panel.getBoundingClientRect().width)).toBe(364);
+  const rect = panel.getBoundingClientRect();
+  expect(window.innerWidth - rect.right).toBeGreaterThanOrEqual(9);
+  expect(window.innerWidth - rect.right).toBeLessThanOrEqual(230);
+  await page
+    .elementLocator(panel)
+    .screenshot({ path: "../../../../../target/look/stage4-history.png" });
+  // The sidebar card stays away; native was told to cut the panel over the page.
+  expect(aside.hasAttribute("data-peek")).toBe(false);
+  await expect
+    .poll(() => native.panelOverlay.mock.calls.some(([raised]) => raised), { timeout: 3000 })
+    .toBe(true);
   // Over the page, not beside it: the stage has not moved.
   const during = stage.getBoundingClientRect();
   expect(Math.abs(during.left - before.left)).toBeLessThan(1);
   expect(Math.abs(during.width - before.width)).toBeLessThan(1);
 
+  // First Escape leaves the history search field; the second puts the panel away.
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  await expect.poll(() => aside.hasAttribute("data-peek"), { timeout: 3000 }).toBe(false);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await expect.poll(() => folioPanel(screen), { timeout: 3000 }).toBeNull();
 
   await openHistoryCard(screen);
-  await expect.poll(() => aside.hasAttribute("data-peek"), { timeout: 3000 }).toBe(true);
+  await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 3000 }).toBe("history");
   stage.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-  await expect.poll(() => aside.hasAttribute("data-peek"), { timeout: 3000 }).toBe(false);
+  await expect.poll(() => folioPanel(screen), { timeout: 3000 }).toBeNull();
 });
 
 test("settings is a page in the stage, not a card over it", async () => {
@@ -220,23 +289,94 @@ test("the band is one tab row and one field row, with the stage a gap below", as
   );
 });
 
-test("picking the tool again puts the card away", async () => {
+test("the profile menu replaces the tool panel, one floating surface at a time", async () => {
   const screen = await horizontalShell();
-  const aside = screen.container.querySelector<HTMLElement>(".browser-sidebar")!;
   await openHistoryCard(screen);
-  await expect.poll(() => aside.hasAttribute("data-peek"), { timeout: 3000 }).toBe(true);
-  await openHistoryCard(screen);
-  await expect.poll(() => aside.hasAttribute("data-peek"), { timeout: 3000 }).toBe(false);
+  await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 3000 }).toBe("history");
+  // Opening the profile menu puts the tool panel away…
+  await screen.getByRole("button", { name: /^Tools/ }).click();
+  await expect.poll(() => folioPanel(screen), { timeout: 3000 }).toBeNull();
+  await page
+    .elementLocator(screen.container.querySelector<HTMLElement>(".shelf-stack")!)
+    .screenshot({ path: "../../../../../target/look/stage4-profile.png" });
+  // …and picking the tool from it opens the tool alone again.
+  await screen.getByRole("menuitem", { name: /History/ }).click();
+  await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 3000 }).toBe("history");
 });
 
-test("Escape closes an open panel before the card under it", async () => {
+test("the strip's list button floats the open tabs, and choosing one activates it", async () => {
   const screen = await horizontalShell();
-  const aside = screen.container.querySelector<HTMLElement>(".browser-sidebar")!;
+  await screen.getByRole("button", { name: "Open tabs", exact: true }).click();
+  await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 3000 }).toBe("openTabs");
+  const row = () =>
+    [...folioPanel(screen)!.querySelectorAll<HTMLButtonElement>(".folio-row")].find((button) =>
+      button.textContent?.includes("Tab b"),
+    );
+  await expect.poll(() => row()?.textContent).toContain("Tab b");
+  row()!.click();
+  expect(native.activate).toHaveBeenCalledWith("b");
+  await expect.poll(() => folioPanel(screen), { timeout: 3000 }).toBeNull();
+});
+
+test("the profile menu's extensions row floats the installs with their switches", async () => {
+  const screen = await horizontalShell();
+  await screen.getByRole("button", { name: /^Tools/ }).click();
+  await screen.getByRole("menuitem", { name: /Extensions/ }).click();
+  await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 3000 }).toBe("extensions");
+  await expect.poll(() => folioPanel(screen)?.querySelectorAll('[role="switch"]').length).toBe(2);
+  const dark = screen.getByRole("switch", { name: "Dark Reader" });
+  await expect.element(dark).toHaveAttribute("aria-checked", "true");
+  await dark.click();
+  expect(native.setEnabled).toHaveBeenCalledWith("e1", false);
+  await page
+    .elementLocator(folioPanel(screen)!)
+    .screenshot({ path: "../../../../../target/look/stage4-extensions.png" });
+});
+
+test("the profile menu's performance row floats the modes, one of them current", async () => {
+  const screen = await horizontalShell();
+  await screen.getByRole("button", { name: /^Tools/ }).click();
+  await screen.getByRole("menuitem", { name: /Performance/ }).click();
+  await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 3000 }).toBe("performance");
+  await expect
+    .poll(() => folioPanel(screen)?.querySelectorAll('[role="menuitemradio"]').length)
+    .toBe(5);
+  const radios = folioPanel(screen)!.querySelectorAll('[role="menuitemradio"]');
+  expect([...radios].filter((row) => row.getAttribute("aria-checked") === "true")).toHaveLength(1);
+});
+
+test("the profile panel's cross puts the stack away", async () => {
+  const screen = await horizontalShell();
+  await screen.getByRole("button", { name: /^Tools/ }).click();
+  const stack = screen.container.querySelector<HTMLElement>(".shelf-stack")!;
+  await expect.poll(() => stack.inert).toBe(false);
+  await screen.container.querySelector<HTMLButtonElement>(".shelf-close")!.click();
+  await expect.poll(() => stack.inert).toBe(true);
+});
+
+test("Escape leaves a field typed in first, and only then puts the panel away", async () => {
+  const screen = await horizontalShell();
   await openHistoryCard(screen);
-  await expect.poll(() => aside.hasAttribute("data-peek"), { timeout: 3000 }).toBe(true);
+  await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 3000 }).toBe("history");
+  await expect.element(screen.getByRole("searchbox")).toBeVisible();
+  const field = folioPanel(screen)!.querySelector<HTMLInputElement>('input[type="search"]')!;
+  field.focus();
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(document.activeElement).not.toBe(field);
+  expect(folioPanel(screen)).not.toBeNull();
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await expect.poll(() => folioPanel(screen), { timeout: 3000 }).toBeNull();
+});
+
+test("the site panel replaces the tool panel, and Escape closes it alone", async () => {
+  const screen = await horizontalShell();
+  await openHistoryCard(screen);
+  await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 3000 }).toBe("history");
 
   const utilities = screen.container.querySelector<HTMLButtonElement>(".utilities-trigger")!;
   utilities.click();
+  // One floating surface at a time: the tray takes the corner from History.
+  await expect.poll(() => folioPanel(screen), { timeout: 3000 }).toBeNull();
   await expect
     .poll(() => screen.container.querySelector(".utilities-panel[data-open='true']"), {
       timeout: 3000,
@@ -273,8 +413,8 @@ test("Escape closes an open panel before the card under it", async () => {
   await expect
     .poll(() => native.panelOverlay.mock.calls.at(-1)?.[0], { timeout: 3000 })
     .toBe(false);
-  // The panel took the key; the card it was opened over is still out.
-  expect(aside.hasAttribute("data-peek")).toBe(true);
+  // The tray took the key; the tool panel it replaced stays away.
+  expect(folioPanel(screen)).toBeNull();
 });
 
 test("the strip is the only carrier of tab rows; the card carries none", async () => {

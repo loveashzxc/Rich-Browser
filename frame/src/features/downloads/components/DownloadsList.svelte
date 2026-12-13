@@ -342,13 +342,15 @@
     list-style: none;
   }
 
+  /* The approved .file row: 62px tall, 12px corners. */
   li {
     position: relative;
     display: flex;
     align-items: center;
+    min-height: 62px;
     gap: 4px;
     padding-inline-end: 6px;
-    border-radius: var(--radius-row);
+    border-radius: var(--radius-file);
     transition: background-color var(--motion-instant) var(--ease-smooth);
   }
 
@@ -431,7 +433,7 @@
 
   .track {
     position: relative;
-    height: 3px;
+    height: 5px;
     margin-block-start: 5px;
     overflow: hidden;
     border-radius: 2px;

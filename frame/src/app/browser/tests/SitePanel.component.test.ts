@@ -49,6 +49,8 @@ vi.mock("$shared/ipc/bindings", async () => {
     pagePermissionCardHost: async () => {},
     runCommand: async () => ({ accepted: true, operation_id: null }),
     blockerStats: native.stats,
+    tabLayoutSet: async () => {},
+    panelOverlaySet: async () => {},
   });
 });
 

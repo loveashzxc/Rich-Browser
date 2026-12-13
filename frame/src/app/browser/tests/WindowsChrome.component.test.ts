@@ -15,6 +15,8 @@ vi.mock("$shared/ipc/bindings", async () => {
     sidebarSetHidden: async () => {},
     sidebarPeek: async () => {},
     sidebarSetWidth: async () => {},
+    tabLayoutSet: async () => {},
+    panelOverlaySet: async () => {},
   });
 });
 
@@ -42,19 +44,20 @@ test("acrylic retains its color wash through the transparent material reset", ()
   expect(getComputedStyle(document.body).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
 });
 
-test("the Windows tool rail puts mode above search without reserving a page title band", async () => {
+test("a tool floats over the vertical shell without reserving a page title band", async () => {
   await surface.init();
   await tabs.init();
   tools.open("downloads");
   const screen = await render(Shell);
-  const browse = screen.getByRole("button", { name: "Browse", exact: true });
-  const search = screen.getByRole("button", { name: "Search or enter an address", exact: true });
-  await expect.element(browse).toBeVisible();
-  await expect.element(search).toBeVisible();
-  const modeRect = browse.element().getBoundingClientRect();
-  const searchRect = search.element().getBoundingClientRect();
-  expect(modeRect.bottom).toBeLessThanOrEqual(searchRect.top);
+  expect(screen.container.querySelector("[data-zephium-address]")).not.toBeNull();
+  // The downloads panel hangs over the page; the stage keeps its own top.
+  await expect
+    .poll(() => screen.container.querySelector(".folio-panel")?.getAttribute("data-panel"))
+    .toBe("downloads");
   expect(screen.container.querySelector(".title-band")).toBeNull();
   const stage = screen.container.querySelector(".stage-column")!;
-  expect(stage.getBoundingClientRect().top).toBe(8);
+  const band = screen.container.querySelector<HTMLElement>("[data-top-chrome]")!;
+  expect(
+    Math.abs(stage.getBoundingClientRect().top - (band.getBoundingClientRect().bottom + 6)),
+  ).toBeLessThan(2);
 });

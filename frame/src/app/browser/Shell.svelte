@@ -47,7 +47,12 @@
   import { askSettings, handleNativeSection } from "$features/settings";
   import * as m from "$shared/i18n/messages";
   import { surface as browserPage } from "$domain/surface";
-  import { loadToolSlot } from "$features/tools";
+  import {
+    loadExtensionsPanel,
+    loadOpenTabsPanel,
+    loadPerformancePanel,
+    loadToolSlot,
+  } from "$features/tools";
   import * as toolHost from "$session/tools.svelte";
   import * as notices from "$session/notice.svelte";
   import { SettingsNavigation } from "$features/settings";
@@ -245,10 +250,8 @@
     releaseSplit?.();
   });
   let inWork = $derived(browserPage.currentPage() === "work");
-  // Settings stands beside the rail the way a tool panel does.
-  let paneled = $derived(
-    toolHost.activeTool() !== null || browserPage.currentPage() === "settings",
-  );
+  // Settings stands beside the rail; a tool floats over the page instead.
+  let paneled = $derived(browserPage.currentPage() === "settings");
   // A tool in full keeps the same rail beside its page, under the window's
   // own head, as Work does.
   let toolPage = $derived(browserPage.toolPage());
@@ -481,92 +484,175 @@
     return () => tabLayout.detach(element);
   });
 
-  // In the horizontal layout the sidebar is a card a tool asks for, and
-  // nothing else: Settings is a page in the stage, spaces are switched from
-  // the strip, and what the page needs the person for arrives as a native
-  // prompt or a notice on the stage — never as this panel opening itself.
-  // It never takes part in the window's width while it is away.
-  let cardShown = $derived(horizontal && toolHost.activeTool() !== null);
+  // Tools are no longer the sidebar's card or column panel: each hangs as
+  // its own floating panel from the top-right, anchored to the button that
+  // asked for it (the approved place()), over the page through the native
+  // overlay cut. In Work the canvas keeps its own tool pane, so the floating
+  // host stands down there.
+  const toolPanelOwner = {};
+  let panelEl = $state<HTMLElement>();
+  let panelLeaving = $state(false);
+  let panelPos = $state({ right: 9, top: 89 });
+  let floating = $derived(toolHost.activePanel() !== null && !inWork);
+  const panelLabels: Record<string, () => string> = {
+    notes: m.tool_notes,
+    tasks: m.tool_tasks,
+    time: m.tool_time,
+    history: m.browser_history_title,
+    downloads: m.browser_downloads_title,
+    bookmarks: m.tool_bookmarks,
+    openTabs: m.open_tabs,
+    extensions: m.section_extensions,
+    performance: m.section_performance,
+  };
+  let panelLabel = $derived(panelLabels[toolHost.activePanel() ?? ""]?.() ?? "");
 
-  /** The wide menu's tabs row: the tabs already stand in the strip, so the
-   *  choice puts the keyboard on the active one instead of opening a panel. */
-  function focusActiveTab() {
-    const id = tabs.activeId();
-    if (!id) return;
-    document
-      .querySelector<HTMLElement>(`[data-zephium-tab-id="${CSS.escape(id)}"] button`)
-      ?.focus();
-  }
-
-  // Closing the card leaves what it was showing: a tool closes.
-  function closeCard() {
-    if (toolHost.activeTool() !== null) toolHost.close();
-  }
-
-  // A press outside the card and outside the band that asks for it puts it
-  // away. A press on the page itself never reaches this document, and does
-  // not put a tool away: the page is what the tool is reading.
-  $effect(() => {
-    if (!horizontal || !cardShown) return;
-    const outside = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (document.querySelector(".browser-sidebar")?.contains(target)) return;
-      if (target instanceof Element && target.closest("[data-top-chrome]")) return;
-      // The internal page the card opened (Settings, a tool) stands in the
-      // stage, not in the card: presses on it are presses on the card's own
-      // content, not away from it.
-      if (target instanceof Element && target.closest(".internal-stage")) return;
-      // Menu popups are portalled to the body (Select, Menu): their rows are
-      // outside every container above, but a choice there belongs to the
-      // control that opened them, not away from the card.
-      if (target instanceof Element && target.closest(".ui-menu")) return;
-      closeCard();
+  function closePanel(restore = false) {
+    if (!floating || panelLeaving) return;
+    const anchor = toolHost.panelAnchor();
+    const finish = () => {
+      panelLeaving = false;
+      toolHost.close();
+      if (restore && anchor?.isConnected) anchor.focus({ preventScroll: true });
     };
-    window.addEventListener("pointerdown", outside, true);
+    if (
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      document.documentElement.dataset.reduceMotion === "true"
+    ) {
+      finish();
+      return;
+    }
+    panelLeaving = true;
+    setTimeout(finish, 105);
+  }
+
+  $effect(() => {
+    const kind = toolHost.activePanel();
+    const element = panelEl;
+    if (!kind || !element || inWork) return;
+    let live = true;
+    const place = () => {
+      const top = band ? Math.round(band.getBoundingClientRect().bottom) + 3 : 89;
+      const anchor =
+        toolHost.panelAnchor()?.isConnected === true
+          ? toolHost.panelAnchor()
+          : document.querySelector<HTMLElement>(".shelf .case");
+      const width = element.offsetWidth || 364;
+      let right = 9;
+      if (anchor) {
+        const box = anchor.getBoundingClientRect();
+        right = Math.max(
+          9,
+          Math.min(window.innerWidth - box.right, window.innerWidth - width - 9, 230),
+        );
+      }
+      panelPos = { right: Math.round(right), top };
+    };
+    void tick().then(() => {
+      if (!live) return;
+      place();
+      tabLayout.showPanel(toolPanelOwner, element);
+    });
+    const settle = setTimeout(place, 60);
+    window.addEventListener("resize", place);
     return () => {
-      window.removeEventListener("pointerdown", outside, true);
+      live = false;
+      clearTimeout(settle);
+      window.removeEventListener("resize", place);
+      tabLayout.hidePanel(toolPanelOwner);
     };
   });
 
-  // Escape puts the card away, unless a panel inside it or a field being
-  // typed in takes the key first.
-  function escapeCard(event: KeyboardEvent) {
+  // A press outside the panel and outside the controls that ask for it puts
+  // it away. A press on the page itself lands in the native view and never
+  // reaches this document; it takes focus with it instead, as Disclosure
+  // already treats a window blur.
+  $effect(() => {
+    if (!floating) return;
+    const outside = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (panelEl?.contains(target)) return;
+      if (target instanceof Element && target.closest("[data-top-chrome]")) return;
+      if (target instanceof Element && target.closest(".shelf .case")) return;
+      if (target instanceof Element && target.closest("[data-panel-anchor]")) return;
+      // Menu popups are portalled to the body (Select, Menu): a choice there
+      // belongs to the control that opened it, not away from the panel.
+      if (target instanceof Element && target.closest(".ui-menu")) return;
+      closePanel();
+    };
+    const away = () => closePanel();
+    window.addEventListener("pointerdown", outside, true);
+    window.addEventListener("blur", away);
+    return () => {
+      window.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("blur", away);
+    };
+  });
+
+  // Escape puts the panel away: first out of a field being typed in, and
+  // never over a menu opened inside the panel, which takes the key itself.
+  function escapePanel(event: KeyboardEvent) {
     if (
-      !horizontal ||
-      !cardShown ||
+      !floating ||
+      panelLeaving ||
       event.key !== "Escape" ||
       event.defaultPrevented ||
       event.isComposing ||
       event.keyCode === 229
     )
       return;
-    const active = document.activeElement;
-    if (
-      active instanceof HTMLElement &&
-      (active.isContentEditable ||
-        active instanceof HTMLInputElement ||
-        active instanceof HTMLTextAreaElement) &&
-      active.closest(".browser-sidebar, [data-top-chrome], .internal-stage")
-    )
-      return;
-    // A panel hanging from the band or the card takes the key itself: the
-    // capture listener runs before its own handler, so the card must not
-    // close the panel and the card under it in one press.
     if (
       document.querySelector(".ui-disclosure-panel[data-open='true'], .ui-menu[data-state='open']")
     )
       return;
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      panelEl?.contains(active) &&
+      (active.isContentEditable ||
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement)
+    ) {
+      event.preventDefault();
+      active.blur();
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
-    closeCard();
+    closePanel(true);
+  }
+
+  // Tab stays inside the open panel, wrapping at both ends.
+  function trapTab(event: KeyboardEvent) {
+    if (event.key !== "Tab" || !panelEl) return;
+    const focusable = [
+      ...panelEl.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((entry) => entry.getClientRects().length > 0 && !entry.closest("[inert]"));
+    if (!focusable.length) return;
+    const first = focusable[0]!;
+    const last = focusable.at(-1)!;
+    const active = document.activeElement;
+    if (!panelEl.contains(active)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus({ preventScroll: true });
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus({ preventScroll: true });
+    } else if (event.shiftKey && active === first) {
+      event.preventDefault();
+      last.focus({ preventScroll: true });
+    }
   }
 </script>
 
 <svelte:window
   onkeydowncapture={(event) => {
+    const wasSplit = splitting || pendingSplit !== null;
     escapeSplit(event);
-    escapeCard(event);
+    if (!wasSplit) escapePanel(event);
   }}
 />
 
@@ -627,15 +713,29 @@
     >{/if}
 {/snippet}
 {#snippet endControls()}
-  <button class="band-action" type="button" aria-label={m.open_tabs()} onclick={openSwitcher}
-    ><Icon icon={ListViewIcon} size={16} /></button
+  <button
+    class="band-action"
+    type="button"
+    data-panel-anchor
+    aria-label={m.open_tabs()}
+    onclick={(event) => {
+      // Work keeps its canvas tools; the strip's list button there still
+      // reaches the native tab switcher.
+      if (inWork) openSwitcher();
+      else toolHost.open("openTabs", event.currentTarget);
+    }}><Icon icon={ListViewIcon} size={16} /></button
   >
   {#if !incognito}<ToolShelf
       compact
       roomy
       menu
-      ontabs={focusActiveTab}
-      onPanelOpen={(panel) => tabLayout.showPanel(shelfPanel, panel)}
+      ontabs={(anchor) => toolHost.open("openTabs", anchor)}
+      onPanelOpen={(panel) => {
+        // One floating surface at a time: the profile stack takes the
+        // top-right corner from any tool panel still hanging there.
+        toolHost.close();
+        tabLayout.showPanel(shelfPanel, panel);
+      }}
       onPanelClose={() => tabLayout.hidePanel(shelfPanel)}
     />{/if}
 {/snippet}
@@ -682,7 +782,10 @@
                   ? m.site_info_label_status({ status: page.warning })
                   : m.site_info_label()}
               warning={page?.warning}
-              onopen={(panel) => tabLayout.showPanel(utilityPanel, panel)}
+              onopen={(panel) => {
+                toolHost.close();
+                tabLayout.showPanel(utilityPanel, panel);
+              }}
               onclose={() => tabLayout.hidePanel(utilityPanel)}
             >
               {#snippet children(open)}
@@ -701,15 +804,17 @@
           <button
             type="button"
             class="band-action"
+            data-panel-anchor
             aria-label={m.tool_bookmarks()}
-            onclick={() => toolHost.open("bookmarks")}
+            onclick={(event) => toolHost.open("bookmarks", event.currentTarget)}
             ><Icon icon={Bookmark02Icon} size={16} /></button
           >
           <button
             type="button"
             class="band-action"
+            data-panel-anchor
             aria-label={m.menu_downloads()}
-            onclick={() => toolHost.open("downloads")}
+            onclick={(event) => toolHost.open("downloads", event.currentTarget)}
             ><Icon icon={Download04Icon} size={16} /></button
           >
         </div>{/if}
@@ -729,7 +834,7 @@
     </div>
   </div>
   <div class="body-row top-body">
-    <Sidebar bandNavigation topBar={horizontal} cardOut={cardShown}
+    <Sidebar bandNavigation topBar={horizontal} cardOut={false}
       >{#snippet browserBody(compact)}
         {#if horizontal}{@render topCardBody()}
         {:else}{#if compact && !inWork}<StoreInstallRail />{/if}
@@ -849,17 +954,7 @@
                 </p>{/if}
             {/snippet}
           </Dock>{/if}{/snippet}{#snippet settingsNavigation()}<SettingsNavigation
-        />{/snippet}{#snippet toolPanel(kind)}<LazyView
-          loader={loadToolSlot}
-          loadingLabel={m.surface_loading()}
-          failureLabel={m.surface_render_failed()}
-          retryLabel={m.surface_retry()}
-          >{#snippet children(View)}<View
-              tool={kind}
-              profile={tabs.profile()?.id ?? "unbound"}
-              onclose={toolHost.close}
-            />{/snippet}</LazyView
-        >{/snippet}</Sidebar
+        />{/snippet}</Sidebar
     >
     <div class="stage-column">
       {#if browserPage.navigationFailed()}<div class="navigation-error" role="alert">
@@ -1043,6 +1138,63 @@
     </div>
   </div>
 </div>
+{#if floating}{#key toolHost.activePanel()}<div
+      bind:this={panelEl}
+      class="folio-panel"
+      class:leaving={panelLeaving}
+      inert={panelLeaving}
+      role="dialog"
+      tabindex="-1"
+      aria-label={panelLabel}
+      data-panel={toolHost.activePanel()}
+      style:right={`${panelPos.right}px`}
+      style:top={`${panelPos.top}px`}
+      style:--panel-top={`${panelPos.top}px`}
+      onkeydown={trapTab}
+    >
+      {#if toolHost.activeTool()}<LazyView
+          loader={loadToolSlot}
+          loadingLabel={m.surface_loading()}
+          failureLabel={m.surface_render_failed()}
+          retryLabel={m.surface_retry()}
+          >{#snippet children(View)}<View
+              tool={toolHost.activeTool()!}
+              profile={tabs.profile()?.id ?? "unbound"}
+              onclose={() => closePanel(true)}
+            />{/snippet}</LazyView
+        >
+      {:else if toolHost.activePanel() === "openTabs"}<LazyView
+          loader={loadOpenTabsPanel}
+          loadingLabel={m.surface_loading()}
+          failureLabel={m.surface_render_failed()}
+          retryLabel={m.surface_retry()}
+          >{#snippet children(View)}<View
+              onclose={() => closePanel(true)}
+              onactivate={(id) => selectTopTab(id)}
+            />{/snippet}</LazyView
+        >
+      {:else if toolHost.activePanel() === "extensions"}<LazyView
+          loader={loadExtensionsPanel}
+          loadingLabel={m.surface_loading()}
+          failureLabel={m.surface_render_failed()}
+          retryLabel={m.surface_retry()}
+          >{#snippet children(View)}<View
+              onclose={() => closePanel(true)}
+              onsettings={() => {
+                handleNativeSection("settings.section.extensions");
+                void browserPage.open("settings");
+              }}
+            />{/snippet}</LazyView
+        >
+      {:else if toolHost.activePanel() === "performance"}<LazyView
+          loader={loadPerformancePanel}
+          loadingLabel={m.surface_loading()}
+          failureLabel={m.surface_render_failed()}
+          retryLabel={m.surface_retry()}
+          >{#snippet children(View)}<View onclose={() => closePanel(true)} />{/snippet}</LazyView
+        >
+      {/if}
+    </div>{/key}{/if}
 {#if ClearSiteData}<ClearSiteData />{/if}
 
 <style>
@@ -1064,11 +1216,14 @@
   .shell[data-tab-layout="sidebar"]:not(.pb-0) {
     padding-bottom: var(--g);
   }
+
   .shell[data-tab-layout="sidebar"] {
     padding-inline-start: var(--g);
     padding-top: var(--g);
+
     --sidebar-row-gap: var(--g);
   }
+
   .shell[data-tab-layout="top"] {
     padding-top: 4px;
   }
@@ -1096,6 +1251,7 @@
     min-width: calc(3 * var(--u));
     justify-content: flex-end;
   }
+
   .band-action {
     height: var(--u);
     width: var(--u);
@@ -1105,21 +1261,26 @@
     border-radius: var(--radius-row);
     color: var(--color-text);
   }
+
   .band-action:hover,
   .band-action[aria-pressed="true"] {
     background: var(--color-fill-hover);
   }
+
   .band-action:active {
     scale: 0.95;
   }
+
   .vertical.mac {
     padding-inline-start: var(--traffic-light-inset);
   }
+
   .shell[data-caption] .vertical {
     /* Leave 139px after the profile for the three 44px native controls
        and their 3px outer insets. */
     padding-inline: 4px 127px;
   }
+
   .address-grow {
     margin-inline: 6px;
     flex: 1;
@@ -1216,5 +1377,63 @@
       opacity: 0;
       translate: 0 6px;
     }
+  }
+
+  /* The floating tool panel: the approved aside, hung from the band's
+     bottom edge at the invoker's place, over the page, never in its flow. */
+  .folio-panel {
+    position: fixed;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    width: min(364px, calc(100vw - 18px));
+    max-block-size: calc(100dvh - var(--panel-top, 89px) - 12px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: calc(4px + var(--g));
+    border-radius: var(--radius-aside);
+    background: color-mix(in srgb, var(--color-raised) var(--wash-raised), transparent);
+    backdrop-filter: blur(26px) saturate(127%);
+    box-shadow: var(--shadow-float);
+    transform-origin: top right;
+    animation: folio-panel-in 160ms ease-out backwards;
+  }
+
+  .folio-panel.leaving {
+    animation: folio-panel-out 105ms ease-out forwards;
+  }
+
+  .folio-panel > :global(*) {
+    flex: none;
+  }
+
+  .folio-panel > :global(.folio-results) {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+
+  @keyframes folio-panel-in {
+    from {
+      opacity: 0;
+      translate: 0 -6px;
+      scale: 0.98;
+    }
+  }
+
+  @keyframes folio-panel-out {
+    to {
+      opacity: 0;
+      translate: 0 -5px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .folio-panel {
+      animation: none;
+    }
+  }
+
+  :global(:root[data-reduce-motion="true"]) .folio-panel {
+    animation: none;
   }
 </style>

@@ -2,13 +2,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 const host = vi.hoisted(() => ({
   page: null as string | null,
   open: vi.fn(),
-  extent: vi.fn(),
   stop: vi.fn(),
   listener: null as ((event: { payload: string }) => void) | null,
   listen: vi.fn(),
 }));
 vi.mock("$domain/surface", () => ({ surface: { currentPage: () => host.page, open: host.open } }));
-vi.mock("../sidebar-mode.svelte", () => ({ setPanelExtent: host.extent }));
 vi.mock("$shared/ipc/native-events", () => ({ events: { uiCommand: { listen: host.listen } } }));
 beforeEach(() => {
   vi.resetModules();
@@ -20,19 +18,33 @@ beforeEach(() => {
     return Promise.resolve(host.stop);
   });
 });
-it("opens at once and widens the column in the same step", async () => {
+it("opens a floating panel at once; the same invoker again closes it", async () => {
   const tools = await import("../tools.svelte");
   const first = tools.init();
   expect(tools.init()).toBe(first);
   await first;
   tools.open("notes");
   expect(tools.activeTool()).toBe("notes");
-  expect(host.extent).toHaveBeenCalledWith(336);
-  tools.close();
-  expect(tools.activeTool()).toBeNull();
-  expect(host.extent).toHaveBeenLastCalledWith(0);
+  expect(tools.activePanel()).toBe("notes");
+  tools.open("notes");
+  expect(tools.activePanel()).toBeNull();
   tools.dispose();
   expect(host.stop).toHaveBeenCalledOnce();
+});
+it("keeps the anchor when switching panels from the profile, and stores the invoker", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  const button = { isConnected: true } as unknown as HTMLElement;
+  tools.open("openTabs", button);
+  expect(tools.activePanel()).toBe("openTabs");
+  expect(tools.activeTool()).toBeNull();
+  expect(tools.panelAnchor()).toBe(button);
+  tools.open("history");
+  expect(tools.activePanel()).toBe("history");
+  expect(tools.panelAnchor()).toBe(button);
+  tools.close();
+  expect(tools.panelAnchor()).toBeNull();
+  tools.dispose();
 });
 it("explicit close invalidates a queued tool before browser return settles", async () => {
   const tools = await import("../tools.svelte");

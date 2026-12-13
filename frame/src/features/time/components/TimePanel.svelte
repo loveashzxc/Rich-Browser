@@ -106,6 +106,9 @@
   </EmptyState>
 {:else}
   <div class="panel">
+    <FocusCard
+      suggestions={(report?.sites ?? []).map((entry) => ({ site: entry.site, icon: entry.icon }))}
+    />
     <section class="overview" aria-live="polite">
       <p class="total">{duration(sum.all)}</p>
       <p class="sub">
@@ -135,10 +138,6 @@
       label={session.period.span === "day" ? m.time_chart_day() : m.time_chart_week()}
       describe={(index) => describeBucket(session.period, index)}
       format={duration}
-    />
-
-    <FocusCard
-      suggestions={(report?.sites ?? []).map((entry) => ({ site: entry.site, icon: entry.icon }))}
     />
 
     {#if session.failed}
