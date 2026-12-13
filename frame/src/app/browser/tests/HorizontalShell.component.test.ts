@@ -222,6 +222,21 @@ test("a tool floats at the top-right over the page, and Esc or an outside press 
   await expect.poll(() => folioPanel(screen), { timeout: 3000 }).toBeNull();
 });
 
+test("settings grows on a large display and fits the smaller stage", async () => {
+  const screen = await horizontalShell();
+  emitNativeEvent("uiCommand", "browser.settings");
+  const sheet = () => screen.container.querySelector<HTMLElement>(".settings-stage")!;
+  await expect.poll(sheet).not.toBeNull();
+  for (const [width, height, w, h] of [
+    [1366, 768, 935, 595],
+    [2560, 1440, 1280, 850],
+  ] as const) {
+    await page.viewport(width, height);
+    await expect.poll(() => sheet().offsetWidth).toBe(w);
+    expect(sheet().offsetHeight).toBe(h);
+  }
+});
+
 test("settings is a page in the stage, not a card over it", async () => {
   const screen = await horizontalShell();
   const aside = screen.container.querySelector<HTMLElement>(".browser-sidebar")!;
