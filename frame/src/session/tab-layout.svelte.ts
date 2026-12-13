@@ -130,6 +130,8 @@ function observeBand() {
     observer = new ResizeObserver(() => {
       const height = Math.round(measure());
       if (height !== publishedHeight) publish(false);
+      // A centered prompt moves when the band widens, even if its own size is unchanged.
+      if (waitingRequest && panelOwner === waitingRequest.owner) measurePanel();
       settleReady();
     });
     observer.observe(band);

@@ -14,7 +14,11 @@ import { preferences } from "$domain/preferences";
 import Shell from "../Shell.svelte";
 import { paint, settle, shot, wallpaper } from "./look-bench";
 
-const native = vi.hoisted(() => ({ settings: {} as Record<string, string> }));
+let projection = 100;
+const native = vi.hoisted(() => ({
+  overlay: vi.fn(async () => undefined),
+  settings: {} as Record<string, string>,
+}));
 vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
@@ -30,6 +34,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
     pagePermissionCardHost: async () => {},
+    panelOverlaySet: native.overlay,
     tabLayoutSet: async () => {},
     tabsBootstrap: async () => {},
     sidebarSetHidden: async () => {},
@@ -80,6 +85,53 @@ for (const [material, glass] of Object.entries(BACKDROPS))
     });
   }
 
+test.each(["light", "dark"])(
+  "the %s download request stays centered after resize",
+  async (theme) => {
+    native.settings = { "ui.tab-layout": "horizontal", appearance: theme };
+    document.documentElement.dataset.theme = theme;
+    const screen = await gripShell(5);
+    const tab = tabs.activeTab()!;
+    emitNativeEvent("tabChanged", {
+      ...tab,
+      projection_revision: revision(++projection),
+      page_request_serial: 1,
+      page_request: {
+        kind: "download",
+        request: 1,
+        site: "discord.com",
+        filename: "DiscordSetup.exe",
+        allowed: false,
+        unclicked: false,
+      },
+    });
+    const card = screen.getByRole("alertdialog");
+    await expect.element(card).toHaveTextContent("DiscordSetup.exe");
+    for (const [width, height] of [
+      [2560, 1440],
+      [1366, 768],
+    ] as const) {
+      await page.viewport(width, height);
+      const box = card.element().getBoundingClientRect();
+      const address = screen.container.querySelector(".address-row form")!.getBoundingClientRect();
+      expect(box.left + box.width / 2).toBeCloseTo(address.left + address.width / 2);
+      expect(box.width).toBe(364);
+      expect(box.top).toBeCloseTo(address.bottom + 8);
+      await expect
+        .poll(() => native.overlay.mock.calls.at(-1))
+        .toEqual([true, Math.round(box.left), Math.round(box.top), 364, Math.round(box.height)]);
+      const allow = card.getByRole("button", { name: "Allow" }).element();
+      const rect = allow.getBoundingClientRect();
+      expect(
+        allow.contains(
+          document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2),
+        ),
+      ).toBe(true);
+    }
+    await shot("download-request-" + theme);
+  },
+);
+
 async function gripShell(count: number) {
   await page.viewport(1100, 700);
   await surface.init();
@@ -88,7 +140,7 @@ async function gripShell(count: number) {
   const all = [
     ...Array.from({ length: count }, (_, i) => (i === 0 ? "a" : i === 1 ? "b" : `tab-${i}`)),
     "p1",
-  ].map((id) => tabFixture({ id, title: `Tab ${id}` }));
+  ].map((id) => tabFixture({ id, title: `Tab ${id}`, url: "https://discord.com/" }));
   const nodes: SidebarNodeView[] = all.map((tab) => ({
     id: tab.id,
     parent_id: null,
@@ -96,7 +148,7 @@ async function gripShell(count: number) {
     kind: { type: "tab", tab_id: tab.id },
   }));
   emitNativeEvent("itemsChanged", {
-    projection_revision: revision(7),
+    projection_revision: revision(++projection),
     profile: null,
     spaces: [],
     active_space_id: null,
@@ -122,7 +174,10 @@ test.each(
     native.settings = { "ui.tab-layout": layout };
     const screen = await gripShell(count);
     const strip = screen.container.querySelector<HTMLElement>(".strip-tabs")!;
-    if (layout === "horizontal") expect(strip.hasAttribute("data-tauri-drag-region")).toBe(true);
+    if (layout === "horizontal") {
+      expect(strip.hasAttribute("data-tauri-drag-region")).toBe(true);
+      expect(strip.children.length).toBe(count);
+    }
     for (const [width, height] of [
       [1366, 768],
       [2560, 1440],
