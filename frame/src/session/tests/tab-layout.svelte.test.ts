@@ -105,6 +105,30 @@ it("cuts a panel over the page and lowers it on close, never resizing the band",
   expect(host.panelOverlaySet).toHaveBeenLastCalledWith(false, 0, 0, 0, 0);
 });
 
+it("restores a waiting request when the foreground menu closes, unless withdrawn", async () => {
+  const layout = await import("../tab-layout.svelte");
+  await layout.init();
+  const request = {},
+    menu = {};
+  const rect = (width: number) =>
+    ({
+      isConnected: true,
+      getBoundingClientRect: () => ({ left: 8, top: 60, width, height: 110 }),
+    }) as unknown as HTMLElement;
+  layout.showRequestPanel(request, rect(364));
+  layout.showPanel(menu, rect(310));
+  await tick();
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith(true, 8, 60, 310, 110);
+  layout.hidePanel(menu);
+  await tick();
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith(true, 8, 60, 364, 110);
+  layout.showPanel(menu, rect(310));
+  layout.hidePanel(request);
+  layout.hidePanel(menu);
+  await tick();
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith(false, 0, 0, 0, 0);
+});
+
 it("measures the band it is attached to, and lets a retired one go", async () => {
   host.values["ui.tab-layout"] = "horizontal";
   const layout = await import("../tab-layout.svelte");

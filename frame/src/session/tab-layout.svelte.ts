@@ -32,6 +32,7 @@ let band: HTMLElement | null = null;
 // One panel owns the raised overlay at a time. A close from an older panel
 // must not lower a newer one's cut, and nothing may leave a stale raise
 // behind when its owner unmounts or the shape changes.
+let waitingRequest: { owner: object; panel: HTMLElement } | null = null;
 let panelOwner: object | null = null;
 let panelObserver: ResizeObserver | null = null;
 let panelElement: HTMLElement | null = null;
@@ -77,8 +78,10 @@ function publish(animate: boolean) {
 export function adopt() {
   holdLayoutAway(isHorizontal());
   if (publishedHorizontal !== null && publishedHorizontal !== isHorizontal()) {
+    const request = waitingRequest;
     dropPanel();
-    lowerPanel();
+    if (request?.panel.isConnected) showRequestPanel(request.owner, request.panel);
+    else lowerPanel();
   }
   observe();
   publish(publishedHorizontal !== null && publishedHorizontal !== isHorizontal());
@@ -189,6 +192,11 @@ function lowerPanel() {
 /** Raises a panel hanging from the band over the page, for as long as its
  *  owner keeps it open. The panel is measured after it has opened, not by a
  *  selector guessed from outside: there may be more than one in the frame. */
+export function showRequestPanel(owner: object, panel: HTMLElement) {
+  waitingRequest = { owner, panel };
+  if (!panelOwner || panelOwner === owner) showPanel(owner, panel);
+}
+
 export function showPanel(owner: object, panel: HTMLElement | null) {
   if (!panel) {
     hidePanel(owner);
@@ -217,12 +225,16 @@ export function showPanel(owner: object, panel: HTMLElement | null) {
 
 /** Lowers the cut again, if this owner still holds it. */
 export function hidePanel(owner: object) {
+  if (waitingRequest?.owner === owner) waitingRequest = null;
   if (panelOwner !== owner) return;
+  const request = waitingRequest;
   dropPanel();
-  lowerPanel();
+  if (request?.panel.isConnected) showRequestPanel(request.owner, request.panel);
+  else lowerPanel();
 }
 
 function dropPanel() {
+  waitingRequest = null;
   panelOwner = null;
   panelObserver?.disconnect();
   panelObserver = null;

@@ -337,7 +337,7 @@
   let requestPanel: HTMLDivElement | undefined = $state();
   $effect(() => {
     if (pageRequest && !compact && requestPanel)
-      tabLayout.showPanel(requestPanelOwner, requestPanel);
+      tabLayout.showRequestPanel(requestPanelOwner, requestPanel);
     else tabLayout.hidePanel(requestPanelOwner);
     return () => tabLayout.hidePanel(requestPanelOwner);
   });
