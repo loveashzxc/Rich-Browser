@@ -60,6 +60,12 @@ test("Studio: presets, HEX, points, intensity, drag-vs-click, Escape, write coun
   await page.getByRole("button", { name: "Dusk", exact: true }).click();
   await expect.poll(() => dots().length).toBe(3);
 
+  const grabShadow = getComputedStyle(dots()[1]!).boxShadow;
+  expect(grabShadow).toContain("0px 2px 6px");
+  expect(grabShadow).not.toContain("0.5px");
+  const selected = panel.querySelector<HTMLElement>('.seg button[aria-pressed="true"]')!;
+  expect(getComputedStyle(selected).boxShadow).toContain("0px 2px 6px");
+
   // Middle point: a click opens its picker; an invalid HEX is refused
   // visually and never written, a valid one lands.
   dots()[1]!.click();

@@ -500,6 +500,8 @@
     box-shadow: 0 0 0 2px var(--color-accent);
   }
   .seg {
+    --shadow-thumb: 0 1px 4px #0002, inset 0 0 0 1px var(--color-border);
+
     border-radius: 10px;
     background: var(--color-fill);
     padding: 3px;
@@ -513,10 +515,13 @@
     padding: 0 10px;
     border-radius: 8px;
   }
+  .panel .seg {
+    --shadow-thumb: 0 2px 6px #0001;
+  }
   .seg button[aria-pressed="true"] {
     background: var(--color-raised);
     color: var(--color-accent);
-    box-shadow: var(--shadow-segment-thumb-card);
+    box-shadow: var(--shadow-thumb);
   }
   select {
     border-radius: 10px;
@@ -563,6 +568,8 @@
     background: #ffffff65;
   }
   .mini .dot {
+    --shadow-thumb-grab: 0 2px 6px #0005;
+
     position: absolute;
     translate: -50% -50%;
     width: 23px;
