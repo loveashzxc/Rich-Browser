@@ -598,6 +598,43 @@ pub(super) fn verify_reveal(path: &Path, expected: &FileIdentity) -> Result<(), 
     verify_identity(path, expected).map(drop)
 }
 
+/// Deletes exactly the opened object: ancestors are pinned, the file is
+/// opened without following a reparse point, its identity and single link
+/// are checked on that handle, and only then is that same handle marked for
+/// deletion. A substituted, edited or hard-linked file is refused whole.
+pub(super) fn delete_file(path: &Path, expected: &FileIdentity) -> Result<(), DownloadError> {
+    let _ancestors = lock_ancestors(path.parent().ok_or(DownloadError::Destination)?)?;
+    let file = OpenOptions::new()
+        .access_mode((DELETE | FILE_READ_ATTRIBUTES).0)
+        .share_mode((FILE_SHARE_READ | FILE_SHARE_DELETE).0)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+        .open(path)
+        .map_err(io)?;
+    let metadata = file.metadata().map_err(io)?;
+    if !metadata.is_file() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+        return Err(DownloadError::ChangedFile);
+    }
+    let mut info = windows::Win32::Storage::FileSystem::BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: borrowed file handle and live output value.
+    unsafe {
+        windows::Win32::Storage::FileSystem::GetFileInformationByHandle(handle(&file), &mut info)
+    }
+    .map_err(win)?;
+    if info.nNumberOfLinks != 1 {
+        return Err(DownloadError::ChangedFile);
+    }
+    let actual = identity(&file)?;
+    if !same_node(&actual, expected)
+        || actual.bytes != expected.bytes
+        || expected
+            .modified
+            .is_some_and(|stamp| actual.modified != Some(stamp))
+    {
+        return Err(DownloadError::ChangedFile);
+    }
+    dispose(&file)
+}
+
 pub(super) fn prepare_open(
     path: &Path,
     expected: &FileIdentity,
@@ -818,6 +855,36 @@ mod tests {
         ));
         assert!(!Path::new(&stream).exists());
     }
+    #[test]
+    fn delete_file_removes_only_the_verified_original() {
+        let root = tempfile::tempdir().unwrap();
+        let pending =
+            Destination::prepare(DownloadId::generate(), root.path().join("report.txt"), None)
+                .unwrap();
+        fs::write(pending.payload(), b"download").unwrap();
+        let (saved, receipt) = pending.finish("https://example.com", Some(8)).unwrap();
+        // A changed file at the recorded path is refused whole.
+        fs::write(&saved, b"changed payload").unwrap();
+        assert!(matches!(
+            delete_file(&saved, &receipt),
+            Err(DownloadError::ChangedFile)
+        ));
+        assert_eq!(fs::read(&saved).unwrap(), b"changed payload");
+        // Restore the original bytes only in a fresh publication, then delete it.
+        let pending =
+            Destination::prepare(DownloadId::generate(), root.path().join("report.txt"), None)
+                .unwrap();
+        fs::write(pending.payload(), b"download").unwrap();
+        let (saved, receipt) = pending.finish("https://example.com", Some(8)).unwrap();
+        delete_file(&saved, &receipt).unwrap();
+        assert!(!saved.exists());
+        // The pre-existing sibling was never touched.
+        assert_eq!(
+            fs::read(root.path().join("report.txt")).unwrap(),
+            b"changed payload"
+        );
+    }
+
     #[test]
     fn recovery_refuses_a_substituted_staging_directory() {
         let root = tempfile::tempdir().unwrap();

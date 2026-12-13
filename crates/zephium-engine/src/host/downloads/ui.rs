@@ -182,7 +182,10 @@ impl Downloads {
                     self.ui_store(token, partition, DownloadStoreCall::Preferences);
                 }
             }
-            DownloadCall::Open { id } | DownloadCall::Reveal { id } => {
+            DownloadCall::Open { id }
+            | DownloadCall::Reveal { id }
+            | DownloadCall::CopyPath { id }
+            | DownloadCall::DeleteFile { id } => {
                 let id = DownloadId::parse(&id).expect("validated download id");
                 let recent = self
                     .recent
@@ -318,7 +321,10 @@ impl Downloads {
                 self.choose_directory(token, partition, preferences, done)
             }
             (
-                call @ (DownloadCall::Open { .. } | DownloadCall::Reveal { .. }),
+                call @ (DownloadCall::Open { .. }
+                | DownloadCall::Reveal { .. }
+                | DownloadCall::CopyPath { .. }
+                | DownloadCall::DeleteFile { .. }),
                 DownloadStoreReply::Record(Some(record)),
             ) => {
                 if record.state != DownloadState::Completed {
@@ -327,16 +333,41 @@ impl Downloads {
                     });
                     return;
                 }
-                let (Some(path), Some(identity)) = (record.destination, record.identity) else {
+                let (Some(path), Some(identity)) =
+                    (record.destination.clone(), record.identity.clone())
+                else {
                     done.finish(DownloadResponse::Error {
                         error: DownloadError::MissingFile,
                     });
                     return;
                 };
+                // Copying or deleting names the published leaf itself; a
+                // record whose destination no longer ends in its filename
+                // is not the file it claims to be.
+                if matches!(
+                    call,
+                    DownloadCall::CopyPath { .. } | DownloadCall::DeleteFile { .. }
+                ) && path.file_name().and_then(|name| name.to_str())
+                    != Some(record.filename.as_str())
+                {
+                    done.finish(DownloadResponse::Error {
+                        error: DownloadError::ChangedFile,
+                    });
+                    return;
+                }
                 #[cfg(target_os = "windows")]
                 let reveal = matches!(call, DownloadCall::Reveal { .. });
                 #[cfg(target_os = "windows")]
-                let source = record.source;
+                let copy = matches!(call, DownloadCall::CopyPath { .. });
+                #[cfg(target_os = "windows")]
+                let erase = matches!(call, DownloadCall::DeleteFile { .. });
+                #[cfg(target_os = "macos")]
+                let copy = matches!(call, DownloadCall::CopyPath { .. });
+                #[cfg(target_os = "macos")]
+                let erase = matches!(call, DownloadCall::DeleteFile { .. });
+                #[cfg(target_os = "windows")]
+                let source = record.source.clone();
+                let snapshot = erase.then(|| Box::new((*record).clone()));
                 self.calls.borrow_mut().insert(
                     token,
                     UiCall {
@@ -351,20 +382,72 @@ impl Downloads {
                     .name("zephium-download-file-check".into())
                     .spawn(move || {
                         #[cfg(target_os = "macos")]
-                        let result = verify_file(&path, &identity);
-                        #[cfg(target_os = "windows")]
-                        let result = if reveal {
-                            super::super::download_files::verify_reveal(&path, &identity)
+                        let (result, shown) = if erase {
+                            (
+                                super::super::download_files::delete_file(&path, &identity),
+                                None,
+                            )
+                        } else if copy {
+                            match super::super::download_files::verify_node(&path, &identity)
+                                .and_then(|_| {
+                                    path.to_str()
+                                        .filter(|shown| shown.len() <= 4096)
+                                        .map(str::to_owned)
+                                        .ok_or(DownloadError::Destination)
+                                }) {
+                                Ok(shown) => (Ok(()), Some(shown)),
+                                Err(error) => (Err(error), None),
+                            }
                         } else {
-                            super::super::download_files::prepare_open(&path, &identity, &source)
+                            (verify_file(&path, &identity), None)
                         };
-                        let _ = sender.send(Message::Verified(token, path, result));
+                        #[cfg(target_os = "windows")]
+                        let (result, shown) = if erase {
+                            (
+                                super::super::download_files::delete_file(&path, &identity),
+                                None,
+                            )
+                        } else if copy {
+                            match super::super::download_files::verify_reveal(&path, &identity)
+                                .and_then(|()| {
+                                    crate::platform::imp::webview2_download_path(&path)
+                                        .map_err(|_| DownloadError::Destination)
+                                        .and_then(|ordinary| {
+                                            ordinary
+                                                .to_str()
+                                                .filter(|shown| shown.len() <= 4096)
+                                                .map(str::to_owned)
+                                                .ok_or(DownloadError::Destination)
+                                        })
+                                }) {
+                                Ok(shown) => (Ok(()), Some(shown)),
+                                Err(error) => (Err(error), None),
+                            }
+                        } else if reveal {
+                            (
+                                super::super::download_files::verify_reveal(&path, &identity),
+                                None,
+                            )
+                        } else {
+                            (
+                                super::super::download_files::prepare_open(
+                                    &path, &identity, &source,
+                                ),
+                                None,
+                            )
+                        };
+                        let _ =
+                            sender.send(Message::Verified(token, path, shown, snapshot, result));
                     })
                     .is_err()
                 {
                     self.work.set(self.work.get() - 1);
                     self.ui_reply(token, DownloadStoreReply::Error(DownloadError::Unavailable));
                 }
+            }
+            (DownloadCall::DeleteFile { .. }, DownloadStoreReply::Saved) => {
+                self.changed(partition.profile());
+                done.finish(DownloadResponse::Applied);
             }
             (DownloadCall::Forget { id }, DownloadStoreReply::Saved) => {
                 self.recent.borrow_mut().retain(|(owner, record)| {
@@ -418,7 +501,14 @@ impl Downloads {
         }
     }
 
-    pub(super) fn verified(&self, token: u64, path: PathBuf, result: Result<(), DownloadError>) {
+    pub(super) fn verified(
+        self: &Rc<Self>,
+        token: u64,
+        path: PathBuf,
+        shown: Option<String>,
+        record: Option<Box<DownloadRecord>>,
+        result: Result<(), DownloadError>,
+    ) {
         let Some(request) = self.calls.borrow_mut().remove(&token) else {
             return;
         };
@@ -426,15 +516,95 @@ impl Downloads {
             request.done.finish(DownloadResponse::Error { error });
             return;
         }
-        let result = match request.call {
-            DownloadCall::Reveal { .. } => platform::reveal(&path),
-            DownloadCall::Open { .. } => platform::open(&path),
-            _ => Err(DownloadError::Invalid),
-        };
-        request.done.finish(match result {
-            Ok(()) => DownloadResponse::Applied,
-            Err(error) => DownloadResponse::Error { error },
-        });
+        match request.call {
+            DownloadCall::Reveal { .. } => {
+                let result = platform::reveal(&path);
+                request.done.finish(match result {
+                    Ok(()) => DownloadResponse::Applied,
+                    Err(error) => DownloadResponse::Error { error },
+                });
+            }
+            DownloadCall::Open { .. } => {
+                let result = platform::open(&path);
+                request.done.finish(match result {
+                    Ok(()) => DownloadResponse::Applied,
+                    Err(error) => DownloadResponse::Error { error },
+                });
+            }
+            DownloadCall::CopyPath { .. } => {
+                request.done.finish(match shown {
+                    Some(path) => DownloadResponse::Path { path },
+                    None => DownloadResponse::Error {
+                        error: DownloadError::Destination,
+                    },
+                });
+            }
+            // The file is already gone; the record now becomes `Deleted`
+            // and is persisted before success is claimed. Until the store
+            // answers, the in-memory recent entry mirrors the deletion so a
+            // racing list cannot resurrect the completed row.
+            DownloadCall::DeleteFile { .. } => {
+                let Some(mut record) = record else {
+                    request.done.finish(DownloadResponse::Error {
+                        error: DownloadError::Unavailable,
+                    });
+                    return;
+                };
+                if record.state != DownloadState::Completed {
+                    request.done.finish(DownloadResponse::Error {
+                        error: DownloadError::Invalid,
+                    });
+                    return;
+                }
+                let Some(revision) = record.revision.checked_add(1) else {
+                    request.done.finish(DownloadResponse::Error {
+                        error: DownloadError::Capacity,
+                    });
+                    return;
+                };
+                record.state = DownloadState::Deleted;
+                record.error = None;
+                record.revision = revision;
+                let profile = request.partition.profile();
+                {
+                    let mut recent = self.recent.borrow_mut();
+                    for (owner, old) in recent.iter_mut() {
+                        if owner.profile() == profile && old.id == record.id {
+                            *old = (*record).clone();
+                        }
+                    }
+                }
+                if matches!(request.partition, Partition::Ephemeral(_)) {
+                    self.changed(profile);
+                    request.done.finish(DownloadResponse::Applied);
+                    return;
+                }
+                // Allocate a fresh token like finish_directory_selection does.
+                let token = self.next_call.get();
+                let Some(next) = token.checked_add(1) else {
+                    request.done.finish(DownloadResponse::Error {
+                        error: DownloadError::Capacity,
+                    });
+                    return;
+                };
+                self.next_call.set(next);
+                let partition = request.partition;
+                self.calls.borrow_mut().insert(
+                    token,
+                    UiCall {
+                        partition,
+                        call: DownloadCall::DeleteFile {
+                            id: record.id.to_string(),
+                        },
+                        done: request.done,
+                    },
+                );
+                self.ui_store(token, partition, DownloadStoreCall::Save(record));
+            }
+            _ => request.done.finish(DownloadResponse::Error {
+                error: DownloadError::Invalid,
+            }),
+        }
     }
 
     pub(super) fn finish_directory_selection(

@@ -1,12 +1,17 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import {
     Cancel01Icon,
+    Clock01Icon,
+    Copy01Icon,
     Delete02Icon,
     Download04Icon,
     FolderOpenIcon,
+    MoreHorizontalIcon,
     PauseIcon,
+    PlayIcon,
   } from "@hugeicons/core-free-icons";
+  import * as notices from "$session/notice.svelte";
   import {
     DownloadSession,
     downloadProgress,
@@ -42,6 +47,7 @@
     cancelling: m.download_cancelling,
     finalizing: m.download_finalizing,
     completed: m.download_completed,
+    deleted: m.download_deleted,
     cancelled: m.download_cancelled,
     interrupted: m.download_interrupted,
     failed: m.download_failed,
@@ -79,6 +85,55 @@
     return grouped;
   });
   let clearable = $derived(session.entries.some(finished));
+
+  // One row's actions at a time, like the approved panel: a quick action on
+  // the row and a menu button opening the full list. Deleting the file asks
+  // first, in the row itself, with the safe choice focused.
+  let openMenuId = $state<string | null>(null);
+  let confirmId = $state<string | null>(null);
+  let cancelChoice = $state<HTMLButtonElement>();
+  function toggleMenu(id: string) {
+    confirmId = null;
+    openMenuId = openMenuId === id ? null : id;
+  }
+  function closeMenu() {
+    openMenuId = null;
+    confirmId = null;
+  }
+  async function askDelete(entry: DownloadView) {
+    openMenuId = entry.id;
+    confirmId = entry.id;
+    await tick();
+    cancelChoice?.focus({ preventScroll: true });
+  }
+  async function erase(entry: DownloadView) {
+    closeMenu();
+    await session.perform({ kind: "delete_file", id: entry.id });
+  }
+  async function copyPath(entry: DownloadView) {
+    const response = await session.perform({ kind: "copy_path", id: entry.id });
+    closeMenu();
+    if (response?.kind !== "path") return;
+    try {
+      await navigator.clipboard.writeText(response.path);
+      notices.show(m.download_path_copied());
+    } catch {
+      // The native side verified the path; a refused clipboard leaves the
+      // row's own error surface to say so.
+    }
+  }
+  function hasMenu(entry: DownloadView) {
+    return [
+      "completed",
+      "deleted",
+      "pending",
+      "receiving",
+      "paused",
+      "failed",
+      "interrupted",
+      "cancelled",
+    ].includes(entry.state);
+  }
 
   function hostOf(source: string) {
     try {
@@ -216,60 +271,172 @@
                   >{/if}</span
               >
             </div>{/if}
-          <div class="actions">
-            {#if entry.state === "held"}<Button
-                size="compact"
-                variant="secondary"
-                disabled={session.busy}
-                onclick={() => void session.perform({ kind: "keep", id: entry.id })}
-                >{m.download_keep()}</Button
-              ><Button
-                size="compact"
-                variant="ghost"
-                disabled={session.busy}
-                onclick={() => void session.perform({ kind: "discard", id: entry.id })}
-                >{m.download_discard()}</Button
+          <div class="row-actions">
+            {#if entry.state === "held"}<span class="held-actions"
+                ><Button
+                  size="compact"
+                  variant="secondary"
+                  disabled={session.busy}
+                  onclick={() => void session.perform({ kind: "keep", id: entry.id })}
+                  >{m.download_keep()}</Button
+                ><Button
+                  size="compact"
+                  variant="ghost"
+                  disabled={session.busy}
+                  onclick={() => void session.perform({ kind: "discard", id: entry.id })}
+                  >{m.download_discard()}</Button
+                ></span
               >{/if}
-            {#if entry.state === "receiving"}<IconButton
-                icon={PauseIcon}
-                label={m.download_pause()}
-                size={14}
-                buttonSize={26}
+            <div class="quick">
+              {#if entry.state === "receiving"}<IconButton
+                  icon={PauseIcon}
+                  label={m.download_pause()}
+                  size={16}
+                  buttonSize={32}
+                  disabled={session.busy}
+                  onclick={() => void session.perform({ kind: "pause", id: entry.id })}
+                />{:else if entry.state === "paused"}<IconButton
+                  icon={PlayIcon}
+                  label={entry.error ? m.download_resume() : m.download_resume_paused()}
+                  size={16}
+                  buttonSize={32}
+                  disabled={session.busy}
+                  onclick={() => void session.perform({ kind: "resume", id: entry.id })}
+                />{:else if entry.state === "completed"}<IconButton
+                  icon={FolderOpenIcon}
+                  label={m.download_reveal()}
+                  size={16}
+                  buttonSize={32}
+                  disabled={session.busy}
+                  onclick={() => void session.perform({ kind: "reveal", id: entry.id })}
+                />{/if}
+            </div>
+            {#if hasMenu(entry)}<IconButton
+                icon={MoreHorizontalIcon}
+                label={m.download_actions()}
+                size={16}
+                buttonSize={32}
+                haspopup="menu"
+                expanded={openMenuId === entry.id}
                 disabled={session.busy}
-                onclick={() => void session.perform({ kind: "pause", id: entry.id })}
-              />{/if}
-            {#if entry.state === "paused"}<Button
-                size="compact"
-                variant="secondary"
-                disabled={session.busy}
-                onclick={() => void session.perform({ kind: "resume", id: entry.id })}
-                >{entry.error ? m.download_resume() : m.download_resume_paused()}</Button
-              >{/if}
-            {#if entry.state === "pending" || entry.state === "receiving" || entry.state === "paused"}<IconButton
-                icon={Cancel01Icon}
-                label={m.download_cancel()}
-                size={14}
-                buttonSize={26}
-                disabled={session.busy}
-                onclick={() => void session.perform({ kind: "cancel", id: entry.id })}
-              />{/if}
-            {#if entry.state === "completed"}<IconButton
-                icon={FolderOpenIcon}
-                label={m.download_reveal()}
-                size={15}
-                buttonSize={26}
-                disabled={session.busy}
-                onclick={() => void session.perform({ kind: "reveal", id: entry.id })}
-              />{/if}
-            {#if finished(entry)}<IconButton
-                icon={Delete02Icon}
-                label={m.download_forget()}
-                size={15}
-                buttonSize={26}
-                disabled={session.busy}
-                onclick={() => void session.perform({ kind: "forget", id: entry.id })}
+                onclick={() => toggleMenu(entry.id)}
               />{/if}
           </div>
+          {#if openMenuId === entry.id && confirmId !== entry.id}<div
+              class="options"
+              role="menu"
+              aria-label={m.download_actions()}
+            >
+              {#if entry.state === "completed"}<button
+                  type="button"
+                  role="menuitem"
+                  class="option"
+                  disabled={session.busy}
+                  onclick={() => {
+                    closeMenu();
+                    void session.perform({ kind: "open", id: entry.id });
+                  }}
+                  ><Icon icon={FolderOpenIcon} size={16} /><span>{m.download_open()}</span></button
+                ><button
+                  type="button"
+                  role="menuitem"
+                  class="option"
+                  disabled={session.busy}
+                  onclick={() => {
+                    closeMenu();
+                    void session.perform({ kind: "reveal", id: entry.id });
+                  }}
+                  ><Icon icon={FolderOpenIcon} size={16} /><span>{m.download_reveal()}</span
+                  ></button
+                ><button
+                  type="button"
+                  role="menuitem"
+                  class="option"
+                  disabled={session.busy}
+                  onclick={() => void copyPath(entry)}
+                  ><Icon icon={Copy01Icon} size={16} /><span>{m.download_copy_path()}</span></button
+                >{/if}
+              {#if entry.state === "receiving"}<button
+                  type="button"
+                  role="menuitem"
+                  class="option"
+                  disabled={session.busy}
+                  onclick={() => {
+                    closeMenu();
+                    void session.perform({ kind: "pause", id: entry.id });
+                  }}><Icon icon={PauseIcon} size={16} /><span>{m.download_pause()}</span></button
+                >{/if}
+              {#if entry.state === "paused"}<button
+                  type="button"
+                  role="menuitem"
+                  class="option"
+                  disabled={session.busy}
+                  onclick={() => {
+                    closeMenu();
+                    void session.perform({ kind: "resume", id: entry.id });
+                  }}
+                  ><Icon icon={PlayIcon} size={16} /><span
+                    >{entry.error ? m.download_resume() : m.download_resume_paused()}</span
+                  ></button
+                >{/if}
+              {#if entry.state === "pending" || entry.state === "receiving" || entry.state === "paused"}<button
+                  type="button"
+                  role="menuitem"
+                  class="option"
+                  disabled={session.busy}
+                  onclick={() => {
+                    closeMenu();
+                    void session.perform({ kind: "cancel", id: entry.id });
+                  }}
+                  ><Icon icon={Cancel01Icon} size={16} /><span>{m.download_cancel()}</span></button
+                >{/if}
+              {#if finished(entry)}<button
+                  type="button"
+                  role="menuitem"
+                  class="option"
+                  disabled={session.busy}
+                  onclick={() => {
+                    closeMenu();
+                    void session.perform({ kind: "forget", id: entry.id });
+                  }}><Icon icon={Clock01Icon} size={16} /><span>{m.download_forget()}</span></button
+                >{/if}
+              {#if entry.state === "completed"}<button
+                  type="button"
+                  role="menuitem"
+                  class="option danger"
+                  disabled={session.busy}
+                  onclick={() => void askDelete(entry)}
+                  ><Icon icon={Delete02Icon} size={16} /><span>{m.download_delete_file()}</span
+                  ></button
+                >{/if}
+            </div>{/if}
+          {#if confirmId === entry.id}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div
+              class="options confirm"
+              role="group"
+              aria-label={m.download_delete_file_confirm({ name: entry.filename })}
+              data-confirm-for={entry.id}
+              onkeydown={(event) => {
+                if (event.key !== "Escape") return;
+                event.stopPropagation();
+                closeMenu();
+              }}
+            >
+              <p class="confirm-text">
+                <b>{m.download_delete_file_confirm({ name: entry.filename })}</b><br /><span
+                  class="confirm-help">{m.download_delete_file_help()}</span
+                >
+              </p>
+              <div class="confirm-actions">
+                <Button size="compact" variant="ghost" bind:ref={cancelChoice} onclick={closeMenu}
+                  >{m.action_cancel()}</Button
+                ><Button
+                  size="compact"
+                  variant="danger"
+                  disabled={session.busy}
+                  onclick={() => void erase(entry)}>{m.download_delete_file()}</Button
+                >
+              </div>
+            </div>{/if}
         </li>
       {/each}
     </ul>
@@ -342,10 +509,12 @@
     list-style: none;
   }
 
-  /* The approved .file row: 62px tall, 12px corners. */
+  /* The approved .file row: 62px tall, 12px corners. The options open on
+     their own wrapped line under the row, inside the same plate. */
   li {
     position: relative;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     min-height: 62px;
     gap: 4px;
@@ -427,7 +596,13 @@
     text-overflow: ellipsis;
   }
 
-  li:is([data-state="cancelled"], [data-state="failed"], [data-state="interrupted"]) .name {
+  li:is(
+      [data-state="cancelled"],
+      [data-state="failed"],
+      [data-state="interrupted"],
+      [data-state="deleted"]
+    )
+    .name {
     color: var(--color-muted);
   }
 
@@ -466,20 +641,103 @@
     margin-inline-start: -2px;
   }
 
-  /* Faded rather than hidden, so the keyboard can still reach them. */
-  .actions {
+  .row-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .held-actions {
     display: flex;
     flex: none;
     gap: 2px;
+  }
+
+  /* The one quick action appears with the row, like the approved .quick;
+     the menu button beside it always stands. */
+  .quick {
+    display: flex;
+    flex: none;
     opacity: 0;
     transition: opacity var(--motion-instant) var(--ease-smooth);
   }
 
-  li:hover .actions,
-  li:focus-within .actions,
-  li[data-state="receiving"] .actions,
-  li[data-state="pending"] .actions {
+  li:hover .quick,
+  li:focus-within .quick {
     opacity: 1;
+  }
+
+  /* The approved .options block: wide rows on the hover fill, 13px corners. */
+  .options {
+    flex-basis: 100%;
+    display: grid;
+    gap: 2px;
+    margin: 2px 4px 8px 8px;
+    padding: 9px;
+    border-radius: calc(var(--radius-file) + 1px);
+    background: var(--color-fill-hover);
+  }
+
+  .option {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-height: var(--u);
+    padding: var(--g) 10px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-body);
+    text-align: start;
+    cursor: default;
+    outline: none;
+    transition:
+      background-color var(--motion-instant) var(--ease-smooth),
+      scale var(--motion-fast) var(--ease-smooth);
+  }
+
+  .option:disabled {
+    opacity: 0.34;
+  }
+
+  .option:focus-visible {
+    background: var(--row-active);
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
+  }
+
+  .option:hover:not(:disabled) {
+    background: var(--row-active);
+  }
+
+  .option:active:not(:disabled) {
+    scale: 0.95;
+  }
+
+  .option.danger {
+    color: var(--color-danger);
+  }
+
+  .confirm-text {
+    margin: 4px 6px 8px;
+    font-size: var(--text-body);
+    line-height: 1.45;
+  }
+
+  .confirm-help {
+    color: var(--color-muted);
+    font-size: 12px;
+  }
+
+  .confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 0 2px 2px;
   }
 
   @keyframes sweep {
@@ -494,7 +752,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     li,
-    .actions,
+    .quick,
+    .option,
     .track i {
       transition: none;
     }

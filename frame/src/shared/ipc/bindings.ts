@@ -1376,7 +1376,19 @@ export type DownloadCall = { kind: "updates" } | { kind: "retry_cleanup" } | { k
 /**  Publishes a finished download that was held for its type. */
 { kind: "keep"; id: string } |
 /**  Deletes a finished download that was held for its type. */
-{ kind: "discard"; id: string } | { kind: "open"; id: string } | { kind: "reveal"; id: string } | { kind: "forget"; id: string } | { kind: "clear" } | { kind: "preferences" } | { kind: "choose_directory" } | { kind: "set_ask_destination"; enabled: boolean };
+{ kind: "discard"; id: string } | { kind: "open"; id: string } | { kind: "reveal"; id: string } |
+/**
+ *  Returns the verified published path for the clipboard. The path is
+ *  minted by the native host from the authenticated record, never
+ *  accepted from the frame.
+ */
+{ kind: "copy_path"; id: string } |
+/**
+ *  Deletes the verified published file itself, then marks the record
+ *  `Deleted`. Distinct from `Forget`, which only drops the history
+ *  entry and never touches the file.
+ */
+{ kind: "delete_file"; id: string } | { kind: "forget"; id: string } | { kind: "clear" } | { kind: "preferences" } | { kind: "choose_directory" } | { kind: "set_ask_destination"; enabled: boolean };
 
 export type DownloadCleanup = {
 	running: boolean,
@@ -1397,9 +1409,16 @@ export type DownloadPreferences = {
 	directory_identity?: string | null,
 };
 
-export type DownloadResponse = { kind: "updates"; entries: DownloadView[]; removed: string[]; cleanup: DownloadCleanup } | { kind: "page"; entries: DownloadView[]; next: string | null; supported: boolean; cleanup: DownloadCleanup } | { kind: "preferences"; preferences: DownloadPreferences; supported: boolean; site_downloads_require_confirmation: boolean } | { kind: "accepted" } | { kind: "applied" } | { kind: "error"; error: DownloadError };
+export type DownloadResponse = { kind: "updates"; entries: DownloadView[]; removed: string[]; cleanup: DownloadCleanup } | { kind: "page"; entries: DownloadView[]; next: string | null; supported: boolean; cleanup: DownloadCleanup } | { kind: "preferences"; preferences: DownloadPreferences; supported: boolean; site_downloads_require_confirmation: boolean } | { kind: "accepted" } | { kind: "applied" } |
+/**  The verified published path, for an explicit copy-to-clipboard. */
+{ kind: "path"; path: string } | { kind: "error"; error: DownloadError };
 
-export type DownloadState = "pending" | "receiving" | "paused" | "held" | "cancelling" | "finalizing" | "completed" | "cancelled" | "interrupted" | "failed";
+export type DownloadState = "pending" | "receiving" | "paused" | "held" | "cancelling" | "finalizing" | "completed" |
+/**
+ *  The published file was deleted from disk on purpose; the history
+ *  entry remains until it is forgotten, like any finished download.
+ */
+"deleted" | "cancelled" | "interrupted" | "failed";
 
 export type DownloadView = {
 	id: string,

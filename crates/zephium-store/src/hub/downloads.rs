@@ -71,9 +71,20 @@ impl Hub {
                     if old == payload {
                         return Ok(DownloadStoreReply::Saved);
                     }
+                    // The one terminal-to-terminal transition: a completed
+                    // download whose published file was deleted on purpose
+                    // becomes Deleted, same session, next revision. Every
+                    // other edit of a terminal row stays refused.
+                    let completes_to_deleted = terminal
+                        && record.state == DownloadState::Deleted
+                        && serde_json::from_str::<serde_json::Value>(&old)
+                            .ok()
+                            .and_then(|value| value.get("state")?.as_str().map(str::to_owned))
+                            .as_deref()
+                            == Some("completed");
                     if session != record.session.to_string()
                         || revision >= record.revision
-                        || terminal
+                        || (terminal && !completes_to_deleted)
                     {
                         return Ok(DownloadStoreReply::Error(DownloadError::Invalid));
                     }
@@ -333,6 +344,58 @@ mod tests {
             writer_released: false,
             insecure: false,
         }
+    }
+
+    #[test]
+    fn a_completed_record_becomes_deleted_but_no_other_terminal_edit_saves() {
+        let (mut hub, profile) = registered_hub();
+        let mut completed = record();
+        completed.state = DownloadState::Completed;
+        completed.destination = Some(std::env::temp_dir().join("report.txt"));
+        completed.identity = Some(FileIdentity {
+            file_high: 0,
+            volume: 4,
+            file: 9,
+            bytes: 3,
+            modified: None,
+        });
+        completed.writer_released = true;
+        completed.revision = 3;
+        assert!(matches!(
+            hub.download_call(
+                profile,
+                DownloadStoreCall::Save(Box::new(completed.clone()))
+            ),
+            DownloadStoreReply::Saved
+        ));
+        // Editing a terminal record in place stays refused.
+        let mut edited = completed.clone();
+        edited.revision = 4;
+        edited.received = 99;
+        assert!(matches!(
+            hub.download_call(profile, DownloadStoreCall::Save(Box::new(edited))),
+            DownloadStoreReply::Error(DownloadError::Invalid)
+        ));
+        // The completed -> deleted transition saves at the next revision.
+        let mut deleted = completed.clone();
+        deleted.state = DownloadState::Deleted;
+        deleted.revision = 4;
+        assert!(matches!(
+            hub.download_call(profile, DownloadStoreCall::Save(Box::new(deleted.clone()))),
+            DownloadStoreReply::Saved
+        ));
+        assert!(matches!(
+            hub.download_call(profile, DownloadStoreCall::Get(deleted.id)),
+            DownloadStoreReply::Record(Some(saved)) if saved.state == DownloadState::Deleted && saved.revision == 4
+        ));
+        // Deleted is terminal too: reviving it to completed is refused.
+        let mut revived = deleted;
+        revived.state = DownloadState::Completed;
+        revived.revision = 5;
+        assert!(matches!(
+            hub.download_call(profile, DownloadStoreCall::Save(Box::new(revived))),
+            DownloadStoreReply::Error(DownloadError::Invalid)
+        ));
     }
 
     #[test]

@@ -23,6 +23,9 @@ pub enum DownloadState {
     Cancelling,
     Finalizing,
     Completed,
+    /// The published file was deleted from disk on purpose; the history
+    /// entry remains until it is forgotten, like any finished download.
+    Deleted,
     Cancelled,
     Interrupted,
     Failed,
@@ -31,7 +34,7 @@ impl DownloadState {
     pub fn terminal(self) -> bool {
         matches!(
             self,
-            Self::Completed | Self::Cancelled | Self::Interrupted | Self::Failed
+            Self::Completed | Self::Deleted | Self::Cancelled | Self::Interrupted | Self::Failed
         )
     }
 }
@@ -256,6 +259,18 @@ pub enum DownloadCall {
     Reveal {
         id: String,
     },
+    /// Returns the verified published path for the clipboard. The path is
+    /// minted by the native host from the authenticated record, never
+    /// accepted from the frame.
+    CopyPath {
+        id: String,
+    },
+    /// Deletes the verified published file itself, then marks the record
+    /// `Deleted`. Distinct from `Forget`, which only drops the history
+    /// entry and never touches the file.
+    DeleteFile {
+        id: String,
+    },
     Forget {
         id: String,
     },
@@ -288,6 +303,8 @@ impl DownloadCall {
             | Self::Discard { id }
             | Self::Open { id }
             | Self::Reveal { id }
+            | Self::CopyPath { id }
+            | Self::DeleteFile { id }
             | Self::Forget { id } => canonical_id(id),
             Self::ClearSince { since } => *since > 0,
             _ => true,
@@ -561,6 +578,10 @@ pub enum DownloadResponse {
     },
     Accepted,
     Applied,
+    /// The verified published path, for an explicit copy-to-clipboard.
+    Path {
+        path: String,
+    },
     Error {
         error: DownloadError,
     },
@@ -840,6 +861,8 @@ mod tests {
             DownloadCall::Pause { id: id.clone() },
             DownloadCall::Keep { id: id.clone() },
             DownloadCall::Discard { id: id.clone() },
+            DownloadCall::CopyPath { id: id.clone() },
+            DownloadCall::DeleteFile { id: id.clone() },
         ] {
             assert!(call.validate());
         }
@@ -847,7 +870,11 @@ mod tests {
             assert!(!DownloadCall::Pause { id: bad.into() }.validate());
             assert!(!DownloadCall::Keep { id: bad.into() }.validate());
             assert!(!DownloadCall::Discard { id: bad.into() }.validate());
+            assert!(!DownloadCall::CopyPath { id: bad.into() }.validate());
+            assert!(!DownloadCall::DeleteFile { id: bad.into() }.validate());
         }
+        assert!(DownloadState::Deleted.terminal());
+        assert!(DownloadState::Completed.terminal());
         assert!(!DownloadState::Held.terminal());
     }
     #[test]

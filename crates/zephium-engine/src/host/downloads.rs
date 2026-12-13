@@ -217,7 +217,13 @@ enum Message {
     ),
     RecoverySaved(ProfileId, DownloadId, FileIdentity, DownloadStoreReply),
     Ui(u64, DownloadStoreReply),
-    Verified(u64, PathBuf, Result<(), DownloadError>),
+    Verified(
+        u64,
+        PathBuf,
+        Option<String>,
+        Option<Box<DownloadRecord>>,
+        Result<(), DownloadError>,
+    ),
     DirectorySelected(
         UiCall,
         DownloadPreferences,
@@ -1048,7 +1054,9 @@ impl Downloads {
             #[cfg(target_os = "macos")]
             Message::Cancelled(id) => self.terminal(id, DownloadState::Cancelled, None),
             Message::Ui(token, reply) => self.ui_reply(token, reply),
-            Message::Verified(token, path, result) => self.verified(token, path, result),
+            Message::Verified(token, path, shown, record, result) => {
+                self.verified(token, path, shown, record, result)
+            }
             Message::DirectorySelected(request, mut preferences, result) => {
                 if self.stopping.get()
                     || self.retired.borrow().contains(&request.partition.profile())

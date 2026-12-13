@@ -60,7 +60,8 @@ test("resuming after a pause starts a fresh time-left estimate", async () => {
   entry = { ...entry, revision: "00000006", received: "10000" };
   native.listener?.({ payload: { profile } });
   await expect.element(screen.getByText("9.8 KB of 9.8 KB", { exact: true })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+  await screen.getByRole("button", { name: "Actions", exact: true }).click();
+  await expect.element(screen.getByRole("menuitem", { name: "Cancel", exact: true })).toBeVisible();
   await screen.unmount();
 });
 vi.mock("$shared/ipc/bindings", async () => {
@@ -172,7 +173,8 @@ test("native completion replaces cancellation with ID-scoped open and reveal act
     return { kind: "applied" };
   });
   const screen = await render(DownloadsList, { profile });
-  await expect.element(page.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Cancel", exact: true })).toBeVisible();
   await expect.element(page.getByText("10 B of 100 B", { exact: true })).toBeVisible();
   await expect
     .element(page.getByRole("button", { name: "Open fixture.txt", exact: true }))
@@ -332,7 +334,9 @@ test("retry resumes a retained interrupted transfer by ID and keeps cancellation
   });
   const screen = await render(DownloadsList, { profile });
   await expect.element(page.getByText("The connection was lost", { exact: true })).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Cancel", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
   await expect
     .element(page.getByRole("button", { name: "Remove from list", exact: true }))
     .not.toBeInTheDocument();
@@ -449,7 +453,9 @@ test("a receiving download can be paused and then resumed, and a pause is not sh
   await expect
     .element(page.getByRole("button", { name: "Retry Download", exact: true }))
     .not.toBeInTheDocument();
-  await expect.element(page.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Cancel", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
 
   await page.getByRole("button", { name: "Resume", exact: true }).click();
   expect(native.call).toHaveBeenCalledWith(profile, { kind: "resume", id: base.id });
@@ -484,6 +490,105 @@ test("a download of a risky type asks before it is kept and can be deleted inste
   await expect
     .element(page.getByRole("button", { name: "Open setup.exe", exact: true }))
     .toBeVisible();
+  await screen.unmount();
+});
+
+test("a completed download's actions copy the verified path and forget separately", async () => {
+  const profile = "00000000000000000000000001";
+  const completed = { ...base, state: "completed" as const, received: "100" };
+  const writeText = vi.fn(async (_text: string) => {});
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  native.call.mockClear();
+  native.call.mockImplementation(async (_profile: string, call: DownloadCall) => {
+    if (call.kind === "list")
+      return {
+        kind: "page",
+        cleanup: { running: false, error: null },
+        entries: [completed],
+        next: null,
+        supported: true,
+      };
+    if (call.kind === "updates")
+      return {
+        kind: "updates",
+        cleanup: { running: false, error: null },
+        entries: [completed],
+        removed: [],
+      };
+    if (call.kind === "copy_path") return { kind: "path", path: "D:\\Downloads\\setup.exe" };
+    return { kind: "applied" };
+  });
+  const screen = await render(DownloadsList, { profile });
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  for (const name of ["Open", "Show in folder", "Copy path", "Remove from list"])
+    await expect.element(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
+  await expect
+    .element(page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }))
+    .toBeVisible();
+
+  await page.getByRole("menuitem", { name: "Copy path", exact: true }).click();
+  expect(native.call).toHaveBeenCalledWith(profile, { kind: "copy_path", id: base.id });
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("D:\\Downloads\\setup.exe"));
+  expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "forget", id: base.id });
+  expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "delete_file", id: base.id });
+  await screen.unmount();
+});
+
+test("deleting the file from disk asks first, and forgetting stays a separate act", async () => {
+  const profile = "00000000000000000000000001";
+  serving({ ...base, state: "completed", received: "100" }, (call) =>
+    call.kind === "delete_file"
+      ? { ...base, revision: "00000002", state: "deleted" as const, received: "100" }
+      : call.kind === "forget"
+        ? null
+        : null,
+  );
+  const screen = await render(DownloadsList, { profile });
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }).click();
+  await expect
+    .element(page.getByText("Delete setup.exe from disk?", { exact: true }))
+    .toBeVisible();
+  // Backing out deletes nothing and focuses the safe choice first.
+  await expect.poll(() => document.activeElement?.textContent?.trim()).toBe("Cancel");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "delete_file", id: base.id });
+
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }).click();
+  await page.getByRole("button", { name: "Delete file from disk…", exact: true }).click();
+  expect(native.call).toHaveBeenCalledWith(profile, { kind: "delete_file", id: base.id });
+  expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "forget", id: base.id });
+  await expect.element(page.getByText(/File deleted/u)).toBeVisible();
+
+  // The deleted row offers only forgetting the entry.
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await expect
+    .element(page.getByRole("menuitem", { name: "Remove from list", exact: true }))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("menuitem", { name: "Open", exact: true }))
+    .not.toBeInTheDocument();
+  await screen.unmount();
+});
+
+test("a terminal failure cannot be replayed, so its menu offers only forgetting", async () => {
+  const profile = "00000000000000000000000001";
+  serving({ ...base, state: "failed", error: "network" }, () => null);
+  const screen = await render(DownloadsList, { profile });
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await expect
+    .element(page.getByRole("menuitem", { name: "Remove from list", exact: true }))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("menuitem", { name: "Retry Download", exact: true }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "Retry Download", exact: true }))
+    .not.toBeInTheDocument();
   await screen.unmount();
 });
 

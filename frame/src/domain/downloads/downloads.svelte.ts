@@ -5,11 +5,12 @@ import type {
   DownloadCleanup,
   DownloadError,
   DownloadPreferences,
+  DownloadResponse,
   DownloadView,
 } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
 
-const TERMINAL = new Set(["completed", "cancelled", "interrupted", "failed"]);
+const TERMINAL = new Set(["completed", "deleted", "cancelled", "interrupted", "failed"]);
 const MAX_HISTORY_ENTRIES = 2000;
 
 /** Whether a download has stopped for good, so it may be forgotten. */
@@ -282,14 +283,14 @@ export class DownloadSession {
     void commands.downloadOpenAccessSettings().catch(() => undefined);
   }
 
-  async perform(call: DownloadCall) {
-    if (this.busy) return;
+  async perform(call: DownloadCall): Promise<DownloadResponse | null> {
+    if (this.busy) return null;
     const generation = this.generation;
     this.busy = true;
     this.requestError = null;
     try {
       const response = await commands.downloadCall(this.profile, call);
-      if (generation !== this.generation) return;
+      if (generation !== this.generation) return null;
       if (response.kind === "error") {
         if (response.error !== "cancelled") this.requestError = response.error;
       } else if (response.kind === "preferences") {
@@ -307,12 +308,15 @@ export class DownloadSession {
         call.kind === "resume" ||
         call.kind === "pause" ||
         call.kind === "keep" ||
-        call.kind === "discard"
+        call.kind === "discard" ||
+        call.kind === "delete_file"
       ) {
         await this.reload();
       }
+      return response;
     } catch {
       if (generation === this.generation) this.requestError = "unavailable";
+      return null;
     } finally {
       if (generation === this.generation) this.busy = false;
     }
