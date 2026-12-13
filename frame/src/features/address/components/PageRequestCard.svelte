@@ -138,11 +138,25 @@
   }
 </script>
 
-<div class="page-request" role="alertdialog" aria-label={title} data-zephium-page-request>
+<div
+  class="page-request"
+  class:download={!!download}
+  onkeydown={(event) => {
+    if (download && event.key === "Escape" && !event.isComposing) {
+      event.stopPropagation();
+      event.preventDefault();
+      void answer("dismiss");
+    }
+  }}
+  role="alertdialog"
+  tabindex="-1"
+  aria-label={title}
+  data-zephium-page-request
+>
   <div class="head">
     <Icon
       icon={auth ? LockIcon : app ? LinkSquare02Icon : download ? Download01Icon : Alert02Icon}
-      size={14}
+      size={download ? 18 : 14}
     />
     <div class="words">
       <p class="title">{title}</p>
@@ -267,6 +281,39 @@
     border-radius: var(--radius-row);
     background: var(--color-fill);
     color: var(--color-text);
+  }
+
+  .page-request.download {
+    margin: 0;
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
+    padding: calc(8px + var(--g));
+    gap: 14px;
+    background: color-mix(in srgb, var(--color-raised) var(--wash-raised), transparent);
+    backdrop-filter: blur(26px) saturate(127%);
+    border-radius: var(--radius-aside);
+    box-shadow: var(--shadow-float);
+  }
+
+  .download .head > :global(svg) {
+    color: var(--color-accent);
+  }
+
+  .download .title {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+
+  .download .detail {
+    margin-top: 6px;
+    font-size: 13px;
+    line-height: 18px;
+    unicode-bidi: plaintext;
+  }
+
+  .download .actions {
+    flex-wrap: wrap;
   }
 
   .head {

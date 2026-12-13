@@ -209,6 +209,38 @@ test("the page taking focus from the chrome ends editing", async () => {
   expect(document.activeElement).not.toBe(input);
 });
 
+test("a download prompt floats below the address without resizing it", async () => {
+  const { screen, input } = await field();
+  const tab = tabs.activeTab()!;
+  const form = input.closest("form")!;
+  const before = form.getBoundingClientRect();
+  emitNativeEvent("tabChanged", {
+    ...tab,
+    projection_revision: stamp(),
+    page_request_serial: 7,
+    page_request: {
+      kind: "download",
+      request: 3,
+      site: "discord.com",
+      filename: "x".repeat(150) + ".exe",
+      allowed: false,
+      unclicked: false,
+    },
+  });
+  const card = screen.getByRole("alertdialog");
+  await expect.element(card).toHaveTextContent("discord.com");
+  const box = card.element().getBoundingClientRect();
+  expect(box.width).toBeCloseTo(Math.min(364, innerWidth - 24));
+  expect(box.top).toBeCloseTo(before.bottom + 8);
+  expect(form.getBoundingClientRect().height).toBe(before.height);
+  expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth);
+  card
+    .getByRole("button", { name: "Allow" })
+    .element()
+    .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(native.answer).toHaveBeenLastCalledWith(tab.id, 7, "dismiss");
+});
+
 test("a native blocked-popup projection is visible without changing the address", async () => {
   const { screen, input } = await field();
   const tab = tabs.activeTab()!;
