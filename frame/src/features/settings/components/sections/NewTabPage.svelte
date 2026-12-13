@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PreferenceSelect from "../PreferenceSelect.svelte";
   import { onDestroy } from "svelte";
   import NewTabPageRow from "../NewTabPageRow.svelte";
   import { tabs } from "$domain/tabs";
@@ -97,6 +98,7 @@
 </script>
 
 <SettingsGroup title={m.ntp_destination()}>
+  <PreferenceSelect id="ntp.position" preference="ui.newtab-search-position" />
   {#key destinationReset}<NewTabPageRow {resetting} />{/key}
 </SettingsGroup>
 

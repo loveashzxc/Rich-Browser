@@ -11,6 +11,7 @@
     Settings02Icon,
     SidebarLeftIcon,
     UserCircleIcon,
+    PaintBoardIcon,
     UserIcon,
   } from "@hugeicons/core-free-icons";
   import { modeLabel } from "$shared/lib/performance-modes";
@@ -105,14 +106,7 @@
   const headStep = $derived(menu ? 9 + shelf.length : toolRows + 1);
   // The wide menu's kept places, in the order a person looks for them.
   const menuMain: ToolKind[] = ["bookmarks", "history", "downloads"];
-  /** Who is signed in, under the profile's name in the wide menu. */
-  const status = $derived(
-    foot.signedIn
-      ? (foot.email ?? foot.plan ?? "")
-      : foot.available
-        ? m.menu_sign_in()
-        : m.settings_local_profile(),
-  );
+  const status = $derived(m.folio_local());
   const quit = () => void getCurrentWindow().close();
   const caseButton = (from: Element) =>
     from.closest(".ui-disclosure")?.querySelector<HTMLElement>(":scope > button") ?? null;
@@ -236,6 +230,15 @@
               >{/if}</span
           >{/if}
       </button>
+      {#if menu}<button
+          type="button"
+          class="shelf-chip"
+          role="menuitem"
+          title={m.section_appearance()}
+          aria-label={m.section_appearance()}
+          onclick={(event) => tools.open("appearance", caseButton(event.currentTarget))}
+          ><Icon icon={PaintBoardIcon} size={17} /></button
+        >{/if}
       {#if others.length > 0 || !privately}<div class="shelf-chips" role="presentation">
           {#each others as profile (profile.id)}
             <button

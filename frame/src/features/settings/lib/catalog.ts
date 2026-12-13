@@ -202,6 +202,26 @@ export const fields = {
     description: m.zoom_levels_help,
     initial: "",
   },
+  "tabs.address": {
+    section: "tabs",
+    label: m.folio_address,
+    description: () => "",
+    initial: "wide",
+    options: [
+      { value: "wide", label: m.folio_wide },
+      { value: "float", label: m.folio_float },
+    ],
+  },
+  "ntp.position": {
+    section: "newtab",
+    label: m.folio_position,
+    description: () => "",
+    initial: "upper",
+    options: [
+      { value: "upper", label: m.folio_upper },
+      { value: "center", label: m.folio_center },
+    ],
+  },
   "appearance.density": {
     section: "appearance",
     label: m.pref_appearance_density,
@@ -210,6 +230,7 @@ export const fields = {
     options: [
       { value: "comfortable", label: m.pref_appearance_density_option_0 },
       { value: "compact", label: m.pref_appearance_density_option_1 },
+      { value: "roomy", label: m.folio_roomy },
     ],
   },
   "ntp.page": {

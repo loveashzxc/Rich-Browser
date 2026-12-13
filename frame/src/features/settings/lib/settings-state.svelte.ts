@@ -1,7 +1,7 @@
 import type { SettingsSection } from "./settings-model";
 let revision = $state(0);
 export const selectionRevision = () => revision;
-let current = $state<SettingsSection>("general");
+let current = $state<SettingsSection>("appearance");
 let search = $state("");
 let target = $state<string | null>(null);
 let asked = $state<"credits" | null>(null);
@@ -26,6 +26,7 @@ export function select(value: SettingsSection, field: string | null = null) {
 
 /** Every page another surface may open Settings at, by its id. */
 const PAGES = [
+  "language",
   "general",
   "appearance",
   "tabs",

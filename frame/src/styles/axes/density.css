@@ -5,3 +5,10 @@
   --u: 28px;
   --g: 4px;
 }
+
+:root[data-density="roomy"] {
+  --u: 37px;
+  --g: 9px;
+  --row-sidebar: var(--u);
+  --control-regular: 37px;
+}

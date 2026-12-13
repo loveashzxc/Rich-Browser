@@ -13,7 +13,14 @@
 <style>
   .stage {
     position: fixed;
-    inset: 0;
+    inset: 86px 0 0;
+    width: min(94%, 935px);
+    height: min(calc(100% - 114px), 595px);
+    margin: auto;
+    border-radius: 21px;
+    box-shadow:
+      0 12px 40px -10px rgb(0 0 0 / 22%),
+      0 0 0 1px var(--color-border);
     display: flex;
     overflow: hidden;
     background: var(--color-chrome);
@@ -22,12 +29,13 @@
   .side {
     display: flex;
     flex-direction: column;
-    inline-size: 260px;
+    inline-size: 235px;
   }
 
   .page {
     flex: 1;
     min-inline-size: 0;
-    padding: 8px 8px 8px 0;
+    display: flex;
+    flex-direction: column;
   }
 </style>

@@ -117,7 +117,7 @@ function render() {
   root.setAttribute("data-code-font", customization.codeFont);
 }
 
-export function applyLayout(axes: { density: "compact" | "comfortable"; contrast: boolean }) {
+export function applyLayout(axes: { density: string; contrast: boolean }) {
   document.documentElement.setAttribute("data-density", axes.density);
   document.documentElement.setAttribute("data-contrast", String(axes.contrast));
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Studio from "../appearance/Studio.svelte";
   import PreferenceSelect from "../PreferenceSelect.svelte";
   import ZoomLevels from "../ZoomLevels.svelte";
   import ModePicker from "../appearance/ModePicker.svelte";
@@ -103,6 +104,7 @@
   ]);
 </script>
 
+<Studio />
 <SettingsGroup title={m.look_mode()}>
   <ModePicker
     spec={editor.current}

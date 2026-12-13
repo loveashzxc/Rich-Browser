@@ -1,0 +1,650 @@
+<script lang="ts">
+  import { onDestroy, tick } from "svelte";
+  import * as m from "$shared/i18n/messages";
+  import { preferences, type PreferenceKey } from "$domain/preferences";
+  import { folio } from "$domain/appearance";
+  import { tabs } from "$domain/tabs";
+  import { commands } from "$shared/ipc/bindings";
+  import { retryImage } from "$session/newtab-background.svelte";
+  import * as tools from "$session/tools.svelte";
+  import { IS_WINDOWS } from "$shared/platform";
+  import { writer } from "../../lib/preference-writer";
+  let { panel = false }: { panel?: boolean } = $props();
+  const presets = [
+    [],
+    ["#4fa1c9"],
+    ["#5963cd", "#cc80ac", "#efae65"],
+    ["#0b9999", "#4685ca", "#85d2a3"],
+    ["#9568ed", "#5088df", "#df94ef"],
+    ["#ed72ad"],
+  ];
+  const names = ["Neutral", "Lagoon", "Dusk", "Jade", "Iris", "Rose"];
+  const materials = IS_WINDOWS
+    ? [
+        { value: "auto", label: m.settings_material_automatic() },
+        { value: "mica", label: m.settings_material_mica() },
+        { value: "mica_alt", label: m.settings_material_mica_alt() },
+        { value: "acrylic", label: m.settings_material_acrylic() },
+        { value: "none", label: m.settings_material_none() },
+      ]
+    : [
+        { value: "auto", label: m.settings_material_automatic() },
+        { value: "liquid_glass", label: m.settings_material_glass() },
+        { value: "vibrancy", label: m.settings_material_vibrancy() },
+        { value: "none", label: m.settings_material_solid() },
+      ];
+  let selected = $state(0),
+    editing = $state(false),
+    failure = $state(false),
+    importing = $state(false);
+  let mini = $state<HTMLDivElement>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending: folio.Colors | undefined;
+  let live = true;
+  const c = $derived(folio.current(preferences.value("ui.folio-colors")));
+  const currentTheme = $derived(preferences.value("appearance"));
+  const order: PreferenceKey[] = [
+    "ui.folio-colors",
+    "ui.density",
+    "ui.address-layout",
+    "ui.material",
+    "appearance",
+    "ui.newtab-background",
+  ];
+  const save = writer(order, (ok) => {
+    failure = !ok;
+    if (!pending && written && folio.current("") === written) folio.preview(null);
+  });
+  let written: folio.Colors | undefined;
+  function flush() {
+    clearTimeout(timer);
+    if (!pending) return;
+    written = pending;
+    pending = undefined;
+    save.want({ "ui.folio-colors": JSON.stringify(written) });
+  }
+  function update(data: Partial<folio.Colors>, now = false) {
+    pending = { ...c, ...data };
+    folio.preview(pending);
+    clearTimeout(timer);
+    if (now) flush();
+    else timer = setTimeout(flush, 380);
+  }
+  onDestroy(() => {
+    live = false;
+    flush();
+  });
+  function set(key: PreferenceKey, value: string) {
+    save.want({ [key]: value });
+  }
+  function reset() {
+    selected = 0;
+    editing = false;
+    update(folio.neutral(), true);
+    save.want({
+      "ui.address-layout": "wide",
+      "ui.density": "comfortable",
+      "ui.material": "auto",
+      appearance: "light",
+      "ui.newtab-background": "sky",
+    });
+  }
+  async function wallpaper() {
+    const owner = tabs.profile()?.id;
+    if (!owner || importing) return;
+    importing = true;
+    failure = false;
+    try {
+      const result = await commands.mediaImport(owner);
+      if (!live || owner !== tabs.profile()?.id) return;
+      if (result.status !== "ok") {
+        failure = true;
+        return;
+      }
+      if (result.data.kind === "cancelled") return;
+      if (result.data.kind !== "imported") {
+        failure = true;
+        return;
+      }
+      const item = result.data.record.draft.content;
+      if (item.kind !== "media" || item.asset.kind !== "image") {
+        failure = true;
+        return;
+      }
+      await preferences.set("ui.newtab-image", item.asset.digest);
+      if (!live || owner !== tabs.profile()?.id) return;
+      if (preferences.value("ui.newtab-image") !== item.asset.digest) {
+        failure = true;
+        return;
+      }
+      retryImage();
+      set("ui.newtab-background", "image");
+    } catch {
+      failure = true;
+    } finally {
+      importing = false;
+    }
+  }
+  function remove() {
+    const colors = [...c.colors],
+      points = [...c.points];
+    colors.splice(selected, 1);
+    points.push(...points.splice(selected, 1));
+    selected = Math.max(0, selected - 1);
+    editing = false;
+    update({ colors, points }, true);
+  }
+  const clamp = (n: number) => Math.round(Math.min(92, Math.max(8, n)));
+  let drag: { id: number; x: number; y: number; moved: boolean } | undefined;
+  function move(e: PointerEvent) {
+    if (!mini || !drag || drag.id !== e.pointerId) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
+    drag.moved = true;
+    const r = mini.getBoundingClientRect();
+    const points = [...c.points];
+    points[selected] = [
+      clamp(((e.clientX - r.left) * 100) / r.width),
+      clamp(((e.clientY - r.top) * 100) / r.height),
+    ];
+    update({ points });
+  }
+  function keys(e: KeyboardEvent, i: number) {
+    if (!e.key.startsWith("Arrow")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    selected = i;
+    const [x, y] = c.points[i]!,
+      points = [...c.points],
+      step = e.shiftKey ? 5 : 1;
+    points[i] = [
+      clamp(x + (e.key === "ArrowRight" ? step : e.key === "ArrowLeft" ? -step : 0)),
+      clamp(y + (e.key === "ArrowDown" ? step : e.key === "ArrowUp" ? -step : 0)),
+    ];
+    update({ points });
+  }
+  function close() {
+    editing = false;
+    flush();
+    void tick().then(() => mini?.querySelectorAll("button")[selected]?.focus());
+  }
+</script>
+
+<svelte:window
+  onpointerdown={(e) => {
+    if (editing && e.target instanceof Element && !e.target.closest("[data-folio-picker],.dot")) {
+      editing = false;
+      flush();
+    }
+  }}
+/>
+<div class="studio" class:panel>
+  {#snippet segment(key: PreferenceKey, options: string[][], label: string)}
+    <div class="seg" role="group" aria-label={label}>
+      {#each options as option}
+        <button
+          type="button"
+          aria-pressed={preferences.value(key) === option[0]}
+          onclick={() => set(key, option[0]!)}>{option[1]}</button
+        >
+      {/each}
+    </div>
+  {/snippet}
+  {#snippet palette()}
+    <div class="palette">
+      {#each presets as colors, i}
+        <button
+          type="button"
+          aria-label={names[i]}
+          title={names[i]}
+          aria-pressed={colors.join() === c.colors.join()}
+          onclick={() => {
+            selected = 0;
+            editing = false;
+            update({ colors: [...colors], points: folio.neutral().points }, true);
+          }}
+          ><i
+            style:background={colors.length > 1
+              ? "linear-gradient(120deg," + colors.join(",") + ")"
+              : (colors[0] ?? "var(--color-chrome)")}
+          ></i></button
+        >
+      {/each}
+      {#if panel}
+        <button
+          type="button"
+          aria-label={m.folio_add()}
+          disabled={c.colors.length >= 3}
+          onclick={() => {
+            selected = c.colors.length;
+            const points = [...c.points];
+            update({ colors: [...c.colors, "#7ca9da"], points }, true);
+            editing = true;
+          }}>+</button
+        >
+        <button
+          type="button"
+          aria-label={m.folio_remove()}
+          disabled={!c.colors.length}
+          onclick={remove}>−</button
+        >
+      {/if}
+    </div>
+  {/snippet}
+  {#snippet material()}
+    <label class="field"
+      >{panel ? m.settings_material() : m.folio_material()}<select
+        value={preferences.value("ui.material")}
+        onchange={(e) => set("ui.material", e.currentTarget.value)}
+        >{#each materials as item}<option value={item.value}>{item.label}</option>{/each}</select
+      ></label
+    >
+  {/snippet}
+  {#snippet density()}{@render segment(
+      "ui.density",
+      [
+        ["compact", m.folio_compact()],
+        ["comfortable", m.folio_balance()],
+        ["roomy", m.folio_roomy()],
+      ],
+      m.folio_density(),
+    )}{/snippet}
+  {#if panel}
+    <div class="mini" bind:this={mini} style:background-image={folio.wash(c)}>
+      {#each c.colors as color, i}
+        <button
+          type="button"
+          class="dot"
+          style:background={color}
+          style:left={c.points[i]![0] + "%"}
+          style:top={c.points[i]![1] + "%"}
+          aria-label={m.folio_color() + " " + (i + 1) + " " + color}
+          aria-pressed={selected === i}
+          onkeydown={(e) => keys(e, i)}
+          onpointerdown={(e) => {
+            if (!e.isPrimary || e.button !== 0) return;
+            selected = i;
+            editing = false;
+            drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onpointermove={move}
+          onpointercancel={() => {
+            drag = undefined;
+            flush();
+          }}
+          onpointerup={(e) => {
+            if (drag?.id === e.pointerId) {
+              editing = !drag.moved;
+              drag = undefined;
+              flush();
+            }
+          }}
+          onclick={(e) => {
+            if (!e.detail) {
+              selected = i;
+              editing = true;
+            }
+          }}
+        ></button>
+      {/each}
+    </div>
+    <small>{m.folio_hint()}</small>
+    {#if editing && c.colors[selected]}
+      {#await import("./ColorPicker.svelte") then loaded}
+        <loaded.default
+          value={c.colors[selected]!}
+          {close}
+          change={(hex) => {
+            const colors = [...c.colors];
+            colors[selected] = hex;
+            update({ colors });
+          }}
+        />
+      {:catch}<small role="alert">{m.surface_render_failed()}</small>{/await}
+    {/if}
+    {@render palette()}
+    <label class="field"
+      >{m.folio_intensity()}<input
+        type="range"
+        min="0"
+        max="60"
+        value={c.strength}
+        oninput={(e) => update({ strength: e.currentTarget.valueAsNumber })}
+        onchange={flush}
+      /><output>{c.strength}%</output></label
+    >
+    {@render material()}
+    <div class="field">
+      {m.folio_address()}{@render segment(
+        "ui.address-layout",
+        [
+          ["wide", m.folio_wide()],
+          ["float", m.folio_float()],
+        ],
+        m.folio_address(),
+      )}
+    </div>
+    {@render density()}
+    <div class="field">
+      <button type="button" disabled={importing} onclick={wallpaper}>{m.folio_wall()}</button>
+      {#if preferences.value("ui.newtab-background") === "image"}<button
+          type="button"
+          aria-label={m.ntp_reset()}
+          onclick={() => set("ui.newtab-background", "sky")}>×</button
+        >{/if}
+    </div>
+    <div class="field end">
+      <button type="button" onclick={reset}>↺　{m.folio_reset()}</button><button
+        type="button"
+        aria-label={m.look_mode()}
+        onclick={() =>
+          set("appearance", document.documentElement.dataset.theme === "light" ? "dark" : "light")}
+        >{currentTheme === "dark" ? "☼" : "☾"}</button
+      >
+    </div>
+  {:else}
+    <div class="live" style:--folio-wash={folio.wash(c)} style:--folio-amount={c.strength / 100}>
+      <div class="window">
+        <div class="bar"><i></i><i></i><i></i></div>
+        <div
+          class="address"
+          class:compact={preferences.value("ui.address-layout") === "float"}
+        ></div>
+        <div class="page">
+          <div
+            class="mock"
+            class:center={preferences.value("ui.newtab-search-position") === "center"}
+          >
+            ⌕ <span>›</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="rows">
+      <div class="field">
+        {m.look_mode()}{@render segment(
+          "appearance",
+          [
+            ["light", m.theme_light()],
+            ["dark", m.theme_dark()],
+            ["system", m.theme_system()],
+          ],
+          m.look_mode(),
+        )}
+      </div>
+      <div class="field">
+        {m.folio_color()}<button
+          type="button"
+          onclick={(e) => tools.open("appearance", e.currentTarget)}
+          ><i style:background={c.colors[0] ?? "var(--color-accent)"}></i>Appearance Studio　›</button
+        >
+      </div>
+      <div class="field">{m.folio_palette()}{@render palette()}</div>
+      {@render material()}
+      <div class="field">{m.folio_density()}{@render density()}</div>
+    </div>
+  {/if}
+  {#if failure}<small role="alert">{m.settings_save_error()}</small>{/if}
+</div>
+
+<style>
+  .studio {
+    font-size: 13px;
+    color: var(--color-text);
+    position: relative;
+    min-width: 0;
+  }
+  .panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .field,
+  .palette,
+  .seg,
+  .field button {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .field,
+  .palette {
+    justify-content: space-between;
+  }
+  .field {
+    flex-wrap: wrap;
+  }
+  .rows {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    padding: 0 14px;
+    margin-bottom: 24px;
+  }
+  .rows .field {
+    min-height: calc(var(--u) + 24px);
+    padding: var(--g) 0;
+  }
+  .rows .field + .field,
+  .end {
+    border-top: 1px solid var(--color-border);
+  }
+  .end {
+    padding-top: 10px;
+  }
+  .palette {
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+  button,
+  select {
+    cursor: pointer;
+    color: inherit;
+  }
+  button {
+    border-radius: 9px;
+    padding: 5px 8px;
+    transition: background 0.14s;
+  }
+  button:hover {
+    background: var(--color-fill-hover);
+  }
+  button:disabled {
+    opacity: 0.34;
+    cursor: default;
+  }
+  button:focus-visible,
+  select:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--color-accent);
+  }
+  .palette button {
+    padding: 3px;
+    font-size: 20px;
+    line-height: 26px;
+    min-width: 29px;
+    border-radius: 100%;
+  }
+  i {
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+  .palette i {
+    height: 26px;
+    width: 26px;
+  }
+  .palette button[aria-pressed="true"] {
+    box-shadow: 0 0 0 2px var(--color-accent);
+  }
+  .seg {
+    border-radius: 10px;
+    background: var(--color-fill);
+    padding: 3px;
+    gap: 0;
+  }
+  .seg button {
+    font-size: 12px;
+    flex: auto;
+    justify-content: center;
+    height: calc(var(--u) - 5px);
+    padding: 0 10px;
+    border-radius: 8px;
+  }
+  .seg button[aria-pressed="true"] {
+    background: var(--color-raised);
+    color: var(--color-accent);
+    box-shadow:
+      0 1px 5px #0002,
+      inset 0 0 0 1px var(--color-border);
+  }
+  select {
+    border-radius: 10px;
+    background: var(--color-fill);
+    padding: 7px 12px;
+  }
+  option {
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+  input[type="range"] {
+    accent-color: var(--color-accent);
+    min-width: 45px;
+    flex: 1;
+  }
+  small {
+    font-size: 12px;
+    color: var(--color-muted);
+  }
+  output {
+    font-variant-numeric: tabular-nums;
+    min-width: 32px;
+  }
+  .mini {
+    height: 126px;
+    position: relative;
+    border-radius: 13px;
+    background: var(--color-chrome);
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+  .mini:before,
+  .mini:after {
+    content: "";
+    position: absolute;
+    inset: 23% 4% 6%;
+    background: #ffffff38;
+    border-radius: 7px;
+    pointer-events: none;
+  }
+  .mini:after {
+    inset: 7% auto auto 5%;
+    width: 32%;
+    height: 10%;
+    background: #ffffff65;
+  }
+  .mini .dot {
+    position: absolute;
+    translate: -50% -50%;
+    width: 23px;
+    height: 23px;
+    border: 3px solid white;
+    padding: 0;
+    box-shadow: 0 2px 6px #0005;
+    border-radius: 50%;
+    cursor: grab;
+    touch-action: none;
+    z-index: 1;
+  }
+  .dot[aria-pressed="true"] {
+    outline: 1px solid #0003;
+    z-index: 2;
+  }
+  .dot:active {
+    cursor: grabbing;
+  }
+  .live {
+    height: clamp(146px, 26vh, 215px);
+    background: linear-gradient(120deg, #c8c0c5, #ead6cc 48%, #c9b9af);
+    border-radius: 14px;
+    display: grid;
+    place-items: end center;
+    overflow: hidden;
+    margin-bottom: 18px;
+  }
+  .window {
+    width: 72%;
+    height: 88%;
+    background: var(--color-chrome);
+    border-radius: 15px 15px 0 0;
+    padding: 6px;
+    box-shadow: 0 8px 26px #0002;
+    position: relative;
+    isolation: isolate;
+  }
+  .window:before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--folio-wash, none);
+    opacity: var(--folio-amount, 0);
+    z-index: -1;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: calc(var(--u) * 0.5);
+  }
+  .bar i {
+    width: 14%;
+    height: 100%;
+    border-radius: 5px;
+    background: var(--color-fill-hover);
+    box-shadow: none;
+  }
+  .bar i:first-child {
+    margin-left: 8%;
+    background: var(--color-surface);
+  }
+  .address {
+    border-radius: 6px;
+    margin: 6px auto;
+    height: calc(var(--u) * 0.44);
+    background: var(--color-fill-hover);
+  }
+  .address.compact {
+    width: 54%;
+  }
+  .page {
+    border-radius: 8px;
+    background: var(--color-page);
+    height: 100%;
+    padding-top: 12%;
+  }
+  .mock {
+    width: 56%;
+    margin: auto;
+    border-radius: 9px;
+    display: flex;
+    justify-content: space-between;
+    background: var(--color-surface);
+    box-shadow: 0 4px 18px #0001;
+    padding: 5px 12px;
+    color: var(--color-muted);
+  }
+  .mock.center {
+    transform: translateY(12px);
+  }
+  @media (max-height: 700px) {
+    .live {
+      height: 142px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    button {
+      transition: none;
+    }
+  }
+</style>

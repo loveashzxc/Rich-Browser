@@ -11,7 +11,7 @@
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
   import Button from "$shared/ui/Button";
-  import ZephiumTile from "$shared/ui/ZephiumTile";
+
   import AboutLinks from "../about/AboutLinks.svelte";
   import { WEBSITE } from "../../lib/links";
   import { fields } from "../../lib/catalog";
@@ -147,9 +147,14 @@
 </script>
 
 <header class="settings-about hero">
-  <ZephiumTile size={88} />
+  <svg class="about-r" viewBox="0 0 124 108" aria-label="R"
+    ><path
+      fill="currentColor"
+      d="M0 0H84C107 0 124 16 124 37C124 56 110 72 88 74L122 108H89L37 55V108H1L15 63Q18 50 32 50H86C103 50 104 24 86 24H22Z"
+    /><path class="fold" d="M37 55V108H1L15 63Q18 50 32 50Z" /></svg
+  >
   <div class="identity">
-    <span class="zephium-wordmark" role="img" aria-label="Zephium"></span>
+    <strong>Rich Browser</strong><span class="platform">{m.folio_publish()} · Rich</span>
     <p class="meta">
       <span class="version">{about ? m.about_version({ version: about.version }) : ""}</span>
       {#if updatable && about}<Button
@@ -160,7 +165,8 @@
           >{m.update_release_notes()}</Button
         >{/if}
     </p>
-    <p class="platform">{platform}</p>
+    <p class="platform">{platform} · {m.folio_engine()} {IS_MAC ? "WebKit" : "WebView2"}</p>
+    <small>{m.folio_license()} · EasyList CC BY-SA 3.0 · uAssets GPL-3.0</small>
   </div>
   <AboutLinks />
 </header>
@@ -314,8 +320,11 @@
 
 <style>
   .hero {
-    gap: 20px;
-    padding-block: 18px 40px;
+    border-radius: 18px;
+    background: var(--color-fill);
+    padding: 26px 16px;
+    gap: 12px;
+    margin-bottom: 20px;
   }
 
   .identity {
@@ -325,9 +334,22 @@
     gap: 6px;
   }
 
-  .zephium-wordmark {
-    inline-size: 150px;
-    block-size: 22px;
+  .about-r {
+    width: 64px;
+    color: var(--color-text);
+  }
+  .fold {
+    fill: var(--color-muted);
+  }
+  .identity strong {
+    font-size: 23px;
+    line-height: 1.2;
+    letter-spacing: -0.035em;
+    font-weight: 600;
+  }
+  .identity small {
+    color: var(--color-muted);
+    text-align: center;
   }
 
   .meta,

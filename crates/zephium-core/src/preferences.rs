@@ -27,6 +27,9 @@ pub const KEYS: &[&str] = &[
     "work.screenshots",
     "ui.language",
     "ui.density",
+    "ui.address-layout",
+    "ui.newtab-search-position",
+    "ui.folio-colors",
     "ui.text-size",
     "ui.contrast",
     "search.history",
@@ -253,7 +256,10 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "ui.newtab-clock-format" => matches!(value, "system" | "12h" | "24h"),
         "ui.tab-layout" => matches!(value, "vertical" | "horizontal"),
         "ui.language" => LANGUAGES.contains(&value),
-        "ui.density" => matches!(value, "comfortable" | "compact"),
+        "ui.density" => matches!(value, "comfortable" | "compact" | "roomy"),
+        "ui.address-layout" => matches!(value, "wide" | "float"),
+        "ui.newtab-search-position" => matches!(value, "upper" | "center"),
+        "ui.folio-colors" => valid_folio(value),
         // Retired for `ui.font-size`; still read once, by `migrations`.
         "ui.text-size" => matches!(value, "small" | "default" | "large"),
         "ui.theme" => crate::theme::theme_allowed(value),
@@ -377,8 +383,41 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
     }
 }
 
+fn valid_folio(value: &str) -> bool {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Colors {
+        v: u8,
+        colors: Vec<String>,
+        points: [[u8; 2]; 3],
+        strength: u8,
+    }
+    value.is_empty()
+        || (value.len() <= 256
+            && serde_json::from_str::<Colors>(value).is_ok_and(|data| {
+                data.v == 1
+                    && data.strength <= 60
+                    && data.colors.len() <= 3
+                    && data.colors.iter().all(|hex| {
+                        hex.len() == 7
+                            && hex.starts_with('#')
+                            && hex.bytes().skip(1).all(|b| b.is_ascii_hexdigit())
+                    })
+                    && data.points.iter().flatten().all(|n| (8..=92).contains(n))
+            }))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bounded_folio_colors() {
+        let data = r##"{"v":1,"colors":["#e47a12"],"points":[[8,92],[55,82],[89,20]],"strength":60}"##;
+        assert!(super::valid_folio(data));
+        for invalid in [data.replace("60", "61"), data.replace("92", "93"), data.replace("#e", "#x")] {
+            assert!(!super::valid_folio(&invalid));
+        }
+    }
+
     use super::*;
     #[test]
     fn newtab_customization_accepts_only_local_images_and_closed_choices() {

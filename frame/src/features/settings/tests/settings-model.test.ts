@@ -47,6 +47,7 @@ it("groups sections as Browser, Work and App with stable ids", async () => {
     sections.filter((section) => section.group === group).map((section) => section.id);
   expect(groups.map((group) => group.id)).toEqual(["browser", "work", "app"]);
   expect(listed("browser").filter((id) => id !== "profiles")).toEqual([
+    "language",
     "general",
     "appearance",
     "tabs",

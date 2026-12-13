@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folio } from "$domain/appearance";
   import { installCloseService } from "$shared/lib/close";
   import "$styles/global.css";
   import { onMount, untrack } from "svelte";
@@ -91,8 +92,20 @@
   $effect(() => void applyLanguage(preferences.value("ui.language")));
 
   $effect(() => {
+    const root = document.documentElement;
+    const c = folio.current(preferences.value("ui.folio-colors"));
+    root.style.setProperty("--folio-wash", folio.wash(c));
+    if (c.colors.length && c.strength) {
+      root.style.setProperty("--folio-tint", c.colors[0]!);
+      root.style.setProperty("--folio-share", String(c.strength / 8) + "%");
+    } else {
+      root.style.removeProperty("--folio-tint");
+      root.style.removeProperty("--folio-share");
+    }
+    root.style.setProperty("--folio-amount", String(c.strength / 100));
+    root.dataset.address = preferences.value("ui.address-layout");
     theme.applyLayout({
-      density: preferences.value("ui.density") === "compact" ? "compact" : "comfortable",
+      density: preferences.value("ui.density"),
       contrast: preferences.value("ui.contrast") === "true",
     });
   });

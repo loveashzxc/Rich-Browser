@@ -25,8 +25,6 @@
   --text-page-body: 14px;
   --text-page-title: 15px;
   --sidebar-row-text: 14px;
-  --u: 37px;
-  --g: 9px;
 }
 
 :root[data-font-size="15"] {
@@ -36,8 +34,6 @@
   --text-page-body: 15px;
   --text-page-title: 16px;
   --sidebar-row-text: 14.5px;
-  --u: 37px;
-  --g: 9px;
 }
 
 :root[data-code-font="menlo"] {

@@ -6,6 +6,8 @@
   import { newTabImage, imageFailed } from "$session/newtab-background.svelte";
   import { tabs } from "$domain/tabs";
   import Icon from "$shared/ui/Icon";
+  import { folio } from "$domain/appearance";
+  import { preferences } from "$domain/preferences";
   import { tintBrand } from "../lib/tint-brand";
   import NewTabAccount from "./NewTabAccount.svelte";
 
@@ -28,7 +30,7 @@
   let height = $state(0);
   let incognito = $derived(tabs.profile()?.kind === "incognito");
   const account = accountFoot({ private: () => incognito });
-  let showAccount = $derived(!!onaccount && account.available);
+  let showAccount = $derived(!!onaccount && account.available && account.signedIn);
 
   let picture = $derived(newTabImage());
   let background = $derived.by(() => {
@@ -44,7 +46,7 @@
   // The portal hangs from the top edge (the approved default); the centred
   // position is the same composition with the identity lifted above it.
   // The choice joins the settings with the appearance editor (stage 6).
-  const upper = true;
+  const upper = $derived(preferences.value("ui.newtab-search-position") !== "center");
 
   // The brand tint follows the window's theme live, so the letter, caption
   // and search mark recolour with it by the same formula.
@@ -60,9 +62,9 @@
     return () => observer.disconnect();
   });
 
-  // No colour points are stored yet (they arrive with the appearance
-  // editor), so this lands on the approved defaults in both themes.
-  const tint = $derived(tintBrand({ light, upper, colors: [], points: [], strength: 36 }));
+  const tint = $derived(
+    tintBrand({ light, upper, ...folio.current(preferences.value("ui.folio-colors")) }),
+  );
 
   onMount(() => {
     void accountSession.retain();
@@ -101,7 +103,7 @@
               digest={picture.digest}
               {width}
               {height}
-              dim={false}
+              dim={preferences.value("ui.newtab-dim") === "true"}
               onfailure={() => {
                 imageFailed(selected.key);
               }}
@@ -109,7 +111,10 @@
         {/await}
       {/key}
     </div>
-    <div class="veil" aria-hidden="true"></div>
+    {#if preferences.value("ui.newtab-dim") !== "true"}<div
+        class="veil"
+        aria-hidden="true"
+      ></div>{/if}
   {/if}
 
   <div class="launch">{@render search()}</div>

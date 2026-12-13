@@ -28,6 +28,13 @@ import {
  *  listed here. Ids are deep-link targets, so a rename changes titles only. */
 const allSections = [
   {
+    id: "language",
+    group: "browser",
+    title: m.folio_lang,
+    description: () => "",
+    icon: Globe02Icon,
+  },
+  {
     id: "general",
     group: "browser",
     title: m.section_general,
@@ -44,7 +51,7 @@ const allSections = [
   {
     id: "tabs",
     group: "browser",
-    title: m.section_tabs,
+    title: m.folio_tabs,
     description: m.section_tabs_description,
     icon: Layers01Icon,
   },

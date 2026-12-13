@@ -84,7 +84,7 @@ export function frameConfig(pages: readonly Page[]): UserConfig {
                 // Every privileged page draws these; the error boundary rides
                 // along so each page loads it without a request of its own.
                 name: "ui-core",
-                test: /[\\/]src[\\/]shared[\\/]ui[\\/](Icon|Button|FavIcon|RenderBoundary)[\\/]/u,
+                test: /[\\/]src[\\/]shared[\\/]ui[\\/](Icon|IconButton|LazyView|Button|FavIcon|RenderBoundary)[\\/]/u,
                 tags: ["$initial"],
               },
               {

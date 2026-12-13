@@ -16,6 +16,7 @@
   import EmptyState from "$shared/ui/EmptyState";
   import Button from "$shared/ui/Button";
   const loaders = {
+    language: () => import("./sections/LanguagePage.svelte"),
     appearance: () => import("./sections/AppearancePage.svelte"),
     general: () => import("./sections/GeneralPage.svelte"),
     tabs: () => import("./sections/TabsPage.svelte"),
@@ -98,7 +99,7 @@
   });
 </script>
 
-<section class="settings-shell" aria-label={m.settings_title()}>
+<section class="settings-shell" data-section={current.id} aria-label={m.settings_title()}>
   <div class="settings-content scrolls" bind:this={content}>
     <div class="settings-page">
       {#key state.query() ? "search" : current.id}<div class="settings-view">
@@ -145,3 +146,75 @@
     </div>
   </div>
 </section>
+
+<style>
+  .settings-shell {
+    height: 100%;
+    min-width: 0;
+    background: color-mix(in srgb, var(--color-page) 85%, var(--color-surface));
+    border-radius: 0;
+    container-type: size;
+  }
+  .settings-shell .settings-content {
+    padding: 25px 32px;
+    height: 100%;
+    overflow: auto;
+    background: transparent;
+    scrollbar-width: thin;
+  }
+  .settings-content .settings-page {
+    padding: 0;
+    margin: 0 auto;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+  .settings-page .settings-page-heading {
+    padding: 0;
+    margin: 0 0 20px;
+  }
+  .settings-page .settings-page-heading h1 {
+    font-size: 21px;
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.035em;
+  }
+  .settings-page-heading p {
+    display: none;
+  }
+  .settings-page :global(.ui-settings-section) {
+    margin: 0 0 20px;
+  }
+  .settings-page :global(.ui-settings-section > h2) {
+    font-size: 14px;
+    letter-spacing: -0.035em;
+    font-weight: 600;
+    padding: 0;
+    margin: 0 0 8px;
+  }
+  .settings-page :global(.ui-settings-group) {
+    border-radius: 14px;
+    background: var(--color-surface);
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+  .settings-page :global(.ui-settings-row) {
+    min-height: 56px;
+    padding: 10px 15px;
+  }
+  .settings-page :global(.ui-settings-copy) {
+    font-size: 13px;
+  }
+  @container (max-width:600px) {
+    .settings-shell .settings-content {
+      padding: 18px 20px;
+    }
+  }
+  @container (max-height:500px) {
+    .settings-shell .settings-content {
+      padding-block: 18px;
+    }
+    .settings-page .settings-page-heading {
+      margin-bottom: 13px;
+    }
+  }
+</style>

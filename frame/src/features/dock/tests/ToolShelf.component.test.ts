@@ -268,7 +268,7 @@ test("the wide menu names its places, then the extra tools and the foot", async 
     "Performance",
     "Settings",
     "Help",
-    "Quit Zephium",
+    "Quit Rich Browser",
   ]);
   expect(screen.container.textContent).toContain("More tools");
   expect(screen.container.textContent).toContain("Profile");

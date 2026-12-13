@@ -51,7 +51,7 @@ test("the chrome rung matches the ground native paints for every preset", () => 
 test("graphite keeps its literal tokens and a theme derives its own", () => {
   theme.applyCustomization({ ...look, theme: "zephium" });
   expect(document.documentElement.hasAttribute("data-palette")).toBe(false);
-  expect(chrome("dark")).toBe("1f1f22");
+  expect(chrome("dark")).toBe("242428");
   theme.applyCustomization({ ...look, theme: "zephium", contrast: true });
   expect(document.documentElement.hasAttribute("data-palette")).toBe(true);
   theme.applyCustomization({ ...look, theme: "zephium", level: "70" });

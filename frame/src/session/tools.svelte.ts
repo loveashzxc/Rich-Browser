@@ -4,7 +4,7 @@ import { events } from "$shared/ipc/native-events";
  *  their own (profile, open tabs, extensions, performance) that share the
  *  floating host but no tool view. */
 export type ToolKind = "notes" | "tasks" | "time" | "history" | "downloads" | "bookmarks";
-export type PanelKind = ToolKind | "openTabs" | "extensions" | "performance";
+export type PanelKind = ToolKind | "openTabs" | "extensions" | "performance" | "appearance";
 const TOOL_KINDS: readonly ToolKind[] = [
   "notes",
   "tasks",
@@ -46,7 +46,7 @@ export function open(kind: PanelKind, anchor?: HTMLElement | null) {
   const nextAnchor = captureAnchor(anchor) ?? (panel !== null ? anchorEl : null);
   // Work keeps the column, so a tool opens beside its canvas; any other page gives way to Browse.
   const page = browser.currentPage();
-  if (page !== null && page !== "work") {
+  if (kind !== "appearance" && page !== null && page !== "work") {
     queued = kind;
     anchorEl = nextAnchor;
     void browser.open(null);

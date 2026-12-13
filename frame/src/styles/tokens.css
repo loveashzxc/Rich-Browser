@@ -14,8 +14,16 @@
   --color-canvas: #242428;
   --color-page: #1e1e22;
   --color-chrome: #242428;
-  --color-surface: #2e2e33;
-  --color-raised: #2e2e33;
+  --color-surface: color-mix(
+    in srgb,
+    var(--folio-tint, transparent) var(--folio-share, 0%),
+    #2e2e33
+  );
+  --color-raised: color-mix(
+    in srgb,
+    var(--folio-tint, transparent) var(--folio-share, 0%),
+    #2e2e33
+  );
 
   /* The menu's own ground, and deliberately not the raised rung. Glass is only
      visible as the difference between the sheet and what is under it, so a
@@ -23,7 +31,7 @@
      matter how low the alpha goes — there is nothing to see through to. This
      rung sits well above the page so the sheet stays legible while most of
      what is behind it comes through. */
-  --color-float: #2e2e33;
+  --color-float: color-mix(in srgb, var(--folio-tint, transparent) var(--folio-share, 0%), #2e2e33);
   --color-menu: color-mix(in srgb, var(--color-float) var(--wash-raised), transparent);
 
   /* The menu layer. Rows here are taller than anywhere else in the product:
@@ -679,9 +687,17 @@
   --color-page: #f7f6f4;
   --color-canvas: #eceae7;
   --color-chrome: #eceae7;
-  --color-surface: #fffefd;
-  --color-raised: #fffefd;
-  --color-float: #fffefd;
+  --color-surface: color-mix(
+    in srgb,
+    var(--folio-tint, transparent) var(--folio-share, 0%),
+    #fffefd
+  );
+  --color-raised: color-mix(
+    in srgb,
+    var(--folio-tint, transparent) var(--folio-share, 0%),
+    #fffefd
+  );
+  --color-float: color-mix(in srgb, var(--folio-tint, transparent) var(--folio-share, 0%), #fffefd);
   --color-menu: color-mix(in srgb, var(--color-float) var(--wash-raised), transparent);
   --color-menu-separator: rgb(37 37 41 / 0.12);
 

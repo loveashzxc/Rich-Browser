@@ -14,7 +14,7 @@
   import { newTabImage } from "$session/newtab-background.svelte";
   import SkyLight from "./SkyLight.svelte";
   import RenderBoundary from "$shared/ui/RenderBoundary";
-  import { loadClearSiteData, loadSettings } from "$features/settings";
+  import { loadClearSiteData, loadSettings, loadAppearance } from "$features/settings";
   import { EssentialTile } from "$features/essentials";
   import { AddressField, NavControls, SiteDetails, SiteHead, findInPage } from "$features/address";
   import { SidebarPagePermission } from "$features/permissions";
@@ -101,7 +101,7 @@
   }
   // Settings opened from a page lands on the section that page asked for.
   function openSettings() {
-    handleNativeSection("settings.section.general");
+    handleNativeSection("settings.section.newtab");
     void browserPage.open("settings");
   }
   function openAccount(intent: "account" | "credits") {
@@ -512,6 +512,7 @@
     bookmarks: m.tool_bookmarks,
     openTabs: m.open_tabs,
     extensions: m.section_extensions,
+    appearance: m.section_appearance,
     performance: m.section_performance,
   };
   let panelLabel = $derived(panelLabels[toolHost.activePanel() ?? ""]?.() ?? "");
@@ -602,6 +603,12 @@
   // Escape puts the panel away: first out of a field being typed in, and
   // never over a menu opened inside the panel, which takes the key itself.
   function escapePanel(event: KeyboardEvent) {
+    if (
+      event.key === "Escape" &&
+      event.target instanceof Element &&
+      event.target.closest("[data-folio-picker]")
+    )
+      return;
     if (
       !floating ||
       panelLeaving ||
@@ -962,8 +969,7 @@
                   {m.essential_move_failed()}
                 </p>{/if}
             {/snippet}
-          </Dock>{/if}{/snippet}{#snippet settingsNavigation()}<SettingsNavigation
-        />{/snippet}</Sidebar
+          </Dock>{/if}{/snippet}{#snippet settingsNavigation()}{@render settingsStageNav()}{/snippet}</Sidebar
     >
     <div class="stage-column">
       {#if browserPage.navigationFailed()}<div class="navigation-error" role="alert">
@@ -1172,6 +1178,13 @@
               onclose={() => closePanel(true)}
             />{/snippet}</LazyView
         >
+      {:else if toolHost.activePanel() === "appearance"}<LazyView
+          loader={loadAppearance}
+          loadingLabel={m.surface_loading()}
+          failureLabel={m.surface_render_failed()}
+          retryLabel={m.surface_retry()}
+          >{#snippet children(View)}<View onclose={() => closePanel(true)} />{/snippet}</LazyView
+        >
       {:else if toolHost.activePanel() === "openTabs"}<LazyView
           loader={loadOpenTabsPanel}
           loadingLabel={m.surface_loading()}
@@ -1245,6 +1258,19 @@
     gap: var(--g);
   }
 
+  .top-chrome {
+    isolation: isolate;
+    position: relative;
+  }
+  .top-chrome::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    background: var(--folio-wash, none);
+    opacity: calc(var(--folio-amount, 0) * 0.62);
+  }
   .address-row {
     display: flex;
     align-items: center;
@@ -1291,6 +1317,10 @@
     padding-inline: 4px 127px;
   }
 
+  :global(:root[data-address="float"]) .address-grow {
+    max-width: min(720px, 60vw);
+    margin-inline: auto;
+  }
   .address-grow {
     margin-inline: 6px;
     flex: 1;
@@ -1333,7 +1363,41 @@
      the column stands beside it vertically — never a card over the page. */
   .settings-stage {
     display: flex;
-    height: 100%;
+    width: min(94%, 935px);
+    height: min(calc(100% - 28px), 595px);
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    overflow: hidden;
+    border-radius: 21px;
+    background: var(--color-surface);
+    box-shadow:
+      0 12px 40px -10px rgb(0 0 0 / 22%),
+      0 0 0 1px var(--color-border);
+  }
+  .stage-page:has(> .settings-stage) {
+    position: relative;
+    isolation: isolate;
+    container-type: size;
+    background: var(--color-page);
+  }
+  .stage-page:has(> .settings-stage)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: var(--folio-wash, none);
+    opacity: calc(var(--folio-amount, 0) * 0.28);
+  }
+  @container (max-width:930px) {
+    .settings-stage {
+      width: 96%;
+    }
+    .settings-stage .settings-stage-nav {
+      width: 202px;
+    }
+  }
+  .settings-stage {
     min-height: 0;
   }
 
@@ -1341,7 +1405,7 @@
     display: flex;
     flex: none;
     flex-direction: column;
-    width: 272px;
+    width: 235px;
     min-height: 0;
     overflow-y: auto;
 
@@ -1391,6 +1455,9 @@
 
   /* The floating tool panel: the approved aside, hung from the band's
      bottom edge at the invoker's place, over the page, never in its flow. */
+  .folio-panel[data-panel="appearance"] {
+    width: min(390px, calc(100vw - 18px));
+  }
   .folio-panel {
     position: fixed;
     z-index: 40;

@@ -13,6 +13,8 @@ vi.mock("$shared/ipc/bindings", async () => {
   return mockBindings({
     pagePermissionCardHost: async () => {},
     tabsBootstrap: async () => {},
+    tabLayoutSet: async () => {},
+    panelOverlaySet: async () => {},
   });
 });
 afterEach(() => {
