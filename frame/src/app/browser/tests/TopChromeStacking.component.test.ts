@@ -205,6 +205,19 @@ async function openBandMenu(screen: Awaited<ReturnType<typeof shellOverNewTab>>)
   return stack;
 }
 
+test("Escape from the profile menu restores focus to its band trigger", async () => {
+  native.layout = "horizontal";
+  const screen = await shellOverNewTab();
+  const stack = await openBandMenu(screen);
+  const item = screen.getByRole("menuitem", { name: /History/ }).element() as HTMLElement;
+  item.focus();
+  item.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await expect.poll(() => stack()?.dataset.open).not.toBe("true");
+  expect(document.activeElement).toBe(
+    screen.container.querySelector('[data-top-chrome] button[aria-label^="Tools"]'),
+  );
+});
+
 test("horizontal, light: the profile menu stands over the New Tab and its items act", async () => {
   native.layout = "horizontal";
   document.documentElement.dataset.theme = "light";
