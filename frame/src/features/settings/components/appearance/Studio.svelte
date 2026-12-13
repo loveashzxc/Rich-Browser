@@ -498,9 +498,7 @@
   .seg button[aria-pressed="true"] {
     background: var(--color-raised);
     color: var(--color-accent);
-    box-shadow:
-      0 1px 5px #0002,
-      inset 0 0 0 1px var(--color-border);
+    box-shadow: var(--shadow-segment-thumb-card);
   }
   select {
     border-radius: 10px;
@@ -553,7 +551,7 @@
     height: 23px;
     border: 3px solid white;
     padding: 0;
-    box-shadow: 0 2px 6px #0005;
+    box-shadow: var(--shadow-thumb-grab);
     border-radius: 50%;
     cursor: grab;
     touch-action: none;
@@ -581,7 +579,7 @@
     background: var(--color-chrome);
     border-radius: 15px 15px 0 0;
     padding: 6px;
-    box-shadow: 0 8px 26px #0002;
+    box-shadow: var(--shadow-raised);
     position: relative;
     isolation: isolate;
   }
@@ -632,7 +630,7 @@
     display: flex;
     justify-content: space-between;
     background: var(--color-surface);
-    box-shadow: 0 4px 18px #0001;
+    box-shadow: var(--shadow-card);
     padding: 5px 12px;
     color: var(--color-muted);
   }

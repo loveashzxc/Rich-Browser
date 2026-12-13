@@ -1371,9 +1371,7 @@
     overflow: hidden;
     border-radius: 21px;
     background: var(--color-surface);
-    box-shadow:
-      0 12px 40px -10px rgb(0 0 0 / 22%),
-      0 0 0 1px var(--color-border);
+    box-shadow: var(--shadow-overlay);
   }
   .stage-page:has(> .settings-stage) {
     position: relative;

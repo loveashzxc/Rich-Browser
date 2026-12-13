@@ -112,9 +112,7 @@
     padding: 13px;
     display: grid;
     gap: 12px;
-    box-shadow:
-      0 12px 40px #0003,
-      inset 0 0 0 1px var(--color-border);
+    box-shadow: var(--shadow-menu);
     z-index: 3;
   }
   .sv {
@@ -131,9 +129,7 @@
     width: 14px;
     height: 14px;
     border: 2px solid white;
-    box-shadow:
-      0 0 0 1px #0004,
-      0 2px 6px #0005;
+    box-shadow: var(--shadow-thumb-grab);
     border-radius: 50%;
     translate: -50% -50%;
     pointer-events: none;
@@ -151,7 +147,7 @@
     height: 16px;
     border: 2px solid white;
     border-radius: 100%;
-    box-shadow: 0 1px 5px #0006;
+    box-shadow: var(--shadow-thumb-grab);
   }
   .hex {
     display: flex;
