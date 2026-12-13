@@ -63,17 +63,19 @@ test("a file held for its type asks in the card, with the choice under the quest
 
   await expect.element(page.getByText("setup.exe", { exact: true })).toBeVisible();
   await expect
-    .element(page.getByText("This type of file can harm your computer. Keep it?"))
+    .element(
+      page.getByText("This file type may be dangerous. Keep it only if you trust the source."),
+    )
     .toBeVisible();
   await expect
     .element(page.getByRole("button", { name: "Cancel", exact: true }))
     .not.toBeInTheDocument();
 
-  await page.getByRole("button", { name: "Keep", exact: true }).click();
+  await page.getByRole("button", { name: "Keep anyway", exact: true }).click();
 
   expect(native.call).toHaveBeenCalledWith(profile, { kind: "keep", id: entry.id });
   await expect
-    .element(page.getByRole("button", { name: "Keep", exact: true }))
+    .element(page.getByRole("button", { name: "Keep anyway", exact: true }))
     .not.toBeInTheDocument();
 });
 

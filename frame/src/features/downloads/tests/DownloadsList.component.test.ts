@@ -495,8 +495,24 @@ test("a download of a risky type asks before it is kept and can be deleted inste
   const screen = await render(DownloadsList, { profile });
 
   await expect
-    .element(page.getByText("This type of file can harm your computer. Keep it?"))
+    .element(
+      page.getByText("This file type may be dangerous. Keep it only if you trust the source."),
+    )
     .toBeVisible();
+  // The warning is shown in full on its own wrapped lines, never cut to
+  // one truncated line, and the choice sits on the line under the text.
+  const heldLine = document.querySelector('li[data-state="held"] .line');
+  expect(heldLine).not.toBeNull();
+  const heldStyle = getComputedStyle(heldLine as Element);
+  expect(heldStyle.whiteSpace).toBe("normal");
+  expect(heldStyle.textOverflow).toBe("clip");
+  const heldActions = document.querySelector('li[data-state="held"] .held-actions');
+  const heldBody = document.querySelector('li[data-state="held"] .body');
+  expect(heldActions).not.toBeNull();
+  expect(heldBody).not.toBeNull();
+  const actionsRect = (heldActions as Element).getBoundingClientRect();
+  const bodyRect = (heldBody as Element).getBoundingClientRect();
+  expect(actionsRect.top).toBeGreaterThanOrEqual(bodyRect.bottom - 1);
   // Held is not finished: it cannot be opened or forgotten before a decision.
   await expect
     .element(page.getByRole("button", { name: "Open setup.exe", exact: true }))
@@ -505,7 +521,7 @@ test("a download of a risky type asks before it is kept and can be deleted inste
     .element(page.getByRole("button", { name: "Remove from list", exact: true }))
     .not.toBeInTheDocument();
 
-  await page.getByRole("button", { name: "Keep", exact: true }).click();
+  await page.getByRole("button", { name: "Keep anyway", exact: true }).click();
   expect(native.call).toHaveBeenCalledWith(profile, { kind: "keep", id: base.id });
   await expect
     .element(page.getByRole("button", { name: "Open setup.exe", exact: true }))

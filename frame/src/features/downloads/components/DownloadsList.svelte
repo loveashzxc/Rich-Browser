@@ -679,6 +679,27 @@
     gap: 2px;
   }
 
+  /* A held row carries its warning in full: the reason wraps instead of
+     truncating, and Keep/Delete take their own line under the text,
+     aligned with it like the choice under the question in DownloadStatus.
+     Ordinary rows keep the single 62px line. */
+  li[data-state="held"] .body {
+    align-items: flex-start;
+  }
+
+  li[data-state="held"] .line {
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+  }
+
+  li[data-state="held"] .row-actions {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    padding-inline-start: 51px;
+    padding-block-end: 6px;
+  }
+
   /* The one quick action appears with the row, like the approved .quick;
      the menu button beside it always stands. */
   .quick {
