@@ -1,5 +1,25 @@
 use super::*;
 
+/// The record as it must persist once its published file is gone: terminal
+/// `Deleted`, one revision on, no stale error.
+fn deleted_record(record: &DownloadRecord) -> Option<DownloadRecord> {
+    if record.state != DownloadState::Completed {
+        return None;
+    }
+    let mut deleted = record.clone();
+    deleted.state = DownloadState::Deleted;
+    deleted.error = None;
+    deleted.revision = record.revision.checked_add(1)?;
+    Some(deleted)
+}
+
+/// Whether the published leaf itself is absent. A broken symlink still
+/// occupies the leaf (`symlink_metadata` sees it), so only a truly missing
+/// file counts — a present-but-substituted file never takes this path.
+fn already_gone(path: &std::path::Path) -> bool {
+    std::fs::symlink_metadata(path).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+}
+
 impl Downloads {
     fn project_actions(&self, entries: &mut [DownloadView], partition: Partition) {
         for entry in entries {
@@ -388,6 +408,16 @@ impl Downloads {
                     });
                     return;
                 }
+                // A retry after a failed history write (`DeletedUnsaved`), or
+                // a restart that resurrected the Completed row while the file
+                // stayed removed: the leaf is already gone, so only the
+                // Deleted transition is saved — never a second physical
+                // removal. A present file still goes through verification.
+                #[cfg(target_os = "windows")]
+                if erase && already_gone(&path) {
+                    self.save_deleted(token, partition, record, done);
+                    return;
+                }
                 let snapshot = erase.then(|| Box::new((*record).clone()));
                 self.calls.borrow_mut().insert(
                     token,
@@ -522,6 +552,65 @@ impl Downloads {
         }
     }
 
+    /// Persists `Deleted` for a completed record whose published file is
+    /// already gone (just removed by the verified worker, or absent on a
+    /// retry after a failed write). Until the store answers, the in-memory
+    /// recent entry mirrors the deletion so a racing list cannot resurrect
+    /// the completed row; a failed save is reported as `DeletedUnsaved`,
+    /// never as success, and a later retry re-enters here without touching
+    /// the filesystem again.
+    fn save_deleted(
+        &self,
+        token: u64,
+        partition: Partition,
+        record: Box<DownloadRecord>,
+        done: DownloadCompletion,
+    ) {
+        if record.state != DownloadState::Completed {
+            done.finish(DownloadResponse::Error {
+                error: DownloadError::Invalid,
+            });
+            return;
+        }
+        let Some(record) = deleted_record(&record) else {
+            done.finish(DownloadResponse::Error {
+                error: DownloadError::Capacity,
+            });
+            return;
+        };
+        let profile = partition.profile();
+        {
+            let mut recent = self.recent.borrow_mut();
+            recent.retain(|(owner, old)| owner.profile() != profile || old.id != record.id);
+            recent.push_front((partition, record.clone()));
+            recent.truncate(RECENT_LIMIT);
+        }
+        if matches!(partition, Partition::Ephemeral(_)) {
+            self.changed(profile);
+            done.finish(DownloadResponse::Applied);
+            return;
+        }
+        // The call token was already removed by the caller. Reuse it for the
+        // save so no allocation can fail after irreversible file removal.
+        self.changed(profile);
+        self.calls.borrow_mut().insert(
+            token,
+            UiCall {
+                partition,
+                call: DownloadCall::DeleteFile {
+                    id: record.id.to_string(),
+                },
+                done: DownloadCompletion::new(move |response| {
+                    done.finish(match response {
+                        DownloadResponse::Applied => DownloadResponse::Applied,
+                        _ => DownloadResponse::DeletedUnsaved,
+                    });
+                }),
+            },
+        );
+        self.ui_store(token, partition, DownloadStoreCall::Save(Box::new(record)));
+    }
+
     pub(super) fn verified(
         self: &Rc<Self>,
         token: u64,
@@ -561,63 +650,15 @@ impl Downloads {
                 });
             }
             // The file is already gone; the record now becomes `Deleted`
-            // and is persisted before success is claimed. Until the store
-            // answers, the in-memory recent entry mirrors the deletion so a
-            // racing list cannot resurrect the completed row.
+            // and is persisted before success is claimed.
             DownloadCall::DeleteFile { .. } => {
-                let Some(mut record) = record else {
+                let Some(record) = record else {
                     request.done.finish(DownloadResponse::Error {
                         error: DownloadError::Unavailable,
                     });
                     return;
                 };
-                if record.state != DownloadState::Completed {
-                    request.done.finish(DownloadResponse::Error {
-                        error: DownloadError::Invalid,
-                    });
-                    return;
-                }
-                let Some(revision) = record.revision.checked_add(1) else {
-                    request.done.finish(DownloadResponse::Error {
-                        error: DownloadError::Capacity,
-                    });
-                    return;
-                };
-                record.state = DownloadState::Deleted;
-                record.error = None;
-                record.revision = revision;
-                let profile = request.partition.profile();
-                {
-                    let mut recent = self.recent.borrow_mut();
-                    recent.retain(|(owner, old)| owner.profile() != profile || old.id != record.id);
-                    recent.push_front((request.partition, (*record).clone()));
-                    recent.truncate(RECENT_LIMIT);
-                }
-                if matches!(request.partition, Partition::Ephemeral(_)) {
-                    self.changed(profile);
-                    request.done.finish(DownloadResponse::Applied);
-                    return;
-                }
-                // The verification token was removed above. Reuse it for the save
-                // so no allocation can fail after irreversible file removal.
-                let partition = request.partition;
-                self.changed(profile);
-                self.calls.borrow_mut().insert(
-                    token,
-                    UiCall {
-                        partition,
-                        call: DownloadCall::DeleteFile {
-                            id: record.id.to_string(),
-                        },
-                        done: DownloadCompletion::new(move |response| {
-                            request.done.finish(match response {
-                                DownloadResponse::Applied => DownloadResponse::Applied,
-                                _ => DownloadResponse::DeletedUnsaved,
-                            });
-                        }),
-                    },
-                );
-                self.ui_store(token, partition, DownloadStoreCall::Save(record));
+                self.save_deleted(token, request.partition, record, request.done);
             }
             _ => request.done.finish(DownloadResponse::Error {
                 error: DownloadError::Invalid,
@@ -689,5 +730,70 @@ impl Downloads {
                 identity,
             }),
         );
+    }
+}
+
+#[cfg(test)]
+mod deleted_recovery_tests {
+    use super::*;
+
+    fn completed(revision: u32) -> DownloadRecord {
+        DownloadRecord {
+            id: DownloadId::generate(),
+            session: DownloadId::generate(),
+            revision,
+            created_at: 1,
+            filename: "report.txt".into(),
+            source: "https://example.com".into(),
+            source_is_context: false,
+            state: DownloadState::Completed,
+            received: 3,
+            total: Some(3),
+            error: Some(DownloadError::Storage),
+            destination: Some(PathBuf::from("report.txt")),
+            staging: None,
+            staging_identity: None,
+            identity: Some(FileIdentity {
+                volume: 1,
+                file: 2,
+                file_high: 0,
+                bytes: 3,
+                modified: None,
+            }),
+            writer: None,
+            writer_released: true,
+            insecure: false,
+        }
+    }
+
+    #[test]
+    fn deleted_transition_bumps_revision_and_clears_error() {
+        let deleted = deleted_record(&completed(3)).unwrap();
+        assert_eq!(deleted.state, DownloadState::Deleted);
+        assert_eq!(deleted.revision, 4);
+        assert_eq!(deleted.error, None);
+        assert_eq!(deleted.identity.as_ref().unwrap().file, 2);
+    }
+
+    #[test]
+    fn deleted_transition_refuses_other_states_and_overflow() {
+        let mut failed = completed(3);
+        failed.state = DownloadState::Failed;
+        assert!(deleted_record(&failed).is_none());
+        let mut done = completed(3);
+        done.state = DownloadState::Deleted;
+        assert!(deleted_record(&done).is_none());
+        assert!(deleted_record(&completed(u32::MAX)).is_none());
+    }
+
+    #[test]
+    fn already_gone_only_for_an_absent_leaf() {
+        let directory = tempfile::tempdir().unwrap();
+        let leaf = directory.path().join("report.txt");
+        assert!(already_gone(&leaf));
+        std::fs::write(&leaf, b"data").unwrap();
+        assert!(!already_gone(&leaf));
+        std::fs::remove_file(&leaf).unwrap();
+        assert!(already_gone(&leaf));
     }
 }

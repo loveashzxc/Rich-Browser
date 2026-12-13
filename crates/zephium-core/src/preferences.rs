@@ -411,9 +411,14 @@ fn valid_folio(value: &str) -> bool {
 mod tests {
     #[test]
     fn bounded_folio_colors() {
-        let data = r##"{"v":1,"colors":["#e47a12"],"points":[[8,92],[55,82],[89,20]],"strength":60}"##;
+        let data =
+            r##"{"v":1,"colors":["#e47a12"],"points":[[8,92],[55,82],[89,20]],"strength":60}"##;
         assert!(super::valid_folio(data));
-        for invalid in [data.replace("60", "61"), data.replace("92", "93"), data.replace("#e", "#x")] {
+        for invalid in [
+            data.replace("60", "61"),
+            data.replace("92", "93"),
+            data.replace("#e", "#x"),
+        ] {
             assert!(!super::valid_folio(&invalid));
         }
     }
