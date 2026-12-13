@@ -147,32 +147,33 @@ test("contrast works on top of a preset and never forks it", async () => {
   await shoot("nord-dark-contrast-80");
 });
 
-test("the mode pictures choose the mode by click and by arrow keys", async () => {
+test("the Studio mode buttons choose the mode by click and by arrow keys", async () => {
   await page.viewport(1100, 1200);
   native.settings = { appearance: "light", "ui.theme": "nord", "ui.material": "liquid_glass" };
   document.documentElement.dataset.theme = "light";
   document.documentElement.dataset.material = "liquid_glass";
   await preferences.init();
   const screen = await render(AppearanceStage);
-  const modes = screen.getByRole("radiogroup", { name: "Appearance" });
-  const dark = modes.getByRole("radio", { name: "Dark" });
+  const modes = screen.getByRole("group", { name: "Mode" });
+  const dark = modes.getByRole("button", { name: "Dark" });
   await dark.click();
   await expect.poll(() => native.settings.appearance).toBe("dark");
-  await expect.element(dark).toBeChecked();
+  await expect.element(dark).toHaveAttribute("aria-pressed", "true");
   const press = (key: string) =>
-    (dark.element() as HTMLElement).dispatchEvent(
-      new KeyboardEvent("keydown", { key, bubbles: true }),
-    );
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
   press("ArrowRight");
   await expect.poll(() => native.settings.appearance).toBe("system");
-  await expect.element(modes.getByRole("radio", { name: "System" })).toBeChecked();
+  const system = modes.getByRole("button", { name: "System" });
+  await expect.element(system).toHaveAttribute("aria-pressed", "true");
+  expect(document.activeElement).toBe(system.element());
   press("ArrowRight");
   await expect.poll(() => native.settings.appearance).toBe("light");
+  expect(document.activeElement).toBe(modes.getByRole("button", { name: "Light" }).element());
   await settle();
   await page.screenshot({ path: `${shots}/mode-nord-light-glass.png` });
 });
 
-test("the mode pictures fit a narrow window", async () => {
+test("the Studio mode buttons fit a narrow window", async () => {
   await page.viewport(520, 900);
   native.settings = { appearance: "system", "ui.theme": "gruvbox", "ui.material": "none" };
   document.documentElement.dataset.theme = "dark";

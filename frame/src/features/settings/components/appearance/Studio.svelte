@@ -180,10 +180,27 @@
 <div class="studio" class:panel>
   {#snippet segment(key: PreferenceKey, options: string[][], label: string, setting?: string)}
     <div class="seg" role="group" aria-label={label} data-setting={setting}>
-      {#each options as option (option[0])}
+      {#each options as option, index (option[0])}
         <button
           type="button"
           aria-pressed={preferences.value(key) === option[0]}
+          onkeydown={key === "appearance"
+            ? (event) => {
+                if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+                const step =
+                  event.key === "ArrowRight" || event.key === "ArrowDown"
+                    ? 1
+                    : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                      ? -1
+                      : 0;
+                if (!step) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const next = (index + step + options.length) % options.length;
+                event.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus();
+                set(key, options[next]![0]!);
+              }
+            : undefined}
           onclick={() => set(key, option[0]!)}>{option[1]}</button
         >
       {/each}
