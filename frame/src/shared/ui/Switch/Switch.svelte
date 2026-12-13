@@ -17,11 +17,11 @@
   } = $props();
   const uid = $props.id();
 
-  // Apple's proportions: a long, low track with the thumb at four fifths of
-  // its height and half again as wide as it is tall. Ours was too square in
-  // both places, which is what made it read as a web toggle.
-  const track = { width: 45, height: 20, padding: 2 };
-  const thumb = { width: 26, height: 16, stretchX: 6, stretchY: 0 };
+  // Folio proportions: a 34x20 track, a round 14px thumb, 3px of padding.
+  // The button carries a transparent frame around the track (see the CSS)
+  // so the hit area stays comfortable without growing the visible control.
+  const track = { width: 34, height: 20, padding: 3 };
+  const thumb = { width: 14, height: 14, stretchX: 4, stretchY: 0 };
   const travel = track.width - thumb.width - track.padding * 2;
 
   // Two springs: where the thumb is, and how hard it is being held. Both
@@ -118,8 +118,6 @@
     {disabled}
     data-held={grab.current > 0.05}
     style:--progress={progress}
-    style:width={`${track.width}px`}
-    style:height={`${track.height}px`}
     onpointerdown={down}
     onpointermove={move}
     onpointerup={up}
@@ -173,12 +171,19 @@
   .switch {
     position: relative;
     flex: none;
-    box-sizing: border-box;
+    box-sizing: content-box;
+    width: 34px;
+    height: 20px;
+    /* A transparent frame around the track: the visible track stays 34x20
+       while the hit area a pointer lands on is 50x40. Negative margins keep
+       the surrounding row's layout measured on the track alone. */
+    margin: -10px -8px;
     padding: 0;
-    border: 0;
+    border: solid transparent;
+    border-width: 10px 8px;
     border-radius: var(--radius-capsule);
     background: var(--color-track);
-    box-shadow: var(--shadow-switch-track);
+    background-clip: padding-box;
     cursor: default;
     touch-action: pan-y;
     /* stylelint-disable-next-line property-no-vendor-prefix */
@@ -187,6 +192,17 @@
     contain: layout;
     overflow: hidden;
     transition: background-color var(--motion-fast) var(--ease-smooth);
+  }
+
+  /* The track's hairline sits inside the padding box, on the visible track,
+     not around the transparent hit frame. */
+  .switch::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: var(--shadow-switch-track);
+    pointer-events: none;
   }
 
   .switch:disabled {
