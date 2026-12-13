@@ -178,8 +178,8 @@
   }}
 />
 <div class="studio" class:panel>
-  {#snippet segment(key: PreferenceKey, options: string[][], label: string)}
-    <div class="seg" role="group" aria-label={label}>
+  {#snippet segment(key: PreferenceKey, options: string[][], label: string, setting?: string)}
+    <div class="seg" role="group" aria-label={label} data-setting={setting}>
       {#each options as option}
         <button
           type="button"
@@ -231,7 +231,7 @@
     </div>
   {/snippet}
   {#snippet material()}
-    <label class="field"
+    <label class="field" data-setting="appearance.material"
       >{panel ? m.settings_material() : m.folio_material()}<select
         value={preferences.value("ui.material")}
         onchange={(e) => set("ui.material", e.currentTarget.value)}
@@ -247,6 +247,7 @@
         ["roomy", m.folio_roomy()],
       ],
       m.folio_density(),
+      "appearance.density",
     )}{/snippet}
   {#if panel}
     <div class="mini" bind:this={mini} style:background-image={folio.wash(c)}>
@@ -370,6 +371,7 @@
             ["system", m.theme_system()],
           ],
           m.look_mode(),
+          "appearance.theme",
         )}
       </div>
       <div class="field">

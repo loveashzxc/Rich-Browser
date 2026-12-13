@@ -1,6 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { page } from "vitest/browser";
 import { preferences } from "$domain/preferences";
 import AppearancePage from "../components/sections/AppearancePage.svelte";
 
@@ -24,16 +23,20 @@ vi.mock("$shared/ipc/bindings", async () => {
 });
 afterEach(() => preferences.dispose());
 
-test("Windows offers all five materials and saves the selected backdrop", async () => {
+test("Windows offers all five materials in the Studio and saves the selected backdrop", async () => {
   await preferences.init();
-  const screen = await render(AppearancePage);
-  await screen.getByRole("button", { name: "Window material" }).click();
-  expect(
-    page
-      .getByRole("option")
-      .elements()
-      .map((option) => option.textContent?.trim()),
-  ).toEqual(["Automatic", "Mica", "Mica Alt", "Acrylic", "None"]);
-  await page.getByRole("option", { name: "Mica Alt", exact: true }).click();
+  await render(AppearancePage);
+  const select = document.querySelector<HTMLSelectElement>(
+    '[data-setting="appearance.material"] select',
+  )!;
+  expect([...select.options].map((option) => option.textContent?.trim())).toEqual([
+    "Automatic",
+    "Mica",
+    "Mica Alt",
+    "Acrylic",
+    "None",
+  ]);
+  select.value = "mica_alt";
+  select.dispatchEvent(new Event("change", { bubbles: true }));
   await expect.poll(() => native.settings["ui.material"]).toBe("mica_alt");
 });

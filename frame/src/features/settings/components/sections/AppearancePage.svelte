@@ -2,7 +2,6 @@
   import Studio from "../appearance/Studio.svelte";
   import PreferenceSelect from "../PreferenceSelect.svelte";
   import ZoomLevels from "../ZoomLevels.svelte";
-  import ModePicker from "../appearance/ModePicker.svelte";
   import ThemeGallery from "../appearance/ThemeGallery.svelte";
   import ThemeColors from "../appearance/ThemeColors.svelte";
   import FontPicker from "../appearance/FontPicker.svelte";
@@ -46,22 +45,8 @@
     return () => observer.disconnect();
   });
 
-  const materialOptions = IS_WINDOWS
-    ? [
-        { value: "auto", label: m.settings_material_automatic() },
-        { value: "mica", label: m.settings_material_mica() },
-        { value: "mica_alt", label: m.settings_material_mica_alt() },
-        { value: "acrylic", label: m.settings_material_acrylic() },
-        { value: "none", label: m.settings_material_none() },
-      ]
-    : [
-        { value: "auto", label: m.settings_material_automatic() },
-        { value: "liquid_glass", label: m.settings_material_glass() },
-        { value: "vibrancy", label: m.settings_material_vibrancy() },
-        { value: "none", label: m.settings_material_solid() },
-      ];
-  // A choice the system cannot install right now, such as glass on an older
-  // macOS or any material under Reduce Transparency, says what is showing.
+  // A material choice the system cannot install right now (the control
+  // itself lives in the Studio above) still says what is showing instead.
   let fallback = $derived.by(() => {
     const chosen = preferences.value("ui.material");
     return chosen !== "auto" && material !== "" && chosen !== material;
@@ -105,14 +90,6 @@
 </script>
 
 <Studio />
-<SettingsGroup title={m.look_mode()}>
-  <ModePicker
-    spec={editor.current}
-    contrast={preferences.value("ui.contrast") === "true" ? 100 : editor.contrast}
-    glass={material !== "none" && material !== ""}
-    tint={IS_WINDOWS ? 0 : tint}
-  />
-</SettingsGroup>
 
 <SettingsGroup title={m.look_theme()} description={m.look_theme_desc()}>
   <ThemeGallery {editor} {mode} />
@@ -123,21 +100,13 @@
 </SettingsGroup>
 
 <SettingsGroup title={m.look_window()}>
-  <SettingsRow
-    settingId="appearance.material"
-    title={m.settings_material()}
-    description={fallback
-      ? m.settings_material_fallback({ material: materials[material]?.() ?? "" })
-      : m.settings_material_desc()}
-    ><Select
-      label={m.settings_material()}
-      labelHidden
-      value={preferences.value("ui.material")}
-      disabled={preferences.saving()}
-      options={materialOptions}
-      onchange={(v) => void preferences.set("ui.material", v)}
-    /></SettingsRow
-  >
+  {#if fallback}
+    <SettingsRow
+      title={m.settings_material()}
+      description={m.settings_material_fallback({ material: materials[material]?.() ?? "" })}
+      ><span></span></SettingsRow
+    >
+  {/if}
   {#if !IS_WINDOWS && material !== "none" && material !== ""}
     <SettingsRow settingId="appearance.tint" title={m.look_tint()} description={m.look_tint_desc()}>
       <div class="slider">
@@ -218,7 +187,6 @@
 </SettingsGroup>
 
 <SettingsGroup title={m.look_advanced()}>
-  <PreferenceSelect id="appearance.density" preference="ui.density" />
   <SettingsRow
     settingId="appearance.motion"
     title={m.settings_reduce_motion()}
