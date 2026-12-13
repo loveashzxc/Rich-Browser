@@ -282,6 +282,12 @@ impl Downloads {
             .is_some_and(|hold| hold.request.is_some())
     }
 
+    /// Whether a transfer is held for the site question at all, including
+    /// the moment before its card is shown.
+    pub(super) fn has_site_hold(transfer: &Transfer) -> bool {
+        transfer.site.is_some()
+    }
+
     /// The page a waiting transfer came from is still the one it was.
     pub(super) fn site_source_current(transfer: &Transfer) -> bool {
         transfer

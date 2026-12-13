@@ -13,11 +13,31 @@ fn deleted_record(record: &DownloadRecord) -> Option<DownloadRecord> {
     Some(deleted)
 }
 
-/// Whether the published leaf itself is absent. A broken symlink still
-/// occupies the leaf (`symlink_metadata` sees it), so only a truly missing
-/// file counts — a present-but-substituted file never takes this path.
+/// Whether the published leaf itself is confirmed absent. A broken symlink
+/// still occupies the leaf (`symlink_metadata` sees it), so only a truly
+/// missing file counts — a present-but-substituted file never takes this
+/// path. `NotFound` alone is not proof: it also answers when the parent
+/// volume is gone (a disconnected external or network drive), and then the
+/// file may still exist. Only when the parent directory itself resolves do
+/// we call the leaf gone; any other failure (denied, unreachable parent)
+/// leaves the record alone for a later, explicit error.
 fn already_gone(path: &std::path::Path) -> bool {
-    std::fs::symlink_metadata(path).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => false,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let parent = path
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty());
+            match parent {
+                Some(parent) => std::fs::metadata(parent).is_ok_and(|meta| meta.is_dir()),
+                // A bare leaf name lives in the current directory, which the
+                // process is by construction standing in; a missing leaf
+                // there is genuinely gone.
+                None => true,
+            }
+        }
+        Err(_) => false,
+    }
 }
 
 impl Downloads {
@@ -29,6 +49,26 @@ impl Downloads {
             ) {
                 entry.can_toggle_transfer = DownloadId::parse(&entry.id)
                     .is_some_and(|id| self.transfer_enabled(partition, id, entry.state));
+            }
+            if entry.state == DownloadState::Pending {
+                entry.waiting = DownloadId::parse(&entry.id).and_then(|id| {
+                    let active = self.active.borrow();
+                    let transfer = active.get(&id)?;
+                    if transfer.partition != partition || transfer.cancelling {
+                        return None;
+                    }
+                    if Self::waits_for_site(transfer) {
+                        Some(DownloadWaiting::SitePermission)
+                    } else if transfer.picker_preferences.is_some() {
+                        Some(DownloadWaiting::Destination)
+                    } else if Self::has_site_hold(transfer) {
+                        // Preferences are still loading on the way to the
+                        // site card; that is the wait the person will see.
+                        Some(DownloadWaiting::SitePermission)
+                    } else {
+                        Some(DownloadWaiting::Destination)
+                    }
+                });
             }
         }
     }
@@ -795,5 +835,31 @@ mod deleted_recovery_tests {
         assert!(!already_gone(&leaf));
         std::fs::remove_file(&leaf).unwrap();
         assert!(already_gone(&leaf));
+    }
+
+    #[test]
+    fn already_gone_refuses_when_the_parent_cannot_be_confirmed() {
+        let directory = tempfile::tempdir().unwrap();
+        // The parent itself is missing (disconnected volume): the same
+        // NotFound answers, but the file may still exist there.
+        let orphan = directory.path().join("no-such-dir").join("report.txt");
+        assert!(!already_gone(&orphan));
+        // A parent that is a file, not a directory, confirms nothing.
+        let not_a_dir = directory.path().join("plain.txt");
+        std::fs::write(&not_a_dir, b"data").unwrap();
+        assert!(!already_gone(&not_a_dir.join("report.txt")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn already_gone_refuses_on_access_denied() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        let sealed = directory.path().join("sealed");
+        std::fs::create_dir(&sealed).unwrap();
+        std::fs::set_permissions(&sealed, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let result = already_gone(&sealed.join("report.txt"));
+        std::fs::set_permissions(&sealed, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(!result);
     }
 }

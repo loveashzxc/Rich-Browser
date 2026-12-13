@@ -1425,6 +1425,11 @@ export type DownloadState = "pending" | "receiving" | "paused" | "held" | "cance
 export type DownloadView = {
 	/**  Pause while receiving or resume while paused. Never granted by history. */
 	can_toggle_transfer?: boolean,
+	/**
+	 *  The pending phase, when the engine projects one. Never granted by
+	 *  history: a stored record has no live transfer to ask.
+	 */
+	waiting?: DownloadWaiting | null,
 	id: string,
 	revision: string,
 	created_at: string,
@@ -1439,6 +1444,13 @@ export type DownloadView = {
 	/**  The file came over a connection that is not encrypted. */
 	insecure: boolean,
 };
+
+/**
+ *  What a `Pending` download is waiting on, projected by the engine from
+ *  the live transfer: the site-permission card, or the destination picker
+ *  deferred until the window is in front. Absent in every other state.
+ */
+export type DownloadWaiting = "site_permission" | "destination";
 
 export type DownloadsChanged = {
 	profile: string,

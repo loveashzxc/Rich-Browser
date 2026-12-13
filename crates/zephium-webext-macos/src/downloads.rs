@@ -460,6 +460,7 @@ mod tests {
     fn view(state: DownloadState, error: Option<DownloadError>) -> DownloadView {
         DownloadView {
             can_toggle_transfer: false,
+            waiting: None,
             id: "01HZZZZZZZZZZZZZZZZZZZZZZZ".into(),
             revision: "00000001".into(),
             created_at: "1700000000".into(),

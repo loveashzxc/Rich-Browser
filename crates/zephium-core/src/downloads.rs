@@ -165,6 +165,7 @@ impl DownloadRecord {
     pub fn view(&self) -> DownloadView {
         DownloadView {
             can_toggle_transfer: false,
+            waiting: None,
             id: self.id.to_string(),
             revision: format!("{:08x}", self.revision),
             created_at: self.created_at.to_string(),
@@ -180,11 +181,25 @@ impl DownloadRecord {
     }
 }
 
+/// What a `Pending` download is waiting on, projected by the engine from
+/// the live transfer: the site-permission card, or the destination picker
+/// deferred until the window is in front. Absent in every other state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum DownloadWaiting {
+    SitePermission,
+    Destination,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 pub struct DownloadView {
     /// Pause while receiving or resume while paused. Never granted by history.
     #[serde(default)]
     pub can_toggle_transfer: bool,
+    /// The pending phase, when the engine projects one. Never granted by
+    /// history: a stored record has no live transfer to ask.
+    #[serde(default)]
+    pub waiting: Option<DownloadWaiting>,
     pub id: String,
     pub revision: String,
     pub created_at: String,
