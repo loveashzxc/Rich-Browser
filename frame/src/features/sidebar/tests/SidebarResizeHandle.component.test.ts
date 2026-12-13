@@ -66,7 +66,7 @@ async function domDrag() {
 test("the DOM resize guide hides below the threshold without replacing the expanded width", async () => {
   const { send, width } = await domDrag();
   send("pointermove", sidebar.SNAP_THRESHOLD - 1);
-  await expect.poll(() => native.guide.mock.calls.at(-1)).toEqual([sidebar.COMPACT_WIDTH]);
+  await expect.poll(() => native.guide.mock.calls.at(-1)).toEqual([sidebar.compactWidth()]);
   expect(sidebar.sidebarMode()).toBe("default");
   expect(sidebar.expanded()).toBe(IS_MAC ? sidebar.MIN_EXPANDED_WIDTH : width);
   expect(native.set).not.toHaveBeenCalled();

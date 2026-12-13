@@ -92,35 +92,40 @@ function ghost(element: HTMLElement, rect: DOMRect, container: HTMLElement): HTM
   return element;
 }
 
-function leave(ghost: HTMLElement, quick = false) {
+function leave(ghost: HTMLElement) {
   const animation = ghost.animate(
     [
       { opacity: 1, transform: "none" },
-      { opacity: 0, transform: "scale(0.96)" },
+      { opacity: 0, transform: "scale(0.84)" },
     ],
-    { duration: duration(quick ? "fast" : "base"), easing: easing("exit"), fill: "forwards" },
+    { duration: duration("leave"), easing: easing("move"), fill: "forwards" },
   );
   void animation.finished.catch(() => undefined).then(() => ghost.remove());
 }
 
 function enter(arrival: Arrival) {
-  const frames =
-    arrival.enter === "grow"
-      ? [
+  if (arrival.enter === "grow") {
+    track(
+      arrival.element,
+      arrival.element.animate(
+        [
           { opacity: 0, transform: "scale(0.86)" },
           { opacity: 1, transform: "none" },
-        ]
-      : [
-          { opacity: 0, transform: "translateY(-6px) scale(0.98)" },
-          { opacity: 1, transform: "none" },
-        ];
+        ],
+        { duration: duration("slow"), easing: easing("emphasized"), fill: "backwards" },
+      ),
+    );
+    return;
+  }
   track(
     arrival.element,
-    arrival.element.animate(frames, {
-      duration: duration("slow"),
-      easing: easing("emphasized"),
-      fill: "backwards",
-    }),
+    arrival.element.animate(
+      [
+        { opacity: 0.4, transform: "translateY(5px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: duration("move"), easing: easing("move"), fill: "backwards" },
+    ),
   );
 }
 
@@ -141,7 +146,7 @@ function replica(icon: HTMLElement): HTMLElement {
 /** The same site leaving one list for another: its mark travels, its ground
  *  gives way at one end and forms at the other. */
 function fly(departure: Departure, arrival: Arrival) {
-  leave(departure.ghost, true);
+  leave(departure.ghost);
   const target = arrival.element.querySelector<HTMLElement>("[data-favicon]");
   const icon = departure.icon;
   const from = icon ? visibleRect(icon) : null;
@@ -282,8 +287,8 @@ export class ListMotion {
       track(
         element,
         element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
-          duration: duration("slow"),
-          easing: easing("spring"),
+          duration: duration("move"),
+          easing: easing("move"),
         }),
       );
     }

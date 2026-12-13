@@ -355,7 +355,7 @@
     bind:clientWidth={fieldWidth}
     style:--address-width={fieldWidth ? `${fieldWidth}px` : undefined}
     class:shadow-[inset_0_0_0_1px_var(--color-danger)]={failed}
-    class="address-field h-[34px] items-center gap-2 rounded-row bg-address ps-2.5 pe-1 shadow-[var(--shadow-tile)] transition-[background-color,box-shadow] duration-[var(--motion-fast)] ease-[var(--ease-out)] [--address-centering:20px] focus-within:bg-address-hover focus-within:shadow-[var(--shadow-field-focus)] hover:bg-address-hover"
+    class="address-field items-center rounded-row bg-address shadow-[var(--shadow-tile)] transition-[background-color,box-shadow] duration-[var(--motion-fast)] ease-[var(--ease-out)] [--address-centering:20px]"
   >
     {#if !compact && activeCapture && !editing}
       <CaptureControl
@@ -423,7 +423,7 @@
         style:text-align={editing ? "start" : "center"}
         style:direction={editing ? null : "rtl"}
         style:padding-left={editing ? "0" : "var(--address-centering)"}
-        class="min-w-0 flex-1 bg-transparent text-[13.5px] text-ellipsis text-label-secondary outline-none placeholder:text-faint focus:text-text"
+        class="min-w-0 flex-1 bg-transparent text-ellipsis text-label-secondary outline-none placeholder:text-faint focus:text-text"
       />
       {#if finding}
         <span class="find-glyph" aria-hidden="true"><Icon icon={Search01Icon} size={14} /></span>
@@ -548,6 +548,29 @@
 </form>
 
 <style>
+  /* The field at the density unit's height plus its 2px, in the sheet's own
+     12px corner. Editing lifts it onto the panel with the soft outer ring;
+     the shape never moves, so the page below it never jumps. */
+  .address-field {
+    height: calc(var(--u) + 2px);
+    padding-inline: 6px;
+    gap: 3px;
+    border-radius: var(--radius-address);
+  }
+
+  .address-field:hover {
+    background: var(--color-address-hover);
+  }
+
+  .address-field:focus-within {
+    background: var(--color-surface);
+    box-shadow: var(--shadow-focus-ring);
+  }
+
+  .address-field input[data-zephium-address] {
+    font-size: var(--text-body);
+  }
+
   .store-remove {
     display: flex;
     align-items: center;
@@ -588,7 +611,7 @@
     background: transparent;
     color: var(--color-text);
     font: inherit;
-    font-size: 13.5px;
+    font-size: var(--text-body);
     outline: none;
     user-select: text;
   }

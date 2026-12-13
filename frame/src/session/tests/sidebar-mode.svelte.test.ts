@@ -16,7 +16,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 });
 
 const {
-  COMPACT_WIDTH,
+  compactWidth,
   MAX_EXPANDED_WIDTH,
   MIN_EXPANDED_WIDTH,
   PANEL_GAP,
@@ -59,7 +59,7 @@ describe("temporary full browser column", () => {
       second();
       expect(fullColumnShown()).toBe(false);
       expect(isHidden()).toBe(true);
-      expect(effectiveWidth()).toBe(COMPACT_WIDTH + PANEL_GAP + 336);
+      expect(effectiveWidth()).toBe(compactWidth() + PANEL_GAP + 336);
     } finally {
       first();
       second();
@@ -85,7 +85,7 @@ describe("temporary full browser column", () => {
 
 describe("resolveDragWidth", () => {
   it("puts the column away below the threshold", () => {
-    for (const value of [0, 1, COMPACT_WIDTH, SNAP_THRESHOLD - 1]) {
+    for (const value of [0, 1, compactWidth(), SNAP_THRESHOLD - 1]) {
       expect(resolveDragWidth(value).mode).toBe("hidden");
     }
   });

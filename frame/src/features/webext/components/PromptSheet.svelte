@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
   import { onDestroy } from "svelte";
   import {
-    COMPACT_WIDTH,
+    compactWidth,
     effectiveWidth,
     expandBriefly,
     hasPanel,
@@ -24,7 +24,7 @@
   const restore = beside ? () => {} : expandBriefly();
   onDestroy(restore);
 
-  const left = beside ? COMPACT_WIDTH + INSET : INSET;
+  const left = beside ? compactWidth() + INSET : INSET;
 </script>
 
 <div

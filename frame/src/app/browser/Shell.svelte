@@ -1017,7 +1017,13 @@
   /* Under the top band, the stage keeps the layout's own gap below it, the
      same gap native leaves between the band and the content rect. */
   .body-row.top-body {
-    margin-block-start: 6px;
+    margin-block-start: var(--g);
+  }
+
+  /* The top band starts 4px from the window's top edge, not at the shell's
+     full padding: the strip's own 2px and the header's 4px are one measure. */
+  .shell[data-tab-layout="top"] {
+    padding-top: 4px;
   }
 
   .top-chrome {
@@ -1025,14 +1031,14 @@
     flex: none;
     flex-direction: column;
     min-width: 0;
-    gap: 6px;
+    gap: var(--g);
   }
 
   .address-row {
     display: flex;
     align-items: center;
-    height: 34px;
-    gap: 6px;
+    height: calc(var(--u) + 2px);
+    gap: 4px;
     min-width: 0;
     padding-inline: 2px;
   }

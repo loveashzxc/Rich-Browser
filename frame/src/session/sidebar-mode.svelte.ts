@@ -9,10 +9,25 @@ export type SidebarMode = "default" | "compact" | "hidden";
 /** What the toggle puts the column into. */
 const PUT_AWAY: SidebarMode = "hidden";
 
-/** The rail width. Native admits it as a real sidebar width, not a mode flag. */
-export const COMPACT_WIDTH = 56;
+/** The compact rail's width: the density unit plus its 17px of margins.
+ *  Native admits it as a real sidebar width, not a mode flag. */
+export function compactWidth(): number {
+  if (typeof document === "undefined") return 49;
+  const unit = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue("--u"),
+  );
+  return Number.isFinite(unit) && unit > 0 ? Math.round(unit) + 17 : 49;
+}
 export const MIN_EXPANDED_WIDTH = 180;
 export const MAX_EXPANDED_WIDTH = 460;
+
+/** The expanded column's default width before a stored choice arrives:
+ *  the Folio rail's clamp, 17vw between 196px and 282px. A persisted
+ *  width always wins over this default when it is restored. */
+function defaultExpandedWidth(): number {
+  if (typeof window === "undefined") return 240;
+  return Math.round(Math.min(282, Math.max(196, window.innerWidth * 0.17)));
+}
 
 /**
  * Dragging the handle below this snaps to the rail, and dragging back out of
@@ -26,7 +41,7 @@ const WIDTH_SETTING = "sidebar.width";
 
 let mode = $state.raw<SidebarMode>("default");
 let desiredMode: SidebarMode = "default";
-let expandedWidth = $state.raw(240);
+let expandedWidth = $state.raw(defaultExpandedWidth());
 let drag = $state.raw<{ expanded: number; live: boolean } | null>(null);
 let resizeSettlement = $state(0);
 // One ordering counter, seeded above every earlier owner: an earlier
@@ -75,9 +90,9 @@ export const effectiveWidth = () =>
   fullColumnShown()
     ? expandedWidth
     : panelExtent > 0
-      ? COMPACT_WIDTH + PANEL_GAP + panelExtent
+      ? compactWidth() + PANEL_GAP + panelExtent
       : mode === "compact"
-        ? COMPACT_WIDTH
+        ? compactWidth()
         : // Hidden keeps its width: it comes back over the page at that width.
           expandedWidth;
 
@@ -86,7 +101,7 @@ export const hasPanel = () => panelExtent > 0;
 /** A tool's panel stands beside the rail, without changing the persisted width
  *  or mode. */
 export function setPanelExtent(extent: number) {
-  const next = Math.max(0, Math.min(MAX_EXPANDED_WIDTH - COMPACT_WIDTH - PANEL_GAP, extent));
+  const next = Math.max(0, Math.min(MAX_EXPANDED_WIDTH - compactWidth() - PANEL_GAP, extent));
   if (next === panelExtent) return;
   panelExtent = next;
   publish(true);
@@ -227,7 +242,7 @@ export function adoptResizeWidth(value: number, revision = resizeRevision) {
     return;
   }
   // A fast drag overshoots the bounds; it lands on the nearest one.
-  const next = resolveDragWidth(Math.max(COMPACT_WIDTH, Math.min(MAX_EXPANDED_WIDTH, value)));
+  const next = resolveDragWidth(Math.max(compactWidth(), Math.min(MAX_EXPANDED_WIDTH, value)));
   if (next.mode === "hidden") {
     expandedWidth = next.expanded;
     resizeSettlement++;

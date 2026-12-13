@@ -1,5 +1,7 @@
 :root[data-density="compact"] {
   --row-page: 44px;
-  --row-sidebar: 30px;
+  --row-sidebar: var(--u);
   --control-regular: 28px;
+  --u: 28px;
+  --g: 4px;
 }

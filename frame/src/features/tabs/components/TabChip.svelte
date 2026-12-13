@@ -132,7 +132,7 @@
       class="tab-close"
       onclick={closeTab}
     >
-      <Icon icon={Cancel01Icon} size={12} />
+      <Icon icon={Cancel01Icon} size={13} />
     </button>
   {/if}
 </li>
@@ -143,7 +143,8 @@
     display: flex;
     align-items: center;
     min-width: 0;
-    height: 30px;
+    height: var(--u);
+    container-type: inline-size;
     border-radius: var(--radius-row);
     color: var(--color-label-secondary);
     font-size: var(--sidebar-row-text);
@@ -157,7 +158,7 @@
 
   .top-tab-pinned {
     flex: none;
-    width: 32px;
+    width: var(--u);
   }
 
   .top-tab:not([data-selected="true"]):hover {
@@ -166,10 +167,30 @@
   }
 
   .top-tab[data-selected="true"] {
-    background: var(--row-active);
-    color: var(--color-row-current, var(--color-text));
-    font-weight: var(--sidebar-row-weight-current);
-    box-shadow: var(--row-rim);
+    background: var(--color-page);
+    color: var(--color-text);
+    font-weight: 500;
+    box-shadow: var(--shadow-raised);
+  }
+
+  /* The current tab's soft key bar at its leading edge; a pinned current
+     tab carries the same colour along its foot instead. */
+  .top-tab[data-selected="true"]:not(.top-tab-pinned)::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 2px;
+    top: 50%;
+    translate: 0 -50%;
+    width: 2px;
+    height: 42%;
+    border-radius: 3px;
+    background: var(--color-key-soft);
+  }
+
+  .top-tab[data-selected="true"].top-tab-pinned {
+    box-shadow:
+      inset 0 -2px var(--color-key-soft),
+      var(--shadow-raised);
   }
 
   .top-tab[data-split-candidate="true"] {
@@ -231,14 +252,14 @@
 
   .tab-close {
     position: absolute;
-    inset-inline-end: 4px;
+    inset-inline-end: 5px;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 20px;
-    height: 20px;
+    width: 21px;
+    height: 21px;
     border: 0;
-    border-radius: var(--radius-inset);
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--color-faint);
     opacity: 0;
@@ -260,6 +281,36 @@
   .top-tab:focus-within .tab-close,
   .top-tab[data-selected="true"] .tab-close {
     opacity: 1;
+  }
+
+  /* At strip widths the row itself measures, the current tab gives its
+     close control up unless the pointer or focus is on it, and a narrow
+     enough tab trades its title for the mark on hover. */
+  @container (max-width: 112px) {
+    .top-tab[data-selected="true"]:not(:hover, :focus-within) .tab-close {
+      opacity: 0;
+    }
+
+    .top-tab[data-selected="true"]:has(.tab-close) .tab-label {
+      margin-inline-end: 5px;
+    }
+  }
+
+  @container (max-width: 70px) {
+    .top-tab .tab-close {
+      width: 17px;
+      height: 20px;
+      inset-inline-end: 2px;
+    }
+
+    .top-tab .tab-open {
+      gap: 4px;
+      padding-inline-start: 7px;
+    }
+
+    .top-tab:hover .tab-label {
+      visibility: hidden;
+    }
   }
 
   @media (forced-colors: active) {

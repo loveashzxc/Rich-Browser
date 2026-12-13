@@ -220,7 +220,7 @@
                 title={m.close_tab()}
                 aria-label={m.close_named_tab({ title: tab.title || m.untitled_tab() })}
                 onclick={() => tabs.close(tab.id)}
-                ><Icon icon={Cancel01Icon} size={8} strokeWidth={2.4} /></button
+                ><Icon icon={Cancel01Icon} size={9} strokeWidth={2.4} /></button
               >{/if}
           </li>
         {/each}
@@ -336,8 +336,8 @@
   }
 
   :global(.rail-item[aria-current="page"]) {
-    background: var(--row-active);
-    box-shadow: var(--row-rim);
+    background: var(--color-page);
+    box-shadow: var(--shadow-raised);
   }
 
   .rail-list > li {
@@ -354,12 +354,12 @@
      appears, so running the pointer down the rail does not set every one off. */
   .rail-close {
     position: absolute;
-    inset-block-start: -3px;
+    inset-block-start: -2px;
     inset-inline-end: -3px;
     display: grid;
     place-items: center;
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
     padding: 0;
     border: 0;
     border-radius: var(--radius-capsule);

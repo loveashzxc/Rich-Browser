@@ -52,7 +52,7 @@ use std::time::{Duration, Instant};
 
 use crate::pane_geometry::rounded_native_size;
 
-const RADIUS: f64 = 8.0;
+const RADIUS: f64 = 15.0;
 const INDICATOR_RADIUS: f64 = 10.0;
 const INDICATOR_BORDER: f64 = 1.0;
 // The wash over where a dropped tab will stand: the label colour, faint.

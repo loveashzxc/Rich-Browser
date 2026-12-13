@@ -10,7 +10,7 @@
     previewDragWidth,
     sidebarResizeActive,
     resolveDragWidth,
-    COMPACT_WIDTH,
+    compactWidth,
     MAX_EXPANDED_WIDTH,
     MIN_EXPANDED_WIDTH,
   } from "$session/sidebar-mode.svelte";
@@ -114,10 +114,10 @@
       // On Windows the card keeps its width while the guide moves; release
       // resizes it once, as the column does, and never snaps it to the rail.
     } else {
-      pending = Math.max(COMPACT_WIDTH, Math.min(MAX_EXPANDED_WIDTH, value));
+      pending = Math.max(compactWidth(), Math.min(MAX_EXPANDED_WIDTH, value));
       // Preview where release lands, including the snap to the rail.
       const landing = resolveDragWidth(pending);
-      pending = landing.mode === "hidden" ? COMPACT_WIDTH : landing.expanded;
+      pending = landing.mode === "hidden" ? compactWidth() : landing.expanded;
       if (liveColumn) previewDragWidth(value);
     }
     guide = pending;
@@ -203,7 +203,7 @@
   aria-label="Resize sidebar"
   aria-orientation="vertical"
   data-tauri-drag-region="false"
-  aria-valuemin={isHidden() ? MIN_EXPANDED_WIDTH : COMPACT_WIDTH}
+  aria-valuemin={isHidden() ? MIN_EXPANDED_WIDTH : compactWidth()}
   aria-valuemax={MAX_EXPANDED_WIDTH}
   aria-valuenow={width}
   aria-disabled={disabled}

@@ -24,7 +24,8 @@
     variant?: "ghost" | "glass";
     label: string;
     size?: number;
-    buttonSize?: number;
+    /** A CSS length as well as a pixel count, for density-driven sizes. */
+    buttonSize?: number | string;
     active?: boolean;
     disabled?: boolean;
     pending?: boolean;
@@ -102,7 +103,7 @@
   onpointercancel={release}
   oncontextmenu={menu}
   class={["icon-button", active && "icon-button-active", className]}
-  style:--icon-button-size={`${buttonSize}px`}
+  style:--icon-button-size={typeof buttonSize === "number" ? `${buttonSize}px` : buttonSize}
 >
   <Icon {icon} {size} />
 </button>

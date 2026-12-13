@@ -342,11 +342,10 @@
     position: relative;
     display: flex;
     align-items: center;
-    height: 36px;
+    height: calc(var(--u) + 4px);
     min-width: 0;
-    gap: 2px;
-    padding-block: 0;
-    padding-inline: 6px 2px;
+    gap: 3px;
+    padding: 2px;
   }
 
   .tab-strip.strip-lights {
@@ -374,14 +373,14 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 1px;
+    gap: 3px;
   }
 
   .strip-favorites {
     display: flex;
     flex: none;
     align-items: center;
-    gap: 1px;
+    gap: 3px;
     border-radius: var(--radius-row);
   }
 
@@ -390,11 +389,11 @@
   }
 
   .strip-favorites :global(.essential) {
-    width: 32px;
+    width: var(--u);
   }
 
   .strip-favorites :global(.essential > button[data-plate]) {
-    height: 30px;
+    height: var(--u);
   }
 
   .strip-divider {
@@ -406,12 +405,14 @@
     background: var(--color-border);
   }
 
-  /* The open tabs share what the row leaves them: each takes up to a readable
-     cap, then gives it up evenly, title dissolving first, until only the
-     marks remain and the row itself scrolls. The row is only as wide as its
-     tabs, so the new-tab button stands right after them. */
+  /* The open tabs share the strip's own width: the scroller takes what the
+     row leaves it as a definite size, each tab a 173px basis that gives up
+     evenly as the window narrows, title dissolving first, until only the
+     marks remain and the row itself scrolls. Sizing the scroller from its
+     contents instead would measure titles, not the basis, and crush every
+     tab toward its minimum. */
   .strip-scroller {
-    flex: 0 1 auto;
+    flex: 1 1 0;
     min-width: 0;
     overflow: auto hidden;
     scrollbar-width: none;
@@ -425,23 +426,42 @@
   .strip-tabs {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 3px;
     height: 100%;
-    min-height: 30px;
+    min-height: var(--u);
   }
 
   .strip-tabs > :global(li) {
-    flex: 0 1 208px;
-    min-width: 40px;
-    max-width: 208px;
+    flex: 0 1 173px;
+    min-width: 77px;
+  }
+
+  /* Narrower windows give the titles up sooner; the row scrolls rather
+     than crushing the marks it exists to show. */
+  @media (width <= 1450px) {
+    .strip-tabs > :global(li) {
+      min-width: 55px;
+    }
+  }
+
+  @media (width <= 1300px) {
+    .strip-tabs > :global(li) {
+      min-width: 62px;
+    }
+  }
+
+  @media (width <= 1170px) {
+    .strip-tabs > :global(li) {
+      min-width: 53px;
+    }
   }
 
   .strip-new {
     display: grid;
     flex: none;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: var(--u);
+    height: var(--u);
     padding: 0;
     border: 0;
     border-radius: var(--radius-row);
@@ -459,7 +479,7 @@
   }
 
   .strip-space {
-    flex: 1;
+    flex: 0 0 16px;
     align-self: stretch;
     min-width: 0;
   }

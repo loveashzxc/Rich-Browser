@@ -10,7 +10,7 @@
   import * as tools from "$session/tools.svelte";
   import { tick, untrack } from "svelte";
   import {
-    COMPACT_WIDTH,
+    compactWidth,
     effectiveWidth,
     fullColumnShown,
     holdShown,
@@ -525,7 +525,7 @@
       shown = next;
     });
   });
-  let width = $derived(railed ? COMPACT_WIDTH : effectiveWidth());
+  let width = $derived(railed ? compactWidth() : effectiveWidth());
 
   // Dispatch runs untracked and behind a sequence guard. Handlers read the
   // state they mutate (the sidebar shape, the tab projection), so a tracked

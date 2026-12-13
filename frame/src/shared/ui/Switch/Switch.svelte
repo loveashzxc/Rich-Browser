@@ -174,6 +174,7 @@
     box-sizing: content-box;
     width: 34px;
     height: 20px;
+
     /* A transparent frame around the track: the visible track stays 34x20
        while the hit area a pointer lands on is 50x40. Negative margins keep
        the surrounding row's layout measured on the track alone. */

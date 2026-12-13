@@ -22,7 +22,7 @@
     icon={ArrowLeft02Icon}
     label={m.ui_back()}
     shape="rounded"
-    buttonSize={28}
+    buttonSize="var(--u)"
     size={16}
     disabled={active?.can_go_back !== true}
     onclick={tabs.backActive}
@@ -32,7 +32,7 @@
     icon={ArrowRight02Icon}
     label={m.ui_forward()}
     shape="rounded"
-    buttonSize={28}
+    buttonSize="var(--u)"
     size={16}
     disabled={active?.can_go_forward !== true}
     onclick={tabs.forwardActive}
@@ -42,7 +42,7 @@
     icon={Refresh01Icon}
     label={m.ui_reload()}
     shape="rounded"
-    buttonSize={28}
+    buttonSize="var(--u)"
     size={16}
     disabled={active === undefined}
     onclick={tabs.reloadActive}

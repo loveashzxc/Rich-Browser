@@ -344,6 +344,7 @@
   --radius-control-compact: 11px; /* a control around 24-26px */
   --radius-control: 11px; /* a control around 30-34px: button, field, select */
   --radius-control-large: 18px; /* a control around 40-46px */
+  --radius-address: 12px; /* the address field, a step rounder than a control */
   --radius-card: 18px; /* a group of rows */
   --radius-panel: 22px; /* a floating sheet */
   --radius-capsule: 999px; /* only what is genuinely a pill, a disc or a hairline cap */
@@ -355,8 +356,8 @@
 
   /* Matches the native content view's layer radius, so the new tab pane and a
      live page occupy the same shape. Changing one requires changing both. */
-  --content-radius: 12px;
-  --content-radius-windows: 8px; /* how Windows rounds a page, and so a card cut over it */
+  --content-radius: 15px;
+  --content-radius-windows: 15px; /* how Windows rounds a page, and so a card cut over it */
 
   /* Traffic lights sit at window (7, 22) and the chrome WebView starts at the
      8px window padding, so within the chrome they span y 14..28 and end near
@@ -467,6 +468,13 @@
   --text-overview-figure: 40px;
   --text-tile-title: 44px;
 
+  /* The key colour's softer sibling: the focus ring and the current tab's
+     indicator are mixed from this, never from the key itself. */
+  --color-key-soft: #df866d;
+
+  /* The editing field's outer ring: 3px of the soft key at 18%. */
+  --shadow-focus-ring: 0 0 0 3px color-mix(in srgb, var(--color-key-soft) 18%, transparent);
+
   --control-height: 24px; /* every button, select trigger and text input in a row */
   --control-compact: var(--control-height);
   --control-regular: 30px;
@@ -474,7 +482,7 @@
   --field-height: var(--control-height);
   --control-inset: 10px;
   --search-height: 28px;
-  --row-sidebar: 36px;
+  --row-sidebar: var(--u);
   --row-page: 58px;
 
   /* The density unit and its gap, standard size. The window composition
@@ -517,8 +525,13 @@
   --motion-base: 200ms;
   --motion-slow: 300ms;
   --motion-page: 400ms;
+
+  /* Tab-list travel: a move between places, and a tab leaving. */
+  --motion-move: 155ms;
+  --motion-leave: 110ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-smooth: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-move: cubic-bezier(0.2, 0.8, 0.25, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-press: cubic-bezier(0.2, 0, 0, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
@@ -735,6 +748,7 @@
   --color-lit-soft: rgb(37 37 41 / 0.12);
   --color-accent: #a94229;
   --color-on-accent: #f7f6f4;
+  --color-key-soft: #cc7456;
   --color-ring: var(--color-accent);
   --color-tint-graphite: #5e5e64;
   --color-tint-sky: #3b82e6;

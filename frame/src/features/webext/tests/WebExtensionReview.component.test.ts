@@ -39,7 +39,7 @@ vi.mock("$domain/webext", () => ({
   },
 }));
 vi.mock("$session/sidebar-mode.svelte", () => ({
-  COMPACT_WIDTH: 48,
+  compactWidth: () => 48,
   effectiveWidth: () => 320,
   expandBriefly: () => () => {},
   hasPanel: () => false,

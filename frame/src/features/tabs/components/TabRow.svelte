@@ -177,8 +177,13 @@
     font-weight: var(--sidebar-row-weight-current);
   }
 
+  /* Ungrouped, the current row takes the page sheet and its soft raised
+     shadow, the same plate it carries across the top strip. */
   .browse-tab[data-selected="true"]:not(.browse-tab-grouped) {
-    box-shadow: var(--row-rim);
+    background: var(--color-page);
+    color: var(--color-text);
+    font-weight: 500;
+    box-shadow: var(--shadow-raised);
   }
 
   .browse-tab[data-split-candidate="true"] {

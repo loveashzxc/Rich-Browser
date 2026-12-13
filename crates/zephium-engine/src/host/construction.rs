@@ -2434,7 +2434,7 @@ impl EngineHost {
         #[cfg(target_os = "macos")]
         if let Err(error) = crate::platform::imp::configure(
             &view,
-            12.0,
+            15.0,
             partition,
             expected_ephemeral_data_store.as_ref(),
         ) {

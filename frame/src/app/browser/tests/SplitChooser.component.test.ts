@@ -182,7 +182,7 @@ for (const mode of ["compact", "hidden"] as const) {
     expect(sidebar.sidebarMode()).toBe(mode);
     expect(sidebar.isHidden()).toBe(mode === "hidden");
     expect(aside.style.width).toBe(
-      `${mode === "compact" ? sidebar.COMPACT_WIDTH : sidebar.expanded()}px`,
+      `${mode === "compact" ? sidebar.compactWidth() : sidebar.expanded()}px`,
     );
     expect(native.settings).not.toHaveBeenCalled();
     expect(native.split).not.toHaveBeenCalled();
@@ -250,7 +250,7 @@ test("Escape restores the mounted tool, its draft and the invoking control", asy
   expect(panel.inert).toBe(false);
   expect(tools.activeTool()).toBe("notes");
   expect(screen.container.querySelector("aside")!.style.width).toBe(
-    `${sidebar.COMPACT_WIDTH + sidebar.PANEL_GAP + 336}px`,
+    `${sidebar.compactWidth() + sidebar.PANEL_GAP + 336}px`,
   );
   await expect.poll(() => document.activeElement).toBe(input);
   expect(native.split).not.toHaveBeenCalled();
