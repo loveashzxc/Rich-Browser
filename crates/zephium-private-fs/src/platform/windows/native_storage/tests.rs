@@ -155,28 +155,42 @@ mod validation {
     #[test]
     fn existing_wrong_acl_is_refused_without_repair_or_payload_loss() {
         let fixture = fixture();
+        let top = fixture.path().join(ANCHOR);
+        std::fs::create_dir(&top).unwrap();
+        // Everyone may modify the top folder. Read-only foreign rights are
+        // admitted there by design; see the ACL tests of the Work entry.
+        let granted = std::process::Command::new("icacls.exe")
+            .arg(&top)
+            .args(["/grant", "*S-1-1-0:(OI)(CI)(M)"])
+            .output()
+            .unwrap();
+        assert!(granted.status.success());
+        let payload = top.join("preserved");
+        std::fs::write(&payload, b"exact fixture bytes").unwrap();
         let parent = super::super::super::absolute_directory(fixture.path(), false).unwrap();
-        let descriptor = security::descriptor(false, true).unwrap();
         let directory = native::open(
             &parent,
             ANCHOR,
             Some(true),
-            native::READ | native::WRITE,
+            native::READ,
             7,
-            native::CREATE,
-            Some(descriptor.0),
+            native::OPEN,
+            None,
         )
         .unwrap();
-        let before = security::snapshot(&directory).unwrap();
-        let payload = fixture.path().join(ANCHOR).join("preserved");
-        std::fs::write(&payload, b"exact fixture bytes").unwrap();
+        let file = File::open(&payload).unwrap();
+        let before = (
+            security::snapshot(&directory).unwrap(),
+            security::snapshot(&file).unwrap(),
+        );
         assert!(matches!(
             NativeStorageAnchor::prepare_under(fixture.path(), NativeApplication::Product, None),
             Err(PrivateFsError::Unsafe)
         ));
-        assert!(security::snapshot(&directory).unwrap() == before);
-        assert_eq!(std::fs::read(payload).unwrap(), b"exact fixture bytes");
-        assert!(!fixture.path().join(ANCHOR).join("app.richbrowser").exists());
+        assert!(security::snapshot(&directory).unwrap() == before.0);
+        assert!(security::snapshot(&file).unwrap() == before.1);
+        assert_eq!(std::fs::read(&payload).unwrap(), b"exact fixture bytes");
+        assert!(!top.join("app.richbrowser").exists());
     }
 
     #[test]
