@@ -194,6 +194,9 @@
     {/if}
   </SettingsRow>
 {/if}
+{#if !job && source?.browser === "zephium"}
+  <p class="note" role="note">{m.rich_transfer_scope()}</p>
+{/if}
 {#if refused && (job || source?.id === refused.id)}
   <p class="start-error" role="alert">{m.import_start_failed({ browser: refused.name })}</p>
 {/if}

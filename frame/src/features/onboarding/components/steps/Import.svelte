@@ -197,6 +197,9 @@
   {#if nothingFound}
     <p class="note">{m.onb_import_none()}</p>
   {/if}
+  {#if !job && source?.browser === "zephium"}
+    <p class="note" role="note">{m.rich_transfer_scope()}</p>
+  {/if}
   {#if hint}<p class="note">{hint}</p>{/if}
   {#if refused && (job || source?.id === refused.id)}
     <p class="note start-error" role="alert">{m.import_start_failed({ browser: refused.name })}</p>
