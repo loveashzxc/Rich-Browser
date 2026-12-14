@@ -825,6 +825,8 @@
   "rich_work_dialog": "Диалог",
   "rich_work_map": "Холст",
   "rich_work_earlier": "Предыдущие сообщения",
+  "rich_work_latest": "К новым сообщениям",
+  "rich_work_show_in_dialog": "Показать в диалоге",
   "work_canvas_label": "Холст работы",
   "work_canvas_empty": "Здесь появятся ваш план и ресурсы.",
   "work_canvas_unavailable": "Эту сцену нельзя безопасно отобразить. Выберите меньший корректный фрагмент.",

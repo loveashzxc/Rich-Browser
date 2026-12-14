@@ -851,6 +851,8 @@
   "rich_work_dialog": "Conversation",
   "rich_work_map": "Canvas",
   "rich_work_earlier": "Earlier messages",
+  "rich_work_latest": "Jump to new messages",
+  "rich_work_show_in_dialog": "Show in conversation",
   "work_canvas_label": "Work canvas",
   "work_canvas_empty": "Your plan and resources will appear here.",
   "work_canvas_unavailable": "This scene cannot be displayed safely. Use a smaller valid selection.",

@@ -201,6 +201,172 @@ test("opening an objective lifts it over the canvas and returns on close", async
   objective.dispose();
 });
 
+/** A work with several messages, on the workspace at the given width. */
+async function talked(profile: string, width: number, aiEnabled = true, count = 14) {
+  await page.viewport(1300, 800);
+  const { workSession } = await import("$domain/work");
+  const { projection, snapshot } = await import("./environment-fixtures");
+  const environment = new WorkEnvironmentSession(profile, snapshot.space);
+  environment.snapshot = { ...structuredClone(snapshot), profile };
+  environment.selected = snapshot.id;
+  const asked = structuredClone(projection);
+  asked.work.profile = profile;
+  const first = asked.executions[0]!;
+  asked.executions = Array.from({ length: count }, (_, index) => {
+    const next = structuredClone(first);
+    next.id = `message-${index}`;
+    next.spec.request = `Request ${index}. ${"Compare the quiet keyboards again. ".repeat(3)}`;
+    return next;
+  });
+  const objective = workSession(profile)!;
+  vi.spyOn(objective, "start").mockResolvedValue();
+  vi.spyOn(objective, "open").mockImplementation(async () => {
+    objective.projection = structuredClone(asked);
+    return true;
+  });
+  native.call.mockImplementation(async (from: string, call: WorkCallV1) => ({
+    version: 1,
+    profile: from,
+    reply:
+      call.kind === "query" && call.request.query.kind === "projection"
+        ? { kind: "projection", projection: asked }
+        : { kind: "error", error: "not_found" },
+  }));
+  const screen = await render(WorkEnvironmentWorkspace, {
+    session: environment,
+    tabs: [tabFixture({ id: "retained-tab", title: "Research tab" })],
+    spaceName: "Personal",
+    aiEnabled,
+    onopen: vi.fn(),
+    onnewtab: vi.fn(),
+  });
+  const root = screen.container.querySelector(".environment") as HTMLElement;
+  root.style.height = "720px";
+  const resize = async (next: number) => {
+    root.style.width = `${next}px`;
+    await new Promise((done) => setTimeout(done, 200));
+  };
+  await resize(width);
+  const buttons = () => [
+    ...screen.container.querySelectorAll<HTMLButtonElement>("button[data-show-record]"),
+  ];
+  const close = async () => {
+    await screen.unmount();
+    environment.dispose();
+    objective.dispose();
+  };
+  return { screen, resize, buttons, close };
+}
+
+test("a request card's button brings its record into the conversation, from a narrow canvas too", async () => {
+  const work = await talked("record-profile", 1200);
+  const { screen } = work;
+  await expect.poll(() => screen.container.querySelector(".conversation article")).not.toBeNull();
+  await expect.poll(() => work.buttons().length).toBeGreaterThan(0);
+  const show = async () => {
+    const button = work.buttons()[0]!;
+    const card = button.closest<HTMLElement>("[data-card-id]")!.dataset.cardId!;
+    button.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect
+      .poll(() => (document.activeElement as HTMLElement | null)?.dataset.card)
+      .toBe(card);
+  };
+  await show();
+  expect(screen.container.querySelector('[role="dialog"]')).toBeNull();
+
+  // Collapsed, then narrow with the canvas up: the conversation comes back each time.
+  await screen.getByRole("button", { name: "Canvas", exact: true }).click();
+  await show();
+  await work.resize(820);
+  await screen.getByRole("button", { name: "Canvas", exact: true }).click();
+  await show();
+  await expect
+    .element(screen.getByRole("button", { name: "Conversation", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  await work.close();
+});
+
+test("without a conversation the card's button opens the request over the canvas", async () => {
+  const work = await talked("no-conversation-profile", 1200, false, 3);
+  await expect.poll(() => work.buttons().length).toBeGreaterThan(0);
+  work.buttons()[0]!.click();
+  // The request's own lift: its words, over the canvas.
+  const dialog = () => work.screen.container.querySelector('[role="dialog"]');
+  await expect.poll(() => dialog()?.textContent).toContain("Request 0.");
+  await work.close();
+});
+
+test("one canvas and one field at every width around the thresholds", async () => {
+  const work = await talked("width-profile", 1200);
+  const { screen } = work;
+  await expect.poll(() => screen.container.querySelector(".svelte-flow")).not.toBeNull();
+  await expect.poll(() => screen.container.querySelector(".work-bar textarea")).not.toBeNull();
+  for (const width of [1081, 1080, 851, 850, 849, 850, 851, 1080, 1081]) {
+    await work.resize(width);
+    expect(screen.container.querySelectorAll(".svelte-flow"), `${width}`).toHaveLength(1);
+    expect(screen.container.querySelectorAll(".work-bar textarea"), `${width}`).toHaveLength(1);
+    const thread = screen.container.querySelector<HTMLElement>(".thread")!;
+    const canvas = screen.container.querySelector<HTMLElement>(".canvas-card")!;
+    expect(thread.hidden, `${width}`).toBe(false);
+    expect(canvas.inert, `${width}`).toBe(width <= 850);
+  }
+  await work.close();
+});
+
+test("collapsing and narrowing keep the words, the attachment and the place being read", async () => {
+  const work = await talked("place-profile", 1200);
+  const { screen } = work;
+  const log = () => screen.container.querySelector<HTMLElement>("section.conversation")!;
+  await expect
+    .poll(() => screen.container.querySelectorAll(".conversation article").length)
+    .toBe(14);
+  const add = () => screen.getByRole("button", { name: "Add to canvas", exact: true }).first();
+  await add().click();
+  await screen.getByRole("checkbox", { name: /All open tabs/ }).click();
+  await add().click();
+  const field = () => screen.container.querySelector<HTMLTextAreaElement>(".work-bar textarea")!;
+  await userEvent.fill(field(), "First line\nSecond line");
+  const chip = () => screen.container.querySelector(".open-tabs");
+  await expect.poll(chip).not.toBeNull();
+
+  log().scrollTop = Math.round(log().scrollHeight / 2);
+  log().dispatchEvent(new Event("scroll"));
+  await new Promise((done) => setTimeout(done, 200));
+  /** The first line being read: which message, and where it stands under the top. */
+  const reading = () => {
+    const top = log().getBoundingClientRect().top;
+    const first = [...log().querySelectorAll<HTMLElement>("article")].find(
+      (article) => article.getBoundingClientRect().bottom > top + 1,
+    )!;
+    return { card: first.dataset.card, at: first.getBoundingClientRect().top - top };
+  };
+  // The log ends above the field, so nothing in it can cover the field.
+  expect(log().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    field().getBoundingClientRect().top,
+  );
+  const held = reading();
+  const kept = async (when: string) => {
+    await new Promise((done) => setTimeout(done, 250));
+    expect(field().value, when).toBe("First line\nSecond line");
+    expect(chip(), when).not.toBeNull();
+    expect(reading().card, when).toBe(held.card);
+    expect(Math.abs(reading().at - held.at), when).toBeLessThanOrEqual(28);
+  };
+  await screen.getByRole("button", { name: "Canvas", exact: true }).click();
+  await screen.getByRole("button", { name: "Conversation", exact: true }).click();
+  await kept("collapsed and back");
+  await work.resize(820);
+  await work.resize(1200);
+  await kept("narrowed and back");
+  await work.resize(820);
+  await screen.getByRole("button", { name: "Canvas", exact: true }).click();
+  await screen.getByRole("button", { name: "Conversation", exact: true }).click();
+  await work.resize(1200);
+  await kept("narrow, canvas and back");
+  await work.close();
+});
+
 test("prompt submission keeps work on canvas and clarification choices above the available composer", async () => {
   await page.viewport(1100, 750);
   const { workSession } = await import("$domain/work");

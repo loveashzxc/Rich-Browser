@@ -1087,9 +1087,28 @@
   }
 
   async function revealCard(id: string) {
+    // A card that is gone: its request still opens, and nothing else does in its place.
+    if (!items.some((item) => item.id === id)) {
+      if (stages.some((stage) => stage.card === id)) lift(id);
+      return;
+    }
     showCanvas();
     await tick();
     canvasRef?.focusCard(id);
+  }
+
+  let thread = $state<ReturnType<typeof WorkThread>>();
+  /** To a request's record in the conversation; where there is none, it opens over the canvas. */
+  async function openRecord(id: string) {
+    if (!conversation || (narrow && (pane || takeover))) {
+      lift(id);
+      return;
+    }
+    inspected = null;
+    lifted = null;
+    switchView(true);
+    await tick();
+    if (!(await thread?.show(id))) lift(id);
   }
 
   function switchView(dialog: boolean) {
@@ -2661,6 +2680,7 @@
     >
       {#key snapshot.id}
         <WorkThread
+          bind:this={thread}
           active={reading && (!narrow || covered)}
           {stages}
           {askedAt}
@@ -2752,6 +2772,10 @@
                 }
                 if (action === "wait" || action?.startsWith("wait:")) {
                   extendWait(action === "wait" ? id : action.slice("wait:".length));
+                  return;
+                }
+                if (action === "show-record") {
+                  void openRecord(id);
                   return;
                 }
                 if (action === "expand-request") {

@@ -37,6 +37,23 @@ function pan(view: CameraView, dx: number, dy: number, reduced: boolean, base: n
 }
 
 /**
+ * The shortest pan that brings a card the person asked for into view, at their
+ * zoom; null while it is already there. A card larger than the room is there
+ * once its beginning is.
+ */
+export function revealMove(view: CameraView, room: CameraRoom, card: CameraBox): CameraView | null {
+  const seen = onScreen(view, card);
+  const axis = (from: number, to: number, min: number, max: number) => {
+    const whole = from >= min && to <= max;
+    const begun = to - from > max - min && from >= min && from <= max - AIR;
+    return whole || begun ? 0 : shift(from, to, min + AIR, max - AIR, 0);
+  };
+  const dx = axis(seen.left, seen.right, 0, room.width);
+  const dy = axis(seen.top, seen.bottom, room.top, room.bottom);
+  return pan(view, dx, dy, true, 0)?.view ?? null;
+}
+
+/**
  * Where the camera goes to keep the run's newest activity in view: nowhere
  * while the person has taken the camera or it is already in view, otherwise
  * the shortest pan that brings it in, with room ahead of it. A span wider

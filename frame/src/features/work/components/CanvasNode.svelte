@@ -177,6 +177,7 @@
         {selected}
         ontoggle={() => action(id, "expand-request")}
         onaction={() => action(id)}
+        onshow={() => action(id, "show-record")}
       />
     {:else if type === "object" && data.object}<ObjectHost {id} item={data} {selected} />
     {:else if type === "input"}<InputMark item={data} />

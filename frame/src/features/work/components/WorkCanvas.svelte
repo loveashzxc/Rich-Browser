@@ -37,6 +37,7 @@
   import {
     followMove,
     glideMs,
+    revealMove,
     settleMove,
     type CameraMove,
     type CameraView,
@@ -612,9 +613,25 @@
       (node.height ?? 160) * z,
     );
   }
-  /** Pans to a card and puts the keyboard on it; the node itself is the stop. */
+  /**
+   * Puts the keyboard on a card, panning only as far as it takes to see it;
+   * the zoom is the person's. The node itself is the stop.
+   */
   async function focusCard(id: string) {
-    center(id);
+    const node = nodeFor(id);
+    if (!node) return;
+    homed = false;
+    const position = absolutePosition(node, nodes);
+    const next = revealMove(viewport, cameraRoom(), {
+      left: position.x,
+      top: position.y,
+      right: position.x + (node.width ?? 280),
+      bottom: position.y + (node.height ?? 160),
+    });
+    if (next) {
+      viewport = next;
+      publishView();
+    }
     await tick();
     host
       ?.querySelector<HTMLElement>(`.svelte-flow__node[data-id="${CSS.escape(id)}"]`)

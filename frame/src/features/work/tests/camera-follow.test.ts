@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { followMove, settleMove, glideMs } from "../lib/camera-follow";
+import { followMove, settleMove, glideMs, revealMove } from "../lib/camera-follow";
 
 const room = { width: 1200, top: 100, bottom: 800 };
 const view = { x: 0, y: 0, zoom: 1 };
@@ -74,4 +74,16 @@ describe("settleMove", () => {
   test("reduced motion settles instantly", () => {
     expect(settleMove({ ...base, reduced: true, view: far, result: tall })!.ms).toBe(0);
   });
+});
+
+test("a card asked for moves the view only when it is out of it, never the zoom", () => {
+  const room = { width: 1000, top: 50, bottom: 650 };
+  const view = { x: 0, y: 0, zoom: 1 };
+  const move = (left: number, top: number, width = 200, height = 100) =>
+    revealMove(view, room, { left, top, right: left + width, bottom: top + height });
+  expect(move(0, 50)).toBeNull();
+  expect(move(1200, 100)).toEqual({ x: -448, y: 0, zoom: 1 });
+  // Larger than the room: there once its beginning is, else its beginning comes.
+  expect(move(10, 100, 200, 2000)).toBeNull();
+  expect(move(10, -400, 200, 2000)).toEqual({ x: 0, y: 498, zoom: 1 });
 });

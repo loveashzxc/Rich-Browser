@@ -49,3 +49,68 @@ test("a request just sent stands in the middle of what can be seen, clear of the
   document.documentElement.dataset.reduceMotion = "false";
   await screen.unmount();
 });
+
+test("going to a card keeps the person's zoom and moves only as far as it takes to see it", async () => {
+  await page.viewport(1200, 800);
+  document.documentElement.dataset.reduceMotion = "true";
+  const items = [request("near", "near"), request("far", "far"), request("tall", "tall")];
+  items[2]!.size = { width: 320, height: 6000 };
+  let focusCard: ((id: string) => void) | undefined;
+  const screen = await render(WorkCanvas, {
+    items,
+    links: [],
+    authoritative: new Set<string>(),
+    initialView: {
+      positions: { near: { x: 200, y: 200 }, far: { x: 9000, y: 6000 }, tall: { x: 0, y: 20000 } },
+      viewport: { x: 24, y: 24, zoom: 0.4 },
+    },
+    fitTopInset: 56,
+    fitBottomInset: 160,
+    oninspect: vi.fn(),
+    expose: (api: { focusCard: (id: string) => void }) => (focusCard = api.focusCard),
+  });
+  screen.container.style.width = "1200px";
+  screen.container.style.height = "800px";
+  const view = () => {
+    const layer = screen.container.querySelector<HTMLElement>(".svelte-flow__viewport")!;
+    const matrix = new DOMMatrix(getComputedStyle(layer).transform);
+    return { x: matrix.e, y: matrix.f, zoom: matrix.a };
+  };
+  const card = (id: string) =>
+    screen.container.querySelector(`.svelte-flow__node[data-id="${id}"]`)!.getBoundingClientRect();
+  const still = () => new Promise((done) => setTimeout(done, 150));
+  const host = () => screen.container.querySelector(".svelte-flow")!.getBoundingClientRect();
+  await expect.element(screen.getByText("near", { exact: true })).toBeVisible();
+  await expect.poll(() => view().zoom).toBeCloseTo(0.4);
+  await still();
+  const before = view();
+
+  focusCard!("near");
+  await still();
+  expect(view()).toEqual(before);
+  const focused = document.activeElement;
+  expect(focused?.getAttribute("data-id")).toBe("near");
+
+  // A card that is gone takes neither the camera nor the keyboard elsewhere.
+  focusCard!("gone");
+  await still();
+  expect(view()).toEqual(before);
+  expect(document.activeElement).toBe(focused);
+
+  focusCard!("far");
+  await still();
+  expect(view().zoom).toBeCloseTo(0.4);
+  expect(card("far").right).toBeLessThanOrEqual(host().right);
+  expect(card("far").bottom).toBeLessThanOrEqual(host().bottom - 160);
+  // The least move: the card ends by the edge it came from, not in the middle.
+  expect(card("far").left - host().left).toBeGreaterThan(host().width / 2);
+
+  // Taller than the room: its beginning is what comes into view.
+  focusCard!("tall");
+  await still();
+  expect(view().zoom).toBeCloseTo(0.4);
+  expect(card("tall").top).toBeGreaterThanOrEqual(host().top + 56);
+  expect(card("tall").top).toBeLessThan(host().top + 56 + 100);
+  document.documentElement.dataset.reduceMotion = "false";
+  await screen.unmount();
+});

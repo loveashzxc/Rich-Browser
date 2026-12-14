@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import * as m from "$shared/i18n/messages";
   import Icon from "$shared/ui/Icon";
   import { ArrowUpRight01Icon } from "../lib/icons";
@@ -23,6 +23,128 @@
   let following = true;
   let first = true;
   const visible = $derived(stages.slice(start));
+  /** Something was said below while the person read above. */
+  let unseen = $state(false);
+  /** What has been said, as far as a reader can tell it apart. */
+  const said = $derived(
+    stages
+      .map((stage) => {
+        const exchange = stage.turns.exchange;
+        const answered = exchange.filter((turn) => turn.kind === "ask" && turn.answer).length;
+        const view = stage.reply?.view;
+        const words =
+          view?.kind === "reply"
+            ? view.headline.length + view.text.length + view.points.join("").length
+            : 0;
+        return `${stage.card}:${exchange.length}:${answered}:${words}:${stage.objects.length}`;
+      })
+      .join("|"),
+  );
+  let heard = "";
+  $effect(() => {
+    const now = said;
+    untrack(() => {
+      if (heard && now !== heard && !following) unseen = true;
+      heard = now;
+    });
+  });
+
+  const atEnd = (node: HTMLElement) => node.scrollHeight - node.clientHeight - node.scrollTop < 36;
+
+  /** The first message being read, and where it stands under the top of the log. */
+  let anchor: { card: string; offset: number } | null = null;
+  /** The width the log is laid at; 0 while it is hidden. */
+  let laid = 0;
+  /** Placings begun and the last one finished; they differ while one runs. */
+  let placing = 0;
+  let placed = 0;
+
+  function remember(node: HTMLElement) {
+    // Scrolls a reflow or a placing causes are not the reader's.
+    if (placing !== placed || !node.clientHeight || node.clientWidth !== laid) return;
+    const top = node.getBoundingClientRect().top;
+    const records = node.querySelectorAll<HTMLElement>("article");
+    let low = 0;
+    let high = records.length - 1;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (records[middle]!.getBoundingClientRect().bottom > top + 1) high = middle;
+      else low = middle + 1;
+    }
+    const record = records[low];
+    anchor = record
+      ? { card: record.dataset.card!, offset: record.getBoundingClientRect().top - top }
+      : null;
+  }
+
+  const recordOf = (node: HTMLElement, card: string) =>
+    node.querySelector<HTMLElement>(`article[data-card="${CSS.escape(card)}"]`);
+
+  // Messages out of sight are only estimated in height until they are drawn,
+  // so a place is taken again once the ones around it have been.
+  async function scrollLog(node: HTMLElement, to: () => number) {
+    const turn = ++placing;
+    for (let pass = 0; pass < 3 && turn === placing; pass++) {
+      node.scrollTop = to();
+      await new Promise(requestAnimationFrame);
+    }
+    if (turn !== placing) return;
+    placed = turn;
+    remember(node);
+  }
+
+  /** Where the log scrolls to for `record` to stand `offset` under its top. */
+  const under = (node: HTMLElement, record: HTMLElement, offset: number) => () =>
+    node.scrollTop +
+    record.getBoundingClientRect().top -
+    node.getBoundingClientRect().top -
+    Math.max(offset, 1 - record.offsetHeight);
+
+  // Collapsing, narrowing and widening hide or reflow the log: keep the place.
+  $effect(() => {
+    const node = log;
+    if (!node) return;
+    const observer = new ResizeObserver(() => {
+      if (!node.clientHeight) {
+        laid = 0;
+        return;
+      }
+      laid = node.clientWidth;
+      if (following) node.scrollTop = node.scrollHeight;
+      else if (anchor) {
+        const record = recordOf(node, anchor.card);
+        if (record) void scrollLog(node, under(node, record, anchor.offset));
+      }
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  });
+
+  /** Brings the record of a request into view; false when the conversation has none. */
+  export async function show(card: string) {
+    const index = stages.findIndex((stage) => stage.card === card);
+    const node = log;
+    if (index < 0 || !node) return false;
+    following = false;
+    if (index < start) start = Math.max(0, start - Math.ceil((start - index) / batch) * batch);
+    await tick();
+    const record = recordOf(node, card);
+    if (!record) return false;
+    await scrollLog(node, under(node, record, 0));
+    record.focus({ preventScroll: true });
+    following = atEnd(node);
+    if (following) unseen = false;
+    return true;
+  }
+
+  async function latest() {
+    const node = log;
+    if (!node) return;
+    following = true;
+    unseen = false;
+    node.focus({ preventScroll: true });
+    await scrollLog(node, () => node.scrollHeight);
+  }
 
   // Preserve the reader's place when older exchanges are inserted.
   async function earlier() {
@@ -59,8 +181,9 @@
   tabindex="-1"
   bind:this={log}
   onscroll={(event) => {
-    const node = event.currentTarget;
-    following = node.scrollHeight - node.clientHeight - node.scrollTop < 36;
+    following = atEnd(event.currentTarget);
+    if (following) unseen = false;
+    remember(event.currentTarget);
   }}
 >
   {#if start > 0}
@@ -69,7 +192,7 @@
   {#each visible as stage (stage.card)}
     {@const reply = stage.reply?.view}
     {@const made = stageMade(stage)}
-    <article>
+    <article data-card={stage.card} tabindex="-1">
       <header>
         <strong>{m.work_request_you()}</strong>
         <span>{askedAt.get(stage.card) ?? ""}</span>
@@ -118,6 +241,9 @@
       {/each}
     </article>
   {/each}
+  {#if unseen}
+    <button class="latest" onclick={latest}>{m.rich_work_latest()}</button>
+  {/if}
 </section>
 
 <style>
@@ -217,9 +343,23 @@
     margin: 8px auto 0;
   }
 
+  .latest {
+    position: sticky;
+    inset-block-end: 8px;
+    margin: 0 auto;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+
   summary:hover,
   button:hover {
     background: var(--color-fill-hover);
+  }
+
+  /* It floats over the messages, so it stays opaque under the pointer. */
+  .latest:hover {
+    background:
+      linear-gradient(var(--color-fill-hover), var(--color-fill-hover)), var(--color-surface);
   }
 
   :focus-visible {

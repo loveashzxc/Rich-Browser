@@ -9,6 +9,7 @@
     File01Icon,
     FileEditIcon,
     Folder01Icon,
+    Message01Icon,
     Search01Icon,
   } from "../../lib/icons";
   import Remembered from "../asks/Remembered.svelte";
@@ -20,12 +21,15 @@
     selected,
     ontoggle,
     onaction,
+    onshow,
   }: {
     item: CanvasItem;
     selected: boolean;
     ontoggle: () => void;
     /** The request's one action, when it has one, such as showing its plan. */
     onaction?: () => void;
+    /** Goes to the request's record in the conversation. */
+    onshow?: () => void;
   } = $props();
 
   let words = $state<HTMLElement>();
@@ -87,7 +91,17 @@
   <div class="body" bind:this={body}>
     <p class="meta">
       <span>{m.work_request_you()}</span>{#if item.when}<span class="dot" aria-hidden="true">·</span
-        ><time>{item.when}</time>{/if}
+        ><time>{item.when}</time>{/if}{#if onshow}<button
+          type="button"
+          class="show nodrag nopan"
+          data-show-record
+          aria-label={m.rich_work_show_in_dialog()}
+          title={m.rich_work_show_in_dialog()}
+          onclick={(event) => {
+            event.stopPropagation();
+            onshow();
+          }}><Icon icon={Message01Icon} size={13} /></button
+        >{/if}
     </p>
     <p class="words" class:open={item.expanded} bind:this={words}>{item.title}</p>
     {#if clipped || item.expanded || (item.actionLabel && onaction)}<p class="actions">
@@ -221,6 +235,19 @@
     color: var(--color-text);
   }
 
+  .show {
+    display: inline-flex;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: default;
+  }
+
+  .show:hover {
+    color: var(--color-text);
+  }
+
   .local {
     display: flex;
     flex-direction: column;
@@ -349,7 +376,8 @@
     white-space: nowrap;
   }
 
-  .more:focus-visible {
+  .more:focus-visible,
+  .show:focus-visible {
     border-radius: var(--radius-inset);
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;
