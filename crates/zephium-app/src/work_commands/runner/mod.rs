@@ -54,8 +54,8 @@ impl Failure {
             Self::CleanupPending => "The runner operation or copied-workspace cleanup is not yet confirmed; do not automatically retry",
             Self::StopUnconfirmed => "Stop was requested, but process exit has not been confirmed",
             Self::Failed => "The operation in the copied workspace failed",
-            Self::GitHubUnavailable => "Public GitHub CLI reads are unavailable without the qualified private runner guard, Apple silicon macOS build 25G83 and the pinned gh 2.96.0 runtime; browser reads remain available",
-            Self::PythonUnavailable => "Python tests require the qualified private runner guard on Apple silicon macOS build 25G83 and the pinned Apple Command Line Tools Python 3.9 runtime; Windows awaits runtime packaging and native qualification",
+            Self::GitHubUnavailable => "Public GitHub CLI reads require a qualified private runner. Browser reads remain available",
+            Self::PythonUnavailable => "Python tests require a qualified Windows runtime and private runner",
             Self::Sensitive => "Recognizable credential content was withheld from the review",
             Self::Changed => "An approved file changed again; read it before reviewing these edits",
         }
@@ -77,8 +77,6 @@ where
 /// All results describe a copied workspace, never the source repository history.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ReadOperation {
-    #[cfg(all(test, target_os = "macos"))]
-    Files,
     Status,
     Diff,
     Check,
@@ -221,8 +219,7 @@ impl GitOperation {
                 "--",
                 ".",
             ],
-            #[cfg(all(test, target_os = "macos"))]
-            Self::Read(ReadOperation::Files) => &["ls-files", "--cached"],
+
             Self::Read(ReadOperation::Status) => &[
                 "status",
                 "--porcelain=v1",
@@ -258,7 +255,7 @@ where
     {
         windows::git(snapshot, operation, cancelled).await
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(not(windows))]
     {
         let _ = (snapshot, operation, cancelled);
         Err(Failure::Unavailable)

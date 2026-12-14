@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub(crate) struct PreparedMove {
     pub original: PreparedTrash,
     pub destination: PathBuf,
-    #[cfg(any(target_os = "macos", windows))]
+    #[cfg(windows)]
     target: native::Destination,
 }
 impl PreparedMove {
@@ -35,7 +35,7 @@ impl PreparedMove {
         if destination == original.path || std::fs::symlink_metadata(&destination).is_ok() {
             return Err(Failure::Destination);
         }
-        #[cfg(any(target_os = "macos", windows))]
+        #[cfg(windows)]
         {
             let target = native::Destination::new(destination.clone())?;
             Ok(Self {
@@ -44,7 +44,7 @@ impl PreparedMove {
                 target,
             })
         }
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(not(windows))]
         {
             let _ = (original, destination);
             Err(Failure::Unavailable)
@@ -72,7 +72,7 @@ impl PreparedMove {
         if cancelled.load(Ordering::Acquire) {
             return Err(Failure::Stopped);
         }
-        #[cfg(any(target_os = "macos", windows))]
+        #[cfg(windows)]
         {
             self.target.check()?;
             let journal = journal::Journal::open(root, profile, true)?.ok_or(Failure::Storage)?;
@@ -94,7 +94,7 @@ impl PreparedMove {
             record.mark("moved").map_err(|_| Failure::RecoveryPending)?;
             Ok(acknowledged)
         }
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(not(windows))]
         {
             let _ = (root, profile, step);
             Err(Failure::Unavailable)

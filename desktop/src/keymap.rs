@@ -33,10 +33,6 @@ pub(crate) struct Keymap {
     window_table: Arc<RwLock<Vec<Shortcut>>>,
     #[cfg(target_os = "linux")]
     linux_launcher: OnceLock<Option<linux_shortcut::LinuxLauncherShortcut>>,
-    /// Keyboard-only commands, read by the macOS key monitor. Everything else
-    /// on macOS is a menu key equivalent.
-    #[cfg(target_os = "macos")]
-    key_table: Arc<RwLock<Vec<(Accelerator, &'static str)>>>,
 }
 
 impl Keymap {

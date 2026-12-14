@@ -142,8 +142,6 @@ impl DecisionDeadline {
 /// One native, user-admitted initial navigation may download before its child
 /// is presented. Dropping an unconsumed admission also retires its empty tab.
 pub(in crate::host) struct InitialDownload {
-    #[cfg(target_os = "macos")]
-    pub window: objc2::rc::Retained<objc2_app_kit::NSWindow>,
     pub on_started: Option<Box<dyn FnOnce()>>,
 }
 impl Drop for InitialDownload {
@@ -179,16 +177,7 @@ struct Transfer {
     /// A pause the person asked for is in flight; the native stop that
     /// follows is theirs, not a failure.
     user_pausing: bool,
-    /// The name an extension asked for, in place of the server's.
-    #[cfg(target_os = "macos")]
-    name: Option<String>,
-    /// What WebKit gave back to continue a stopped download from where it
-    /// was. Memory only: it names a partial file this run owns.
-    #[cfg(target_os = "macos")]
-    resume: Option<platform::Resume>,
-    /// A continuing download will ask for its destination again.
-    #[cfg(target_os = "macos")]
-    resuming: bool,
+
     /// Waits for the person before it may choose its destination.
     site: Option<site::SiteHold>,
     /// The person answered for this download on its card, which counts as
@@ -202,8 +191,7 @@ enum Message {
     Prepared(DownloadId, Result<Destination, DownloadError>),
     Persisted(DownloadId, u32, DownloadStoreReply),
     Finalized(DownloadId, Result<(PathBuf, FileIdentity), DownloadError>),
-    #[cfg(target_os = "macos")]
-    Cancelled(DownloadId),
+
     Cleaned,
     #[cfg(target_os = "windows")]
     RuntimeExited(bool),
@@ -266,8 +254,7 @@ pub(crate) struct Downloads {
     retained_views: RefCell<Vec<super::ObservedView>>,
     /// Hears every change the shell hears, on this thread.
     watch: RefCell<Option<Watch>>,
-    #[cfg(target_os = "macos")]
-    extension_admission: Cell<bool>,
+
     /// What each profile keeps per site, true to allow and false to block.
     sites: RefCell<HashMap<ProfileId, HashMap<PageOrigin, bool>>>,
     /// Profiles whose site list was successfully read at least once. A
@@ -337,8 +324,7 @@ impl Downloads {
             #[cfg(target_os = "windows")]
             retained_views: RefCell::new(Vec::new()),
             watch: RefCell::new(None),
-            #[cfg(target_os = "macos")]
-            extension_admission: Cell::new(false),
+
             sites: RefCell::new(HashMap::new()),
             sites_loaded: RefCell::new(HashSet::new()),
             prompts: RefCell::new(HashMap::new()),
@@ -1028,8 +1014,7 @@ impl Downloads {
                 }
                 Err(error) => self.terminal(id, DownloadState::Failed, Some(error)),
             },
-            #[cfg(target_os = "macos")]
-            Message::Cancelled(id) => self.terminal(id, DownloadState::Cancelled, None),
+
             Message::Ui(token, reply) => self.ui_reply(token, reply),
             Message::Verified(token, path, shown, record, result) => {
                 self.verified(token, path, shown, record, result)

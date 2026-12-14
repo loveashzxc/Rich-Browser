@@ -72,7 +72,7 @@ mod privileged_runtime_windows;
 mod profiles;
 mod recently_closed;
 mod relaunch;
-#[cfg(any(target_os = "macos", target_os = "windows", test))]
+#[cfg(any(target_os = "windows", test))]
 mod renderer_recovery;
 mod resource_close;
 mod search_providers;
@@ -217,7 +217,7 @@ const MAX_OPERATION_LEDGER_ENTRIES: usize = 1024;
 const BLOCKER_STATUS_QUERY_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
 const PRE_SHELL_CLEANUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
 
-#[cfg(any(target_os = "macos", target_os = "windows", test))]
+#[cfg(any(target_os = "windows", test))]
 fn system_renderer_flush_deadline(
     now: std::time::Instant,
     system_deadline: std::time::Instant,
@@ -385,7 +385,7 @@ struct HardExitWatchdog {
     prepared: AtomicBool,
     deadline: Mutex<Option<std::time::Instant>>,
     changed: std::sync::Condvar,
-    #[cfg(any(target_os = "macos", test))]
+    #[cfg(test)]
     installing: AtomicBool,
 }
 
@@ -928,7 +928,7 @@ fn terminate_windows_process(exit_code: i32) -> ! {
 }
 
 impl HardExitWatchdog {
-    #[cfg(any(target_os = "macos", test))]
+    #[cfg(test)]
     fn begin_install(&self) -> bool {
         let mut deadline = self
             .deadline
@@ -1025,7 +1025,7 @@ impl Default for ShutdownCoordinator {
 }
 
 impl ShutdownCoordinator {
-    #[cfg(any(target_os = "macos", target_os = "windows", test))]
+    #[cfg(any(target_os = "windows", test))]
     fn request_system_flush(
         &self,
         deadline: std::time::Instant,
@@ -8934,36 +8934,6 @@ mod tests {
     }
 
     #[test]
-    fn macos_system_termination_defers_and_replies_after_cleanup() {
-        let delegate = include_str!("../../vendor/tao/src/platform_impl/macos/app_delegate.rs");
-        assert!(delegate.contains("sel!(applicationShouldTerminate:)"));
-        let should = delegate
-            .split("extern \"C\" fn application_should_terminate")
-            .nth(1)
-            .unwrap()
-            .split("extern \"C\" fn application_will_terminate")
-            .next()
-            .unwrap();
-        assert!(should.contains("defer_system_termination(termination.request())"));
-        assert!(should.contains("2"));
-        let state = include_str!("../../vendor/tao/src/platform_impl/macos/app_state.rs");
-        let exit = state
-            .split("pub fn exit() -> i32")
-            .nth(1)
-            .unwrap()
-            .split("pub fn launched")
-            .next()
-            .unwrap();
-        assert!(
-            exit.find("Event::LoopDestroyed").unwrap()
-                < exit
-                    .find("replyToApplicationShouldTerminate(true)")
-                    .unwrap()
-        );
-        assert!(state.contains("ControlFlow::ExitWithCode(1)"));
-    }
-
-    #[test]
     fn windows_final_exit_flushes_logs_then_bypasses_dll_detach() {
         let source = include_str!("lib.rs");
         let exit = source
@@ -9014,28 +8984,6 @@ mod tests {
         assert!(
             reset.find("Command::PeekSidebar").unwrap()
                 < reset.find("Command::SetChromeModal").unwrap()
-        );
-    }
-
-    #[test]
-    fn chrome_document_replacement_resets_macos_sidebar_controls() {
-        let source = include_str!("lib.rs").split("#[cfg(test)]").next().unwrap();
-        let load = source
-            .split(".on_page_load(move |window, payload| {")
-            .nth(1)
-            .unwrap()
-            .split(".build()?")
-            .next()
-            .unwrap();
-        let reset = load.split("PageLoadEvent::Started)").nth(1).unwrap();
-        assert!(reset.contains("window.label() == MAIN_LABEL"));
-        let compact: String = reset.split_whitespace().collect();
-        assert!(compact.contains(
-            "#[cfg(target_os=\"macos\")]platform::imp::sidebar_card_lights(&window,false);"
-        ));
-        assert!(
-            reset.find("sidebar_card_lights(&window, false)").unwrap()
-                < reset.find("try_state::<Handle>()").unwrap()
         );
     }
 
@@ -9152,52 +9100,6 @@ mod tests {
             Row::Item { id, .. } => id.starts_with(super::EXTENSION_MENU_COMMAND),
             Row::Separator => true,
         }));
-    }
-
-    #[test]
-    fn macos_extension_button_rows_follow_webkit_items_with_one_separator() {
-        use super::{
-            ExtensionButtonChoice as Choice, ExtensionButtonMenuEntry as Entry,
-            ExtensionButtonMenuRow as Row,
-        };
-        let install = super::ExtensionInstallId::generate().to_string();
-        let entries = [
-            Entry::Separator,
-            Entry::Item {
-                choice: Choice::Options,
-                label: " Settings & privacy ".into(),
-                enabled: true,
-            },
-            Entry::Separator,
-            Entry::Separator,
-            Entry::Item {
-                choice: Choice::Pin,
-                label: "Unpin one to pin another".into(),
-                enabled: false,
-            },
-            Entry::Separator,
-        ];
-        let rows = super::extension_button_menu_rows(&install, &entries, false).unwrap();
-        assert_eq!(
-            rows,
-            [
-                Row::Item {
-                    id: format!("extension.menu=options:{install}"),
-                    label: "Settings & privacy".into(),
-                    enabled: true,
-                },
-                Row::Separator,
-                Row::Item {
-                    id: format!("extension.menu=pin:{install}"),
-                    label: "Unpin one to pin another".into(),
-                    enabled: false,
-                },
-            ]
-        );
-        assert!(
-            Row::after_extension_items(&rows, true).eq([&Row::Separator].into_iter().chain(&rows))
-        );
-        assert!(Row::after_extension_items(&rows, false).eq(&rows));
     }
 
     #[test]
@@ -10353,7 +10255,7 @@ mod tests {
             .find("let parent = window.window_handle()?.as_raw()")
             .expect("native parent-handle acquisition");
         let parent_gate = setup[..parent_handle]
-            .rfind("#[cfg(any(target_os = \"macos\", target_os = \"windows\"))]")
+            .rfind("#[cfg(target_os = \"windows\")]")
             .expect("native parent-handle platform gate");
         assert!(parent_handle - parent_gate < 100);
 
@@ -10916,61 +10818,6 @@ mod tests {
             .store(true, std::sync::atomic::Ordering::Release);
         assert!(!browser_only.permits_navigation(&bootstrap));
         assert!(browser_only.permits_navigation(&url("browser.html")));
-    }
-
-    #[test]
-    fn macos_bundle_declares_page_media_usage_without_enabling_authority() {
-        let plist = include_str!("../Info.plist");
-        assert!(plist.contains("<key>NSCameraUsageDescription</key>"));
-        assert!(plist.contains("<key>NSMicrophoneUsageDescription</key>"));
-        assert!(
-            plist.contains("Zephium uses the camera only when you allow a website to access it.")
-        );
-        assert!(plist.contains(
-            "Zephium uses the microphone while you dictate in Work, and for a website only when you allow it."
-        ));
-        assert!(plist.contains("<key>NSSpeechRecognitionUsageDescription</key>"));
-        assert!(plist.contains("Zephium turns what you dictate in Work into text on this Mac."));
-        for key in [
-            "NSLocationUsageDescription",
-            "NSLocationWhenInUseUsageDescription",
-        ] {
-            assert!(plist.contains(&format!("<key>{key}</key>")), "{key}");
-        }
-        let entitlements = include_str!("../Entitlements.plist");
-        assert!(
-            entitlements.contains("<key>com.apple.security.personal-information.location</key>")
-        );
-    }
-
-    #[test]
-    fn macos_bundle_allows_http_only_in_web_content() {
-        let plist = include_str!("../Info.plist");
-        assert!(plist.contains("<key>NSAppTransportSecurity</key>"));
-        assert!(plist.contains("<key>NSAllowsArbitraryLoadsInWebContent</key>\n    <true/>"));
-        for forbidden in [
-            "NSAllowsArbitraryLoads",
-            "NSAllowsArbitraryLoadsForMedia",
-            "NSExceptionDomains",
-            "NSAllowsLocalNetworking",
-        ] {
-            assert!(
-                !plist.contains(&format!("<key>{forbidden}</key>")),
-                "{forbidden}"
-            );
-        }
-    }
-
-    #[test]
-    fn macos_bundle_explains_download_folder_consent() {
-        let plist = include_str!("../Info.plist");
-        for key in [
-            "NSDownloadsFolderUsageDescription",
-            "NSDesktopFolderUsageDescription",
-            "NSDocumentsFolderUsageDescription",
-        ] {
-            assert!(plist.contains(&format!("<key>{key}</key>")), "{key}");
-        }
     }
 
     #[test]

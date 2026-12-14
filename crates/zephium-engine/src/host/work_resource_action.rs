@@ -32,8 +32,7 @@ pub(super) struct WorkAction {
     authority_revoked: bool,
     terminal: Option<SemanticActionNativeSettlement>,
     settlement_until: Option<Instant>,
-    #[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-    diagnostic_save_window: Option<save_window_probe::SaveWindow>,
+
     wake: Option<ObservationWake>,
     wakes: u8,
     follow: Option<zephium_agentic::SemanticActionFollow>,
@@ -227,8 +226,7 @@ impl EngineHost {
             authority_revoked: false,
             terminal: None,
             settlement_until: None,
-            #[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-            diagnostic_save_window: None,
+
             wake: ObservationWake::schedule(&guard),
             wakes: 1,
             follow,
@@ -638,8 +636,7 @@ mod tests {
             authority_revoked: true,
             terminal: None,
             settlement_until: None,
-            #[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-            diagnostic_save_window: None,
+
             wake: None,
             wakes: 1,
             follow: None,

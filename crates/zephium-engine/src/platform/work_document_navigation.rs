@@ -28,8 +28,6 @@ enum AdmissionKind {
     HistoryBackGet,
 }
 struct State {
-    #[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-    form_audit: super::form_qualification::NavigationAudit,
     phase: Phase,
     bootstrap_available: bool,
     bootstrap_id: Option<wry::NavigationId>,
@@ -205,8 +203,6 @@ impl WorkDocumentStamp {
 impl Default for WorkDocumentNavigation {
     fn default() -> Self {
         Self(Arc::new(Mutex::new(State {
-            #[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-            form_audit: super::form_qualification::NavigationAudit::default(),
             phase: Phase::Bootstrap,
             bootstrap_available: true,
             bootstrap_id: None,

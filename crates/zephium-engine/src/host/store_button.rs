@@ -27,8 +27,7 @@ const BACKGROUND_POLL_INTERVAL: Duration = Duration::from_secs(2);
 pub(super) struct StoreButtonSlot {
     shown: Option<StoreButton>,
     last_click: Option<Instant>,
-    #[cfg(target_os = "macos")]
-    native: Option<crate::platform::macos::store_button::StoreButton>,
+
     #[cfg(target_os = "windows")]
     poll: Option<crate::platform::imp::ContentPolicyTimeout>,
     // The armed poll is the fast one, so the window coming back has nothing

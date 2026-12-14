@@ -134,13 +134,6 @@ compile_error!("the native agentic input probe is forbidden in optimized builds"
 #[cfg(all(feature = "native-agentic-semantic-probe", not(debug_assertions)))]
 compile_error!("the native agentic semantic probe is forbidden in optimized builds");
 
-#[cfg(all(target_os = "macos", feature = "native-agentic-work-resource-probe"))]
-macro_rules! diagnostic {
-    ($($argument:tt)*) => {{
-        crate::diagnostics::write(format_args!($($argument)*));
-    }};
-}
-
 /// Release-excluded main-thread observer of a real product runtime actor.
 #[cfg(all(target_os = "windows", feature = "native-agentic-semantic-probe"))]
 #[doc(hidden)]

@@ -57,8 +57,6 @@ const AGENT_SUSPEND_TIMEOUT: Duration = Duration::from_secs(10);
 #[cfg(target_os = "windows")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum AgentReplacementAdvance {
-    #[cfg(target_os = "macos")]
-    Direct,
     Navigation,
     Full,
 }
@@ -2963,8 +2961,6 @@ fn replacement_rejoin_matches(
     advance: AgentReplacementAdvance,
 ) -> bool {
     match advance {
-        #[cfg(target_os = "macos")]
-        AgentReplacementAdvance::Direct => navigation_successor(prior, current),
         AgentReplacementAdvance::Navigation => double_navigation_successor(prior, current),
         AgentReplacementAdvance::Full => replacement_then_full_successor(prior, current),
     }

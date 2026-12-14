@@ -10,8 +10,6 @@ pub(crate) fn in_background<T>(work: impl FnOnce() -> T) -> T {
 }
 
 struct Lowered {
-    #[cfg(target_os = "macos")]
-    previous: Option<u32>,
     #[cfg(target_os = "windows")]
     lowered: bool,
 }

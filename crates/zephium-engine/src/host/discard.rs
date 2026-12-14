@@ -550,8 +550,6 @@ impl EngineHost {
             }
             let report = RendererReport {
                 safe: renderer_safe,
-                #[cfg(target_os = "macos")]
-                playback_explained: renderer_report_explains_playback(&result),
 
                 playback_explained: false,
             };

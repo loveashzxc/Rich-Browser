@@ -101,7 +101,7 @@ fn root() -> Result<&'static Path, Failure> {
 pub(crate) struct PreparedTrash {
     pub id: String,
     pub path: PathBuf,
-    #[cfg(any(target_os = "macos", windows))]
+    #[cfg(windows)]
     native: native::Prepared,
 }
 impl PreparedTrash {
@@ -116,7 +116,7 @@ impl PreparedTrash {
         // regular file, never an alias whose target would be moved instead.
         let _checked = super::open_checked_file(Path::new(path), false).map_err(Failure::File)?;
         let path = resolved;
-        #[cfg(any(target_os = "macos", windows))]
+        #[cfg(windows)]
         {
             let native = native::Prepared::new(path.clone(), known)?;
             Ok(Self {
@@ -125,24 +125,24 @@ impl PreparedTrash {
                 native,
             })
         }
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(not(windows))]
         {
             let _ = (path, known);
             Err(Failure::Unavailable)
         }
     }
     pub fn bytes(&self) -> u32 {
-        #[cfg(any(target_os = "macos", windows))]
+        #[cfg(windows)]
         {
             self.native.text.len() as u32
         }
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(not(windows))]
         {
             0
         }
     }
     pub fn fact(&self) -> WorkLocalStepV1 {
-        #[cfg(any(target_os = "macos", windows))]
+        #[cfg(windows)]
         {
             WorkLocalStepV1 {
                 proposal: Some(format!(
@@ -154,7 +154,7 @@ impl PreparedTrash {
                 ..Default::default()
             }
         }
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(not(windows))]
         {
             WorkLocalStepV1::default()
         }
@@ -179,7 +179,7 @@ impl PreparedTrash {
         if cancelled.load(std::sync::atomic::Ordering::Acquire) {
             return Err(Failure::Stopped);
         }
-        #[cfg(any(target_os = "macos", windows))]
+        #[cfg(windows)]
         {
             let journal = journal::Journal::open(root, profile, true)?.ok_or(Failure::Storage)?;
             let receipt = journal::Receipt {
@@ -199,7 +199,7 @@ impl PreparedTrash {
                 .map_err(|_| Failure::RecoveryPending)?;
             Ok(returned)
         }
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(not(windows))]
         {
             let _ = (root, profile, step);
             Err(Failure::Unavailable)

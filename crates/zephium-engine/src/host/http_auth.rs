@@ -37,10 +37,6 @@ impl PendingNative {
 }
 
 pub(super) struct HttpAuthBroker {
-    /// Request numbers restart with every broker, so an extension's answer
-    /// names the broker that offered it and is dropped by a replacement view.
-    #[cfg(target_os = "macos")]
-    generation: u64,
     item: Rc<Cell<ItemId>>,
     permit: EventPermit,
     sink: Sink,
@@ -51,8 +47,6 @@ pub(super) struct HttpAuthBroker {
 impl HttpAuthBroker {
     pub(super) fn new(item: Rc<Cell<ItemId>>, permit: EventPermit, sink: Sink) -> Rc<Self> {
         Rc::new(Self {
-            #[cfg(target_os = "macos")]
-            generation: NEXT_BROKER.fetch_add(1, Ordering::Relaxed),
             item,
             permit,
             sink,

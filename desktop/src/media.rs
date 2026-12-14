@@ -938,12 +938,6 @@ pub(crate) async fn work_reveal_path(
                 .await
                 .map_err(|_| ())
         }
-        #[cfg(target_os = "macos")]
-        Ok(std::process::Command::new("/usr/bin/open")
-            .arg("-R")
-            .arg(&target)
-            .spawn()
-            .is_ok())
     }
 }
 

@@ -596,12 +596,7 @@ impl WorkNativeResource {
                             .view
                             .as_mut()
                             .is_some_and(|view| view.settle_history_back(ticket).is_ok()),
-                        #[cfg(target_os = "macos")]
-                        (Some(None), Some(target)) if ready => {
-                            self.view.as_mut().is_some_and(|view| {
-                                view.enroll_current_work_history_get(target).is_ok()
-                            })
-                        }
+
                         _ => false,
                     };
                     if let (true, Some(arrived)) = (settled, arrived) {
@@ -691,14 +686,7 @@ impl EngineHost {
         let ticket = match view.prepare_history_back() {
             // The ledger's predecessor is not the one the run recorded (a
             // navigation that landed back on its own page): load that one.
-            #[cfg(target_os = "macos")]
-            Ok(ticket) if view.history_destination(ticket) != Some(&expected) => {
-                let _ = view.refuse_history_back(ticket);
-                None
-            }
             Ok(ticket) => Some(ticket),
-            #[cfg(target_os = "macos")]
-            Err(()) => None,
 
             Err(()) => {
                 task.complete(Err(ContextPortFailure::NativeRefused));

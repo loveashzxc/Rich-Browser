@@ -141,9 +141,9 @@ where
                 control.filesystem();
                 super::worker::closed(result, snapshot.close())?
             };
-            #[cfg(not(any(target_os = "macos", windows)))]
+            #[cfg(not(windows))]
             return Err(Failure::PythonUnavailable);
-            #[cfg(any(target_os = "macos", windows))]
+            #[cfg(windows)]
             {
                 control.filesystem();
                 for (path, bytes) in &files {

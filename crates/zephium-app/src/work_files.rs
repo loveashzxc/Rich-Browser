@@ -1505,7 +1505,7 @@ fn move_exclusive(from: &Path, to: &Path) -> Result<(), WorkFileError> {
         move_windows(from, to, false)
     }
 
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(not(windows))]
     {
         std::fs::hard_link(from, to).map_err(|e| {
             if e.kind() == std::io::ErrorKind::AlreadyExists {

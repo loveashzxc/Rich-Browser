@@ -56,8 +56,6 @@ pub(super) struct Prompt {
 /// instead, because `DownloadStarting` reports neither the click nor the
 /// frame.
 pub(super) enum SiteGate {
-    #[cfg(target_os = "macos")]
-    Clicked(bool),
     #[cfg(target_os = "windows")]
     Windows(DownloadSource),
 }
@@ -153,8 +151,6 @@ impl Downloads {
             .get(&profile)
             .and_then(|sites| sites.get(&site).copied());
         let (decided, clicked) = match gate {
-            #[cfg(target_os = "macos")]
-            SiteGate::Clicked(clicked) => (download_gate(remembered, clicked), clicked),
             #[cfg(target_os = "windows")]
             SiteGate::Windows(source) => {
                 let loaded = self.sites_loaded.borrow().contains(&profile);

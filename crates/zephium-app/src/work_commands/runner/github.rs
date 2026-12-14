@@ -18,7 +18,7 @@ pub(crate) fn available() -> bool {
         false
     }
 }
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(windows)]
 fn slots() -> &'static std::sync::Arc<super::worker_slots::Slots> {
     static SLOTS: std::sync::OnceLock<std::sync::Arc<super::worker_slots::Slots>> =
         std::sync::OnceLock::new();
@@ -34,7 +34,7 @@ where
     if !available() && !cfg!(test) {
         return Err(Failure::GitHubUnavailable);
     }
-    #[cfg(any(target_os = "macos", windows))]
+    #[cfg(windows)]
     {
         let slots = slots();
         let (asked, request) = tokio::sync::oneshot::channel();
@@ -68,7 +68,7 @@ where
         // Dropping the caller cancels the worker; neither side can replay it.
         tokio::select! {result=&mut observing=>result,_=bridge=>observing.await}
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(not(windows))]
     {
         let _ = (cancelled, fetch);
         Err(Failure::GitHubUnavailable)

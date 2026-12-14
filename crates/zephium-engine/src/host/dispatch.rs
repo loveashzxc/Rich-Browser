@@ -170,12 +170,8 @@ enum HostTaskKey {
     TemporarySpare(ProfileId),
     #[cfg(target_os = "windows")]
     Extension(zephium_core::extensions::ExtensionRuntimeInstance, bool),
-    #[cfg(target_os = "macos")]
-    Scriptlets(ProfileId),
     // A closed page's answer deadline: a full queue of ordinary work must not
     // drop it and leave a hung process running.
-    #[cfg(target_os = "macos")]
-    ClosingDeadline(u64),
 }
 
 struct QueuedHostTask {
@@ -317,8 +313,7 @@ pub(crate) fn install(
             agent_cookie_quarantined_profiles: HashSet::new(),
             native_resources: NativeResourceLedger::default(),
             extension_browser_surfaces: HashMap::new(),
-            #[cfg(target_os = "macos")]
-            page_permissions: super::page_permissions::PagePermissionBroker::default(),
+
             #[cfg(target_os = "windows")]
             downloads: None,
             #[cfg(any(target_os="macos",target_os="windows"))]
@@ -368,40 +363,28 @@ pub(crate) fn install(
             content_rule_cache_gc_removed_in_cycle: false,
             spare: None,
             memory_pressure: zephium_core::ports::engine::MemoryPressure::Normal,
-            #[cfg(target_os = "macos")]
-            discarded_states: HashMap::new(),
-            #[cfg(target_os = "macos")]
-            prepared_discard_states: HashMap::new(),
-            #[cfg(target_os = "macos")]
-            restore_snapshots: HashMap::new(),
-            #[cfg(target_os = "macos")]
-            discarded_state_revision: 0,
+
+
+
+
             user_content,
             shortcuts: Arc::default(),
             #[cfg(target_os = "windows")]
             fullscreen: crate::fullscreen::FullscreenLedger::default(),
-            #[cfg(target_os = "macos")]
-            fullscreen_retiring: HashMap::new(),
-            #[cfg(target_os = "macos")]
-            closing: Default::default(),
-            #[cfg(target_os = "macos")]
-            next_fullscreen_retirement: 0,
+
+
+
             stages: HashMap::new(),
             native_terminal_failure,
             #[cfg(not(target_os = "windows"))]
             shutdown_completion: None,
-            #[cfg(target_os = "macos")]
-            macos_ephemeral_data_stores: HashMap::new(),
-            #[cfg(all(target_os = "macos", feature = "agentic-browser"))]
-            anonymous_work_stores: HashMap::new(),
-            #[cfg(all(target_os = "macos", feature = "agentic-browser"))]
-            work_data_stores: HashMap::new(),
+
+
+
             #[cfg(target_os = "windows")]
             work_site_loads: HashMap::new(),
-            #[cfg(target_os = "macos")]
-            webext: Default::default(),
-            #[cfg(target_os = "macos")]
-            scriptlets: super::scriptlets::Scriptlets::new(scriptlet_root, private_scriptlet_root),
+
+
             #[cfg(target_os = "windows")]
             scriptlets: Default::default(),
             #[cfg(target_os = "windows")]
@@ -976,8 +959,6 @@ where
         Executed,
         Reentrant,
         Unavailable,
-        #[cfg(target_os = "macos")]
-        TerminalFailed,
     }
 
     if HOST_SEALED.with(Cell::get) {
@@ -1007,8 +988,7 @@ where
     });
     match access {
         Access::Unavailable => return false,
-        #[cfg(target_os = "macos")]
-        Access::TerminalFailed => return false,
+
         Access::Reentrant => {
             return PENDING.with(|pending| {
                 let Ok(mut pending) = pending.try_borrow_mut() else {

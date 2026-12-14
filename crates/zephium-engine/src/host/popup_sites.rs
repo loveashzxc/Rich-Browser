@@ -44,8 +44,7 @@ impl PopupSites {
 /// stale.
 pub(super) struct ViewPopupPolicy {
     sites: Rc<PopupSites>,
-    #[cfg(target_os = "macos")]
-    webview: RefCell<Option<objc2::rc::Weak<objc2_web_kit::WKWebView>>>,
+
     #[cfg(target_os = "windows")]
     windows_opener: std::cell::Cell<Option<(HWND, *mut std::ffi::c_void)>>,
 }
@@ -54,8 +53,7 @@ impl ViewPopupPolicy {
     pub(super) fn new(sites: Rc<PopupSites>) -> Self {
         Self {
             sites,
-            #[cfg(target_os = "macos")]
-            webview: RefCell::new(None),
+
             #[cfg(target_os = "windows")]
             windows_opener: std::cell::Cell::new(None),
         }

@@ -150,15 +150,10 @@ struct ObservedView {
     // its video once the page is out.
     #[cfg(target_os = "windows")]
     automatic_pip_after_fullscreen: std::cell::RefCell<Option<Rc<dyn Fn() -> bool>>>,
-    #[cfg(target_os = "macos")]
-    _capture_observer: objc2::rc::Retained<crate::platform::macos::capture::CaptureObserver>,
-    #[cfg(target_os = "macos")]
-    _audio_observer: Option<objc2::rc::Retained<crate::platform::macos::audio::AudioObserver>>,
+
     #[cfg(target_os = "windows")]
     audio_observer: Option<crate::platform::imp::AudioObserver>,
-    #[cfg(target_os = "macos")]
-    _fullscreen_observer:
-        objc2::rc::Retained<crate::platform::macos::fullscreen::FullscreenObserver>,
+
     #[cfg(target_os = "windows")]
     _fullscreen_observer: crate::platform::imp::FullscreenObserver,
     #[cfg(target_os = "windows")]
@@ -168,14 +163,12 @@ struct ObservedView {
     favicon_watch: Cell<u64>,
     // The document an AutoFill warning was shown for; an approval fills only
     // that document.
-    #[cfg(target_os = "macos")]
-    insecure_autofill: Cell<Option<crate::navigation_epoch::NavigationEpoch>>,
+
     // The media watch's generation, and whether it is running.
     media_watch: Cell<(u64, bool)>,
     replay_safety: Rc<discard::ReplaySafety>,
     discard_probe_lease: std::cell::RefCell<Option<discard::ProbeLease>>,
-    #[cfg(target_os = "macos")]
-    final_discard: Option<Rc<discard::FinalDiscard>>,
+
     #[cfg(target_os = "windows")]
     discard_settle_timer: std::cell::RefCell<Option<crate::platform::imp::ContentPolicyTimeout>>,
     #[cfg(target_os = "windows")]
@@ -197,11 +190,9 @@ struct ObservedView {
     #[cfg(target_os = "windows")]
     paint_cover: Option<crate::platform::imp::PaintCover>,
     site_scope: Rc<content_styles::ViewSiteScope>,
-    #[cfg(target_os = "macos")]
-    popup_policy: Rc<popup_sites::ViewPopupPolicy>,
+
     content_styles: Arc<content_styles::DocumentStyleState>,
-    #[cfg(target_os = "macos")]
-    file_uploads: Rc<file_uploads::FileUploadBroker>,
+
     #[cfg(target_os = "windows")]
     http_auth: Rc<http_auth::HttpAuthBroker>,
     #[cfg(target_os = "windows")]
@@ -524,8 +515,7 @@ pub(crate) struct EngineHost {
     // Allocates only after an explicit Shell publication. Ordinary inert
     // startup retains the empty map and creates no native delegate graph.
     extension_browser_surfaces: HashMap<ProfileId, ExtensionBrowserSurface>,
-    #[cfg(target_os = "macos")]
-    page_permissions: page_permissions::PagePermissionBroker,
+
     #[cfg(target_os = "windows")]
     pub(crate) downloads: Option<Rc<downloads::Downloads>>,
     #[cfg(target_os = "windows")]
@@ -594,23 +584,9 @@ pub(crate) struct EngineHost {
     content_rule_cache_gc_removed_in_cycle: bool,
     spare: Option<Spare>,
     memory_pressure: zephium_core::ports::engine::MemoryPressure,
-    #[cfg(target_os = "macos")]
-    discarded_states: HashMap<ItemId, discard::DiscardedState>,
-    #[cfg(target_os = "macos")]
-    prepared_discard_states: HashMap<ItemId, discard::DiscardedState>,
-    #[cfg(target_os = "macos")]
-    discarded_state_revision: u64,
+
     // A restored tab's last frame and the URL it shows, awaiting that
     // document's first commit. A redirect elsewhere discards it unseen.
-    #[cfg(target_os = "macos")]
-    restore_snapshots: HashMap<
-        ItemId,
-        (
-            zephium_core::ports::engine::Partition,
-            String,
-            crate::platform::imp::PageSnapshot,
-        ),
-    >,
     user_content: scripts::UserContentRegistry,
     /// Shared with every live view's key handler, so a rebinding reaches
     /// open pages without rebuilding them.
@@ -618,14 +594,6 @@ pub(crate) struct EngineHost {
     shortcuts: Arc<std::sync::RwLock<Vec<Shortcut>>>,
     #[cfg(target_os = "windows")]
     fullscreen: crate::fullscreen::FullscreenLedger,
-    #[cfg(target_os = "macos")]
-    fullscreen_retiring: HashMap<u64, fullscreen::RetiringView>,
-    #[cfg(target_os = "macos")]
-    closing: closing::ClosingViews<ObservedView, crate::platform::imp::ContentPolicyTimeout>,
-    #[cfg(target_os = "macos")]
-    next_fullscreen_retirement: u64,
-    #[cfg(target_os = "macos")]
-    stages: HashMap<WindowId, Retained<ContentStage>>,
 
     stages: HashMap<WindowId, crate::platform::imp::Stage>,
     // Native callback admission failure, exhausted stage retries, or
@@ -642,22 +610,11 @@ pub(crate) struct EngineHost {
     // A private profile owns exactly one non-persistent WKWebsiteDataStore for
     // its entire host lifetime. Each tab gets a fresh configuration pointing
     // at this retained store; distinct profile ids can never share one.
-    #[cfg(target_os = "macos")]
-    macos_ephemeral_data_stores: HashMap<ProfileId, crate::platform::imp::WebsiteDataStore>,
-    #[cfg(all(target_os = "macos", feature = "agentic-browser"))]
-    anonymous_work_stores:
-        HashMap<zephium_agentic::ContextRunId, work_resource::AnonymousWorkStore>,
-    /// Work's own persistent store per durable profile, shared by every Work
-    /// page that opens without the person's session. Never removed on page
-    /// teardown; profile erasure and clearing own its data.
-    #[cfg(all(target_os = "macos", feature = "agentic-browser"))]
-    work_data_stores: HashMap<ProfileId, crate::platform::imp::WebsiteDataStore>,
     /// Finished page loads per profile and host in ordinary tabs: a count,
     /// never a URL, path or page fact.
     #[cfg(target_os = "windows")]
     work_site_loads: HashMap<(ProfileId, String), u64>,
-    #[cfg(target_os = "macos")]
-    webext: webext::WebextHost,
+
     #[cfg(target_os = "windows")]
     scriptlets: scriptlets::Scriptlets,
     #[cfg(target_os = "windows")]
