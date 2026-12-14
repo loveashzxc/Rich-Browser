@@ -15,27 +15,23 @@ mod browser_windows_qualification;
 mod browsing_data;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod certificates;
-#[cfg(target_os = "macos")]
-mod closing;
+
 mod construction;
 mod content_rules;
 mod content_styles;
 mod discard;
 mod dispatch;
-#[cfg(target_os = "macos")]
-pub(crate) mod download_files;
+
 #[cfg(target_os = "windows")]
 #[path = "download_files_windows.rs"]
 mod download_files;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(crate) mod downloads;
 mod element_picker;
-#[cfg(target_os = "macos")]
-mod extension_action;
+
 mod extension_browser_surface;
 mod favicon;
-#[cfg(target_os = "macos")]
-mod file_uploads;
+
 mod focus;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod fullscreen;
@@ -48,16 +44,14 @@ mod navigation;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod page_open;
 mod page_ops;
-#[cfg(target_os = "macos")]
-mod page_permissions;
+
 mod permits;
 mod popup_sites;
 mod profiles;
 mod resources;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod scriptlet_source;
-#[cfg(target_os = "macos")]
-mod scriptlets;
+
 #[cfg(target_os = "windows")]
 #[path = "scriptlets_windows.rs"]
 mod scriptlets;
@@ -67,10 +61,7 @@ mod stages;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod store_button;
 mod style_worker;
-#[cfg(target_os = "macos")]
-mod webext;
-#[cfg(target_os = "macos")]
-mod webext_downloads;
+
 #[cfg(target_os = "windows")]
 mod webext_windows;
 #[cfg(all(
@@ -97,18 +88,14 @@ pub(crate) use work_resource::notify_work_resource;
 
 #[cfg(test)]
 pub(crate) use dispatch::make_unavailable_for_test;
-#[cfg(target_os = "macos")]
-pub(crate) use dispatch::try_perform_extension_command;
+
 #[cfg(all(
     feature = "agentic-browser",
     any(target_os = "macos", target_os = "windows")
 ))]
 pub(crate) use dispatch::try_with_agent_context_terminal;
 pub(crate) use dispatch::try_with_discard_state_erasure;
-#[cfg(target_os = "macos")]
-pub(crate) use dispatch::with_extension_browser_request_terminal;
-#[cfg(target_os = "macos")]
-pub(crate) use dispatch::with_page_permission_terminal;
+
 #[cfg(feature = "agentic-browser")]
 pub(crate) use dispatch::{agent_context_terminal_depth_for_audit, try_with_agent_context};
 pub(crate) use dispatch::{
@@ -116,10 +103,6 @@ pub(crate) use dispatch::{
 };
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) use profiles::release_linux_erasure_obligations;
-#[cfg(target_os = "macos")]
-pub(crate) use profiles::release_macos_erasure_obligation;
-#[cfg(all(target_os = "macos", feature = "agentic-browser-qa"))]
-pub(crate) use scripts::protected_script_specs_for_native_probe;
 
 #[cfg(target_os = "windows")]
 use dispatch::queue_windows_cleanup_debt;
@@ -147,8 +130,6 @@ use zephium_core::blocker::ContentPolicyGeneration;
 use zephium_core::extensions::ExtensionBrowserSurface;
 use zephium_core::ids::{ItemId, ProfileId, WindowId};
 use zephium_core::ports::engine::{Partition, Shortcut};
-#[cfg(target_os = "macos")]
-use {crate::platform::imp::ContentStage, objc2::rc::Retained};
 
 #[cfg(target_os = "windows")]
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment;
@@ -379,8 +360,7 @@ impl Drop for ObservedView {
         // rejected even if the shell reuses the same logical ItemId.
         self.event_permit.revoke();
         self.navigation.revoke();
-        #[cfg(target_os = "macos")]
-        self.file_uploads.cancel();
+
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         self.http_auth.cancel();
         let policy_cleanup_failed = self
@@ -529,7 +509,6 @@ pub(crate) struct EngineHost {
     parent: ParentHandle,
     // Content web data never shares a directory or WebContext with the
     // privileged Tauri chrome. A context is further partitioned per profile.
-    #[cfg(not(target_os = "macos"))]
     profiles_root: PathBuf,
     #[cfg(not(target_os = "windows"))]
     content_rule_cache: PathBuf,
@@ -668,7 +647,7 @@ pub(crate) struct EngineHost {
     next_fullscreen_retirement: u64,
     #[cfg(target_os = "macos")]
     stages: HashMap<WindowId, Retained<ContentStage>>,
-    #[cfg(not(target_os = "macos"))]
+
     stages: HashMap<WindowId, crate::platform::imp::Stage>,
     // Native callback admission failure, exhausted stage retries, or
     // unverifiable teardown must seal outer lifecycle/event authority before
@@ -735,7 +714,7 @@ pub(crate) struct EngineHost {
     // Dormant views that skipped a cosmetic refresh, owed one when they wake.
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     styles_missed: std::collections::HashSet<ItemId>,
-    #[cfg(not(target_os = "macos"))]
+
     web_contexts: HashMap<ProfileId, wry::WebContext>,
     // Native managers outlive every associated view/context until a profile
     // erasure has both cleared+fetched each manager and verified disk absence.
@@ -812,9 +791,6 @@ pub(crate) struct EngineHost {
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-pub(crate) mod anonymous_session_probe;
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod tab_preview;

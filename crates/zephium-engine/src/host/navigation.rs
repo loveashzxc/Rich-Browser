@@ -406,26 +406,7 @@ impl EngineHost {
             );
             self.refresh_document_styles(id);
         }
-        #[cfg(target_os = "macos")]
-        if let Some(view) = self
-            .views
-            .get(&id)
-            .filter(|view| view.navigation.current_committed() == Some(epoch))
-        {
-            let state = crate::platform::macos::capture::sample(
-                &crate::platform::macos::native_webview(&view.view),
-            );
-            if view.navigation.current_committed() == Some(epoch) {
-                event_permit.emit(
-                    &self.sink,
-                    EngineEvent::MediaCaptureChanged {
-                        id,
-                        navigation: epoch.presentation_id(),
-                        state,
-                    },
-                );
-            }
-        }
+
         self.navigation_snapshots
             .get(&id)
             .and_then(|snapshot| snapshot.url.as_deref())
@@ -524,29 +505,7 @@ impl EngineHost {
         // URL/chrome authority is already established. Cover only the first
         // native frame of a newly committed document; the page can render
         // normally underneath, without a load-finished or screenshot gate.
-        #[cfg(target_os = "macos")]
-        let snapshot = self
-            .views
-            .get(&id)
-            .filter(|view| !view.presentable)
-            .and_then(|view| view.navigation.committed_snapshot())
-            .and_then(|(committed, url)| {
-                let (_, captured, snapshot) = self.restore_snapshots.remove(&id)?;
-                (committed == epoch && url == captured).then_some(snapshot)
-            });
-        #[cfg(target_os = "macos")]
-        let cover = self
-            .views
-            .get(&id)
-            .filter(|view| !view.presentable)
-            .and_then(|view| {
-                crate::platform::imp::PaintCover::begin(
-                    id,
-                    &view.view,
-                    self.stages.values().cloned(),
-                    snapshot,
-                )
-            });
+
         #[cfg(target_os = "windows")]
         let cover = self
             .views
@@ -815,10 +774,6 @@ impl EngineHost {
     }
 
     pub(crate) fn reload(&mut self, id: ItemId) {
-        #[cfg(target_os = "macos")]
-        if self.webext.navigate_page(id, 0) {
-            return;
-        }
         self.invoke_navigation_action(id, NativeAction::Reload);
     }
 
@@ -827,10 +782,6 @@ impl EngineHost {
     }
 
     pub(crate) fn stop(&self, id: ItemId) {
-        #[cfg(target_os = "macos")]
-        if self.webext.navigate_page(id, 3) {
-            return;
-        }
         if let Some(view) = self.views.get(&id) {
             view.navigation.release_auth_cleanup();
             crate::platform::imp::stop_loading(view);
@@ -838,18 +789,10 @@ impl EngineHost {
     }
 
     pub(crate) fn go_back(&mut self, id: ItemId) {
-        #[cfg(target_os = "macos")]
-        if self.webext.navigate_page(id, 1) {
-            return;
-        }
         self.invoke_navigation_action(id, NativeAction::GoBack);
     }
 
     pub(crate) fn go_forward(&mut self, id: ItemId) {
-        #[cfg(target_os = "macos")]
-        if self.webext.navigate_page(id, 2) {
-            return;
-        }
         self.invoke_navigation_action(id, NativeAction::GoForward);
     }
 

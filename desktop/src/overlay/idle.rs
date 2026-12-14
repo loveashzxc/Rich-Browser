@@ -60,43 +60,6 @@ pub fn resume(window: &WebviewWindow) {
     });
 }
 
-#[cfg(target_os = "macos")]
-mod macos {
-    use super::*;
-    use objc2::rc::Retained;
-    use objc2_app_kit::NSView;
-    use objc2_web_kit::WKWebView;
-    use std::cell::RefCell;
-    thread_local! { static PARENT: RefCell<Option<Retained<NSView>>> = const { RefCell::new(None) }; }
-    pub fn suspend(window: &WebviewWindow, done: impl FnOnce() + Send + 'static) {
-        let _ = window.with_webview(|view| {
-            // SAFETY: a live UI-thread WKWebView; Tauri retains the detached view.
-            let webview = unsafe { &*view.inner().cast::<WKWebView>() };
-            if let Some(parent) = unsafe { webview.superview() } {
-                PARENT.with(|slot| *slot.borrow_mut() = Some(parent));
-                webview.removeFromSuperview();
-            }
-        });
-        done();
-    }
-    pub fn destroyed() {
-        PARENT.with(|slot| {
-            slot.borrow_mut().take();
-        });
-    }
-    pub fn resume(window: &WebviewWindow) {
-        let _ = window.with_webview(|view| {
-            let webview = unsafe { &*view.inner().cast::<WKWebView>() };
-            PARENT.with(|slot| {
-                if let Some(parent) = slot.borrow_mut().take() {
-                    parent.addSubview(webview);
-                }
-            });
-        });
-    }
-}
-#[cfg(target_os = "macos")]
-pub use macos::{destroyed, resume, suspend};
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn suspend(_: &WebviewWindow, done: impl FnOnce() + Send + 'static) {
     done();
@@ -104,5 +67,4 @@ pub fn suspend(_: &WebviewWindow, done: impl FnOnce() + Send + 'static) {
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn resume(_: &WebviewWindow) {}
 
-#[cfg(not(target_os = "macos"))]
 pub fn destroyed() {}

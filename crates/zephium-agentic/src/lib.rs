@@ -339,12 +339,7 @@ pub use agent_work_journal::{
     AgentWorkRecord, AGENT_WORK_RECORD_BYTES, MAX_AGENT_WORK_INVENTORY,
     MAX_DURABLE_AGENT_WORK_RUNS, RETAINED_CLEAN_AGENT_WORK_RUNS,
 };
-#[cfg(all(
-    feature = "provider-transport",
-    feature = "probe-harness",
-    target_os = "macos"
-))]
-pub use provider_transport::load_macos_probe_openai_credential;
+
 #[cfg(all(feature = "provider-transport", feature = "probe-harness"))]
 pub use provider_transport::load_probe_openai_credential;
 #[cfg(all(feature = "provider-transport", feature = "probe-harness"))]
@@ -354,13 +349,7 @@ pub use provider_transport::{
     load_development_openai_credential, load_development_typesafe_credential,
     AgentProviderVaultError,
 };
-#[cfg(all(feature = "provider-transport", target_os = "macos"))]
-pub use provider_transport::{
-    load_macos_development_openai_credential, load_macos_development_typesafe_credential,
-    MacosAgentProviderCredentialError, MACOS_OPENAI_KEYCHAIN_ACCOUNT,
-    MACOS_OPENAI_KEYCHAIN_SERVICE, MACOS_TYPESAFE_KEYCHAIN_ACCOUNT,
-    MACOS_TYPESAFE_KEYCHAIN_SERVICE,
-};
+
 #[cfg(feature = "provider-transport")]
 pub use provider_transport::{
     AgentCredentialBinding, AgentProviderAbortReason, AgentProviderAdmissionError,

@@ -54,17 +54,7 @@ impl EngineHost {
                 return;
             }
         };
-        #[cfg(target_os = "macos")]
-        {
-            use crate::platform::imp::browsing_data as native;
-            match call {
-                EngineDataCall::Clear { kinds, since } => {
-                    native::clear(profile, kinds, since, done)
-                }
-                EngineDataCall::Sites => native::sites(profile, done),
-                EngineDataCall::ForgetSite { site, .. } => native::forget_site(profile, site, done),
-            }
-        }
+
         #[cfg(target_os = "windows")]
         {
             let _ = profile;

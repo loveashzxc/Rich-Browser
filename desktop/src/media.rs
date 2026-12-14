@@ -177,12 +177,6 @@ pub(crate) async fn media_open(
 
 #[cfg(not(target_os = "windows"))]
 fn open_with_os(path: &std::path::Path) -> bool {
-    #[cfg(target_os = "macos")]
-    let mut command = {
-        let mut command = std::process::Command::new("open");
-        command.arg(path);
-        command
-    };
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let mut command = {
         let mut command = std::process::Command::new("xdg-open");

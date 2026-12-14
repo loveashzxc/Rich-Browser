@@ -50,80 +50,14 @@ pub(crate) fn follow(app: &AppHandle, view: &ProfilesView) {
     if previous == next {
         return;
     }
-    #[cfg(target_os = "macos")]
-    {
-        let reshaped = (previous == Standing::Absent) != (next == Standing::Absent);
-        let handle = app.clone();
-        let queued = app.run_on_main_thread(move || {
-            if !reshaped && sync_checks(&handle).is_ok_and(|synced| synced) {
-                return;
-            }
-            rebuild_menu_bar(&handle);
-        });
-        if queued.is_err() {
-            crate::write_diagnostic(format_args!("menu: private window was not applied"));
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
+
     let _ = (app, previous);
 }
 
 /// A click flips a check natively before anything else happens. Puts it back
 /// to what is true, which a changed projection then moves on.
 #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
-pub(crate) fn settle_click(app: &AppHandle) {
-    #[cfg(target_os = "macos")]
-    {
-        let handle = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            if !sync_checks(&handle).is_ok_and(|synced| synced) {
-                rebuild_menu_bar(&handle);
-            }
-        });
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn rebuild_menu_bar(app: &AppHandle) {
-    use tauri::Manager;
-    let Some(keymap) = app.try_state::<crate::keymap::Keymap>() else {
-        return;
-    };
-    if crate::install_menu_bar(app, &keymap.overrides(), keymap.work_pane_shown()).is_err() {
-        crate::write_diagnostic(format_args!("menu: private window was not applied"));
-    }
-}
-
-/// Moves the check on the installed menu bar. False when the bar is not the
-/// shape the standing describes, which asks for a rebuild. Main thread only.
-#[cfg(target_os = "macos")]
-fn sync_checks(app: &AppHandle) -> tauri::Result<bool> {
-    use tauri::menu::MenuItemKind;
-
-    let Some(menu) = app.menu() else {
-        return Ok(false);
-    };
-    let standing = standing();
-    let mut found = 0;
-    for entry in menu.items()? {
-        let MenuItemKind::Submenu(section) = entry else {
-            continue;
-        };
-        for item in section.items()? {
-            let MenuItemKind::Check(check) = item else {
-                continue;
-            };
-            let side = match check.id().as_ref() {
-                REGULAR => Standing::Regular,
-                PRIVATE => Standing::Private,
-                _ => continue,
-            };
-            check.set_checked(standing == side)?;
-            found += 1;
-        }
-    }
-    Ok(found == if standing == Standing::Absent { 0 } else { 2 })
-}
+pub(crate) fn settle_click(app: &AppHandle) {}
 
 /// The two sides with a check on the one in front, or nothing while there is
 /// no private window to go between.

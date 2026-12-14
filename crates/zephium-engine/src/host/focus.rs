@@ -50,8 +50,7 @@ impl EngineHost {
         let Some(view) = self.views.get(&id) else {
             return;
         };
-        #[cfg(target_os = "macos")]
-        crate::platform::macos::audio::set_muted(view, muted);
+
         #[cfg(target_os = "windows")]
         if let Some(audio) = &view.audio_observer {
             audio.set_muted(muted);

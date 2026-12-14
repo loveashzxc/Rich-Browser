@@ -315,8 +315,7 @@ impl WorkResourceGuard {
             }
             return;
         }
-        #[cfg(target_os = "macos")]
-        dispatch2::DispatchQueue::main().exec_async(task);
+
         #[cfg(target_os = "windows")]
         {
             let Some(dispatch) = &self.notification_native_dispatch else {

@@ -2400,37 +2400,6 @@ fn linux_sealed_directory_publication_supports_distinct_parents() {
     assert_eq!(unix_mode(&root.join("objects/installed/child")), 0o500);
 }
 
-#[cfg(target_os = "macos")]
-#[test]
-fn macos_distinct_parent_publication_is_cleanly_unavailable_without_mode_change() {
-    let parent = private_parent();
-    let root = namespace_root(parent.path());
-    let namespace = open(&root);
-    let staging = namespace
-        .directory()
-        .create_new_private_child(&component("staging"))
-        .unwrap();
-    let objects = namespace
-        .directory()
-        .create_new_private_child(&component("objects"))
-        .unwrap();
-    let source = staging
-        .create_new_private_child(&component("source"))
-        .unwrap()
-        .seal()
-        .unwrap();
-    let source = recover_transition(
-        source
-            .publish_noreplace(&objects, &component("installed"))
-            .err()
-            .unwrap(),
-        PrivateFsError::PrimitiveUnavailable,
-    );
-    assert_eq!(unix_mode(&root.join("staging/source")), 0o500);
-    assert!(!root.join("objects/installed").exists());
-    source.with_verified_path(|_| ()).unwrap();
-}
-
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn publication_returns_source_only_for_safe_eexist_or_namespace_mismatch() {
@@ -2926,35 +2895,6 @@ fn publication_case_alias_is_recoverable_unsafe_on_case_insensitive_storage() {
             staging.open_sealed_entry_child(&alias).unwrap().identity()
         );
     }
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-fn rejects_extended_acl_not_visible_in_mode_bits() {
-    use std::process::Command;
-
-    let parent = private_parent();
-    let root = namespace_root(parent.path());
-    let namespace = open(&root);
-    let file = component("acl.bin");
-    namespace
-        .directory()
-        .write_new_synced(&file, b"value", ByteLimit::new(16).unwrap())
-        .unwrap();
-
-    let status = Command::new("/bin/chmod")
-        .arg("+a")
-        .arg("everyone allow read")
-        .arg(root.join(file.as_str()))
-        .status()
-        .unwrap();
-    assert!(status.success());
-    assert_eq!(
-        namespace
-            .directory()
-            .read_bounded_regular(&file, ByteLimit::new(16).unwrap()),
-        Err(PrivateFsError::Unsafe)
-    );
 }
 
 #[cfg(all(target_os = "windows", not(feature = "windows-namespace-validation")))]

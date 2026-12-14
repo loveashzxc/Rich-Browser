@@ -275,8 +275,6 @@ mod tests {
     }
 
     fn test_namespace(name: &str) -> (TempDir, LockedPrivateNamespace) {
-        #[cfg(target_os = "macos")]
-        let parent = tempfile::tempdir_in("/private/tmp").unwrap();
         #[cfg(target_os = "linux")]
         let parent = tempfile::tempdir_in("/tmp").unwrap();
         fs::set_permissions(parent.path(), fs::Permissions::from_mode(0o700)).unwrap();

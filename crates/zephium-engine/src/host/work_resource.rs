@@ -1,12 +1,6 @@
 //! Persistent Work native page ownership. No run is stored in the page owner;
 //! only admitted invocation/task envelopes carry temporary execution leases.
 
-#[cfg(target_os = "macos")]
-use super::agent_context::AgentPendingScreenshot;
-#[cfg(target_os = "macos")]
-use super::profiles::{
-    profile_scoped_value, profile_value_is_isolated, MAX_PROFILE_PERSISTENCE_BINDINGS,
-};
 use super::{
     profiles::bind_profile_persistence_class,
     resources::{NativeResourceClass, NativeResourceLease},
@@ -21,8 +15,7 @@ use crate::WorkResourceFailureCause as ResourceFailureCause;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-#[cfg(target_os = "macos")]
-use zephium_agentic::ContextOwnedViewport;
+
 use zephium_agentic::{
     ContextId, ContextPortFailure, ContextProfileStorageClass, SemanticRuntimeCorrelation,
     SemanticRuntimePortFailure, SemanticSnapshot, WorkBrowserLeaseNativeDebt,
@@ -59,10 +52,6 @@ enum DocumentFinalizationProgress {
 #[path = "work_resource_witness.rs"]
 mod witness;
 
-#[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-#[path = "work_resource_form_oracle.rs"]
-mod form_oracle;
-
 #[path = "work_resource_action.rs"]
 mod action;
 #[path = "work_frame_schedule.rs"]
@@ -78,107 +67,6 @@ mod observation;
 
 #[path = "work_visual_store.rs"]
 pub(crate) mod visual_store;
-
-#[cfg(target_os = "macos")]
-pub(super) struct AnonymousWorkStore {
-    session: zephium_agentic::WeakWorkBrowserSession,
-    visual: Option<visual_store::FreshNativeStore>,
-    pub(super) profile: zephium_core::ids::ProfileId,
-    pub(super) store: crate::platform::imp::WebsiteDataStore,
-}
-
-#[cfg(target_os = "macos")]
-impl EngineHost {
-    pub(super) fn anonymous_work_store(
-        &mut self,
-        session: &zephium_agentic::WorkBrowserSession,
-    ) -> Result<crate::platform::imp::WebsiteDataStore, ContextPortFailure> {
-        self.anonymous_work_stores.retain(|_, entry| {
-            entry.session.is_current() || self.erasure_tombstones.contains(&entry.profile)
-        });
-        if !session.is_current() {
-            return Err(ContextPortFailure::Stale);
-        }
-        if let Some(entry) = self.anonymous_work_stores.get(&session.id()) {
-            return Ok(entry.store.clone());
-        }
-        if self.anonymous_work_stores.len() >= MAX_LIVE_CONTEXTS {
-            return Err(ContextPortFailure::ResourceExhausted);
-        }
-        let store = crate::platform::imp::new_ephemeral_data_store()
-            .map_err(|_| ContextPortFailure::NativeRefused)?;
-        if self.anonymous_work_stores.values().any(|entry| {
-            objc2::rc::Retained::as_ptr(&entry.store) == objc2::rc::Retained::as_ptr(&store)
-        }) || self
-            .macos_ephemeral_data_stores
-            .values()
-            .any(|other| objc2::rc::Retained::as_ptr(other) == objc2::rc::Retained::as_ptr(&store))
-        {
-            return Err(ContextPortFailure::NativeRefused);
-        }
-        let id = session.id();
-        let profile = session.profile();
-        if !session.register_retirement(Box::new(move || {
-            dispatch2::DispatchQueue::main().exec_async(move || {
-                super::best_effort_with(move |host| {
-                    if !host.erasure_tombstones.contains(&profile) {
-                        host.anonymous_work_stores.remove(&id);
-                    }
-                });
-            });
-        })) {
-            return Err(ContextPortFailure::Stale);
-        }
-        let visual = visual_store::FreshNativeStore::after_native_allocation(session);
-        self.anonymous_work_stores.insert(
-            id,
-            AnonymousWorkStore {
-                session: session.downgrade(),
-                visual,
-                profile: session.profile(),
-                store: store.clone(),
-            },
-        );
-        Ok(store)
-    }
-
-    /// Work's persistent store for a durable profile. Pages of one run and of
-    /// parallel runs share the one retained object, as tabs share a profile's.
-    pub(super) fn work_data_store(
-        &mut self,
-        profile: ProfileId,
-    ) -> Result<crate::platform::imp::WebsiteDataStore, ContextPortFailure> {
-        if self.erasure_tombstones.contains(&profile)
-            || self.profile_persistence_classes.get(&profile)
-                != Some(&super::profiles::ProfilePersistenceClass::Durable)
-        {
-            return Err(ContextPortFailure::ProfileUnavailable);
-        }
-        if let Some(store) = self.work_data_stores.get(&profile) {
-            return Ok(store.clone());
-        }
-        if self.work_data_stores.len() >= MAX_PROFILE_PERSISTENCE_BINDINGS {
-            return Err(ContextPortFailure::ResourceExhausted);
-        }
-        let store = crate::platform::imp::work_data_store(profile)
-            .map_err(|_| ContextPortFailure::NativeRefused)?;
-        self.work_data_stores.insert(profile, store.clone());
-        Ok(store)
-    }
-
-    /// Empties the profile's Work store; its pages keep running on it.
-    pub(crate) fn clear_work_website_data(
-        &mut self,
-        profile: ProfileId,
-        reply: std::sync::mpsc::Sender<bool>,
-    ) {
-        if self.erasure_tombstones.contains(&profile) {
-            let _ = reply.send(false);
-            return;
-        }
-        crate::platform::imp::clear_work_data_store(profile, reply);
-    }
-}
 
 pub(super) struct WorkNativeResource {
     media_pending: bool,
@@ -372,11 +260,6 @@ impl WorkNativeResource {
             || self.navigation.is_some()
             || self.history_back_pending()
             || {
-                #[cfg(target_os = "macos")]
-                {
-                    self.screenshot.is_some()
-                }
-                #[cfg(not(target_os = "macos"))]
                 {
                     self.human_return.is_some()
                 }
@@ -512,11 +395,6 @@ impl WorkNativeResource {
             && self.navigation.is_none()
             && !self.history_back_pending()
             && {
-                #[cfg(target_os = "macos")]
-                {
-                    self.screenshot.is_none()
-                }
-                #[cfg(not(target_os = "macos"))]
                 {
                     true
                 }
@@ -604,12 +482,7 @@ impl WorkNativeResource {
         self.retire_construction();
         self.cancel_observation(SemanticRuntimePortFailure::Shutdown);
         self.cancel_action();
-        #[cfg(target_os = "macos")]
-        if let Some(screenshot) = &self.screenshot {
-            // Native capture owns physical capacity until its callback returns.
-            // Cancellation prevents disclosure but does not counterfeit drain.
-            screenshot.cancelled.store(true, Ordering::Release);
-        }
+
         if let Some(navigation) = self.navigation.take() {
             navigation.refuse(ContextPortFailure::Shutdown);
         }
@@ -878,10 +751,6 @@ impl WorkNativeResource {
         }
     }
     fn retire_page(&mut self) -> bool {
-        #[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-        if !form_oracle::before_retire(self) {
-            return false;
-        }
         if let Some(media) = &self.media_batch {
             media.cancel();
             return false;
@@ -954,10 +823,6 @@ impl WorkNativeResource {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn resource_callback(guard: Arc<WorkResourceGuard>) {
-    notify_work_resource(guard);
-}
 pub(crate) fn notify_work_resource(guard: Arc<WorkResourceGuard>) {
     if !guard.begin_notification() {
         return;
@@ -1019,13 +884,6 @@ fn timeout(
 }
 
 impl EngineHost {
-    #[cfg(target_os = "macos")]
-    pub(super) fn work_execution_reservations(&self) -> usize {
-        self.work_resources
-            .values()
-            .filter(|resource| resource.guard.execution_reserved())
-            .count()
-    }
     fn wake_work_document_finalization(
         &mut self,
         guard: &Arc<WorkResourceGuard>,
@@ -1135,18 +993,7 @@ impl EngineHost {
                     && execution_count <= MAX_EXECUTING_CONTEXTS
                     && resource.ready()
                     && !resource.pending();
-                #[cfg(target_os = "macos")]
-                if accepted {
-                    accepted = resource
-                        .view
-                        .as_mut()
-                        .and_then(|view| {
-                            view.work_navigation()
-                                .and_then(|gate| gate.ready_target())
-                                .map(|target| (view, target))
-                        })
-                        .is_some_and(|(view, target)| view.begin_history_lease(target).is_ok());
-                }
+
                 #[cfg(target_os = "windows")]
                 if accepted {
                     accepted = resource
@@ -1195,10 +1042,7 @@ impl EngineHost {
             {
                 let deadline = LifecycleDeadline::from_task(&task);
                 resource.revocation = Some(task);
-                #[cfg(target_os = "macos")]
-                if let Some(screenshot) = &resource.screenshot {
-                    screenshot.cancelled.store(true, Ordering::Release);
-                }
+
                 resource.deadline_expired = false;
                 resource.lifecycle_deadline = Instant::now()
                     .checked_add(DRAIN_BUDGET)
@@ -1331,69 +1175,7 @@ impl EngineHost {
             .try_acquire(NativeResourceClass::TransientConstruction)
             .map_err(|_| ContextPortFailure::ResourceExhausted)?;
         // Anonymous sessions never borrow the user's profile cookie store.
-        #[cfg(target_os = "macos")]
-        let store = if guard.work_website_data() {
-            Some(self.work_data_store(profile)?)
-        } else if guard.isolated_public() {
-            Some(match guard.anonymous_session() {
-                Some(session) if session.admits(profile, guard.resource().identity().work()) => {
-                    let store = self.anonymous_work_store(session)?;
-                    if let Some(visual) = self
-                        .anonymous_work_stores
-                        .get(&session.id())
-                        .and_then(|entry| entry.visual.clone())
-                    {
-                        guard.bind_fresh_native_store(visual)?;
-                    }
-                    store
-                }
-                Some(_) => return Err(ContextPortFailure::Stale),
-                None => crate::platform::imp::new_ephemeral_data_store()
-                    .map_err(|_| ContextPortFailure::NativeRefused)?,
-            })
-        } else {
-            match guard.storage() {
-                ContextProfileStorageClass::Durable => None,
-                ContextProfileStorageClass::Ephemeral => {
-                    if self.macos_ephemeral_data_stores.len() >= MAX_PROFILE_PERSISTENCE_BINDINGS
-                        && !self.macos_ephemeral_data_stores.contains_key(&profile)
-                    {
-                        return Err(ContextPortFailure::ProfileUnavailable);
-                    }
-                    let store = profile_scoped_value(
-                        &mut self.macos_ephemeral_data_stores,
-                        profile,
-                        crate::platform::imp::new_ephemeral_data_store,
-                    )
-                    .map_err(|_| ContextPortFailure::ProfileUnavailable)?;
-                    if !profile_value_is_isolated(
-                        &self.macos_ephemeral_data_stores,
-                        profile,
-                        &store,
-                        |left, right| {
-                            objc2::rc::Retained::as_ptr(left) == objc2::rc::Retained::as_ptr(right)
-                        },
-                    ) {
-                        return Err(ContextPortFailure::ProfileUnavailable);
-                    }
-                    Some(store)
-                }
-            }
-        };
-        #[cfg(target_os = "macos")]
-        let legacy = guard.clone();
-        #[cfg(target_os = "macos")]
-        let location = guard.clone();
-        #[cfg(target_os = "macos")]
-        let renderer = guard.clone();
-        #[cfg(target_os = "macos")]
-        let invariant = guard.clone();
-        #[cfg(target_os = "macos")]
-        let panic = guard.clone();
-        #[cfg(target_os = "macos")]
-        let redirected = guard.clone();
-        #[cfg(target_os = "macos")]
-        let unreachable = guard.clone();
+
         // Publish/retain this exact native reservation before a fallible
         // constructor can allocate a partial view/delegate graph. An error
         // is not absence proof and must not return its capacity to another
@@ -1456,71 +1238,7 @@ impl EngineHost {
             #[cfg(feature = "native-agentic-work-resource-probe")]
             presentation_observations: 0,
         };
-        #[cfg(target_os = "macos")]
-        let credential_denied = guard.clone();
-        #[cfg(target_os = "macos")]
-        let callbacks = crate::platform::imp::AgentOwnedViewCallbacks::new(
-            move |_| {
-                legacy.fail();
-                resource_callback(legacy.clone());
-            },
-            move || resource_callback(location.clone()),
-            move || {
-                #[cfg(feature = "native-agentic-work-lifetime-diagnostic")]
-                renderer.record_failure_cause(ResourceFailureCause::RendererLost);
-                renderer.fail();
-                resource_callback(renderer.clone());
-            },
-            move || {
-                #[cfg(feature = "native-agentic-work-lifetime-diagnostic")]
-                invariant.record_failure_cause(ResourceFailureCause::SemanticNativeInvariant);
-                invariant.fail();
-                resource_callback(invariant.clone());
-            },
-            move || {
-                #[cfg(feature = "native-agentic-work-lifetime-diagnostic")]
-                panic.record_failure_cause(ResourceFailureCause::SemanticNativeInvariant);
-                panic.fail();
-                resource_callback(panic.clone());
-            },
-        )
-        .with_credential_denied(move || credential_denied.revoke_public_visual_lineage())
-        .with_redirect(move |destination| {
-            #[cfg(feature = "native-agentic-work-lifetime-diagnostic")]
-            redirected.record_failure_cause(ResourceFailureCause::Redirected);
-            redirected.record_redirect(destination);
-            redirected.fail();
-            resource_callback(redirected.clone());
-        })
-        .with_unreachable(move || {
-            #[cfg(feature = "native-agentic-work-lifetime-diagnostic")]
-            unreachable.record_failure_cause(ResourceFailureCause::Unreachable);
-            unreachable.record_unreachable();
-        });
-        #[cfg(all(
-            target_os = "macos",
-            feature = "native-agentic-work-lifetime-diagnostic"
-        ))]
-        let callbacks = {
-            let diagnostic = guard.clone();
-            callbacks
-                .with_failure_diagnostic(move |failure| diagnostic.record_failure_cause(failure))
-        };
-        #[cfg(target_os = "macos")]
-        let view = crate::platform::imp::build_owned_work_view(
-            &self.parent,
-            ContextOwnedViewport::STANDARD,
-            profile,
-            if guard.work_website_data() {
-                ContextProfileStorageClass::Durable
-            } else if guard.isolated_public() {
-                ContextProfileStorageClass::Ephemeral
-            } else {
-                guard.storage()
-            },
-            store.as_ref(),
-            callbacks,
-        );
+
         #[cfg(target_os = "windows")]
         let view = self.build_windows_work_view(&guard, &mut resource.native_resource);
         let Ok(view) = view else {
@@ -1907,11 +1625,6 @@ impl EngineHost {
                 && resource.navigation.is_none()
                 && !resource.history_back_pending()
                 && {
-                    #[cfg(target_os = "macos")]
-                    {
-                        resource.screenshot.is_none()
-                    }
-                    #[cfg(not(target_os = "macos"))]
                     {
                         true
                     }

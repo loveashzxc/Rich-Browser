@@ -1504,22 +1504,7 @@ fn move_exclusive(from: &Path, to: &Path) -> Result<(), WorkFileError> {
     {
         move_windows(from, to, false)
     }
-    #[cfg(target_os = "macos")]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        let from = std::ffi::CString::new(from.as_os_str().as_bytes())
-            .map_err(|_| WorkFileError::Denied)?;
-        let to =
-            std::ffi::CString::new(to.as_os_str().as_bytes()).map_err(|_| WorkFileError::Denied)?;
-        // RENAME_EXCL is atomic and refuses replacing a destination created during review.
-        if unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) } == 0 {
-            Ok(())
-        } else if std::io::Error::last_os_error().kind() == std::io::ErrorKind::AlreadyExists {
-            Err(WorkFileError::Exists)
-        } else {
-            Err(WorkFileError::Io)
-        }
-    }
+
     #[cfg(not(any(target_os = "macos", windows)))]
     {
         std::fs::hard_link(from, to).map_err(|e| {

@@ -387,8 +387,7 @@ mod tests {
     fn lock_contention_explains_that_zephium_is_still_closing() {
         #[cfg(target_os = "windows")]
         let error = "The process cannot access the file. (os error 32)";
-        #[cfg(target_os = "macos")]
-        let error = "Resource temporarily unavailable (os error 35)";
+
         let problem = StartupProblem::classify(error);
         assert_eq!(
             problem.message_with_log(error, None),

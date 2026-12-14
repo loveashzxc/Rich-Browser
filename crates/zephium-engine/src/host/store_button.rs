@@ -41,17 +41,7 @@ pub(super) struct StoreButtonSlot {
     paused: bool,
 }
 
-impl StoreButtonSlot {
-    #[cfg(target_os = "macos")]
-    pub(super) fn native(
-        native: Option<crate::platform::macos::store_button::StoreButton>,
-    ) -> Self {
-        Self {
-            native,
-            ..Self::default()
-        }
-    }
-}
+impl StoreButtonSlot {}
 
 #[cfg(target_os = "windows")]
 fn in_front(view: &wry::WebView) -> bool {
@@ -153,10 +143,7 @@ impl EngineHost {
         let Some(state) = view.store_button.shown.as_ref().map(encode) else {
             return;
         };
-        #[cfg(target_os = "macos")]
-        if let Some(native) = &view.store_button.native {
-            native.show(&state);
-        }
+
         #[cfg(target_os = "windows")]
         let _ = view
             .view
@@ -189,19 +176,6 @@ impl EngineHost {
                 extension: extension.to_owned(),
             },
         );
-    }
-
-    #[cfg(target_os = "macos")]
-    pub(super) fn store_button_message(
-        &mut self,
-        id: ItemId,
-        message: crate::platform::macos::store_button::StoreMessage,
-    ) {
-        use crate::platform::macos::store_button::StoreMessage;
-        match message {
-            StoreMessage::Ready => self.send_store_button(id),
-            StoreMessage::Clicked(extension) => self.store_button_clicked(id, extension.as_str()),
-        }
     }
 
     /// WebView2 runs the store script in the page's own world, which has no

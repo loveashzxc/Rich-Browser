@@ -118,13 +118,6 @@ impl WorkNativeResource {
         };
         if native.document_policy() != zephium_agentic::WorkBrowserDocumentPolicy::Exact {
             if gate.ready(Some(target.as_url().as_str())) {
-                #[cfg(target_os = "macos")]
-                if self.view.as_mut().is_none_or(|view| {
-                    view.enroll_current_work_history_get(target.clone())
-                        .is_err()
-                }) {
-                    return Some(Err(ContextPortFailure::NativeRefused));
-                }
                 return Some(Ok(target));
             }
             #[cfg(feature = "native-agentic-work-lifetime-diagnostic")]
@@ -138,13 +131,6 @@ impl WorkNativeResource {
             .as_ref()
             .and_then(|view| crate::platform::imp::current_url(view.view()));
         if gate.ready(current.as_deref()) {
-            #[cfg(target_os = "macos")]
-            if self.view.as_mut().is_none_or(|view| {
-                view.enroll_current_work_history_get(target.clone())
-                    .is_err()
-            }) {
-                return Some(Err(ContextPortFailure::NativeRefused));
-            }
             Some(Ok(target))
         } else {
             #[cfg(feature = "native-agentic-work-lifetime-diagnostic")]
@@ -493,16 +479,6 @@ impl WorkNativeResource {
                 .and_then(|view| view.work_navigation())
                 .cloned();
             let Some(ticket) = ticket else {
-                #[cfg(target_os = "macos")]
-                let dispatched = self.view.as_mut().is_some_and(|view| {
-                    view.prepare_semantic_document_load().is_ok()
-                        && gate.as_ref().is_some_and(|gate| {
-                            gate.arm_history_reload(source, operation, expected.clone())
-                                .is_ok()
-                        })
-                        && view.view().load_url(expected.as_url().as_str()).is_ok()
-                });
-                #[cfg(not(target_os = "macos"))]
                 let dispatched = false;
                 if !dispatched {
                     self.finish_history_back(Err(ContextPortFailure::NativeRefused));
@@ -515,23 +491,12 @@ impl WorkNativeResource {
                 view.reactivate_history_destination(ticket)
                     .is_ok_and(|target| target == expected)
                     && {
-                        #[cfg(target_os = "macos")]
-                        {
-                            gate.as_ref().is_some_and(|gate| {
-                                gate.arm_history_back(source, operation, expected.clone())
-                                    .is_ok()
-                            })
-                        }
                         #[cfg(target_os = "windows")]
                         {
                             true
                         }
                     }
                     && {
-                        #[cfg(target_os = "macos")]
-                        {
-                            view.dispatch_history_back(ticket)
-                        }
                         #[cfg(target_os = "windows")]
                         {
                             let guard = self.guard.clone();
@@ -686,8 +651,7 @@ impl EngineHost {
         };
         let lease = request.lease().clone();
         let operation = request.operation();
-        #[cfg(target_os = "macos")]
-        let expected = request.target().clone();
+
         let Some(resource) = self
             .work_resources
             .get_mut(&guard.resource().identity().context())
@@ -735,7 +699,7 @@ impl EngineHost {
             Ok(ticket) => Some(ticket),
             #[cfg(target_os = "macos")]
             Err(()) => None,
-            #[cfg(not(target_os = "macos"))]
+
             Err(()) => {
                 task.complete(Err(ContextPortFailure::NativeRefused));
                 return;
@@ -900,19 +864,7 @@ impl EngineHost {
         }
         // A document a hand-on load put in place (a saved consent, a bot
         // check that reloaded its page) was never enrolled by a navigation.
-        #[cfg(target_os = "macos")]
-        if dispatched {
-            let settled = resource
-                .view
-                .as_ref()
-                .and_then(|view| view.work_navigation())
-                .and_then(|gate| gate.settled_target());
-            if let (Some(view), Some(target)) = (resource.view.as_mut(), settled) {
-                if view.enroll_handed_on_document(target).is_err() {
-                    dispatched = false;
-                }
-            }
-        }
+
         if dispatched {
             if let Some(view) = resource.view.as_mut() {
                 let parked_guard = guard.clone();

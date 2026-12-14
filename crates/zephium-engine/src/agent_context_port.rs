@@ -25,24 +25,9 @@ use zephium_agentic::{
     ContextJoin, ContextNavigationReplacement, ContextNavigationTarget, ContextOperationKind,
     ContextRendererLoss,
 };
-#[cfg(target_os = "macos")]
-use zephium_agentic::{SemanticScreenshotNativeCapture, SemanticScreenshotNativeFailure};
-
-#[cfg(target_os = "macos")]
-use zephium_agentic::{
-    SemanticActionExecutionInstant, SemanticActionNativeFailure, SemanticActionNativeSettlement,
-};
 
 use crate::MainThreadDispatch;
 
-#[cfg(all(target_os = "macos", feature = "native-agentic-foreground-probe"))]
-#[path = "agent_foreground_probe_port.rs"]
-mod foreground_probe;
-#[cfg(all(target_os = "macos", feature = "native-agentic-foreground-probe"))]
-pub(crate) use foreground_probe::AgentForegroundProbeTask;
-#[cfg(all(target_os = "macos", feature = "native-agentic-work-resource-probe"))]
-#[path = "agent_work_resource_probe_port.rs"]
-pub(crate) mod resource_witness;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 #[path = "work_resource_port.rs"]
 mod work_resource;
@@ -137,32 +122,6 @@ impl AgentContextCallbackGuard {
                 prior, target,
             )),
         );
-    }
-}
-
-#[cfg(target_os = "macos")]
-#[derive(Clone)]
-pub(crate) struct AgentScreenshotCallbackGuard {
-    admission: Arc<AgentPortAdmission>,
-}
-
-#[cfg(target_os = "macos")]
-impl AgentScreenshotCallbackGuard {
-    pub(crate) fn callback_dispatch_rejected(&self) {
-        let sealed = match self.admission.state.lock() {
-            Ok(state) => state.sealed,
-            Err(poisoned) => {
-                let mut state = poisoned.into_inner();
-                state.invariant_failed = true;
-                state.sealed = true;
-                drop(state);
-                self.admission.report_fatal_once();
-                return;
-            }
-        };
-        if !sealed {
-            self.admission.fail_invariant();
-        }
     }
 }
 
@@ -595,220 +554,6 @@ pub(crate) struct AgentContextTask {
     sink: AgentContextEventSink,
 }
 
-/// Move-only native capture task sharing the context port's global admission.
-#[cfg(target_os = "macos")]
-pub(crate) struct AgentScreenshotTask {
-    request: Option<SemanticScreenshotNativeRequest>,
-    completion: Option<SemanticScreenshotNativeCompletion>,
-    physical: Option<AgentScreenshotPhysicalPermit>,
-    admitted_at: std::time::Instant,
-    permit: AgentTaskPermit,
-}
-
-/// Move-only semantic action task sharing the context port's global admission.
-#[cfg(target_os = "macos")]
-pub(crate) struct AgentActionTask {
-    request: Option<SemanticActionNativeRequest>,
-    completion: Option<SemanticActionNativeCompletion>,
-    admitted_at: std::time::Instant,
-    permit: AgentTaskPermit,
-}
-
-#[cfg(target_os = "macos")]
-impl AgentActionTask {
-    fn new(
-        request: SemanticActionNativeRequest,
-        completion: SemanticActionNativeCompletion,
-        permit: AgentTaskPermit,
-    ) -> Self {
-        Self {
-            request: Some(request),
-            completion: Some(completion),
-            admitted_at: std::time::Instant::now(),
-            permit,
-        }
-    }
-
-    pub(crate) fn request(&self) -> Option<&SemanticActionNativeRequest> {
-        self.request.as_ref()
-    }
-
-    pub(crate) fn take_request(&mut self) -> Option<SemanticActionNativeRequest> {
-        self.request.take()
-    }
-
-    pub(crate) const fn admitted_at(&self) -> std::time::Instant {
-        self.admitted_at
-    }
-
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    pub(crate) fn callback_guard(&self) -> AgentScreenshotCallbackGuard {
-        AgentScreenshotCallbackGuard {
-            admission: self.permit.admission.clone(),
-        }
-    }
-
-    pub(crate) fn complete(mut self, settlement: SemanticActionNativeSettlement) {
-        self.request = None;
-        self.permit.release();
-        self.invoke_completion(settlement);
-    }
-
-    pub(crate) fn refuse(self, failure: SemanticActionNativeFailure) {
-        let completed_at = self.failure_instant(failure);
-        let mut task = self;
-        let Some(request) = task.request.take() else {
-            task.completion = None;
-            task.permit.release();
-            task.permit.admission.fail_invariant();
-            return;
-        };
-        let settlement = request.fail(failure, completed_at);
-        task.permit.release();
-        task.invoke_completion(settlement);
-    }
-
-    fn failure_instant(
-        &self,
-        failure: SemanticActionNativeFailure,
-    ) -> SemanticActionExecutionInstant {
-        let Some(request) = self.request.as_ref() else {
-            return SemanticActionExecutionInstant::from_millis(0);
-        };
-        if failure == SemanticActionNativeFailure::TimedOut {
-            return request.deadline();
-        }
-        let elapsed = u64::try_from(self.admitted_at.elapsed().as_millis()).unwrap_or(u64::MAX);
-        SemanticActionExecutionInstant::from_millis(
-            request.requested_at().millis().saturating_add(elapsed),
-        )
-    }
-
-    fn cancel_without_completion(mut self) {
-        self.request = None;
-        self.completion = None;
-        self.permit.release();
-    }
-
-    fn invoke_completion(&mut self, settlement: SemanticActionNativeSettlement) {
-        let Some(completion) = self.completion.take() else {
-            self.permit.admission.fail_invariant();
-            return;
-        };
-        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| completion(settlement)))
-            .is_err()
-        {
-            self.permit.admission.fail_invariant();
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-impl Drop for AgentActionTask {
-    fn drop(&mut self) {
-        let Some(request) = self.request.take() else {
-            if self.completion.take().is_some() {
-                self.permit.release();
-                self.permit.admission.fail_invariant();
-            }
-            return;
-        };
-        let elapsed = u64::try_from(self.admitted_at.elapsed().as_millis()).unwrap_or(u64::MAX);
-        let completed_at = SemanticActionExecutionInstant::from_millis(
-            request.requested_at().millis().saturating_add(elapsed),
-        );
-        let settlement = request.fail(SemanticActionNativeFailure::Transport, completed_at);
-        self.permit.release();
-        self.invoke_completion(settlement);
-    }
-}
-
-#[cfg(target_os = "macos")]
-impl AgentScreenshotTask {
-    fn new(
-        request: SemanticScreenshotNativeRequest,
-        completion: SemanticScreenshotNativeCompletion,
-        physical: AgentScreenshotPhysicalPermit,
-        permit: AgentTaskPermit,
-    ) -> Self {
-        Self {
-            request: Some(request),
-            completion: Some(completion),
-            physical: Some(physical),
-            admitted_at: std::time::Instant::now(),
-            permit,
-        }
-    }
-
-    pub(crate) fn request(&self) -> Option<&SemanticScreenshotNativeRequest> {
-        self.request.as_ref()
-    }
-
-    pub(crate) fn take_request(&mut self) -> Option<SemanticScreenshotNativeRequest> {
-        self.request.take()
-    }
-
-    pub(crate) fn take_physical(&mut self) -> Option<AgentScreenshotPhysicalPermit> {
-        self.physical.take()
-    }
-
-    pub(crate) const fn admitted_at(&self) -> std::time::Instant {
-        self.admitted_at
-    }
-
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    pub(crate) fn callback_guard(&self) -> AgentScreenshotCallbackGuard {
-        AgentScreenshotCallbackGuard {
-            admission: self.permit.admission.clone(),
-        }
-    }
-
-    pub(crate) fn complete(
-        mut self,
-        outcome: Result<SemanticScreenshotNativeCapture, SemanticScreenshotNativeFailure>,
-    ) {
-        self.request = None;
-        self.physical = None;
-        self.permit.release();
-        self.invoke_completion(outcome);
-    }
-
-    pub(crate) fn refuse(self, failure: SemanticScreenshotNativeFailure) {
-        self.complete(Err(failure));
-    }
-
-    fn cancel_without_completion(mut self) {
-        self.request = None;
-        self.completion = None;
-        self.physical = None;
-        self.permit.release();
-    }
-
-    fn invoke_completion(
-        &mut self,
-        outcome: Result<SemanticScreenshotNativeCapture, SemanticScreenshotNativeFailure>,
-    ) {
-        let Some(completion) = self.completion.take() else {
-            self.permit.admission.fail_invariant();
-            return;
-        };
-        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| completion(outcome))).is_err() {
-            self.permit.admission.fail_invariant();
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-impl Drop for AgentScreenshotTask {
-    fn drop(&mut self) {
-        if self.request.take().is_none() && self.completion.is_none() {
-            return;
-        }
-        self.permit.release();
-        self.invoke_completion(Err(SemanticScreenshotNativeFailure::Transport));
-    }
-}
-
 impl AgentContextTask {
     fn new(
         request: AgentPendingRequest,
@@ -872,22 +617,6 @@ impl AgentContextTask {
 
     pub(crate) fn is_semantic(&self) -> bool {
         matches!(self.request, Some(AgentPendingRequest::Semantic(_)))
-    }
-
-    #[cfg(target_os = "macos")]
-    pub(crate) fn take_semantic_invocation(&mut self) -> Option<SemanticRuntimeInvocation> {
-        match self.request.as_mut() {
-            Some(AgentPendingRequest::Semantic(request)) => request.invocation.take(),
-            _ => None,
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    pub(crate) fn semantic_correlation(&self) -> Option<&SemanticRuntimeCorrelation> {
-        match self.request.as_ref() {
-            Some(AgentPendingRequest::Semantic(request)) => Some(&request.correlation),
-            _ => None,
-        }
     }
 
     pub(crate) fn admission_counts(&self) -> Option<(usize, usize)> {
@@ -1549,98 +1278,6 @@ impl EngineAgentBrowserPort {
             ContextDispatch::Rejected(ContextPortFailure::Shutdown)
         }
     }
-
-    #[cfg(target_os = "macos")]
-    fn schedule_screenshot(
-        &self,
-        request: SemanticScreenshotNativeRequest,
-        completion: SemanticScreenshotNativeCompletion,
-    ) -> ContextDispatch {
-        let (permit, physical) = match self.admission.reserve_screenshot() {
-            Ok(permits) => permits,
-            Err(failure) => return ContextDispatch::Rejected(failure),
-        };
-        let task = AgentScreenshotTask::new(request, completion, physical, permit);
-        let slot = Arc::new(Mutex::new(Some(task)));
-        let for_dispatch = slot.clone();
-        let executed = Arc::new(AtomicBool::new(false));
-        let executed_in_dispatch = executed.clone();
-        let callback_admission = self.admission.clone();
-        let dispatch = self.dispatch.clone();
-        let accepted = contain_agent_port_panic(&self.admission, || {
-            dispatch(Box::new(move || {
-                executed_in_dispatch.store(true, Ordering::Release);
-                let _ = contain_agent_port_panic(&callback_admission, || {
-                    let task = for_dispatch
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .take();
-                    if let Some(task) = task {
-                        dispatch_screenshot_to_host(task);
-                    }
-                });
-            }))
-        })
-        .unwrap_or(false);
-        if accepted || executed.load(Ordering::Acquire) {
-            ContextDispatch::Scheduled
-        } else {
-            if let Some(task) = slot
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .take()
-            {
-                task.cancel_without_completion();
-            }
-            ContextDispatch::Rejected(ContextPortFailure::Shutdown)
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    fn schedule_action(
-        &self,
-        request: SemanticActionNativeRequest,
-        completion: SemanticActionNativeCompletion,
-    ) -> ContextDispatch {
-        let permit = match self.admission.reserve() {
-            Ok(permit) => permit,
-            Err(failure) => return ContextDispatch::Rejected(failure),
-        };
-        let task = AgentActionTask::new(request, completion, permit);
-        let slot = Arc::new(Mutex::new(Some(task)));
-        let for_dispatch = slot.clone();
-        let executed = Arc::new(AtomicBool::new(false));
-        let executed_in_dispatch = executed.clone();
-        let callback_admission = self.admission.clone();
-        let dispatch = self.dispatch.clone();
-        let accepted = contain_agent_port_panic(&self.admission, || {
-            dispatch(Box::new(move || {
-                executed_in_dispatch.store(true, Ordering::Release);
-                let _ = contain_agent_port_panic(&callback_admission, || {
-                    let task = for_dispatch
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .take();
-                    if let Some(task) = task {
-                        dispatch_action_to_host(task);
-                    }
-                });
-            }))
-        })
-        .unwrap_or(false);
-        if accepted || executed.load(Ordering::Acquire) {
-            ContextDispatch::Scheduled
-        } else {
-            if let Some(task) = slot
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .take()
-            {
-                task.cancel_without_completion();
-            }
-            ContextDispatch::Rejected(ContextPortFailure::Shutdown)
-        }
-    }
 }
 
 impl AgentBrowserPort for EngineAgentBrowserPort {
@@ -1672,11 +1309,6 @@ impl AgentBrowserPort for EngineAgentBrowserPort {
     }
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     fn supports_work_resource_history_back(&self) -> bool {
-        #[cfg(target_os = "macos")]
-        {
-            let version = objc2_foundation::NSProcessInfo::processInfo().operatingSystemVersion();
-            version.majorVersion >= 26
-        }
         #[cfg(target_os = "windows")]
         {
             true
@@ -1722,14 +1354,6 @@ impl AgentBrowserPort for EngineAgentBrowserPort {
         completion: zephium_agentic::WorkBrowserObservationCompletionCallback,
     ) -> zephium_agentic::WorkBrowserObservationDispatch {
         self.schedule_work_observation(request, completion)
-    }
-    #[cfg(all(target_os = "macos", feature = "native-agentic-foreground-probe"))]
-    fn probe_foreground_rendering(
-        &self,
-        request: zephium_agentic::ForegroundRenderingProbeRequest,
-        completion: zephium_agentic::ForegroundRenderingProbeCompletion,
-    ) -> ContextDispatch {
-        self.schedule_foreground_probe(request, completion)
     }
 
     fn dispatch(&self, request: ContextNativeRequest) -> ContextDispatch {
@@ -1786,23 +1410,6 @@ impl AgentBrowserPort for EngineAgentBrowserPort {
         request: SemanticActionNativeRequest,
         completion: SemanticActionNativeCompletion,
     ) -> ContextDispatch {
-        #[cfg(target_os = "macos")]
-        {
-            if !matches!(
-                request.kind(),
-                zephium_agentic::SemanticActionKind::Click
-                    | zephium_agentic::SemanticActionKind::Fill
-                    | zephium_agentic::SemanticActionKind::Select
-            ) || request.frame().frame() != zephium_agentic::FrameId::MAIN
-                || request.frame().trust() != zephium_agentic::SemanticFrameTrust::SameOrigin
-                || request.frame().context().identity().kind()
-                    != zephium_agentic::ContextKind::Owned
-            {
-                return ContextDispatch::Unsupported;
-            }
-            self.schedule_action(request, completion)
-        }
-        #[cfg(not(target_os = "macos"))]
         {
             let _ = (request, completion);
             ContextDispatch::Unsupported
@@ -1814,14 +1421,6 @@ impl AgentBrowserPort for EngineAgentBrowserPort {
         request: SemanticScreenshotNativeRequest,
         completion: SemanticScreenshotNativeCompletion,
     ) -> ContextDispatch {
-        #[cfg(target_os = "macos")]
-        {
-            if !supports_semantic_screenshot(&request) {
-                return ContextDispatch::Unsupported;
-            }
-            self.schedule_screenshot(request, completion)
-        }
-        #[cfg(not(target_os = "macos"))]
         {
             let _ = (request, completion);
             ContextDispatch::Unsupported
@@ -1847,52 +1446,6 @@ fn dispatch_to_host(task: AgentContextTask) {
             .take()
         {
             task.refuse(ContextPortFailure::Shutdown);
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn dispatch_screenshot_to_host(task: AgentScreenshotTask) {
-    let slot = Arc::new(Mutex::new(Some(task)));
-    let for_host = slot.clone();
-    if !crate::host::try_with_agent_context(move |host| {
-        let task = for_host
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
-        if let Some(task) = task {
-            host.handle_agent_screenshot_task(task);
-        }
-    }) {
-        if let Some(task) = slot
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-        {
-            task.refuse(SemanticScreenshotNativeFailure::Shutdown);
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn dispatch_action_to_host(task: AgentActionTask) {
-    let slot = Arc::new(Mutex::new(Some(task)));
-    let for_host = slot.clone();
-    if !crate::host::try_with_agent_context(move |host| {
-        let task = for_host
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
-        if let Some(task) = task {
-            host.handle_agent_action_task(task);
-        }
-    }) {
-        if let Some(task) = slot
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-        {
-            task.refuse(SemanticActionNativeFailure::Shutdown);
         }
     }
 }
@@ -1937,13 +1490,7 @@ const fn supports_owned_transition(kind: ContextOperationKind) -> bool {
                 | ContextOperationKind::Close
         )
     }
-    #[cfg(target_os = "macos")]
-    {
-        matches!(
-            kind,
-            ContextOperationKind::Recover | ContextOperationKind::Close
-        )
-    }
+
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = kind;
@@ -1963,21 +1510,10 @@ const fn supports_cookie_transfer() -> bool {
 }
 
 fn supports_semantic_invocation(invocation: &SemanticRuntimeInvocation) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        invocation.frame().context().identity().kind() == zephium_agentic::ContextKind::Owned
-            && invocation.frame().frame() == zephium_agentic::FrameId::MAIN
-    }
-    #[cfg(not(target_os = "macos"))]
     {
         let _ = invocation;
         false
     }
-}
-
-#[cfg(target_os = "macos")]
-fn supports_semantic_screenshot(request: &SemanticScreenshotNativeRequest) -> bool {
-    request.context().identity().kind() == zephium_agentic::ContextKind::Owned
 }
 
 #[cfg(test)]
@@ -3043,15 +2579,7 @@ mod tests {
                 captured.lock().expect("outcomes").push(outcome.err());
             }),
         );
-        #[cfg(target_os = "macos")]
-        {
-            assert_eq!(dispatch, ContextDispatch::Scheduled);
-            assert_eq!(
-                outcomes.lock().expect("outcomes").as_slice(),
-                [Some(SemanticScreenshotNativeFailure::Shutdown)]
-            );
-        }
-        #[cfg(not(target_os = "macos"))]
+
         {
             assert_eq!(dispatch, ContextDispatch::Unsupported);
             assert!(outcomes.lock().expect("outcomes").is_empty());
@@ -3059,98 +2587,6 @@ mod tests {
         let state = slot.state.lock().expect("state");
         let admission = state.admission.as_ref().expect("admission");
         assert_eq!(admission.counts(), Some((0, 0)));
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn rejected_screenshot_dispatch_releases_both_slots_without_callback() {
-        let callbacks = Arc::new(AtomicUsize::new(0));
-        let counted = callbacks.clone();
-        let slot = AgentContextPortSlot::new(Arc::new(|_| false), Arc::new(|_| {}));
-        let port = slot.take(Arc::new(|_| {})).expect("port");
-        assert_eq!(
-            port.capture_semantic_screenshot(
-                screenshot_native_request(200),
-                Box::new(move |_| {
-                    counted.fetch_add(1, Ordering::Relaxed);
-                }),
-            ),
-            ContextDispatch::Rejected(ContextPortFailure::Shutdown)
-        );
-        assert_eq!(callbacks.load(Ordering::Relaxed), 0);
-        let state = slot.state.lock().expect("state");
-        assert_eq!(
-            state
-                .admission
-                .as_ref()
-                .and_then(|admission| admission.counts()),
-            Some((0, 0))
-        );
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn panicking_screenshot_dispatch_releases_both_slots_without_callback() {
-        let callbacks = Arc::new(AtomicUsize::new(0));
-        let counted_callbacks = callbacks.clone();
-        let fatals = Arc::new(AtomicUsize::new(0));
-        let counted_fatals = fatals.clone();
-        let slot = AgentContextPortSlot::new(
-            Arc::new(|_| panic!("external screenshot dispatcher panicked")),
-            Arc::new(move |_| {
-                counted_fatals.fetch_add(1, Ordering::Relaxed);
-            }),
-        );
-        let port = slot.take(Arc::new(|_| {})).expect("port");
-
-        assert_eq!(
-            port.capture_semantic_screenshot(
-                screenshot_native_request(250),
-                Box::new(move |_| {
-                    counted_callbacks.fetch_add(1, Ordering::Relaxed);
-                }),
-            ),
-            ContextDispatch::Rejected(ContextPortFailure::Shutdown)
-        );
-        assert_eq!(callbacks.load(Ordering::Relaxed), 0);
-        assert_eq!(fatals.load(Ordering::Relaxed), 1);
-        let state = slot.state.lock().expect("state");
-        let admission = state.admission.as_ref().expect("admission");
-        let admission_state = admission.state.lock().expect("admission state");
-        assert_eq!(admission_state.pending, 0);
-        assert_eq!(admission_state.physical_screenshots, 0);
-        assert!(admission_state.sealed);
-        assert!(admission_state.invariant_failed);
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn panicking_screenshot_completion_is_fail_stopped_without_unwinding() {
-        crate::host::make_unavailable_for_test();
-        let fatals = Arc::new(AtomicUsize::new(0));
-        let counted = fatals.clone();
-        let slot = AgentContextPortSlot::new(
-            Arc::new(|task| {
-                task();
-                true
-            }),
-            Arc::new(move |_| {
-                counted.fetch_add(1, Ordering::Relaxed);
-            }),
-        );
-        let port = slot.take(Arc::new(|_| {})).expect("port");
-        assert_eq!(
-            port.capture_semantic_screenshot(
-                screenshot_native_request(300),
-                Box::new(|_| panic!("external screenshot completion panicked")),
-            ),
-            ContextDispatch::Scheduled
-        );
-        assert_eq!(fatals.load(Ordering::Relaxed), 1);
-        assert_eq!(
-            port.audit_resources(ContextResourceAuditId::new(1).expect("audit")),
-            ContextDispatch::Rejected(ContextPortFailure::Shutdown)
-        );
     }
 
     #[test]
@@ -3171,22 +2607,9 @@ mod tests {
             }))
             .expect("port");
         let invocation = semantic_invocation(FrameId::MAIN);
-        #[cfg(target_os = "macos")]
-        let correlation = invocation.correlation();
+
         let dispatch = port.invoke_semantic(invocation);
-        #[cfg(target_os = "macos")]
-        {
-            assert_eq!(dispatch, ContextDispatch::Scheduled);
-            let events = events.lock().expect("events");
-            assert!(matches!(
-                events.as_slice(),
-                [ContextNativeEvent::SemanticRuntimeSettled(settlement)]
-                    if settlement.correlation() == &correlation
-                        && settlement.outcome()
-                            == &Err(SemanticRuntimePortFailure::Shutdown)
-            ));
-        }
-        #[cfg(not(target_os = "macos"))]
+
         {
             assert_eq!(dispatch, ContextDispatch::Unsupported);
             assert!(events.lock().expect("events").is_empty());

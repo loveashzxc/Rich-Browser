@@ -41,60 +41,11 @@ impl ReplaySafety {
             ..Self::default()
         }
     }
-    #[cfg(target_os = "macos")]
-    pub(super) fn observe(&self, target: &str, action: wry::AppleNavigationAction) {
-        if action.target_is_main_frame == Some(true) {
-            if self.owned_bootstrap
-                && target == "about:blank"
-                && !self.seen_get.get()
-                && !self.unsafe_history.get()
-                && !self.bootstrap_seen.replace(true)
-            {
-                return;
-            }
-            self.seen_get.set(self.seen_get.get() || action.is_get);
-            self.unsafe_history
-                .set(self.unsafe_history.get() || !action.is_get);
-            self.pending_non_get.set(Some(!action.is_get));
-        }
-    }
-    #[cfg(target_os = "macos")]
-    pub(super) fn commit(&self) {
-        if let Some(non_get) = self.pending_non_get.take() {
-            self.current_non_get.set(non_get);
-        }
-    }
-    #[cfg(target_os = "macos")]
-    pub(super) fn abandon(&self) {
-        self.pending_non_get.set(None);
-    }
-    #[cfg(target_os = "macos")]
-    pub(super) fn current_reloadable(&self) -> bool {
-        self.seen_get.get() && !self.current_non_get.get()
-    }
-    #[cfg(target_os = "macos")]
-    fn replayable(&self) -> bool {
-        self.seen_get.get() && !self.unsafe_history.get()
-    }
+
     pub(super) fn taint(&self) {
         self.unsafe_history.set(true);
     }
 }
-
-#[cfg(target_os = "macos")]
-pub(super) struct DiscardedState {
-    partition: zephium_core::ports::engine::Partition,
-    url: String,
-    state: crate::platform::imp::SessionState,
-    // Shown over the tab while this history reloads; dropped first when the
-    // snapshot budget is spent, never at the cost of the history itself.
-    snapshot: Option<crate::platform::imp::PageSnapshot>,
-}
-
-#[cfg(target_os = "macos")]
-const MAX_NATIVE_RESTORE_BYTES: usize = 16 * 1024 * 1024;
-#[cfg(target_os = "macos")]
-const MAX_RESTORE_SNAPSHOT_BYTES: usize = 24 * 1024 * 1024;
 
 pub(super) type FinalDiscardDone = Box<dyn FnOnce(&mut EngineHost, bool) + Send>;
 
@@ -173,49 +124,6 @@ pub(super) struct SuspendAttempt {
     cycle: u64,
 }
 
-#[cfg(target_os = "macos")]
-pub(super) struct FinalDiscard {
-    id: ItemId,
-    probe: DiscardProbeId,
-    permit: EventPermit,
-    navigation: NavigationEpochTracker,
-    epoch: NavigationEpoch,
-    url: String,
-    revision: u64,
-    deadline: std::time::Instant,
-    // Native playback seen before the renderer report; only a report that
-    // explains it as muted may still admit the discard.
-    native_playback: std::cell::Cell<bool>,
-    snapshot: std::cell::RefCell<Option<crate::platform::imp::PageSnapshot>>,
-    done: std::cell::RefCell<Option<FinalDiscardDone>>,
-    timer: std::cell::RefCell<Option<crate::platform::imp::ContentPolicyTimeout>>,
-}
-
-#[cfg(target_os = "macos")]
-impl FinalDiscard {
-    fn finish(self: &std::rc::Rc<Self>, host: &mut EngineHost, allowed: bool) {
-        let Some(done) = self.done.borrow_mut().take() else {
-            return;
-        };
-        self.timer.borrow_mut().take();
-        let allowed =
-            allowed && host.final_discard_matches(self) && host.prepare_native_discard_state(self);
-        done(host, allowed);
-        // Only physical close promotes this state. Cancellation can win in
-        // the outer engine gate after these checks and before retirement.
-        host.prepared_discard_states.remove(&self.id);
-        if let Some(view) = host.views.get_mut(&self.id) {
-            if view
-                .final_discard
-                .as_ref()
-                .is_some_and(|current| std::rc::Rc::ptr_eq(current, self))
-            {
-                view.final_discard = None;
-            }
-        }
-    }
-}
-
 #[cfg(target_os = "windows")]
 const MAX_CONCURRENT_SUSPENDS: usize = 8;
 /// How long a page whose suspension was refused runs before it is asked once
@@ -230,19 +138,6 @@ static SUSPEND_RETRY_GENERATION: AtomicU64 = AtomicU64::new(0);
 pub(super) struct SuspendRetry {
     generation: u64,
     timer: Option<crate::platform::imp::ContentPolicyTimeout>,
-}
-
-#[cfg(target_os = "macos")]
-fn queue_final_discard(
-    state: std::rc::Rc<FinalDiscard>,
-    allowed: bool,
-    failure: std::sync::Arc<dyn Fn(&'static str) + Send + Sync>,
-) {
-    let id = state.id;
-    if !super::dispatch::with_discard_terminal(id, move |host| state.finish(host, allowed)) {
-        super::dispatch::seal_ingress();
-        failure("final discard terminal completion was not admitted");
-    }
 }
 
 #[cfg(any(target_os = "windows", test))]
@@ -279,12 +174,6 @@ struct RendererReport {
     // Any native playback is muted media the renderer fully accounted for.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     playback_explained: bool,
-}
-
-/// Native playback in such a document is muted, so a reload loses nothing.
-#[cfg(target_os = "macos")]
-fn renderer_report_explains_playback(result: &str) -> bool {
-    result == "1025"
 }
 
 fn discard_probe_identity_matches(
@@ -396,258 +285,10 @@ impl EngineHost {
                 state.finish(self, false);
             }
         }
-        #[cfg(target_os = "macos")]
-        {
-            let Some(view) = self.views.get(&id) else {
-                done(self, false);
-                return;
-            };
-            let Some((epoch, url)) = view.navigation.committed_snapshot() else {
-                done(self, false);
-                return;
-            };
-            if view.final_discard.is_some()
-                || !view.replay_safety.current_reloadable()
-                || !self.native_owned_state_allows_discard(id)
-            {
-                done(self, false);
-                return;
-            }
-            let state = std::rc::Rc::new(FinalDiscard {
-                id,
-                probe,
-                permit: view.event_permit.clone(),
-                navigation: view.navigation.clone(),
-                epoch,
-                url,
-                revision: self.discarded_state_revision,
-                deadline: std::time::Instant::now() + std::time::Duration::from_secs(2),
-                snapshot: std::cell::RefCell::new(None),
-                native_playback: std::cell::Cell::new(false),
-                done: std::cell::RefCell::new(Some(done)),
-                timer: std::cell::RefCell::new(None),
-            });
-            self.views.get_mut(&id).unwrap().final_discard = Some(state.clone());
-            let Some(mtm) = objc2_foundation::MainThreadMarker::new() else {
-                state.finish(self, false);
-                return;
-            };
-            let weak = dispatch2::MainThreadBound::new(std::rc::Rc::downgrade(&state), mtm);
-            let failure = self.native_terminal_failure.clone();
-            let Some(timer) = crate::platform::imp::schedule_content_policy_timeout(
-                std::time::Duration::from_secs(2),
-                move || {
-                    if let Some(mtm) = objc2_foundation::MainThreadMarker::new() {
-                        if let Some(state) = weak.get(mtm).upgrade() {
-                            queue_final_discard(state, false, failure);
-                        }
-                    }
-                },
-            ) else {
-                state.finish(self, false);
-                return;
-            };
-            *state.timer.borrow_mut() = Some(timer);
-            let completion = std::rc::Rc::downgrade(&state);
-            let activity_failure = self.native_terminal_failure.clone();
-            let started = self.views.get(&id).is_some_and(|view| {
-                crate::platform::imp::query_document_playback(view, move |playback| {
-                    let Some(completion) = completion.upgrade() else {
-                        return;
-                    };
-                    let Some(playing) = playback else {
-                        queue_final_discard(completion, false, activity_failure);
-                        return;
-                    };
-                    completion.native_playback.set(playing);
-                    let id = completion.id;
-                    let queued = completion.clone();
-                    if !super::dispatch::with_discard_terminal(id, move |host| {
-                        host.query_final_discard(queued)
-                    }) {
-                        super::dispatch::seal_ingress();
-                        activity_failure("final discard activity completion was not admitted");
-                    }
-                })
-            });
-            if !started {
-                state.finish(self, false);
-            }
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    fn query_final_discard(&mut self, state: std::rc::Rc<FinalDiscard>) {
-        if !self.final_discard_matches(&state) {
-            state.finish(self, false);
-            return;
-        }
-        let mtm = objc2_foundation::MainThreadMarker::new().unwrap();
-        let weak = dispatch2::MainThreadBound::new(std::rc::Rc::downgrade(&state), mtm);
-        let failure = self.native_terminal_failure.clone();
-        let started = self.views.get(&state.id).is_some_and(|view| {
-            view.evaluate_script_with_callback(DISCARD_SAFETY_QUERY_JS, move |result| {
-                if let Some(mtm) = objc2_foundation::MainThreadMarker::new() {
-                    if let Some(state) = weak.get(mtm).upgrade() {
-                        let allowed = renderer_report_allows_discard(&result)
-                            && (!state.native_playback.get()
-                                || renderer_report_explains_playback(&result));
-                        if !allowed {
-                            queue_final_discard(state, false, failure.clone());
-                            return;
-                        }
-                        let id = state.id;
-                        let capture_failure = failure.clone();
-                        if !super::dispatch::with_discard_terminal(id, move |host| {
-                            host.capture_final_snapshot(state, capture_failure)
-                        }) {
-                            super::dispatch::seal_ingress();
-                            failure("final discard snapshot was not admitted");
-                        }
-                    }
-                }
-            })
-            .is_ok()
-        });
-        if !started {
-            state.finish(self, false);
-        }
-    }
-
-    /// The last step before retirement: the page's last frame, taken while
-    /// it is still the exact checked document. No snapshot never blocks it.
-    #[cfg(target_os = "macos")]
-    fn capture_final_snapshot(
-        &mut self,
-        state: std::rc::Rc<FinalDiscard>,
-        failure: std::sync::Arc<dyn Fn(&'static str) + Send + Sync>,
-    ) {
-        if !self.final_discard_matches(&state) {
-            state.finish(self, false);
-            return;
-        }
-        let Some(view) = self.views.get(&state.id) else {
-            state.finish(self, false);
-            return;
-        };
-        let mtm = objc2_foundation::MainThreadMarker::new().unwrap();
-        let weak = dispatch2::MainThreadBound::new(std::rc::Rc::downgrade(&state), mtm);
-        let started = crate::platform::imp::PageSnapshot::capture(&view.view, move |snapshot| {
-            if let Some(mtm) = objc2_foundation::MainThreadMarker::new() {
-                if let Some(state) = weak.get(mtm).upgrade() {
-                    *state.snapshot.borrow_mut() = snapshot;
-                    queue_final_discard(state, true, failure);
-                }
-            }
-        });
-        if !started {
-            state.finish(self, true);
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    fn final_discard_matches(&self, state: &FinalDiscard) -> bool {
-        self.discarded_state_revision != u64::MAX
-            && self.discarded_state_revision == state.revision
-            && std::time::Instant::now() < state.deadline
-            && self.views.get(&state.id).is_some_and(|view| {
-                view.final_discard
-                    .as_ref()
-                    .is_some_and(|current| current.probe == state.probe)
-                    && discard_probe_identity_matches(
-                        &view.event_permit,
-                        &view.navigation,
-                        &state.permit,
-                        &state.navigation,
-                        state.epoch,
-                    )
-                    && view
-                        .navigation
-                        .matches_committed_snapshot(state.epoch, &state.url)
-                    && view.replay_safety.current_reloadable()
-            })
-            && self.native_owned_state_allows_discard(state.id)
-    }
-
-    /// Returns whether the discard may proceed. History that cannot be safely
-    /// replayed (an earlier POST, erased history, a non-web entry) is dropped
-    /// and the page later reloads its committed GET URL. History that is only
-    /// too large to keep is never dropped silently: the page stays resident.
-    #[cfg(target_os = "macos")]
-    fn prepare_native_discard_state(&mut self, proof: &FinalDiscard) -> bool {
-        let Some(partition) = self.partitions.get(&proof.id).copied() else {
-            return false;
-        };
-        let Some(view) = self.views.get(&proof.id) else {
-            return false;
-        };
-        if !view.replay_safety.replayable() {
-            return true;
-        }
-        let state = match crate::platform::imp::SessionState::capture(
-            &view.view,
-            &proof.url,
-            view.replay_safety.owned_bootstrap,
-            || self.final_discard_matches(proof),
-        ) {
-            Ok(state) => state,
-            Err(crate::platform::imp::SessionCaptureRefusal::Unreplayable) => {
-                return self.final_discard_matches(proof);
-            }
-            Err(_) => return false,
-        };
-        let bytes = self
-            .discarded_states
-            .values()
-            .chain(self.prepared_discard_states.values())
-            .map(|entry| entry.state.bytes())
-            .sum::<usize>();
-        if bytes
-            .checked_add(state.bytes())
-            .is_none_or(|total| total > MAX_NATIVE_RESTORE_BYTES)
-            || self.discarded_states.len() + self.prepared_discard_states.len()
-                >= zephium_core::session::MAX_SESSION_ITEMS
-        {
-            return false;
-        }
-        let snapshot_bytes = self
-            .discarded_states
-            .values()
-            .chain(self.prepared_discard_states.values())
-            .filter_map(|entry| entry.snapshot.as_ref())
-            .map(crate::platform::imp::PageSnapshot::bytes)
-            .sum::<usize>();
-        let snapshot = proof.snapshot.borrow_mut().take().filter(|snapshot| {
-            snapshot_bytes
-                .checked_add(snapshot.bytes())
-                .is_some_and(|total| total <= MAX_RESTORE_SNAPSHOT_BYTES)
-        });
-        self.prepared_discard_states.insert(
-            proof.id,
-            DiscardedState {
-                partition,
-                url: proof.url.clone(),
-                state,
-                snapshot,
-            },
-        );
-        true
     }
 
     pub(crate) fn close_for_discard(&mut self, id: ItemId) {
-        #[cfg(target_os = "macos")]
-        let prepared = self.prepared_discard_states.remove(&id);
-        #[cfg(target_os = "macos")]
-        let revision = self.discarded_state_revision;
         self.close(id);
-        #[cfg(target_os = "macos")]
-        if let Some(state) = prepared {
-            if self.discarded_state_revision == revision
-                && !self.erasure_tombstones.contains(&state.partition.profile())
-            {
-                self.discarded_states.insert(id, state);
-            }
-        }
     }
 
     pub(crate) fn forget_discarded_state(&mut self, profile: ProfileId, item: Option<ItemId>) {
@@ -665,62 +306,6 @@ impl EngineHost {
                 }
             }
         }
-        #[cfg(target_os = "macos")]
-        {
-            // A single-tab erasure belongs to a tab that is being closed; its
-            // own capture and promotion are synchronous with that close. Only
-            // profile-wide erasure must invalidate other in-flight captures.
-            if item.is_none() {
-                self.discarded_state_revision = self.discarded_state_revision.saturating_add(1);
-            }
-            let retain = |id: &ItemId, state: &mut DiscardedState| {
-                state.partition.profile() != profile || item.is_some_and(|item| item != *id)
-            };
-            self.discarded_states.retain(retain);
-            self.prepared_discard_states.retain(retain);
-            self.restore_snapshots.retain(|id, (partition, _, _)| {
-                partition.profile() != profile || item.is_some_and(|item| item != *id)
-            });
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    pub(super) fn restore_discarded_state(
-        &mut self,
-        id: ItemId,
-        partition: zephium_core::ports::engine::Partition,
-        url: &str,
-        view: &wry::WebView,
-        permit: &EventPermit,
-        navigation: &NavigationEpochTracker,
-    ) -> Option<bool> {
-        let saved = self.discarded_states.get(&id)?;
-        if saved.partition != partition || saved.url != url {
-            self.discarded_states.remove(&id);
-            return None;
-        }
-        let revision = self.discarded_state_revision;
-        let epoch = navigation.current()?;
-        let restored = saved.state.restore(view, url, || {
-            self.discarded_state_revision == revision
-                && revision != u64::MAX
-                && !self.erasure_tombstones.contains(&partition.profile())
-                && permit.active_token().is_some()
-                && navigation.is_current(epoch)
-        });
-        // A snapshot is used at most once. If WebKit declines it, the caller
-        // loads the committed URL instead of failing the tab repeatedly. The
-        // last frame is worth showing only over the same restored position.
-        let saved = self.discarded_states.remove(&id);
-        if restored {
-            if let Some(saved) = saved {
-                if let Some(snapshot) = saved.snapshot {
-                    self.restore_snapshots
-                        .insert(id, (partition, saved.url, snapshot));
-                }
-            }
-        }
-        restored.then_some(true)
     }
 
     #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
@@ -738,14 +323,7 @@ impl EngineHost {
         if self.erasure_tombstones.contains(&profile) || self.picker.is_some() {
             return false;
         }
-        #[cfg(target_os = "macos")]
-        if self
-            .downloads
-            .as_ref()
-            .is_some_and(|downloads| downloads.has_pending_decision(profile))
-        {
-            return false;
-        }
+
         #[cfg(target_os = "windows")]
         if self
             .downloads
@@ -754,22 +332,12 @@ impl EngineHost {
         {
             return false;
         }
-        #[cfg(target_os = "macos")]
-        if view.file_uploads.has_pending()
-            || self.page_permissions.has_pending_for(id)
-            || self
-                .page_permissions
-                .pending_presence()
-                .load(std::sync::atomic::Ordering::Acquire)
-            || !crate::platform::imp::native_discard_idle(&view.view)
-        {
-            return false;
-        }
+
         #[cfg(target_os = "windows")]
         if !self.hidden.contains(&id) {
             return false;
         }
-        #[cfg(not(target_os = "macos"))]
+
         let _ = view;
         true
     }
@@ -810,26 +378,6 @@ impl EngineHost {
             super::scripts::DISCARD_BOOTSTRAP_TOP_QUERY_JS
         } else {
             super::scripts::DISCARD_TOP_QUERY_JS
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    pub(crate) fn sample_page_memory(&self, ids: Vec<ItemId>) {
-        for id in ids {
-            let (Some(view), Some(partition)) = (self.views.get(&id), self.partitions.get(&id))
-            else {
-                continue;
-            };
-            if let Some(bytes) = crate::platform::imp::page_footprint(&view.view) {
-                view.event_permit.emit(
-                    &self.sink,
-                    EngineEvent::PageMemory {
-                        id,
-                        profile: partition.profile(),
-                        bytes,
-                    },
-                );
-            }
         }
     }
 
@@ -968,18 +516,7 @@ impl EngineHost {
             );
             return;
         }
-        #[cfg(target_os = "macos")]
-        if !view.replay_safety.current_reloadable() || !self.native_owned_state_allows_discard(id) {
-            view.event_permit.emit(
-                &self.sink,
-                EngineEvent::DiscardSafety {
-                    id,
-                    probe,
-                    can_discard: false,
-                },
-            );
-            return;
-        }
+
         let permit = view.event_permit.clone();
         let navigation = view.navigation.clone();
         let queued_permit = permit.clone();
@@ -1015,7 +552,7 @@ impl EngineHost {
                 safe: renderer_safe,
                 #[cfg(target_os = "macos")]
                 playback_explained: renderer_report_explains_playback(&result),
-                #[cfg(not(target_os = "macos"))]
+
                 playback_explained: false,
             };
             let completion_permit = queued_permit.clone();
@@ -1074,22 +611,7 @@ impl EngineHost {
         // capture state. Page JavaScript cannot spoof these cross-checks.
         let activity_permit = permit.clone();
         let activity_navigation = navigation.clone();
-        #[cfg(target_os = "macos")]
-        let started = crate::platform::imp::query_document_playback(view, move |playback| {
-            let native_allows =
-                playback.is_some_and(|playing| !playing || report.playback_explained);
-            with_discard_observation(id, move |host| {
-                host.finish_discard_probe(
-                    id,
-                    probe,
-                    &activity_permit,
-                    &activity_navigation,
-                    epoch,
-                    native_allows,
-                )
-            });
-        });
-        #[cfg(not(target_os = "macos"))]
+
         let started = crate::platform::imp::query_document_activity(view, move |native_allows| {
             with_discard_observation(id, move |host| {
                 host.finish_discard_probe(
@@ -1114,48 +636,6 @@ impl EngineHost {
                 },
             );
         }
-    }
-
-    #[cfg(target_os = "macos")]
-    fn defer_discard_probe(
-        &self,
-        id: ItemId,
-        probe: DiscardProbeId,
-        permit: EventPermit,
-        navigation: NavigationEpochTracker,
-        epoch: NavigationEpoch,
-    ) {
-        let Some(view) = self.views.get(&id) else {
-            return;
-        };
-        if !discard_probe_identity_matches(
-            &view.event_permit,
-            &view.navigation,
-            &permit,
-            &navigation,
-            epoch,
-        ) {
-            return;
-        }
-        let timer = crate::platform::imp::schedule_presentation_timeout(
-            std::time::Duration::from_millis(200),
-            move || {
-                with_discard_observation(id, move |host| {
-                    if host.views.get(&id).is_some_and(|view| {
-                        discard_probe_identity_matches(
-                            &view.event_permit,
-                            &view.navigation,
-                            &permit,
-                            &navigation,
-                            epoch,
-                        )
-                    }) {
-                        host.probe_discard_safety(id, probe);
-                    }
-                });
-            },
-        );
-        *view.discard_settle_timer.borrow_mut() = timer;
     }
 
     #[cfg(target_os = "windows")]
@@ -1326,41 +806,11 @@ impl EngineHost {
             self.desired_dormant = next;
             self.pump_suspends();
         }
-        #[cfg(target_os = "macos")]
-        {
-            let next: std::collections::HashSet<ItemId> = ids.into_iter().collect();
-            let woken: Vec<ItemId> = self.dormant.difference(&next).copied().collect();
-            self.dormant = next;
-            self.apply_background_suspension();
-            for id in woken {
-                self.refresh_missed_styles(id);
-            }
-        }
+
         #[cfg(not(target_os = "windows"))]
         let _ = request;
         #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         let _ = ids;
-    }
-
-    #[cfg(target_os = "macos")]
-    pub(super) fn apply_background_suspension(&self) {
-        let votes: Vec<_> = self
-            .views
-            .iter()
-            .map(|(id, view)| {
-                (
-                    view,
-                    crate::platform::imp::background_preferences_key(&view.view),
-                    self.dormant.contains(id),
-                )
-            })
-            .collect();
-        let groups = crate::background_groups::suspension_groups(
-            votes.iter().map(|(_, key, suspend)| (*key, *suspend)),
-        );
-        for (view, key, _) in votes {
-            crate::platform::imp::set_background_suspension(&view.view, groups[&key]);
-        }
     }
 
     #[cfg(target_os = "windows")]
@@ -1768,98 +1218,6 @@ mod tests {
         assert!(
             page_memory_shares(&[(u64::MAX, vec![1]), (u64::MAX, vec![1])], &[(a, 1)])
                 .contains(&(a, u64::MAX))
-        );
-    }
-
-    #[cfg(target_os = "macos")]
-    fn action(get: bool, main: Option<bool>) -> wry::AppleNavigationAction {
-        wry::AppleNavigationAction {
-            navigation_type: wry::AppleNavigationType::Other,
-            is_get: get,
-            target_is_main_frame: main,
-            source: None,
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn get_redirect_cannot_make_prior_post_history_replayable() {
-        let replay = ReplaySafety::new(false, true);
-        replay.observe("https://example.com/form", action(true, Some(true)));
-        assert!(replay.replayable());
-        replay.observe("https://example.com/result", action(false, Some(true)));
-        replay.observe("https://example.com/confirmation", action(true, Some(true)));
-        assert!(
-            !replay.replayable(),
-            "a GET redirect cannot erase a POST/unknown native request from this history"
-        );
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn a_post_result_page_is_never_reloaded_but_a_later_get_page_is() {
-        let replay = ReplaySafety::new(false, true);
-        replay.observe("https://example.com/login", action(true, Some(true)));
-        replay.commit();
-        replay.observe("https://example.com/session", action(false, Some(true)));
-        replay.commit();
-        assert!(
-            !replay.current_reloadable(),
-            "a GET of a POST result's URL would not reproduce the page"
-        );
-        replay.observe("https://example.com/next", action(true, Some(true)));
-        replay.abandon();
-        assert!(
-            !replay.current_reloadable(),
-            "a failed GET attempt leaves the POST result on screen"
-        );
-        replay.observe("https://example.com/inbox", action(true, Some(true)));
-        replay.commit();
-        assert!(replay.current_reloadable());
-        assert!(
-            !replay.replayable(),
-            "the earlier POST still forbids replaying the native history"
-        );
-        replay.observe("https://example.com/frame", action(false, Some(false)));
-        assert!(
-            replay.current_reloadable(),
-            "child-frame posts do not count"
-        );
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn only_owned_initial_blank_is_exempt_from_unknown_method() {
-        let replay = ReplaySafety::new(true, true);
-        replay.observe("about:blank", action(false, Some(true)));
-        replay.observe("https://example.com/", action(true, Some(true)));
-        assert!(replay.replayable());
-        replay.observe("about:blank", action(false, Some(true)));
-        assert!(!replay.replayable());
-        let unowned = ReplaySafety::new(false, false);
-        unowned.observe("about:blank", action(false, Some(true)));
-        unowned.observe("https://example.com/", action(true, Some(true)));
-        assert!(!unowned.replayable());
-        let missed_bootstrap = ReplaySafety::new(true, true);
-        missed_bootstrap.observe("https://example.com/", action(true, Some(true)));
-        missed_bootstrap.observe("about:blank", action(false, Some(true)));
-        assert!(
-            !missed_bootstrap.replayable(),
-            "a missed initial callback cannot exempt a later user navigation"
-        );
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn clearing_data_keeps_existing_native_history_nonrestorable() {
-        let replay = ReplaySafety::new(false, true);
-        replay.observe("https://example.com/", action(true, Some(true)));
-        replay.taint();
-        replay.observe("https://example.com/after-clear", action(true, Some(true)));
-        assert!(!replay.replayable());
-        assert!(
-            !ReplaySafety::new(false, true).replayable(),
-            "a new generation still needs authoritative native GET evidence"
         );
     }
 

@@ -365,10 +365,6 @@ fn names(
         let stream = Stream(stream);
         let mut result = Vec::new();
         loop {
-            #[cfg(target_os = "macos")]
-            unsafe {
-                *libc::__error() = 0;
-            }
             #[cfg(target_os = "linux")]
             unsafe {
                 *libc::__errno_location() = 0;

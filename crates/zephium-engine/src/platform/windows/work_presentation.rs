@@ -557,53 +557,7 @@ impl WorkHumanPresentation {
         self.presented = true;
         self.current()
     }
-    #[cfg(all(
-        target_os = "macos",
-        feature = "agentic-browser-qa",
-        feature = "native-agentic-semantic-probe"
-    ))]
-    pub(crate) fn qualify_geometry_invalidation(&self) -> bool {
-        if !self.current() {
-            return false;
-        }
-        let mut bounds = RECT::default();
-        // SAFETY: exact owned parent and initialized rectangle, on the UI thread.
-        if unsafe {
-            windows::Win32::UI::WindowsAndMessaging::GetWindowRect(self.parent, &mut bounds)
-        }
-        .is_err()
-        {
-            return false;
-        }
-        // SAFETY: this excluded qualifier changes only its own host by one pixel and restores its exact original geometry.
-        let resized = unsafe {
-            SetWindowPos(
-                self.parent,
-                None,
-                bounds.left,
-                bounds.top,
-                bounds.right - bounds.left + 1,
-                bounds.bottom - bounds.top,
-                SWP_NOACTIVATE,
-            )
-            .is_ok()
-        };
-        let refused_resize = resized && !self.current();
-        // SAFETY: restores the captured exact owned parent geometry before returning.
-        let restored = unsafe {
-            SetWindowPos(
-                self.parent,
-                None,
-                bounds.left,
-                bounds.top,
-                bounds.right - bounds.left,
-                bounds.bottom - bounds.top,
-                SWP_NOACTIVATE,
-            )
-            .is_ok()
-        };
-        refused_resize && restored && self.current()
-    }
+
     pub(crate) fn current(&self) -> bool {
         let mut bounds = RECT::default();
         // SAFETY: initialized output and exact handles on their owning thread.

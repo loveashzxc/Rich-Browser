@@ -16,9 +16,7 @@ const MAX_WAKES: u8 = 104;
 // its existing rendering owner briefly; this duration never proves a save.
 const PASSIVE_SETTLEMENT: Duration = Duration::from_secs(3);
 const RETIREMENT_MARGIN: Duration = Duration::from_millis(100);
-#[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-#[path = "work_action_save_window_probe.rs"]
-mod save_window_probe;
+
 pub(super) struct WorkAction {
     task: Option<WorkActionTask>,
     lease: WorkBrowserExecutionLease,
@@ -346,16 +344,7 @@ impl EngineHost {
                 document_current,
                 expired,
             });
-            #[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-            if !action.cancelled {
-                save_window_probe::passive_lifetime_stop(
-                    current,
-                    drain,
-                    expired,
-                    action.terminal.is_some(),
-                    action.settlement_until.is_some(),
-                );
-            }
+
             resource.cancel_action();
         } else if !current && drain && !posting {
             let action = resource.action.as_mut().unwrap();
@@ -375,28 +364,7 @@ impl EngineHost {
         if action.wake.as_ref().is_some_and(ObservationWake::drained) {
             action.wake = None;
         }
-        #[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-        if !action.cancelled
-            && !action.authority_revoked
-            && action.dispatched
-            && action.terminal.is_none()
-        {
-            if action
-                .presentation
-                .as_mut()
-                .is_some_and(|presentation| presentation.poll() == PresentationState::Ready)
-            {
-                if let Some(semantic) = resource.view.as_ref().and_then(|view| view.semantic()) {
-                    semantic.poll_prepared_fill();
-                }
-            } else {
-                action.cancelled = true;
-                guard.fail();
-                if let Some(semantic) = resource.view.as_ref().and_then(|view| view.semantic()) {
-                    semantic.cancel();
-                }
-            }
-        }
+
         let frame_drained = {
             #[cfg(target_os = "windows")]
             {
@@ -431,14 +399,7 @@ impl EngineHost {
                         return;
                     };
                     action.dispatched = true;
-                    #[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-                    if crate::platform::form_qualification::selection().is_some() {
-                        resource.form_actions.dispatch(
-                            native.attempt(),
-                            native.kind(),
-                            native.commits(),
-                        );
-                    }
+
                     // The runtime rechecks this fence on its next page pull.
                     // After that handoff, cancellation owns an uncertain effect.
                     let queued = guard.clone();
@@ -534,30 +495,7 @@ impl EngineHost {
         } else {
             terminal_ready
         };
-        #[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-        let terminal_ready = {
-            if let Some(window) = &action.diagnostic_save_window {
-                let now = Instant::now();
-                let presentation_current = !action.cancelled
-                    && now < action.deadline
-                    && action.presentation.as_mut().is_some_and(|presentation| {
-                        presentation.poll() == PresentationState::Ready
-                    });
-                if !presentation_current && !action.cancelled {
-                    action.cancelled = true;
-                    guard.fail();
-                }
-                if window.retains(now, presentation_current) {
-                    false
-                } else {
-                    window.finish(now, presentation_current);
-                    action.diagnostic_save_window = None;
-                    terminal_ready
-                }
-            } else {
-                terminal_ready
-            }
-        };
+
         if action.cancelled || terminal_ready {
             let preserve = !action.cancelled
                 && terminal_ready
@@ -639,21 +577,7 @@ impl EngineHost {
             guard.fail();
             return;
         }
-        #[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-        if crate::platform::form_qualification::selection().is_some() {
-            let witness = resource
-                .view
-                .as_ref()
-                .and_then(|view| view.semantic())
-                .and_then(|semantic| semantic.take_form_receipt(action.attempt));
-            resource.form_actions.settle(
-                action.attempt,
-                !action.cancelled
-                    && !action.authority_revoked
-                    && terminal.qualification_failure().is_none(),
-                witness,
-            );
-        }
+
         let completed_at = Instant::now();
         let settlement_eligible = resource
             .view
@@ -664,19 +588,7 @@ impl EngineHost {
             action.settlement_until =
                 WorkAction::settlement_deadline(completed_at, action.deadline);
         }
-        #[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-        {
-            save_window_probe::passive_lifetime_start(
-                settlement_eligible,
-                action.settlement_until.is_some(),
-                action.cancelled,
-            );
-            action.diagnostic_save_window = save_window_probe::SaveWindow::start(
-                terminal.qualification_failure(),
-                completed_at,
-                action.deadline,
-            );
-        }
+
         action.terminal = Some(terminal);
         self.progress_work_action(guard);
     }

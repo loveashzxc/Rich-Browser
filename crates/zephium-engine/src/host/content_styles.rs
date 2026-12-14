@@ -385,8 +385,7 @@ impl EngineHost {
     pub(super) fn refresh_missed_styles(&mut self, id: ItemId) {
         #[cfg(target_os = "windows")]
         let suspending = self.suspending.contains(&id);
-        #[cfg(target_os = "macos")]
-        let suspending = false;
+
         if !self.dormant.contains(&id) && !suspending && self.styles_missed.remove(&id) {
             self.refresh_document_styles(id);
         }
@@ -403,11 +402,7 @@ impl EngineHost {
             self.styles_missed.insert(id);
             return;
         }
-        #[cfg(target_os = "macos")]
-        if self.dormant.contains(&id) {
-            self.styles_missed.insert(id);
-            return;
-        }
+
         let Some(profile) = self.partitions.get(&id).map(|p| p.profile()) else {
             return;
         };

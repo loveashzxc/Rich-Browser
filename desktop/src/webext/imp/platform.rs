@@ -1,42 +1,6 @@
 use std::path::Path;
 use zephium_webext::prepare;
 
-/// Added to every package: `nativeMessaging` for the browser's own bridges,
-/// and `activeTab`, which grants nothing until the user clicks the
-/// extension, so "on click" site access works for every extension, as it
-/// does in Chrome.
-#[cfg(target_os = "macos")]
-const ADDED_PERMISSIONS: &[&str] = &["nativeMessaging", "activeTab"];
-
-/// Extensions' own console errors are for whoever is building the browser;
-/// in a release they would cost a message to the browser each and help no one.
-#[cfg(target_os = "macos")]
-const DIAGNOSTICS: bool = cfg!(any(debug_assertions, feature = "webext-qa"));
-
-#[cfg(target_os = "macos")]
-pub(super) fn compat_revision(_access: &super::Access) -> String {
-    // FNV-1a over the layer and the Chrome identity it presents; changing
-    // either rebuilds every package from its original.
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in zephium_webext_macos::compat::SCRIPT
-        .bytes()
-        .chain(zephium_webext::store::CHROME_VERSION.bytes())
-        .chain(ADDED_PERMISSIONS.concat().bytes())
-        .chain([u8::from(DIAGNOSTICS)])
-    {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    format!("{hash:016x}")[..12].to_owned()
-}
-
-#[cfg(target_os = "macos")]
-fn compat_layer() -> prepare::CompatLayer {
-    prepare::CompatLayer::new(zephium_webext_macos::compat::SCRIPT)
-        .with_permissions(ADDED_PERMISSIONS)
-        .with_diagnostics(DIAGNOSTICS)
-}
-
 #[cfg(target_os = "windows")]
 pub(super) fn compat_revision(access: &super::Access) -> String {
     zephium_webext::windows::access_revision(match access {
@@ -50,11 +14,6 @@ pub(super) fn prepare_package(
     dir: &Path,
     access: &super::Access,
 ) -> Result<prepare::PrepareReport, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let _ = access;
-        prepare::prepare(dir, &compat_layer()).map_err(|error| error.to_string())
-    }
     #[cfg(target_os = "windows")]
     {
         let sites = match access {

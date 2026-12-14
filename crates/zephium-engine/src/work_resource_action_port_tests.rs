@@ -197,10 +197,6 @@ pub(crate) fn request(
 }
 
 impl WorkActionTask {
-    #[cfg(target_os = "macos")]
-    pub(crate) fn native_for_test() -> SemanticActionNativeRequest {
-        Self::retained_for_test().into_parts().0
-    }
     pub(crate) fn retained_for_test() -> WorkBrowserActionRequest {
         let (mut rows, _, guard) = setup();
         let lease = leased(&mut rows, &guard);

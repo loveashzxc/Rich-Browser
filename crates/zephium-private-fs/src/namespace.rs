@@ -509,14 +509,7 @@ impl SealedPrivateDirectory {
             ));
         };
         let same_parent = source_parent.identity == destination_parent.core.identity;
-        #[cfg(target_os = "macos")]
-        if !same_parent {
-            drop(operation);
-            return Err(PrivateFsTransitionError::recoverable(
-                PrivateFsError::PrimitiveUnavailable,
-                self,
-            ));
-        }
+
         if same_parent && source_parent.child_name.as_str() == destination.as_str() {
             drop(operation);
             return Err(PrivateFsTransitionError::recoverable(
@@ -539,8 +532,6 @@ impl SealedPrivateDirectory {
             };
         }
 
-        #[cfg(target_os = "macos")]
-        let writable_root = true;
         #[cfg(target_os = "linux")]
         let writable_root = !same_parent;
         #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -3986,8 +3977,7 @@ mod tests {
                 .unwrap();
             #[cfg(target_os = "linux")]
             let destination_parent = &destination_directory;
-            #[cfg(target_os = "macos")]
-            let destination_parent = &container;
+
             let source = container
                 .create_new_private_child(&PrivateComponent::new("source").unwrap())
                 .unwrap()
@@ -4034,8 +4024,7 @@ mod tests {
             .unwrap();
         #[cfg(target_os = "linux")]
         let destination_parent = &destination_directory;
-        #[cfg(target_os = "macos")]
-        let destination_parent = &container;
+
         let source = container
             .create_new_private_child(&PrivateComponent::new("source").unwrap())
             .unwrap()
@@ -4081,8 +4070,7 @@ mod tests {
                 .unwrap();
             #[cfg(target_os = "linux")]
             let destination_parent = &destination_directory;
-            #[cfg(target_os = "macos")]
-            let destination_parent = &container;
+
             let source = container
                 .create_new_private_child(&PrivateComponent::new("source").unwrap())
                 .unwrap()

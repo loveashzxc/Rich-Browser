@@ -2,62 +2,6 @@
 //! host object, timer, or page-callable native capability.
 const MAX_RESULT_BYTES: usize = 256 * 1024;
 
-#[cfg(target_os = "macos")]
-pub(crate) fn evaluate(
-    view: &wry::WebView,
-    expression: &str,
-    done: impl FnOnce(Option<String>) + Send + 'static,
-) -> bool {
-    use objc2::runtime::AnyObject;
-    use objc2::{msg_send, ClassType};
-    use objc2_foundation::{MainThreadMarker, NSError, NSString};
-    use objc2_web_kit::WKContentWorld;
-    use std::cell::RefCell;
-    use wry::WebViewExtMacOS;
-    let Some(mtm) = MainThreadMarker::new() else {
-        return false;
-    };
-    let pending = RefCell::new(Some(done));
-    let callback = block2::RcBlock::new(move |value: *mut AnyObject, error: *mut NSError| {
-        let Some(done) = pending.borrow_mut().take() else {
-            return;
-        };
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let text = if value.is_null() || !error.is_null() {
-                None
-            } else {
-                // SAFETY: WebKit owns this callback-scoped object. A class
-                // check precedes the cast; size is bounded before copying.
-                unsafe {
-                    let string: bool = msg_send![value, isKindOfClass: NSString::class()];
-                    if string {
-                        let value = &*value.cast::<NSString>();
-                        (value.length() <= MAX_RESULT_BYTES)
-                            .then(|| value.to_string())
-                            .filter(|value| value.len() <= MAX_RESULT_BYTES)
-                    } else {
-                        None
-                    }
-                }
-            };
-            done(text);
-        }));
-    });
-    let page = view.webview();
-    // SAFETY: fixed host-selected evaluation in the existing page world;
-    // WebKit retains the completion until the promise settles or navigation.
-    unsafe {
-        page.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(
-            &NSString::from_str(&format!("return await ({expression});")),
-            None,
-            None,
-            &WKContentWorld::pageWorld(mtm),
-            Some(&callback),
-        );
-    }
-    true
-}
-
 #[cfg(target_os = "windows")]
 mod windows {
     use super::MAX_RESULT_BYTES;

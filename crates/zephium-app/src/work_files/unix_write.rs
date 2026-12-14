@@ -184,18 +184,6 @@ impl PendingWrite {
                 )
             }
         } else {
-            #[cfg(target_os = "macos")]
-            {
-                unsafe {
-                    libc::renameatx_np(
-                        directory,
-                        self.temporary.as_ptr(),
-                        directory,
-                        self.destination.as_ptr(),
-                        libc::RENAME_EXCL,
-                    )
-                }
-            }
             #[cfg(target_os = "linux")]
             {
                 unsafe {

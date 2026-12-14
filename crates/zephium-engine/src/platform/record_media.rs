@@ -275,39 +275,6 @@ mod size_tests {
     }
 }
 
-#[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-#[derive(Debug)]
-pub(crate) enum ProbeStage {
-    PublicAssetQueued,
-    PublicAssetDenied,
-    PublicAssetExpired,
-    PublicAssetBytes,
-    PublicAssetUnavailable,
-    PublicAssetVerified,
-    PublicAssetUnverified,
-    PublicAssetRasterRejected,
-    OwnerNotReady,
-    InvalidPlanCount,
-    SourceNotCurrent,
-    AdmissionRefused,
-    PresentationRefused,
-    Admitted,
-    Dispatched,
-    CurrentLost,
-    Fetched,
-    Crop,
-    Unavailable,
-    TransportUnknown,
-    CropPermissionMissing,
-}
-#[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-#[allow(clippy::print_stderr)]
-pub(crate) fn probe_stage(stage: ProbeStage) {
-    if crate::platform::macos::media_diagnostics_enabled() {
-        eprintln!("record-media-stage: {stage:?} content=redacted");
-    }
-}
-
 /// Engine-private attempt operands; model/protocol callers cannot mint retry state.
 #[derive(Clone, Copy)]
 pub(crate) struct MediaFetchAttempt {

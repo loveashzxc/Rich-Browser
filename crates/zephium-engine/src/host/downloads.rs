@@ -2,9 +2,7 @@
 //! the Store owns durable metadata; bounded workers own blocking filesystem IO.
 
 mod lifecycle;
-#[cfg(target_os = "macos")]
-#[path = "downloads/platform_macos.rs"]
-mod platform;
+
 #[cfg(target_os = "windows")]
 #[path = "downloads/platform_windows.rs"]
 mod platform;
@@ -18,8 +16,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
-#[cfg(target_os = "macos")]
-use std::rc::Weak;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -29,8 +26,6 @@ use zephium_core::ids::{DownloadId, ProfileId};
 use zephium_core::permissions::PageOrigin;
 use zephium_core::ports::{engine::Partition, store::Store};
 
-#[cfg(target_os = "macos")]
-use super::download_files::verify_file;
 use super::download_files::Destination;
 use super::permits::EventPermit;
 use crate::navigation_epoch::{NavigationActivity, NavigationEpochTracker};
@@ -305,30 +300,12 @@ impl Downloads {
                 .any(|call| call.partition.profile() == profile)
         })
     }
-    /// Admitted macOS transfers keep their WKDownload without the page; only
-    /// an unanswered destination decision still depends on it.
-    #[cfg(target_os = "macos")]
-    pub(in crate::host) fn has_pending_decision(&self, profile: ProfileId) -> bool {
-        self.active.try_borrow().map_or(true, |active| {
-            active
-                .values()
-                .any(|transfer| transfer.partition.profile() == profile && !transfer.authorized)
-        }) || self.calls.try_borrow().map_or(true, |calls| {
-            calls
-                .values()
-                .any(|call| call.partition.profile() == profile)
-        })
-    }
+
     fn changed(&self, profile: ProfileId) {
         (self.notify)(profile);
         if let Some(watch) = &*self.watch.borrow() {
             watch(profile);
         }
-    }
-
-    #[cfg(target_os = "macos")]
-    pub(crate) fn set_watch(&self, watch: Watch) {
-        *self.watch.borrow_mut() = Some(watch);
     }
 
     pub(crate) fn new(store: SharedStore, notify: Notify) -> Rc<Self> {
@@ -605,13 +582,7 @@ impl Downloads {
         // On macOS the stop that ends a pause the person asked for reports
         // itself as a cancellation, before or after the data to continue
         // arrives; the pause settles it, not this.
-        #[cfg(target_os = "macos")]
-        if self.active.borrow().get(&id).is_some_and(|transfer| {
-            transfer.user_pausing
-                || (transfer.record.state == DownloadState::Paused && transfer.resume.is_some())
-        }) {
-            return;
-        }
+
         let transition = self.active.borrow().get(&id).and_then(|transfer| {
             native_terminal_transition(transfer.record.state, transfer.cancelling, false)
         });
@@ -787,8 +758,6 @@ impl Downloads {
             {
                 cancel.push((*id, DownloadError::Unavailable));
             } else if transfer.record.state == DownloadState::Paused {
-                #[cfg(target_os = "macos")]
-                let source_available = unsafe { transfer.native.webView() }.is_some();
                 #[cfg(target_os = "windows")]
                 let source_available = true;
                 if transfer
@@ -910,8 +879,6 @@ impl Downloads {
     }
 
     fn message(self: &Rc<Self>, message: Message) {
-        #[cfg(target_os = "macos")]
-        let native_notice = matches!(message, Message::Cancelled(_));
         #[cfg(target_os = "windows")]
         let native_notice = matches!(message, Message::RuntimeExited(_));
         if !native_notice {

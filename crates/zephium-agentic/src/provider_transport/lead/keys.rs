@@ -8,10 +8,6 @@ use zephium_core::work::model::{WorkModelError, WorkModelProvider};
 
 use super::{LeadCredential, LeadSecret, LeadSecretFuture};
 
-/// Shared with the development OpenAI credential and every older loader.
-#[cfg(target_os = "macos")]
-const ACCOUNT: &str = "development";
-
 /// The Keychain service holding `provider`'s key, if it takes one.
 pub fn service(provider: WorkModelProvider) -> Option<&'static str> {
     Some(match provider {
@@ -175,100 +171,6 @@ impl LeadCredential for KeychainCredential {
 
     fn rejected(&self) {
         forget(self.0);
-    }
-}
-
-#[cfg(target_os = "macos")]
-mod platform {
-    use security_framework::item::{ItemClass, ItemSearchOptions};
-    use security_framework::os::macos::keychain::SecKeychain;
-    use security_framework::os::macos::passwords::find_generic_password;
-    use security_framework_sys::base::errSecItemNotFound;
-    use zeroize::Zeroizing;
-
-    use super::{LeadKeyError, LeadSecret, ACCOUNT};
-
-    fn login() -> Result<SecKeychain, LeadKeyError> {
-        let path = dirs::home_dir()
-            .ok_or(LeadKeyError::Inaccessible)?
-            .join("Library/Keychains/login.keychain-db");
-        SecKeychain::open(path).map_err(|_| LeadKeyError::Inaccessible)
-    }
-
-    fn search(service: &str, keychain: &SecKeychain) -> ItemSearchOptions {
-        let mut options = ItemSearchOptions::new();
-        options
-            .class(ItemClass::generic_password())
-            .keychains(std::slice::from_ref(keychain))
-            .service(service)
-            .account(ACCOUNT);
-        options
-    }
-
-    fn turn() -> Result<zephium_credentials::Turn, LeadKeyError> {
-        crate::provider_transport::keychain_turn().map_err(|_| LeadKeyError::AwaitingApproval)
-    }
-
-    pub(super) fn read(service: &str) -> Result<LeadSecret, LeadKeyError> {
-        let _turn = turn()?;
-        match read_once(service) {
-            Err(LeadKeyError::Inaccessible) => {
-                std::thread::sleep(std::time::Duration::from_millis(40));
-                read_once(service)
-            }
-            read => read,
-        }
-    }
-
-    fn read_once(service: &str) -> Result<LeadSecret, LeadKeyError> {
-        let keychain = login()?;
-        let (password, _item) = find_generic_password(Some(&[keychain]), service, ACCOUNT)
-            .map_err(|error| {
-                if error.code() == errSecItemNotFound {
-                    LeadKeyError::Missing
-                } else {
-                    LeadKeyError::Inaccessible
-                }
-            })?;
-        let bytes = Zeroizing::new(password.as_ref().to_vec());
-        let text = std::str::from_utf8(&bytes).map_err(|_| LeadKeyError::Invalid)?;
-        LeadSecret::new(text.to_owned()).map_err(|_| LeadKeyError::Invalid)
-    }
-
-    pub(super) fn write(service: &str, secret: &LeadSecret) -> Result<(), LeadKeyError> {
-        let _turn = turn()?;
-        let keychain = login()?;
-        // Replace by delete + add: updating in place would first read the
-        // old secret, which prompts when another binary created the item.
-        let _ = search(service, &keychain).delete();
-        keychain
-            .add_generic_password(service, ACCOUNT, secret.expose().as_bytes())
-            .or_else(|_| {
-                keychain.set_generic_password(service, ACCOUNT, secret.expose().as_bytes())
-            })
-            .map_err(|_| LeadKeyError::Inaccessible)
-    }
-
-    pub(super) fn delete(service: &str) -> Result<(), LeadKeyError> {
-        let _turn = turn()?;
-        let keychain = login()?;
-        match search(service, &keychain).delete() {
-            Ok(()) => Ok(()),
-            Err(error) if error.code() == errSecItemNotFound => Ok(()),
-            Err(_) => Err(LeadKeyError::Inaccessible),
-        }
-    }
-
-    pub(super) fn present(service: &str) -> Result<bool, LeadKeyError> {
-        let _turn = turn()?;
-        let keychain = login()?;
-        let mut options = search(service, &keychain);
-        options.load_attributes(true);
-        match options.search() {
-            Ok(items) => Ok(!items.is_empty()),
-            Err(error) if error.code() == errSecItemNotFound => Ok(false),
-            Err(_) => Err(LeadKeyError::Inaccessible),
-        }
     }
 }
 

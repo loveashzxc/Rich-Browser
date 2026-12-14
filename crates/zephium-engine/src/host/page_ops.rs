@@ -26,11 +26,6 @@ fn report_find_refusal(
     }
 }
 
-#[cfg(target_os = "macos")]
-fn saveable_source(read: Option<(String, bool)>) -> Option<String> {
-    read.and_then(|(html, truncated)| (!truncated).then_some(html))
-}
-
 impl EngineHost {
     pub(crate) fn zoom(&mut self, id: ItemId, scale: f64, request: ZoomRequestId) {
         let Some((permit, applied_scale, succeeded)) = self.views.get_mut(&id).map(|view| {
@@ -168,22 +163,7 @@ impl EngineHost {
         let Some(view) = self.views.get(&id) else {
             return;
         };
-        #[cfg(target_os = "macos")]
-        {
-            // The source is read beside the archive, which takes longer; the
-            // panel offers it if it has arrived by then.
-            let source = std::sync::Arc::new(std::sync::Mutex::new(None));
-            let slot = source.clone();
-            self.read_html(id, move |read| {
-                if let Ok(mut slot) = slot.lock() {
-                    *slot = saveable_source(read);
-                }
-            });
-            let page = crate::platform::imp::native_webview(view);
-            if !crate::platform::macos::page_save::save_page(page, source) {
-                eprintln!("engine: Save As is unavailable here");
-            }
-        }
+
         #[cfg(target_os = "windows")]
         if let Err(error) = {
             use wry::WebViewExtWindows;
@@ -213,55 +193,6 @@ impl EngineHost {
         let _ = view;
     }
 
-    /// Run-owned agent pages are never in `views`, so they never get the
-    /// panel.
-    #[cfg(target_os = "macos")]
-    pub(crate) fn autofill_password(&self, id: ItemId) {
-        let Some(view) = self.views.get(&id) else {
-            return;
-        };
-        // A password filled into a page that is not encrypted crosses the
-        // network readable: the person is asked first. The page judged is the
-        // one on screen, which a provisional load has not replaced yet; one
-        // that can't be read counts as unencrypted.
-        let Some((epoch, resident)) = view.navigation.resident_document_snapshot() else {
-            return;
-        };
-        view.insecure_autofill.set(None);
-        if resident_unencrypted(&resident) {
-            view.insecure_autofill.set(Some(epoch));
-            view.event_permit
-                .emit(&self.sink, EngineEvent::InsecureAutofillRequested { id });
-            return;
-        }
-        let page = crate::platform::imp::native_webview(view);
-        if !crate::platform::macos::autofill::show_passwords(&page) {
-            eprintln!("engine: AutoFill has no focused field here");
-        }
-    }
-
-    /// The person chose to fill a page that is not encrypted. Answering the
-    /// card took the keyboard; the page gets it back, with the field it had.
-    #[cfg(target_os = "macos")]
-    pub(crate) fn autofill_insecure_password(&self, id: ItemId) {
-        let Some(view) = self.views.get(&id) else {
-            return;
-        };
-        // Only the document the warning was shown for: by now the tab may
-        // have moved on to another page that was never asked about.
-        let asked = view.insecure_autofill.take();
-        if !fills_the_page_asked_about(asked, &view.navigation) {
-            return;
-        }
-        let page = crate::platform::imp::native_webview(view);
-        if let Some(window) = page.window() {
-            window.makeFirstResponder(Some(&page));
-        }
-        if !crate::platform::macos::autofill::show_passwords(&page) {
-            eprintln!("engine: AutoFill has no focused field here");
-        }
-    }
-
     /// One step of finding text in `id`. Results travel the view's own event
     /// permit, so a result from a view since replaced is never delivered.
     pub(crate) fn find(&mut self, id: ItemId, request: Option<FindRequest>) {
@@ -283,11 +214,7 @@ impl EngineHost {
                 );
             })
         };
-        #[cfg(target_os = "macos")]
-        let native = {
-            use wry::WebViewExtMacOS;
-            view.view.webview()
-        };
+
         #[cfg(target_os = "windows")]
         let native = {
             use wry::WebViewExtWindows;
@@ -343,16 +270,6 @@ mod tests {
             );
             super::report_find_refusal(false, None, |_, _, _| panic!("closing find has no result"));
         }
-    }
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn truncated_html_is_not_offered_for_saving() {
-        assert_eq!(super::saveable_source(Some(("prefix".into(), true))), None);
-        assert_eq!(super::saveable_source(None), None);
-        assert_eq!(
-            super::saveable_source(Some(("complete".into(), false))),
-            Some("complete".into())
-        );
     }
 
     use super::*;

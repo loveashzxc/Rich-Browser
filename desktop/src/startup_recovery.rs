@@ -355,11 +355,7 @@ fn open(path: &Path, directory: bool, writable: bool) -> io::Result<File> {
     }
     let mut options = OpenOptions::new();
     options.read(true).write(writable);
-    #[cfg(target_os = "macos")]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
+
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;

@@ -1,20 +1,7 @@
 //! Typed operations over a brokered copy. The ordinary shell gate is independent.
 pub(crate) mod git_index;
 pub(crate) mod github;
-#[cfg(target_os = "macos")]
-pub(crate) mod guard;
-#[cfg(target_os = "macos")]
-mod guard_git;
-#[cfg(target_os = "macos")]
-mod guard_github;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "macos")]
-mod macos_github;
-#[cfg(target_os = "macos")]
-mod macos_python;
-#[cfg(target_os = "macos")]
-mod macos_spawn;
+
 pub(crate) mod python;
 mod review;
 mod snapshot;
@@ -127,7 +114,6 @@ where
     review::run(grant, root, changes, operation, cancelled).await
 }
 
-#[cfg(not(target_os = "macos"))]
 fn prepare_baseline_checked(
     snapshot: &Snapshot,
     changes: &[ApprovedChange],
@@ -159,26 +145,12 @@ fn prepare_baseline_checked(
 /// Native recovery was qualified independently of command-child custody.
 /// Sharing the measured OS/architecture check must not share command authority.
 pub(crate) fn native_recovery_qualified() -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        macos::qualified()
-    }
-    #[cfg(not(target_os = "macos"))]
     {
         false
     }
 }
 
 pub(crate) fn ensure_available() -> Result<(), Failure> {
-    #[cfg(target_os = "macos")]
-    if macos::qualified() {
-        if guard::git_installed() {
-            return Ok(());
-        }
-        // Preserve the typed implementation, but do not advertise a host-owned
-        // timer as surviving host death. Reopen only after guard qualification.
-        return Err(Failure::CustodyUnavailable);
-    }
     // Native Windows token/ACL/network/alias qualification is a separate gate.
     Err(Failure::Unavailable)
 }
@@ -273,7 +245,6 @@ impl GitOperation {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
 async fn execute<C, CF>(
     snapshot: &Snapshot,
     operation: GitOperation,
@@ -283,10 +254,6 @@ where
     C: Fn() -> CF,
     CF: Future<Output = bool>,
 {
-    #[cfg(target_os = "macos")]
-    {
-        macos::git(snapshot, operation, cancelled).await
-    }
     #[cfg(windows)]
     {
         windows::git(snapshot, operation, cancelled).await

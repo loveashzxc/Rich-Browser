@@ -152,8 +152,6 @@ fn valid_request(request: &str) -> bool {
             }
         })
 }
-#[cfg(target_os = "macos")]
-const PRIVACY_PANE: &str = "x-apple.systempreferences:com.apple.preference.security?";
 
 fn fault_of(fault: zephium_voice::Fault) -> VoiceFaultV1 {
     use zephium_voice::Fault;
@@ -856,21 +854,7 @@ pub(crate) fn voice_open_privacy(caller: WebviewWindow, kind: VoicePrivacyV1) ->
     if !authorize(&caller, CallerPolicy::Main, "voice_open_privacy") {
         return false;
     }
-    #[cfg(target_os = "macos")]
-    {
-        use objc2_app_kit::NSWorkspace;
-        use objc2_foundation::{NSString, NSURL};
-        let address = match kind {
-            VoicePrivacyV1::Microphone => PRIVACY_PANE.to_owned() + "Privacy_Microphone",
-            VoicePrivacyV1::Recognition => PRIVACY_PANE.to_owned() + "Privacy_SpeechRecognition",
-            VoicePrivacyV1::Dictation => {
-                "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Dictation"
-                    .to_owned()
-            }
-        };
-        let url = NSURL::URLWithString(&NSString::from_str(&address));
-        url.is_some_and(|url| NSWorkspace::sharedWorkspace().openURL(&url))
-    }
+
     #[cfg(target_os = "windows")]
     {
         use windows::Win32::UI::Shell::ShellExecuteW;

@@ -5,7 +5,7 @@ mod pack;
 #[cfg(test)]
 mod tests;
 use super::{Failure, Output, ReadOperation};
-#[cfg(not(target_os = "macos"))]
+
 use super::{GitOperation, Snapshot};
 use crate::work_files::{
     git_metadata::{GitMetadata, GitMetadataBytes, GitMetadataPath},
@@ -434,27 +434,7 @@ where
         move |control| async move {
             let captured = capture(&grant, &root, &paths, control.cancelled.clone())?;
             control.check().map_err(Error::from)?;
-            #[cfg(target_os = "macos")]
-            {
-                let after = captured
-                    .after
-                    .iter()
-                    .filter_map(|(path, bytes)| {
-                        bytes.as_ref().map(|bytes| (path.clone(), bytes.clone()))
-                    })
-                    .collect();
-                control.native();
-                let output = super::guard::git(&captured.before, &after, operation, &|| async {
-                    control.cancelled.load(Ordering::Acquire)
-                })
-                .await
-                .map_err(Error::from)?;
-                control.filesystem();
-                captured.unchanged(&control.cancelled)?;
-                control.check().map_err(Error::from)?;
-                Ok(output)
-            }
-            #[cfg(not(target_os = "macos"))]
+
             {
                 let mut captured = captured;
                 let snapshot =

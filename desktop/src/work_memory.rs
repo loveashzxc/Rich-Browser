@@ -21,29 +21,6 @@ pub(crate) async fn work_release_memory(caller: WebviewWindow, idle: bool) -> bo
     }
 }
 
-#[cfg(target_os = "macos")]
-fn release(window: &WebviewWindow) -> bool {
-    use objc2_foundation::{NSDate, NSSet};
-    use objc2_web_kit::{WKWebView, WKWebsiteDataTypeMemoryCache};
-    window
-        .with_webview(|webview| {
-            // SAFETY: Tauri supplies a live WKWebView for the duration of this
-            // main-thread callback.
-            let webkit: &WKWebView = unsafe { &*webview.inner().cast() };
-            let store = unsafe { webkit.configuration().websiteDataStore() };
-            let types = NSSet::from_slice(&[unsafe { WKWebsiteDataTypeMemoryCache }]);
-            let done = block2::RcBlock::new(|| {});
-            unsafe {
-                store.removeDataOfTypes_modifiedSince_completionHandler(
-                    &types,
-                    &NSDate::distantPast(),
-                    &done,
-                );
-            }
-        })
-        .is_ok()
-}
-
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn release(_window: &WebviewWindow) -> bool {
     false

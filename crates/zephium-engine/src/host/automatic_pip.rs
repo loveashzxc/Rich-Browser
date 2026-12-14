@@ -81,24 +81,7 @@ impl EngineHost {
         if !current() {
             return;
         }
-        #[cfg(target_os = "macos")]
-        {
-            // WebKit reports the view out of fullscreen before its document
-            // hears of it, and the page declines while it is still fullscreen.
-            let permit = view.event_permit.clone();
-            crate::platform::imp::after_document_fullscreen(&view.view, move || {
-                let _ = super::dispatch::try_with(move |host| {
-                    if current()
-                        && host
-                            .views
-                            .get(&id)
-                            .is_some_and(|view| view.event_permit.same_generation(&permit))
-                    {
-                        host.automatic_pip(id, true);
-                    }
-                });
-            });
-        }
+
         #[cfg(target_os = "windows")]
         {
             let _ = view;

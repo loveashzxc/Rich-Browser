@@ -8,8 +8,7 @@ mod agent_cookie_preflight;
 mod agent_navigation;
 #[cfg(any(test, all(target_os = "windows", feature = "agentic-browser")))]
 mod agent_screenshot_buffer;
-#[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-pub(crate) mod form_qualification;
+
 #[cfg(all(
     feature = "agentic-browser",
     any(target_os = "macos", target_os = "windows", test)
@@ -39,11 +38,6 @@ pub(crate) mod cosmetic_pull;
     any(target_os = "macos", target_os = "windows", test)
 ))]
 pub(crate) mod work_document_navigation;
-
-#[cfg(target_os = "macos")]
-pub mod macos;
-#[cfg(target_os = "macos")]
-pub use macos as imp;
 
 #[cfg(target_os = "windows")]
 pub mod windows;

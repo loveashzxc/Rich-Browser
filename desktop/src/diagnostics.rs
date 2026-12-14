@@ -67,11 +67,6 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 #[cfg(unix)]
 fn libc_nofollow() -> i32 {
-    #[cfg(target_os = "macos")]
-    {
-        libc::O_NOFOLLOW
-    }
-    #[cfg(not(target_os = "macos"))]
     {
         0
     }
@@ -82,16 +77,7 @@ pub(crate) fn reveal() -> bool {
     let Some(dir) = LOG_DIR.get() else {
         return false;
     };
-    #[cfg(target_os = "macos")]
-    {
-        use objc2_app_kit::NSWorkspace;
-        use objc2_foundation::{NSString, NSURL};
-        let Some(path) = dir.to_str() else {
-            return false;
-        };
-        let url = NSURL::fileURLWithPath(&NSString::from_str(path));
-        NSWorkspace::sharedWorkspace().openURL(&url)
-    }
+
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::ffi::OsStrExt;

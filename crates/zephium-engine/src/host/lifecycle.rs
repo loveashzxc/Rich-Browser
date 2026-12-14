@@ -233,29 +233,11 @@ impl EngineHost {
     }
 
     pub(crate) fn close(&mut self, id: ItemId) {
-        #[cfg(target_os = "macos")]
-        {
-            self.discarded_states.remove(&id);
-            self.prepared_discard_states.remove(&id);
-            self.restore_snapshots.remove(&id);
-        }
-        #[cfg(target_os = "macos")]
-        self.webext.close_page(id);
-        #[cfg(target_os = "macos")]
-        self.revoke_page_permission_requests_for_close(id);
         let profile = self
             .partitions
             .get(&id)
             .map(|partition| partition.profile());
-        #[cfg(target_os = "macos")]
-        if let Some(profile) = profile {
-            if !self.unbind_extension_browser_surface_view(profile, id) {
-                self.native_resource_accounting_failed = true;
-                (self.native_terminal_failure)(
-                    "macOS extension browser surface could not unbind a retiring view",
-                );
-            }
-        }
+
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         self.forget_fullscreen(id);
         let removed = self.views.remove(&id);
@@ -272,11 +254,7 @@ impl EngineHost {
             self.suspend_uncertain.remove(&id);
             self.styles_missed.remove(&id);
         }
-        #[cfg(target_os = "macos")]
-        {
-            self.dormant.remove(&id);
-            self.styles_missed.remove(&id);
-        }
+
         for stage in self.stages.values() {
             stage.remove_view(id);
         }
@@ -301,18 +279,7 @@ impl EngineHost {
                 self.retain_windows_cleanup_debt(profile, debt);
             }
         }
-        #[cfg(target_os = "macos")]
-        match removed {
-            Some(view)
-                if crate::platform::macos::fullscreen::in_transition(
-                    &crate::platform::imp::native_webview(&view.view),
-                ) =>
-            {
-                self.retire_fullscreen_view(view)
-            }
-            Some(view) => self.release_closed_view(profile, view),
-            None => {}
-        }
+
         #[cfg(all(unix, not(target_os = "macos")))]
         drop(removed);
         if let Some(profile) = profile {
@@ -326,14 +293,7 @@ impl EngineHost {
             done(false);
             return;
         }
-        #[cfg(target_os = "macos")]
-        let done = if let Some(downloads) = &self.downloads {
-            let (native_done, download_done) = join_download_shutdown(done);
-            downloads.quiesce(None, download_done);
-            native_done
-        } else {
-            done
-        };
+
         self.shutdown_completion = Some(done);
         self.shutdown_common();
         self.finish_content_policy_shutdown_if_quiescent();
@@ -444,12 +404,6 @@ impl EngineHost {
     }
 
     fn shutdown_common(&mut self) {
-        #[cfg(target_os = "macos")]
-        {
-            self.webext.cancel_auth_flows();
-            self.discarded_states.clear();
-            self.prepared_discard_states.clear();
-        }
         #[cfg(target_os = "windows")]
         self.shutdown_windows_extensions();
         #[cfg(all(
@@ -482,11 +436,7 @@ impl EngineHost {
         }
         // Shutdown cannot wait for WebKit to animate a fullscreen page home,
         // and ends every web process itself.
-        #[cfg(target_os = "macos")]
-        {
-            self.fullscreen_retiring.clear();
-            self.closing.clear();
-        }
+
         self.spare = None;
         self.begin_content_policy_shutdown();
         self.navigation_snapshots.clear();
@@ -495,27 +445,17 @@ impl EngineHost {
         // Release native composition roots as part of the shutdown barrier.
         // Popups are separate native windows and macOS' parent view retains
         // subviews, so clearing only the Rust map is not sufficient.
-        #[cfg(target_os = "macos")]
-        for stage in self.stages.values() {
-            stage.set_drop_indicator(None);
-            stage.removeFromSuperview();
-        }
-        #[cfg(not(target_os = "macos"))]
+
         for stage in self.stages.values() {
             stage.set_drop_indicator(None);
         }
         self.stages.clear();
-        #[cfg(target_os = "macos")]
-        self.macos_ephemeral_data_stores.clear();
-        #[cfg(target_os = "macos")]
-        self.scriptlets.end_private();
-        #[cfg(all(target_os = "macos", feature = "agentic-browser"))]
-        self.anonymous_work_stores.clear();
+
         #[cfg(all(target_os = "windows", feature = "agentic-browser"))]
         self.anonymous_work_environments.clear();
         #[cfg(all(target_os = "windows", feature = "agentic-browser"))]
         self.work_site_stores.clear();
-        #[cfg(not(target_os = "macos"))]
+
         self.web_contexts.clear();
         #[cfg(all(unix, not(target_os = "macos")))]
         {

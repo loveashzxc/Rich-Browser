@@ -154,11 +154,7 @@ fn core_request_from_components(
         WryRequestKind::CameraAndMicrophone => PagePermissionRequestKind::CameraAndMicrophone,
         _ => return None,
     };
-    #[cfg(target_os = "macos")]
-    let blocked_by_system = kind
-        == PagePermissionRequestKind::Single(PagePermissionKind::Geolocation)
-        && crate::platform::imp::location_blocked_by_system();
-    #[cfg(not(target_os = "macos"))]
+
     let blocked_by_system = false;
     Some(PagePermissionRequest {
         id,

@@ -1,10 +1,6 @@
 //! Main-window placement and debounced persistence. Auxiliary windows never
 //! install this owner; private Browse sessions share the same native frame.
 
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "macos")]
-use macos as native;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]

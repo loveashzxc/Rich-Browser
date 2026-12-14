@@ -19,26 +19,7 @@ impl EngineHost {
             return;
         };
         counter.1.store(false, std::sync::atomic::Ordering::Relaxed);
-        #[cfg(target_os = "macos")]
-        {
-            use wry::WebViewExtMacOS;
-            for (id, view) in &self.views {
-                if self
-                    .partitions
-                    .get(id)
-                    .is_some_and(|p| p.profile() == profile)
-                {
-                    view.collect_content_block_counter(reset);
-                }
-            }
-            if let Some(spare) = self
-                .spare
-                .as_ref()
-                .filter(|s| s.partition.profile() == profile)
-            {
-                spare.view.collect_content_block_counter(reset);
-            }
-        }
+
         if reset {
             counter.0.store(0, std::sync::atomic::Ordering::Relaxed);
         }

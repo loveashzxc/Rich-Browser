@@ -34,15 +34,6 @@ pub(crate) fn arch_name(arch: &str) -> &str {
     }
 }
 
-#[cfg(target_os = "macos")]
-pub(crate) fn os_name() -> String {
-    let version = objc2_foundation::NSProcessInfo::processInfo().operatingSystemVersion();
-    format!(
-        "macOS {}.{}.{}",
-        version.majorVersion, version.minorVersion, version.patchVersion
-    )
-}
-
 #[cfg(target_os = "windows")]
 pub(crate) fn os_name() -> String {
     use crate::default_browser::windows::read_machine_string;

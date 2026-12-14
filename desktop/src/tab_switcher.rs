@@ -37,14 +37,6 @@ fn keyboard_decision(control: bool, elapsed: Duration, repeated: bool, revealed:
 }
 
 pub(crate) fn control_down() -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        #[link(name = "CoreGraphics", kind = "framework")]
-        unsafe extern "C" {
-            fn CGEventSourceFlagsState(state: i32) -> u64;
-        }
-        unsafe { CGEventSourceFlagsState(1) & (1 << 18) != 0 }
-    }
     #[cfg(target_os = "windows")]
     {
         unsafe {

@@ -107,11 +107,6 @@ impl Keymap {
         self.window_table.clone()
     }
 
-    #[cfg(target_os = "macos")]
-    pub(crate) fn key_table(&self) -> Arc<RwLock<Vec<(Accelerator, &'static str)>>> {
-        self.key_table.clone()
-    }
-
     fn refresh_tables(&self) {
         if let Some(apply) = self.engine.get() {
             apply(self.engine_table());
@@ -130,31 +125,6 @@ impl Keymap {
             }
             *write(&self.window_table) = table;
         }
-        #[cfg(target_os = "macos")]
-        {
-            *write(&self.key_table) = self
-                .resolved()
-                .iter()
-                .filter(|_| !recording)
-                .filter(|command| {
-                    // Tab cycling also has a menu item, but the menu only sees
-                    // the key after the focused page has, and a page keystroke
-                    // hides the pointer until the mouse moves.
-                    command.group == Group::Keys
-                        || matches!(command.id, "tab.recent.next" | "tab.recent.previous")
-                })
-                .filter(|command| self.offers(command.id))
-                .filter_map(|command| {
-                    let accelerator = command.accelerator.as_deref()?;
-                    Some((Accelerator::parse(accelerator, Platform::Mac)?, command.id))
-                })
-                .collect();
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    pub(crate) fn work_pane_shown(&self) -> bool {
-        self.work_pane_shown.load(Ordering::Acquire)
     }
 
     fn feature_on(&self, feature: &str) -> bool {
@@ -204,24 +174,7 @@ impl Keymap {
     /// be waiting on this caller; hand the rebuild over instead. It reads the
     /// state when it runs, so out-of-order changes settle on the latest one.
     #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
-    pub(crate) fn rebuild_menu_bar(&self, app: &tauri::AppHandle) {
-        #[cfg(target_os = "macos")]
-        {
-            let handle = app.clone();
-            let queued = app.run_on_main_thread(move || {
-                let Some(keymap) = handle.try_state::<Keymap>() else {
-                    return;
-                };
-                if install_menu_bar(&handle, &keymap.overrides(), keymap.work_pane_shown()).is_err()
-                {
-                    write_diagnostic(format_args!("menu: menu bar was not rebuilt"));
-                }
-            });
-            if queued.is_err() {
-                write_diagnostic(format_args!("menu: menu bar was not rebuilt"));
-            }
-        }
-    }
+    pub(crate) fn rebuild_menu_bar(&self, app: &tauri::AppHandle) {}
 
     fn update(&self, app: &tauri::AppHandle, change: impl FnOnce(&mut HashMap<String, String>)) {
         // Saved under the lock, so two quick changes are stored in the order
@@ -242,10 +195,7 @@ impl Keymap {
             ));
         }
         self.refresh_tables();
-        #[cfg(target_os = "macos")]
-        if install_menu_bar(app, &self.overrides(), self.work_pane_shown()).is_err() {
-            write_diagnostic(format_args!("keymap: menu bar was not rebuilt"));
-        }
+
         emit_to_privileged(
             app,
             MAIN_LABEL,
@@ -564,20 +514,13 @@ mod tests {
             .engine_table()
             .iter()
             .any(|s| s.id.starts_with("work.pane.")));
-        #[cfg(target_os = "macos")]
-        assert!(!read(&keymap.key_table)
-            .iter()
-            .any(|(_, id)| id.starts_with("work.pane.")));
+
         keymap.follow_preference("work.enabled", "true");
         assert!(keymap.offers("work.pane.close"));
         assert!(keymap
             .engine_table()
             .iter()
             .any(|s| s.id == "work.pane.close"));
-        #[cfg(target_os = "macos")]
-        assert!(read(&keymap.key_table)
-            .iter()
-            .any(|(_, id)| *id == "work.dictate"));
     }
 
     #[test]
@@ -587,9 +530,6 @@ mod tests {
         let keymap = Keymap::default();
         keymap.refresh_tables();
         for id in ["tab.recent.next", "tab.recent.previous"] {
-            #[cfg(target_os = "macos")]
-            assert!(read(&keymap.key_table).iter().any(|(_, held)| *held == id));
-            #[cfg(not(target_os = "macos"))]
             assert!(keymap.engine_table().iter().any(|s| s.id == id));
         }
     }

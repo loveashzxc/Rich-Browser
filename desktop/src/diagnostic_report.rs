@@ -259,11 +259,6 @@ fn describe_protection(status: &BlockerStatusView) -> String {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn engine() -> String {
-    crate::platform::imp::webkit_version().unwrap_or_else(|| "WebKit, version unavailable".into())
-}
-
 #[cfg(target_os = "windows")]
 fn engine() -> String {
     use zephium_core::webview2::WebView2Version;

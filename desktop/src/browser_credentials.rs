@@ -4,21 +4,11 @@
 //! only the privileged-chrome visibility boundary for browser-level passkey
 //! authorization and never enumerates credentials or relying parties.
 
-#[cfg(target_os = "macos")]
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use serde::{Deserialize, Serialize};
 use tauri::{Manager as _, WebviewWindow};
 use tauri_specta::Event;
 
 use crate::{authorize, shutdown_started, CallerPolicy};
-#[cfg(target_os = "macos")]
-use crate::{emit_to_privileged, MAIN_LABEL};
-
-#[cfg(target_os = "macos")]
-const EVENT_BROWSER_CREDENTIAL_CAPABILITY: &str = "zephium:browser-credential-capability";
-#[cfg(target_os = "macos")]
-static PASSKEY_AUTHORIZATION_REQUEST_PENDING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
 pub(crate) struct BrowserCredentialCapabilityChanged(BrowserCredentialCapabilityView);
@@ -42,52 +32,6 @@ pub(crate) struct BrowserCredentialCapabilityView {
     can_request_passkey_authorization: bool,
 }
 
-#[cfg(target_os = "macos")]
-fn capability_view() -> BrowserCredentialCapabilityView {
-    capability_view_from_state(zephium_engine::macos_passkey_authorization_state())
-}
-
-#[cfg(target_os = "macos")]
-fn capability_view_from_state(
-    state: zephium_engine::MacosPasskeyAuthorizationState,
-) -> BrowserCredentialCapabilityView {
-    let passkey_authorization = match state {
-        zephium_engine::MacosPasskeyAuthorizationState::Authorized => {
-            BrowserPasskeyAuthorizationView::Authorized
-        }
-        zephium_engine::MacosPasskeyAuthorizationState::Denied => {
-            BrowserPasskeyAuthorizationView::Denied
-        }
-        zephium_engine::MacosPasskeyAuthorizationState::NotDetermined => {
-            BrowserPasskeyAuthorizationView::NotDetermined
-        }
-        zephium_engine::MacosPasskeyAuthorizationState::EntitlementRequired => {
-            BrowserPasskeyAuthorizationView::EntitlementRequired
-        }
-        zephium_engine::MacosPasskeyAuthorizationState::Unknown => {
-            BrowserPasskeyAuthorizationView::Unknown
-        }
-        zephium_engine::MacosPasskeyAuthorizationState::Unavailable => {
-            BrowserPasskeyAuthorizationView::Unavailable
-        }
-    };
-    if !matches!(
-        passkey_authorization,
-        BrowserPasskeyAuthorizationView::NotDetermined
-    ) {
-        PASSKEY_AUTHORIZATION_REQUEST_PENDING.store(false, Ordering::Release);
-    }
-    BrowserCredentialCapabilityView {
-        system_password_autofill: true,
-        passkey_authorization,
-        can_request_passkey_authorization: matches!(
-            passkey_authorization,
-            BrowserPasskeyAuthorizationView::NotDetermined
-        ),
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
 const fn capability_view() -> BrowserCredentialCapabilityView {
     BrowserCredentialCapabilityView {
         system_password_autofill: false,
@@ -128,55 +72,8 @@ pub(crate) fn browser_passkey_authorization_request(caller: WebviewWindow) -> bo
         return false;
     }
 
-    #[cfg(not(target_os = "macos"))]
     {
         false
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        let current = capability_view();
-        if !current.can_request_passkey_authorization
-            || PASSKEY_AUTHORIZATION_REQUEST_PENDING
-                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-                .is_err()
-        {
-            return false;
-        }
-        let app = caller.app_handle().clone();
-        let callback_app = app.clone();
-        let scheduled = app.run_on_main_thread(move || {
-            let completion_app = callback_app.clone();
-            let result = zephium_engine::request_macos_passkey_authorization(move |state| {
-                PASSKEY_AUTHORIZATION_REQUEST_PENDING.store(false, Ordering::Release);
-                let view = capability_view_from_state(state);
-                emit_to_privileged(
-                    &completion_app,
-                    MAIN_LABEL,
-                    EVENT_BROWSER_CREDENTIAL_CAPABILITY,
-                    &view,
-                );
-            });
-            if result.is_err() {
-                PASSKEY_AUTHORIZATION_REQUEST_PENDING.store(false, Ordering::Release);
-                let view = BrowserCredentialCapabilityView {
-                    system_password_autofill: true,
-                    passkey_authorization: BrowserPasskeyAuthorizationView::Unavailable,
-                    can_request_passkey_authorization: false,
-                };
-                emit_to_privileged(
-                    &callback_app,
-                    MAIN_LABEL,
-                    EVENT_BROWSER_CREDENTIAL_CAPABILITY,
-                    &view,
-                );
-            }
-        });
-        if scheduled.is_err() {
-            PASSKEY_AUTHORIZATION_REQUEST_PENDING.store(false, Ordering::Release);
-            return false;
-        }
-        true
     }
 }
 

@@ -47,96 +47,6 @@ thread_local! {
 
 type HostTask = Box<dyn FnOnce(&mut EngineHost)>;
 
-#[cfg(target_os = "macos")]
-const EXTENSION_BROWSER_REQUEST_TERMINAL_CAPACITY: usize =
-    2 * zephium_core::extensions::MAX_PENDING_EXTENSION_BROWSER_REQUESTS;
-
-#[cfg(target_os = "macos")]
-type ExtensionBrowserRequestTerminalSlots =
-    ExactTerminalSlots<EXTENSION_BROWSER_REQUEST_TERMINAL_CAPACITY>;
-#[cfg(target_os = "macos")]
-const PAGE_PERMISSION_TERMINAL_CAPACITY: usize =
-    3 * super::page_permissions::MAX_PENDING_PAGE_PERMISSION_REQUESTS;
-#[cfg(target_os = "macos")]
-type PagePermissionTerminalSlots = ExactTerminalSlots<PAGE_PERMISSION_TERMINAL_CAPACITY>;
-
-/// Inline, noncoalescing terminal ring.
-///
-/// Native callbacks and their independently scheduled cancellation barriers
-/// can contribute at most two exact tasks per logical reservation. The ring
-/// never allocates, grows, replaces, or silently drops an accepted terminal.
-#[cfg(target_os = "macos")]
-struct ExactTerminalSlots<const CAPACITY: usize> {
-    slots: [Option<HostTask>; CAPACITY],
-    head: usize,
-    len: usize,
-    // The normal capacity is proven from the logical reservation ceiling. If
-    // that proof is ever violated, retain the first rejected owner-bearing
-    // closure in one fixed fail-stop slot instead of running its destructor.
-    overflow_quarantine: Option<HostTask>,
-    // Number of ring tasks that were already ahead of the quarantined task.
-    // Reentrant tasks appended after overflow do not increment this fence.
-    overflow_predecessors: usize,
-}
-
-#[cfg(target_os = "macos")]
-impl<const CAPACITY: usize> ExactTerminalSlots<CAPACITY> {
-    const EMPTY: Self = Self {
-        slots: [const { None }; CAPACITY],
-        head: 0,
-        len: 0,
-        overflow_quarantine: None,
-        overflow_predecessors: 0,
-    };
-
-    fn push_back(&mut self, task: HostTask) -> Result<(), HostTask> {
-        if self.len >= CAPACITY {
-            return Err(task);
-        }
-        let index = (self.head + self.len) % CAPACITY;
-        debug_assert!(self.slots[index].is_none());
-        self.slots[index] = Some(task);
-        self.len += 1;
-        Ok(())
-    }
-
-    fn pop_front(&mut self) -> Option<HostTask> {
-        if self.overflow_quarantine.is_some() && self.overflow_predecessors == 0 {
-            return self.overflow_quarantine.take();
-        }
-        if self.len == 0 {
-            debug_assert!(self.overflow_quarantine.is_none());
-            return None;
-        }
-        let index = self.head;
-        let task = self.slots[index].take();
-        self.head = (self.head + 1) % CAPACITY;
-        self.len -= 1;
-        if self.overflow_quarantine.is_some() {
-            debug_assert!(self.overflow_predecessors > 0);
-            self.overflow_predecessors = self.overflow_predecessors.saturating_sub(1);
-        }
-        debug_assert!(task.is_some());
-        task
-    }
-
-    fn quarantine_overflow(&mut self, task: HostTask) -> Result<(), HostTask> {
-        if self.overflow_quarantine.is_some() {
-            return Err(task);
-        }
-        self.overflow_predecessors = self.len;
-        self.overflow_quarantine = Some(task);
-        Ok(())
-    }
-}
-
-#[cfg(target_os = "macos")]
-impl<const CAPACITY: usize> Default for ExactTerminalSlots<CAPACITY> {
-    fn default() -> Self {
-        Self::EMPTY
-    }
-}
-
 struct HostInstallClaim(std::marker::PhantomData<std::rc::Rc<()>>);
 
 impl HostInstallClaim {
@@ -354,19 +264,13 @@ pub(crate) fn install(
     // WebView2 needs a user-data folder even for InPrivate controllers. It
     // must never be the privileged Tauri chrome's folder, and stale runtime
     // metadata must not accumulate across browser sessions.
-    #[cfg(not(target_os = "macos"))]
+
     let profiles_root = crate::erasure::canonical_owned_root(&data_root.join("profiles"))
         .map_err(|error| format!("cannot secure engine profile root: {error}"))?;
     #[cfg(not(target_os = "windows"))]
     let content_rule_cache = crate::erasure::canonical_owned_root(&data_root.join("content-rules"))
         .map_err(|error| format!("cannot secure content-rule cache: {error}"))?;
-    #[cfg(target_os = "macos")]
-    let scriptlet_root = crate::erasure::canonical_owned_root(&data_root.join("scriptlets"))
-        .map_err(|error| format!("cannot secure scriptlet packages: {error}"))?;
-    #[cfg(target_os = "macos")]
-    let private_scriptlet_root =
-        crate::erasure::canonical_owned_root(&data_root.join("private-scriptlets"))
-            .map_err(|error| format!("cannot secure private scriptlet packages: {error}"))?;
+
     #[cfg(target_os = "windows")]
     let private_runtime = zephium_core::webview2::RuntimeGeneration::prepare(
         &data_root.join("private-runtime"),
@@ -394,22 +298,7 @@ pub(crate) fn install(
             .clear();
         Ok::<(), String>(())
     })?;
-    #[cfg(target_os = "macos")]
-    PENDING_EXTENSION_BROWSER_REQUEST_TERMINALS.with(|pending| {
-        drop(pending.replace(ExtensionBrowserRequestTerminalSlots::EMPTY));
-    });
-    #[cfg(target_os = "macos")]
-    EXTENSION_BROWSER_REQUEST_TERMINAL_INVARIANT_FAILED.with(|failed| failed.set(false));
-    #[cfg(target_os = "macos")]
-    EXTENSION_BROWSER_REQUEST_TERMINAL_FAILURE_REPORTED.with(|reported| reported.set(false));
-    #[cfg(target_os = "macos")]
-    PENDING_PAGE_PERMISSION_TERMINALS.with(|pending| {
-        drop(pending.replace(PagePermissionTerminalSlots::EMPTY));
-    });
-    #[cfg(target_os = "macos")]
-    PAGE_PERMISSION_TERMINAL_INVARIANT_FAILED.with(|failed| failed.set(false));
-    #[cfg(target_os = "macos")]
-    PAGE_PERMISSION_TERMINAL_FAILURE_REPORTED.with(|reported| reported.set(false));
+
     #[cfg(not(target_os = "windows"))]
     PENDING_CONTENT_POLICY_TERMINALS.with(|pending| {
         drop(pending.replace(ContentPolicyTerminalSlots::EMPTY));
@@ -422,7 +311,7 @@ pub(crate) fn install(
         *host = Some(EngineHost {
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             parent: ParentHandle(parent),
-            #[cfg(not(target_os = "macos"))]
+
             profiles_root,
             #[cfg(not(target_os = "windows"))]
             content_rule_cache,
@@ -553,7 +442,7 @@ pub(crate) fn install(
             suspend_uncertain: std::collections::HashSet::new(),
             #[cfg(any(target_os = "windows", target_os = "macos"))]
             styles_missed: std::collections::HashSet::new(),
-            #[cfg(not(target_os = "macos"))]
+
             web_contexts: HashMap::new(),
             #[cfg(all(unix, not(target_os = "macos")))]
             linux_data_managers: HashMap::new(),
@@ -644,21 +533,6 @@ pub(super) fn try_open_native_tab(
     })
 }
 
-/// Synchronous: a key monitor must answer whether it consumed the event.
-#[cfg(target_os = "macos")]
-pub(crate) fn try_perform_extension_command(event: &objc2_app_kit::NSEvent) -> bool {
-    if HOST_SEALED.with(Cell::get) || HOST_INSTALLING.with(Cell::get) {
-        return false;
-    }
-    HOST.with(|slot| {
-        let Ok(slot) = slot.try_borrow() else {
-            return false;
-        };
-        slot.as_ref()
-            .is_some_and(|host| host.webext.perform_command(event))
-    })
-}
-
 #[cfg(target_os = "windows")]
 pub(super) fn try_open_windows_extension_tab(
     runtime: zephium_core::extensions::ExtensionRuntimeInstance,
@@ -698,22 +572,7 @@ pub(crate) fn make_unavailable_for_test() {
     HOST_INSTALLING.with(|installing| installing.set(false));
     HOST.with(|host| *host.borrow_mut() = None);
     PENDING.with(|pending| pending.borrow_mut().clear());
-    #[cfg(target_os = "macos")]
-    PENDING_EXTENSION_BROWSER_REQUEST_TERMINALS.with(|pending| {
-        drop(pending.replace(ExtensionBrowserRequestTerminalSlots::EMPTY));
-    });
-    #[cfg(target_os = "macos")]
-    EXTENSION_BROWSER_REQUEST_TERMINAL_INVARIANT_FAILED.with(|failed| failed.set(false));
-    #[cfg(target_os = "macos")]
-    EXTENSION_BROWSER_REQUEST_TERMINAL_FAILURE_REPORTED.with(|reported| reported.set(false));
-    #[cfg(target_os = "macos")]
-    PENDING_PAGE_PERMISSION_TERMINALS.with(|pending| {
-        drop(pending.replace(PagePermissionTerminalSlots::EMPTY));
-    });
-    #[cfg(target_os = "macos")]
-    PAGE_PERMISSION_TERMINAL_INVARIANT_FAILED.with(|failed| failed.set(false));
-    #[cfg(target_os = "macos")]
-    PAGE_PERMISSION_TERMINAL_FAILURE_REPORTED.with(|reported| reported.set(false));
+
     #[cfg(not(target_os = "windows"))]
     PENDING_CONTENT_POLICY_TERMINALS.with(|pending| {
         drop(pending.replace(ContentPolicyTerminalSlots::EMPTY));
@@ -814,181 +673,6 @@ pub(crate) fn agent_context_terminal_depth_for_audit() -> Option<usize> {
 ))]
 pub(crate) const fn agent_context_terminal_depth_for_audit() -> Option<usize> {
     Some(0)
-}
-
-/// Admit a Shell settlement or watchdog for an already-retained native
-/// browser-request or compatibility-broker completion. The fixed FIFO is
-/// sized from both global request ceilings, so WebKit re-entry cannot crowd
-/// it out with renderer work.
-#[cfg(target_os = "macos")]
-pub(crate) fn with_extension_browser_request_terminal<F>(f: F) -> bool
-where
-    F: FnOnce(&mut EngineHost) + 'static,
-{
-    let task: HostTask = Box::new(f);
-    enum Admission {
-        Accepted,
-        Quarantined,
-        Exhausted,
-    }
-    let admission = PENDING_EXTENSION_BROWSER_REQUEST_TERMINALS.with(|pending| {
-        let mut slots = pending.take();
-        let admission = match slots.push_back(task) {
-            Ok(()) => Admission::Accepted,
-            Err(task) => match slots.quarantine_overflow(task) {
-                Ok(()) => Admission::Quarantined,
-                Err(_task) => Admission::Exhausted,
-            },
-        };
-        pending.set(slots);
-        admission
-    });
-    match admission {
-        Admission::Accepted => drain_extension_browser_request_terminals(),
-        Admission::Quarantined | Admission::Exhausted => {
-            EXTENSION_BROWSER_REQUEST_TERMINAL_INVARIANT_FAILED.with(|failed| failed.set(true));
-            HOST_SEALED.with(|sealed| sealed.set(true));
-            let _ = drain_extension_browser_request_terminals();
-            false
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn drain_extension_browser_request_terminals() -> bool {
-    enum Drain {
-        Complete(bool),
-        Deferred,
-        Unavailable,
-    }
-    let drain = HOST.with(|cell| {
-        let Ok(mut slot) = cell.try_borrow_mut() else {
-            return Drain::Deferred;
-        };
-        let Some(host) = slot.as_mut() else {
-            return Drain::Unavailable;
-        };
-        Drain::Complete(drain_extension_browser_request_terminals_with_host(host))
-    });
-    match drain {
-        Drain::Complete(clean) => clean,
-        Drain::Deferred => true,
-        Drain::Unavailable => false,
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn drain_extension_browser_request_terminals_with_host(host: &mut EngineHost) -> bool {
-    loop {
-        let task = PENDING_EXTENSION_BROWSER_REQUEST_TERMINALS.with(|pending| {
-            let mut slots = pending.take();
-            let task = slots.pop_front();
-            pending.set(slots);
-            task
-        });
-        let Some(task) = task else {
-            break;
-        };
-        task(host);
-    }
-    if !EXTENSION_BROWSER_REQUEST_TERMINAL_INVARIANT_FAILED.with(Cell::get) {
-        return true;
-    }
-    let report = EXTENSION_BROWSER_REQUEST_TERMINAL_FAILURE_REPORTED
-        .with(|reported| !reported.replace(true));
-    if report {
-        (host.native_terminal_failure)(
-            "extension browser request terminals exceeded their proven exact capacity",
-        );
-    }
-    false
-}
-
-/// Admits Shell settlement, navigation revocation, and watchdog work for the
-/// fixed page-permission cohort. This channel is independent from extension
-/// delegates and ordinary renderer ingress: no unrelated callback can strand
-/// a retained WebKit permission completion.
-#[cfg(target_os = "macos")]
-pub(crate) fn with_page_permission_terminal<F>(f: F) -> bool
-where
-    F: FnOnce(&mut EngineHost) + 'static,
-{
-    let task: HostTask = Box::new(f);
-    enum Admission {
-        Accepted,
-        Quarantined,
-        Exhausted,
-    }
-    let admission = PENDING_PAGE_PERMISSION_TERMINALS.with(|pending| {
-        let mut slots = pending.take();
-        let admission = match slots.push_back(task) {
-            Ok(()) => Admission::Accepted,
-            Err(task) => match slots.quarantine_overflow(task) {
-                Ok(()) => Admission::Quarantined,
-                Err(_task) => Admission::Exhausted,
-            },
-        };
-        pending.set(slots);
-        admission
-    });
-    match admission {
-        Admission::Accepted => drain_page_permission_terminals(),
-        Admission::Quarantined | Admission::Exhausted => {
-            PAGE_PERMISSION_TERMINAL_INVARIANT_FAILED.with(|failed| failed.set(true));
-            HOST_SEALED.with(|sealed| sealed.set(true));
-            let _ = drain_page_permission_terminals();
-            false
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn drain_page_permission_terminals() -> bool {
-    enum Drain {
-        Complete(bool),
-        Deferred,
-        Unavailable,
-    }
-    let drain = HOST.with(|cell| {
-        let Ok(mut slot) = cell.try_borrow_mut() else {
-            return Drain::Deferred;
-        };
-        let Some(host) = slot.as_mut() else {
-            return Drain::Unavailable;
-        };
-        Drain::Complete(drain_page_permission_terminals_with_host(host))
-    });
-    match drain {
-        Drain::Complete(clean) => clean,
-        Drain::Deferred => true,
-        Drain::Unavailable => false,
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn drain_page_permission_terminals_with_host(host: &mut EngineHost) -> bool {
-    loop {
-        let task = PENDING_PAGE_PERMISSION_TERMINALS.with(|pending| {
-            let mut slots = pending.take();
-            let task = slots.pop_front();
-            pending.set(slots);
-            task
-        });
-        let Some(task) = task else {
-            break;
-        };
-        task(host);
-    }
-    if !PAGE_PERMISSION_TERMINAL_INVARIANT_FAILED.with(Cell::get) {
-        return true;
-    }
-    let report = PAGE_PERMISSION_TERMINAL_FAILURE_REPORTED.with(|reported| !reported.replace(true));
-    if report {
-        (host.native_terminal_failure)(
-            "page permission terminals exceeded their proven exact capacity",
-        );
-    }
-    false
 }
 
 pub(crate) fn try_with_close<F>(id: ItemId, f: F) -> bool
@@ -1213,19 +897,6 @@ pub(super) fn with_extension_lifecycle<F>(
     );
 }
 
-/// The profile's scriptlet context is in place, or its wait timed out.
-#[cfg(target_os = "macos")]
-pub(super) fn with_scriptlets_ready<F>(profile: ProfileId, f: F)
-where
-    F: FnOnce(&mut EngineHost) + 'static,
-{
-    let _ = with_priority(
-        HostTaskPriority::Lifecycle,
-        Some(HostTaskKey::Scriptlets(profile)),
-        f,
-    );
-}
-
 /// A view took, or failed to take, a replaced scriptlet program.
 #[cfg(target_os = "windows")]
 pub(super) fn with_scriptlets<F>(f: F)
@@ -1291,18 +962,6 @@ pub(super) fn with_temporary_spare_release<F>(
     }
 }
 
-#[cfg(target_os = "macos")]
-pub(super) fn with_closing_deadline<F>(token: u64, f: F) -> bool
-where
-    F: FnOnce(&mut EngineHost) + 'static,
-{
-    with_priority(
-        HostTaskPriority::Lifecycle,
-        Some(HostTaskKey::ClosingDeadline(token)),
-        f,
-    )
-}
-
 #[cfg(target_os = "windows")]
 pub(super) fn with_suspend_retry<F>(id: ItemId, f: F) -> bool
 where
@@ -1332,14 +991,6 @@ pub(super) fn seal_ingress() {
     HOST_SEALED.with(|sealed| sealed.set(true));
 }
 
-#[cfg(target_os = "macos")]
-pub(super) fn try_with_stage_failure<F>(f: F) -> bool
-where
-    F: FnOnce(&mut EngineHost) + 'static,
-{
-    with_priority(HostTaskPriority::Close, None, f)
-}
-
 fn with_priority<F>(priority: HostTaskPriority, key: Option<HostTaskKey>, f: F) -> bool
 where
     F: FnOnce(&mut EngineHost) + 'static,
@@ -1363,14 +1014,6 @@ where
                 return Access::Unavailable;
             };
             if priority == HostTaskPriority::Shutdown {
-                #[cfg(target_os = "macos")]
-                if !drain_extension_browser_request_terminals_with_host(host) {
-                    return Access::TerminalFailed;
-                }
-                #[cfg(target_os = "macos")]
-                if !drain_page_permission_terminals_with_host(host) {
-                    return Access::TerminalFailed;
-                }
                 // The host exists and the barrier is about to execute. Seal
                 // before native teardown so a callback pumped by teardown
                 // cannot recreate a controller behind it.
@@ -1432,18 +1075,6 @@ where
         Access::Executed => {}
     }
 
-    #[cfg(target_os = "macos")]
-    if !drain_extension_browser_request_terminals() {
-        HOST_SEALED.with(|sealed| sealed.set(true));
-        return false;
-    }
-
-    #[cfg(target_os = "macos")]
-    if !drain_page_permission_terminals() {
-        HOST_SEALED.with(|sealed| sealed.set(true));
-        return false;
-    }
-
     #[cfg(not(target_os = "windows"))]
     if !drain_content_policy_terminal_debts() {
         // An exact native compiler terminal is a lifecycle debt, not a
@@ -1501,16 +1132,7 @@ where
             HOST_SEALED.with(|sealed| sealed.set(true));
             return false;
         }
-        #[cfg(target_os = "macos")]
-        if !drain_extension_browser_request_terminals() {
-            HOST_SEALED.with(|sealed| sealed.set(true));
-            return false;
-        }
-        #[cfg(target_os = "macos")]
-        if !drain_page_permission_terminals() {
-            HOST_SEALED.with(|sealed| sealed.set(true));
-            return false;
-        }
+
         #[cfg(not(target_os = "windows"))]
         if !drain_content_policy_terminal_debts() {
             HOST_SEALED.with(|sealed| sealed.set(true));
@@ -1937,10 +1559,7 @@ mod tests {
         make_unavailable_for_test();
         let root = tempfile::tempdir().unwrap();
         // No native views are constructed: the unused parent is just a token.
-        #[cfg(target_os = "macos")]
-        let parent = RawWindowHandle::AppKit(raw_window_handle::AppKitWindowHandle::new(
-            std::ptr::NonNull::<u8>::dangling().cast(),
-        ));
+
         #[cfg(target_os = "windows")]
         let parent = RawWindowHandle::Win32(raw_window_handle::Win32WindowHandle::new(
             std::num::NonZeroIsize::new(1).unwrap(),
@@ -2259,51 +1878,6 @@ mod tests {
                 .count(),
             AGENT_CONTEXT_TERMINAL_PENDING_HOST_TASK_CAPACITY
         );
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn closed_page_deadlines_are_admitted_where_ordinary_work_is_refused() {
-        let mut pending = VecDeque::new();
-        for _ in 0..NORMAL_PENDING_HOST_TASK_CAPACITY {
-            assert!(enqueue_pending(
-                &mut pending,
-                queued(HostTaskPriority::Normal)
-            ));
-        }
-        assert!(!enqueue_pending(
-            &mut pending,
-            queued(HostTaskPriority::Normal)
-        ));
-        assert!(enqueue_pending(
-            &mut pending,
-            keyed(HostTaskPriority::Lifecycle, HostTaskKey::ClosingDeadline(1))
-        ));
-
-        // At the band's ceiling each deadline displaces lower work, and two
-        // closed pages never coalesce into one deadline.
-        for _ in pending.len()..NON_NAVIGATION_COMMIT_PENDING_HOST_TASK_CAPACITY {
-            assert!(enqueue_pending(
-                &mut pending,
-                queued(HostTaskPriority::Observation)
-            ));
-        }
-        assert!(enqueue_pending(
-            &mut pending,
-            keyed(HostTaskPriority::Lifecycle, HostTaskKey::ClosingDeadline(2))
-        ));
-        assert_eq!(
-            pending.len(),
-            NON_NAVIGATION_COMMIT_PENDING_HOST_TASK_CAPACITY
-        );
-        let deadlines = pending
-            .iter()
-            .filter_map(|task| match task.key {
-                Some(HostTaskKey::ClosingDeadline(token)) => Some(token),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(deadlines, [1, 2]);
     }
 
     #[test]

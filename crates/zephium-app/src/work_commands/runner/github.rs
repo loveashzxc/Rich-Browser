@@ -14,11 +14,6 @@ const BODY_LIMIT: usize = 60 * 1024;
 const HEADER_LIMIT: usize = 8192;
 
 pub(crate) fn available() -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        super::guard::github_installed() && super::macos_github::present()
-    }
-    #[cfg(not(target_os = "macos"))]
     {
         false
     }
@@ -49,15 +44,6 @@ where
             cancelled,
             super::worker::Limits::standard(Duration::from_secs(30)),
             move |control| async move {
-                #[cfg(target_os = "macos")]
-                {
-                    control.native();
-                    super::guard::github(&|| async { control.check().is_err() }, || async {
-                        asked.send(()).map_err(|_| Failure::Stopped)?;
-                        response.await.map_err(|_| Failure::Stopped)?
-                    })
-                    .await
-                }
                 #[cfg(windows)]
                 {
                     let mut runtime = Runtime::prepare_checked(&|| control.check())?;
@@ -343,66 +329,6 @@ mod tests {
             assert!(matches!(reply, Err(Failure::Sensitive | Failure::Limit)));
             assert!(bytes.is_empty());
         }
-    }
-    #[cfg(target_os = "macos")]
-    #[tokio::test]
-    #[ignore = "Qualified gh class admission under pending worker debt; no service request"]
-    async fn native_github_pending_workers_hold_capacity_before_fetch_or_launch() {
-        assert!(available());
-        super::super::worker::pending_capacity_fixture(slots().clone(), || async {
-            let called = AtomicBool::new(false);
-            let result = run(&|| async { false }, || async {
-                called.store(true, Ordering::Release);
-                Ok(b"{}".to_vec())
-            })
-            .await;
-            !called.load(Ordering::Acquire) && matches!(result, Err(Failure::WorkerBusy))
-        })
-        .await;
-    }
-    #[cfg(target_os = "macos")]
-    #[tokio::test]
-    #[ignore = "Native pinned-gh qualification; inert local-socket broker only"]
-    async fn native_github_fixed_get_returns_only_captured_public_fixture() {
-        let output = run(&|| async { false }, || async {
-            Ok(br#"{"number":3,"title":"Inert public fixture"}"#.to_vec())
-        })
-        .await
-        .unwrap();
-        assert!(output.success);
-        let parsed: serde_json::Value = serde_json::from_str(&output.text).unwrap();
-        assert_eq!(parsed["number"], 3);
-        assert_eq!(parsed["title"], "Inert public fixture");
-        let hidden = run(&|| async { false }, || async {
-            Ok(br#"{"text":"ghp_inertFixtureToken"}"#.to_vec())
-        })
-        .await;
-        assert!(matches!(hidden, Err(Failure::Sensitive)));
-    }
-    #[cfg(target_os = "macos")]
-    #[tokio::test]
-    #[ignore = "Native pinned-gh Stop qualification; pending inert broker, no remote request"]
-    async fn native_github_stop_interrupts_pending_broker_with_owned_child_exit() {
-        let started = AtomicBool::new(false);
-        let requested = std::sync::Mutex::new(None::<std::time::Instant>);
-        let cancelled = || async {
-            if started.load(Ordering::Acquire) {
-                requested
-                    .lock()
-                    .unwrap()
-                    .get_or_insert_with(std::time::Instant::now);
-                true
-            } else {
-                false
-            }
-        };
-        let outcome = run(&cancelled, || async {
-            started.store(true, Ordering::Release);
-            std::future::pending::<Result<Vec<u8>, Failure>>().await
-        })
-        .await;
-        assert!(matches!(outcome, Err(Failure::Stopped)));
-        assert!(requested.lock().unwrap().unwrap().elapsed() < Duration::from_secs(1));
     }
 }
 

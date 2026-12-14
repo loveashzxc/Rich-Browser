@@ -13,19 +13,6 @@ fn is_24_hour(pattern: &str) -> bool {
         .any(|literal_free| literal_free.contains(['H', 'k']))
 }
 
-#[cfg(target_os = "macos")]
-fn short_time_pattern() -> Option<String> {
-    use objc2_foundation::{ns_string, NSDateFormatter, NSLocale};
-    // "j" is the locale's preferred hour; the autoupdating locale carries the
-    // 24-Hour Time switch of System Settings.
-    NSDateFormatter::dateFormatFromTemplate_options_locale(
-        ns_string!("j"),
-        0,
-        Some(&NSLocale::autoupdatingCurrentLocale()),
-    )
-    .map(|pattern| pattern.to_string())
-}
-
 #[cfg(target_os = "windows")]
 fn short_time_pattern() -> Option<String> {
     use windows::core::PCWSTR;

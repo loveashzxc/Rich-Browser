@@ -22,16 +22,6 @@ impl Failure {
             _ => Self::Other,
         }
     }
-
-    #[cfg(target_os = "macos")]
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Self::DictationOff => "dictation_off",
-            Self::NoSpeech => "no_speech",
-            Self::Cancelled => "cancelled",
-            Self::Other => "other",
-        }
-    }
 }
 
 /// A short tag for an error domain, so the log never carries system text.

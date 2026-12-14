@@ -8,21 +8,19 @@ mod model;
 mod viewport;
 use model::{Model, Owner};
 use std::sync::{Arc, Mutex};
-#[cfg(not(target_os = "macos"))]
+
 use tauri::PhysicalPosition;
 #[cfg(target_os = "windows")]
 use tauri::PhysicalSize;
 use tauri::{LogicalSize, Manager, WebviewWindow};
-#[cfg(target_os = "macos")]
-use zephium_core::ports::store::Store;
+
 use zephium_ipc::{
     OperationDisposition, OperationOutcome, PanelIntent, PanelLayout, PanelOwner, PanelState,
     SearchContext, ToolKind,
 };
 pub const PANEL_LABEL: &str = "panel";
 pub const PANEL_SIZE: (f64, f64) = (geometry::WIDTH, geometry::INITIAL_HEIGHT);
-#[cfg(target_os = "macos")]
-pub const PANEL_RADIUS: u16 = model::RADIUS;
+
 pub const EVENT_STATE: &str = "zephium:panel-state";
 #[derive(Default)]
 pub struct ContextCache(Mutex<Option<Owner>>);
@@ -152,20 +150,7 @@ impl Overlay {
                 material_restored: false,
             })),
         };
-        #[cfg(target_os = "macos")]
-        {
-            let w = this.window.clone();
-            let _ = this
-                .window
-                .run_on_main_thread(move || crate::panel::configure(&w));
-            // Live changes arrive as a UI command; this is the value at launch.
-            tauri::async_runtime::spawn_blocking(|| {
-                let reduce = crate::APP_STORE
-                    .get()
-                    .and_then(|store| store.app_setting("ui.reduce-motion"));
-                crate::panel::set_reduce_motion(reduce.as_deref() == Some("true"));
-            });
-        }
+
         this
     }
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -324,10 +309,6 @@ impl Overlay {
                 if commit {
                     this.raise_browser();
                 }
-                #[cfg(target_os = "macos")]
-                if !commit {
-                    crate::panel::return_to_previous();
-                }
             }
         });
     }
@@ -336,10 +317,7 @@ impl Overlay {
     }
     /// Gives focus back after the launcher is put away, to where it was
     /// before the presentation.
-    fn return_from(&self, _editing: Option<String>) {
-        #[cfg(target_os = "macos")]
-        crate::panel::return_to_previous();
-    }
+    fn return_from(&self, _editing: Option<String>) {}
     pub fn toggle(&self) {
         self.on_main(|this| {
             crate::tab_switcher::cancel(this.window_app());
@@ -407,8 +385,7 @@ impl Overlay {
                 .height
                 .clamp(geometry::RESTING_HEIGHT, geometry::MAX_HEIGHT);
             let showing = this.snapshot().visible && visible(&this.window);
-            #[cfg(target_os = "macos")]
-            crate::panel::layout(&layout, showing);
+
             let (_grows, _revision) = {
                 let mut state = this.state();
                 let grows = height > state.content_height;
@@ -454,8 +431,6 @@ impl Overlay {
         );
     }
     fn raise_browser(&self) {
-        #[cfg(target_os = "macos")]
-        crate::panel::forget_previous();
         let Some(main) = self
             .window
             .app_handle()
@@ -463,9 +438,7 @@ impl Overlay {
         else {
             return;
         };
-        #[cfg(target_os = "macos")]
-        crate::panel::raise(&main);
-        #[cfg(not(target_os = "macos"))]
+
         {
             let _ = main.unminimize();
             let _ = main.show();
@@ -542,28 +515,11 @@ impl Overlay {
         }
         // The switcher stands on one plate of its own; the launcher's shapes
         // come back when it lays itself out again.
-        #[cfg(target_os = "macos")]
-        crate::panel::hold(snapshot.switcher.as_ref().map(|s| {
-            let (width, height) =
-                geometry::switcher_size(s.entries.len(), self.state().switcher_columns);
-            let inset = if animated_shapes() {
-                geometry::SHAPE_INSET
-            } else {
-                0.0
-            };
-            zephium_ipc::PanelRect {
-                x: inset,
-                y: inset,
-                width,
-                height,
-            }
-        }));
+
         if arriving {
             self.tell_browser("launcher.presented");
         }
-        #[cfg(target_os = "macos")]
-        crate::panel::show(&self.window);
-        #[cfg(not(target_os = "macos"))]
+
         {
             let _ = self.window.show();
             let _ = self.window.set_focus();
@@ -671,8 +627,7 @@ impl Overlay {
                     .focus(observed, panel_focused, main_focused, app_active);
                 if this.snapshot() != old {
                     crate::tab_switcher::cancel(this.window_app());
-                    #[cfg(target_os = "macos")]
-                    crate::panel::forget_previous();
+
                     this.cancel_search(old_session);
                     this.present();
                 }
@@ -710,29 +665,10 @@ impl Overlay {
             None => geometry::Placement::new(work_width, work_height, inset),
         }
     }
-    /// Places the launcher on the display under the pointer, where the user is
-    /// looking, at the same height every time. Everything is in points: the
-    /// pointer, the displays and the frame are AppKit's own, so displays of
-    /// different scale are never converted between.
-    #[cfg(target_os = "macos")]
-    fn place(&self) {
-        let Some(work) = crate::panel::work_area(&self.window) else {
-            return;
-        };
-        let placement = self.placement(work.width, work.height);
-        let height = placement.height(self.state().content_height);
-        crate::panel::place(
-            &self.window,
-            work.left + placement.x,
-            work.top - placement.y,
-            placement.width,
-            height,
-        );
-        self.state().placement = Some(placement);
-    }
+
     /// Places the launcher on the display under the pointer, where the user is
     /// looking, at the same height every time.
-    #[cfg(not(target_os = "macos"))]
+
     fn place(&self) {
         let monitor = self
             .window
@@ -838,9 +774,7 @@ impl Overlay {
             return;
         };
         let height = placement.height(content);
-        #[cfg(target_os = "macos")]
-        crate::panel::set_height(&self.window, height);
-        #[cfg(not(target_os = "macos"))]
+
         let _ = self
             .window
             .set_size(LogicalSize::new(placement.width, height));
@@ -854,27 +788,8 @@ const SHAPES_SETTLE: std::time::Duration = std::time::Duration::from_millis(300)
 /// Native draws the launcher's material as separate shapes, which the window
 /// has to leave room around.
 fn animated_shapes() -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        crate::panel::shapes_active()
-    }
-    #[cfg(not(target_os = "macos"))]
     {
         false
-    }
-}
-
-/// Widens the hidden window around freshly installed shapes. The page first
-/// measures it when it loads, and a width settled later would move the shapes
-/// it had already laid out, gliding the glass in from the corner on the first
-/// arrival.
-#[cfg(target_os = "macos")]
-pub fn fit_to_shapes(window: &WebviewWindow) {
-    if animated_shapes() {
-        let _ = window.set_size(LogicalSize::new(
-            geometry::WIDTH + 2.0 * geometry::SHAPE_INSET,
-            geometry::INITIAL_HEIGHT,
-        ));
     }
 }
 
@@ -931,9 +846,6 @@ fn position_supported() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_none()
 }
 fn do_hide(window: &WebviewWindow) {
-    #[cfg(target_os = "macos")]
-    crate::panel::hide(window);
-    #[cfg(not(target_os = "macos"))]
     let _ = window.hide();
 }
 #[cfg(target_os = "linux")]
@@ -957,11 +869,6 @@ fn do_show_with_activation(
 }
 
 fn visible(window: &WebviewWindow) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        crate::panel::is_visible(window)
-    }
-    #[cfg(not(target_os = "macos"))]
     {
         window.is_visible().unwrap_or(false)
     }
@@ -970,12 +877,6 @@ fn visible(window: &WebviewWindow) -> bool {
 /// Whether the launcher is up and not on its way out, which on macOS is
 /// shorter than the window being visible.
 fn shown(window: &WebviewWindow) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        let _ = window;
-        crate::panel::is_shown()
-    }
-    #[cfg(not(target_os = "macos"))]
     {
         visible(window)
     }
@@ -985,10 +886,7 @@ fn application_active(panel_focused: bool, main_focused: bool) -> bool {
     if panel_focused || main_focused {
         return true;
     }
-    #[cfg(target_os = "macos")]
-    {
-        crate::panel::application_active()
-    }
+
     #[cfg(target_os = "windows")]
     {
         use windows::Win32::UI::WindowsAndMessaging::{

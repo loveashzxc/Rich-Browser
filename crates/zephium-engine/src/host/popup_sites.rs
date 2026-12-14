@@ -61,14 +61,6 @@ impl ViewPopupPolicy {
         }
     }
 
-    #[cfg(target_os = "macos")]
-    pub(super) fn bind(&self, view: &wry::WebView) {
-        let native = crate::platform::macos::native_webview(view);
-        if let Ok(mut slot) = self.webview.try_borrow_mut() {
-            *slot = Some(objc2::rc::Weak::from_retained(&native));
-        }
-    }
-
     #[cfg(target_os = "windows")]
     pub(super) fn bind(&self, view: &wry::WebView) {
         use wry::WebViewExtWindows;
@@ -107,20 +99,6 @@ impl ViewPopupPolicy {
         clicked(user_initiated, self.automatic())
     }
 
-    #[cfg(target_os = "macos")]
-    fn automatic(&self) -> bool {
-        // Unknown counts as open, so WebKit's word is not taken for a click.
-        self.webview
-            .try_borrow()
-            .ok()
-            .and_then(|slot| slot.as_ref()?.load())
-            .is_none_or(|view| unsafe {
-                view.configuration()
-                    .preferences()
-                    .javaScriptCanOpenWindowsAutomatically()
-            })
-    }
-    #[cfg(not(target_os = "macos"))]
     fn automatic(&self) -> bool {
         false
     }
@@ -156,49 +134,12 @@ impl EngineHost {
             .entry(profile)
             .or_default()
             .replace(origins);
-        #[cfg(target_os = "macos")]
-        {
-            let items: Vec<ItemId> = self
-                .views
-                .keys()
-                .copied()
-                .filter(|item| {
-                    self.partitions
-                        .get(item)
-                        .is_some_and(|partition| partition.profile() == profile)
-                })
-                .collect();
-            for item in items {
-                self.apply_popup_policy(item);
-            }
-        }
     }
 
     pub(super) fn popup_sites_for(&mut self, profile: ProfileId) -> Rc<PopupSites> {
         self.popup_sites.entry(profile).or_default().clone()
     }
 
-    /// Opens WebKit's automatic-window gate only while the view shows an
-    /// allowed site.
-    #[cfg(target_os = "macos")]
-    pub(super) fn apply_popup_policy(&self, item: ItemId) {
-        let Some(view) = self.views.get(&item) else {
-            return;
-        };
-        let allowed = view
-            .navigation
-            .committed_snapshot()
-            .is_some_and(|(_, url)| view.popup_policy.sites.allows(&url));
-        // SAFETY: the host owns this live WKWebView on the main thread; the
-        // configuration copy shares the view's WKPreferences.
-        unsafe {
-            crate::platform::macos::native_webview(&view.view)
-                .configuration()
-                .preferences()
-                .setJavaScriptCanOpenWindowsAutomatically(allowed);
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
     pub(super) fn apply_popup_policy(&self, _item: ItemId) {}
 }
 

@@ -124,19 +124,7 @@ impl EngineHost {
         if self.erasure_tombstones.contains(&partition.profile()) {
             return NewWindowResponse::Deny;
         }
-        #[cfg(target_os = "macos")]
-        {
-            use objc2::rc::Retained;
-            use wry::WebViewExtMacOS;
-            let observed = view.view.webview();
-            if Retained::as_ptr(&observed).cast::<()>()
-                != Retained::as_ptr(&features.opener.webview).cast::<()>()
-                || !crate::platform::imp::home_window(&observed)
-                    .is_some_and(|window| window.isVisible() && window.isKeyWindow())
-            {
-                return NewWindowResponse::Deny;
-            }
-        }
+
         #[cfg(target_os = "windows")]
         {
             use windows::core::Interface;
@@ -222,13 +210,7 @@ impl EngineHost {
             self.native_open_authority.release_failed(child, &active);
             return NewWindowResponse::Deny;
         }
-        #[cfg(target_os = "macos")]
-        let native = {
-            use objc2::rc::Retained;
-            use wry::WebViewExtMacOS;
-            let value = view.view.webview();
-            Retained::clone(&value).into_super()
-        };
+
         #[cfg(target_os = "windows")]
         let native = {
             use wry::WebViewExtWindows;
@@ -243,8 +225,7 @@ impl EngineHost {
         let guarded_permit = view.event_permit.clone();
         #[cfg(target_os = "windows")]
         let guarded_failure = self.native_terminal_failure.clone();
-        #[cfg(target_os = "macos")]
-        crate::platform::imp::set_background_suspension(&view.view, false);
+
         self.partitions.insert(child, partition);
         self.views.insert(child, view);
         permit.emit(
@@ -256,10 +237,7 @@ impl EngineHost {
                 adoption,
             },
         );
-        #[cfg(target_os = "macos")]
-        {
-            NewWindowResponse::Create { webview: native }
-        }
+
         #[cfg(target_os = "windows")]
         {
             NewWindowResponse::CreateGuarded {

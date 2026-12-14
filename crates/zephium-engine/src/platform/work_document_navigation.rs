@@ -266,8 +266,6 @@ fn log_brand_move(requested: Option<&ContextNavigationTarget>, current: &str) {
     };
     if from != to {
         if let Some(brand) = zephium_agentic::brand_family(from.as_bytes(), to.as_bytes()) {
-            #[cfg(all(target_os = "macos", feature = "native-agentic-work-resource-probe"))]
-            crate::diagnostic!("work: site_session moved within brand={brand}");
             #[cfg(not(all(target_os = "macos", feature = "native-agentic-work-resource-probe")))]
             let _ = brand;
         }
@@ -912,18 +910,6 @@ impl WorkDocumentNavigation {
         self.arm_back(source, operation, target, AdmissionKind::HistoryBackGet)
     }
 
-    /// Back as a fresh load of the predecessor's address, for a page whose
-    /// own history no longer joins the run's ledger.
-    #[cfg(target_os = "macos")]
-    pub(crate) fn arm_history_reload(
-        &self,
-        source: ContextJoin,
-        operation: ContextOperationJoin,
-        target: ContextNavigationTarget,
-    ) -> Result<(), ()> {
-        self.arm_back(source, operation, target, AdmissionKind::ProgrammaticGet)
-    }
-
     fn arm_back(
         &self,
         source: ContextJoin,
@@ -1432,10 +1418,6 @@ impl WorkDocumentNavigation {
                 ))
             }
             (Phase::Committed, E::Finished) if exact && state.native_id == Some(event.id) => {
-                #[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-                if super::form_qualification::selection().is_some() {
-                    state.form_audit.initial_finished = true;
-                }
                 #[cfg(feature = "native-agentic-work-resource-probe")]
                 {
                     state.evidence.finished = true;
@@ -1973,16 +1955,6 @@ mod tests {
             assert!(!gate.allows_apple_action(target, apple_action(kind, is_get)));
         }
         assert!(gate.allows_apple_action(target, apple_action(T::Other, true)));
-
-        #[cfg(target_os = "macos")]
-        {
-            let gate = ready_gate();
-            gate.arm_history_reload(source, request.operation(), request.target().clone())
-                .unwrap();
-            assert!(!gate.allows_apple_action(target, apple_action(T::BackForward, true)));
-            assert!(gate.allows_apple_action(target, apple_action(T::Other, true)));
-            assert!(!gate.allows_apple_action(target, apple_action(T::Other, true)));
-        }
     }
     #[test]
     fn a_site_page_back_reached_is_a_site_page_again_once_ready() {
@@ -3703,25 +3675,5 @@ mod tests {
         assert!(gate.retire());
         assert!(!gate.allows(URL));
         assert!(gate.failed());
-    }
-}
-
-#[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-impl WorkDocumentNavigation {
-    pub(crate) fn record_form_probe_navigation(
-        &self,
-        action: wry::AppleNavigationAction,
-        allowed: bool,
-    ) {
-        if super::form_qualification::selection().is_none() {
-            return;
-        }
-        if let Ok(mut state) = self.0.lock() {
-            let consent = state.follow.as_ref().is_some_and(|follow| follow.consent);
-            state.form_audit.navigation(action, allowed, consent);
-        }
-    }
-    pub(crate) fn form_probe_evidence(&self) -> Option<super::form_qualification::NavigationAudit> {
-        Some(self.0.lock().ok()?.form_audit)
     }
 }

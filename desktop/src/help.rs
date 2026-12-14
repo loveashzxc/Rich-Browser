@@ -24,7 +24,7 @@ fn entries(handle: &tauri::AppHandle, shortcuts: &MenuItem<tauri::Wry>) -> tauri
         Box::new(diagnostics),
     ];
     // Windows and Linux have no application menu to hold it.
-    #[cfg(not(target_os = "macos"))]
+
     {
         let about = MenuItemBuilder::with_id(ABOUT, menu_text::label("About Rich Browser"))
             .build(handle)?;

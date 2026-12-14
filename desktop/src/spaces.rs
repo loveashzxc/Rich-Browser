@@ -136,77 +136,8 @@ pub(crate) fn follow(app: &AppHandle, state: &ItemsState) {
     }
     // Switching only moves the check: the menu bar is never set again for it,
     // since setting it makes every title flash.
-    #[cfg(target_os = "macos")]
-    if let Some(membership) = menus {
-        let handle = app.clone();
-        let queued = app.run_on_main_thread(move || {
-            let Some(keymap) = handle.try_state::<super::keymap::Keymap>() else {
-                return;
-            };
-            if !membership && sync_menu_bar(&handle).is_ok_and(|synced| synced) {
-                return;
-            }
-            if super::install_menu_bar(&handle, &keymap.overrides(), keymap.work_pane_shown())
-                .is_err()
-            {
-                super::write_diagnostic(format_args!("menu: spaces were not applied"));
-            }
-        });
-        if queued.is_err() {
-            super::write_diagnostic(format_args!("menu: spaces were not applied"));
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
+
     let _ = menus;
-}
-
-/// Brings the installed Spaces menu up to date in place: the check, the names,
-/// and the spaces a tab can move to. False when the menu is not the shape the
-/// spaces describe, which asks for a rebuild instead. Main thread only.
-#[cfg(target_os = "macos")]
-fn sync_menu_bar(app: &AppHandle) -> tauri::Result<bool> {
-    use tauri::menu::MenuItemKind;
-
-    let Some(menu) = app.menu() else {
-        return Ok(false);
-    };
-    let shown = shown();
-    for entry in menu.items()? {
-        let MenuItemKind::Submenu(section) = entry else {
-            continue;
-        };
-        let items = section.items()?;
-        if !items
-            .iter()
-            .any(|item| matches!(item, MenuItemKind::MenuItem(item) if item.id() == NEW))
-        {
-            continue;
-        }
-        let mut checks = 0;
-        let mut moved = false;
-        for item in &items {
-            match item {
-                MenuItemKind::Check(check) => {
-                    let Some((id, name)) = shown.spaces.get(checks) else {
-                        return Ok(false);
-                    };
-                    check.set_checked(shown.active.as_deref() == Some(id.as_str()))?;
-                    check.set_text(super::extension_menu_label(name))?;
-                    checks += 1;
-                }
-                MenuItemKind::Submenu(moves) => {
-                    while moves.remove_at(0)?.is_some() {}
-                    for item in move_items(app, MOVE_ACTIVE, &shown)? {
-                        moves.append(item.as_ref())?;
-                    }
-                    moved = true;
-                }
-                _ => {}
-            }
-        }
-        return Ok(checks == shown.spaces.len() && moved);
-    }
-    Ok(false)
 }
 
 fn space_of(value: &str) -> Option<SpaceId> {

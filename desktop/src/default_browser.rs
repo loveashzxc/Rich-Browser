@@ -7,8 +7,7 @@ use super::*;
 
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
+
 #[cfg(target_os = "windows")]
 pub(crate) mod windows;
 
@@ -21,11 +20,6 @@ pub(crate) struct DefaultBrowserStatus {
 }
 
 fn status() -> DefaultBrowserStatus {
-    #[cfg(target_os = "macos")]
-    return DefaultBrowserStatus {
-        is_default: macos::is_default(),
-        can_request: macos::can_request(),
-    };
     #[cfg(target_os = "windows")]
     return DefaultBrowserStatus {
         is_default: windows::is_default(),
@@ -76,16 +70,7 @@ pub(crate) async fn default_browser_request(caller: WebviewWindow) -> Option<Def
     let Ok(_permit) = ASKING.try_acquire() else {
         return Some(read_status().await);
     };
-    #[cfg(target_os = "macos")]
-    {
-        let (answered, answer) = tokio::sync::oneshot::channel();
-        macos::request(Box::new(move || {
-            let _ = answered.send(());
-        }));
-        // The person may leave the system prompt open; whatever is true by
-        // then is reported, and focus brings a later answer back.
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(120), answer).await;
-    }
+
     #[cfg(target_os = "windows")]
     {
         let _ = tauri::async_runtime::spawn_blocking(|| {

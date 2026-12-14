@@ -122,29 +122,6 @@ impl Shell {
             }
         };
 
-        #[cfg(target_os = "macos")]
-        let first_url_after_reply = match (request.action(), settlement) {
-            (
-                ExtensionBrowserRequestAction::CreateTab { url: Some(url), .. },
-                ExtensionBrowserRequestSettlement::Applied(
-                    ExtensionBrowserRequestResult::CreatedTab(tab),
-                ),
-            ) => {
-                match self.items.reserve_deferred_navigation(tab) {
-                    Some(intent) => Some((url.clone(), intent)),
-                    None => {
-                        crate::diagnostic!("extensions: deferred first tab navigation lost its exact logical marker");
-                        let _ = self.close(tab);
-                        settlement = ExtensionBrowserRequestSettlement::Rejected(
-                            ExtensionBrowserRequestRejection::NativeAdmissionFailed,
-                        );
-                        None
-                    }
-                }
-            }
-            _ => None,
-        };
-        #[cfg(not(target_os = "macos"))]
         let first_url_after_reply = None;
         let dispatch = self.engine.settle_extension_browser_request(
             profile,
@@ -225,12 +202,11 @@ impl Shell {
         let Some((tab, mut effects)) = self.open_tab_with_id() else {
             return rejected(ExtensionBrowserRequestRejection::CapacityExceeded);
         };
-        #[cfg(not(target_os = "macos"))]
+
         if let Some(url) = url {
             effects.extend(self.items.navigate(tab, url));
         }
-        #[cfg(target_os = "macos")]
-        let _ = url;
+
         let native = self.commit(effects);
         if native.rejected {
             // The logical tab has been created, but its first URL is still

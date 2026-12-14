@@ -462,10 +462,7 @@ impl Downloads {
                 let copy = matches!(call, DownloadCall::CopyPath { .. });
                 #[cfg(target_os = "windows")]
                 let erase = matches!(call, DownloadCall::DeleteFile { .. });
-                #[cfg(target_os = "macos")]
-                let copy = matches!(call, DownloadCall::CopyPath { .. });
-                #[cfg(target_os = "macos")]
-                let erase = matches!(call, DownloadCall::DeleteFile { .. });
+
                 #[cfg(target_os = "windows")]
                 let source = record.source.clone();
                 if erase && record.revision == u32::MAX {
@@ -498,26 +495,6 @@ impl Downloads {
                 if std::thread::Builder::new()
                     .name("zephium-download-file-check".into())
                     .spawn(move || {
-                        #[cfg(target_os = "macos")]
-                        let (result, shown) = if erase {
-                            (
-                                super::super::download_files::delete_file(&path, &identity),
-                                None,
-                            )
-                        } else if copy {
-                            match super::super::download_files::verify_node(&path, &identity)
-                                .and_then(|_| {
-                                    path.to_str()
-                                        .filter(|shown| shown.len() <= 4096)
-                                        .map(str::to_owned)
-                                        .ok_or(DownloadError::Destination)
-                                }) {
-                                Ok(shown) => (Ok(()), Some(shown)),
-                                Err(error) => (Err(error), None),
-                            }
-                        } else {
-                            (verify_file(&path, &identity), None)
-                        };
                         #[cfg(target_os = "windows")]
                         let (result, shown) = if erase {
                             (

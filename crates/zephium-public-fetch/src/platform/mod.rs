@@ -1,15 +1,11 @@
 //! The operating system's proxy, read the way each platform's web view reads
 //! it. Anything it cannot reproduce exactly is `Unsupported`, never direct.
 
-#[cfg(target_os = "macos")]
-mod macos;
 #[cfg(target_os = "windows")]
 mod windows;
 
 use crate::route::Route;
 
-#[cfg(target_os = "macos")]
-pub(crate) use macos::system_route;
 #[cfg(target_os = "windows")]
 pub(crate) use windows::system_route;
 

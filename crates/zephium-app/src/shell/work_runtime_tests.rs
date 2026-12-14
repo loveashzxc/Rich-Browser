@@ -351,39 +351,6 @@ async fn synthesis_case(
     state
 }
 
-#[cfg(target_os = "macos")]
-#[tokio::test]
-#[ignore = "explicit development OpenAI credential and at most $0.01 generation"]
-async fn live_public_synthesis_publishes_review_artifact_and_reopens_store() {
-    use zephium_agentic::{
-        AgentProviderTransport, AgentProviderTransportConfig, OpenAiWorkSynthesizer,
-        WorkPlanningConfig,
-    };
-    // Load the development key and networking libraries before the approved
-    // attempt deadline starts. Nothing secret enters the Work or report.
-    let credential = zephium_agentic::load_macos_development_openai_credential().unwrap();
-    let transport =
-        AgentProviderTransport::try_new(AgentProviderTransportConfig::STANDARD).unwrap();
-    let model = OpenAiWorkSynthesizer::try_new(
-        transport,
-        credential,
-        WorkPlanningConfig::try_new(
-            zephium_agent_model_catalog::try_luna_provider_exact_call_config(2048).unwrap(),
-            8192,
-            10_000,
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    #[cfg(feature = "work-synthesis-probe")]
-    let model = model.with_public_response_retention();
-    let result = synthesis_case(6, Some(&model)).await;
-    let report = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../target/work-runtime-proof/synthesis.json");
-    std::fs::create_dir_all(report.parent().unwrap()).unwrap();
-    std::fs::write(report, serde_json::to_vec_pretty(&result).unwrap()).unwrap();
-}
-
 #[tokio::test]
 async fn runtime_application_approves_exact_plan_settles_artifact_and_recovers_dropped_attempt() {
     let dir = tempfile::tempdir().unwrap();

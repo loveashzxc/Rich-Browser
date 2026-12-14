@@ -4,12 +4,10 @@ mod move_file;
 mod wait;
 pub(crate) use move_file::PreparedMove;
 pub(crate) use wait::{launch as launch_worker, observe as await_worker};
-#[cfg(target_os = "macos")]
-mod macos;
+
 #[cfg(windows)]
 mod windows;
-#[cfg(target_os = "macos")]
-use macos as native;
+
 #[cfg(windows)]
 use windows as native;
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
@@ -170,15 +168,7 @@ impl PreparedTrash {
         self.apply_with_cancel(root()?, profile, step, cancelled)
             .map(|_| ())
     }
-    #[cfg(all(test, target_os = "macos"))]
-    fn apply_at(self, root: &Path, profile: &str, step: &str) -> Result<PathBuf, Failure> {
-        self.apply_with_cancel(
-            root,
-            profile,
-            step,
-            &std::sync::atomic::AtomicBool::new(false),
-        )
-    }
+
     fn apply_with_cancel(
         self,
         root: &Path,
@@ -328,32 +318,4 @@ pub(crate) fn restored(profile: &str, id: &str) -> Result<(), Failure> {
         .ok_or(Failure::Storage)?;
     journal.mark_restored(&record)?;
     journal.maintain().map(|_| ())
-}
-
-#[cfg(all(test, target_os = "macos"))]
-pub(crate) fn seed_recovery_fixture(
-    root: &Path,
-    profile: &str,
-    path: PathBuf,
-    text: &str,
-) -> String {
-    let id = recovery_id();
-    let journal = journal::Journal::open(root, profile, true)
-        .unwrap()
-        .unwrap();
-    journal
-        .prepare(
-            journal::Receipt {
-                version: 1,
-                id: id.clone(),
-                path,
-                digest: digest(text.as_bytes()),
-                bytes: text.len(),
-                step: "fixture".into(),
-                destination: None,
-            },
-            text.as_bytes(),
-        )
-        .unwrap();
-    id
 }

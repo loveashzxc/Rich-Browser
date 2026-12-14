@@ -98,13 +98,6 @@ pub(crate) const PRODUCT_USER_AGENT: &str = "Zephium-Agent-Browser/0.1";
 const OPENAI_CLIENT_REQUEST_ID_HEADER: &str = "x-client-request-id";
 const OPENAI_CLIENT_REQUEST_ID_DOMAIN: &[u8] = b"ZEPHIUM-OPENAI-CLIENT-REQUEST-ID-1\0";
 
-/// Login-Keychain service holding the development OpenAI provider credential.
-#[cfg(target_os = "macos")]
-pub const MACOS_OPENAI_KEYCHAIN_SERVICE: &str = "app.zephium.agent-provider.openai";
-/// Login-Keychain account holding the development OpenAI provider credential.
-#[cfg(target_os = "macos")]
-pub const MACOS_OPENAI_KEYCHAIN_ACCOUNT: &str = "development";
-
 /// Bounded deadlines for the shared provider client.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AgentProviderTransportConfig {
@@ -257,17 +250,9 @@ pub enum AgentProviderVaultError {
     AwaitingApproval,
 }
 
-/// Compatibility name for the macOS credential loader's closed errors.
-#[cfg(target_os = "macos")]
-pub type MacosAgentProviderCredentialError = AgentProviderVaultError;
-
 /// Loads the fixed OpenAI credential through the platform's native vault.
 pub fn load_development_openai_credential(
 ) -> Result<AgentProviderCredential, AgentProviderVaultError> {
-    #[cfg(target_os = "macos")]
-    {
-        load_macos_development_openai_credential()
-    }
     #[cfg(target_os = "windows")]
     {
         load_windows_credential(
@@ -284,10 +269,6 @@ pub fn load_development_openai_credential(
 /// Loads the fixed TypeSafe credential through the platform's native vault.
 pub fn load_development_typesafe_credential(
 ) -> Result<AgentProviderCredential<DecisionCredentialProvider>, AgentProviderVaultError> {
-    #[cfg(target_os = "macos")]
-    {
-        load_macos_development_typesafe_credential()
-    }
     #[cfg(target_os = "windows")]
     {
         load_windows_credential(
@@ -325,60 +306,8 @@ fn load_windows_credential<P: AgentCredentialBinding>(
 /// Loads the native OpenAI key for the release-excluded probe.
 #[cfg(feature = "probe-harness")]
 pub fn load_probe_openai_credential() -> Result<AgentProviderCredential, AgentProviderVaultError> {
-    #[cfg(target_os = "macos")]
-    let loaded = load_macos_probe_openai_credential();
-    #[cfg(not(target_os = "macos"))]
     let loaded = load_development_openai_credential();
     loaded
-}
-
-/// Loads the exact development OpenAI key into a move-only zeroizing credential.
-///
-/// The Keychain lookup uses a fixed generic-password service and account. It
-/// never enumerates items, converts secret bytes through UTF-8, accepts a
-/// caller-selected label, or exposes the secret through an error or diagnostic.
-/// The Security.framework-owned password buffer is released immediately after
-/// one bounded copy enters [`AgentProviderCredential`].
-#[cfg(target_os = "macos")]
-pub fn load_macos_development_openai_credential(
-) -> Result<AgentProviderCredential, MacosAgentProviderCredentialError> {
-    load_keychain_login_credential(
-        AgentProviderKind::OpenAiResponses,
-        MACOS_OPENAI_KEYCHAIN_SERVICE,
-        MACOS_OPENAI_KEYCHAIN_ACCOUNT,
-    )
-}
-
-/// Fixed TypeSafe item in the person's login Keychain.
-#[cfg(target_os = "macos")]
-pub const MACOS_TYPESAFE_KEYCHAIN_SERVICE: &str = "app.zephium.agent-provider.typesafe";
-/// Fixed development account for TypeSafe BYOK.
-#[cfg(target_os = "macos")]
-pub const MACOS_TYPESAFE_KEYCHAIN_ACCOUNT: &str = "development";
-
-/// Loads TypeSafe BYOK into the same provider-bound zeroizing owner as OpenAI.
-/// Parallel page reads load it at the same moment, and a read whose load
-/// failed ran on the paid emulation for its whole life: loads take turns,
-/// and an inaccessible Keychain is asked once more before falling back.
-#[cfg(target_os = "macos")]
-pub fn load_macos_development_typesafe_credential(
-) -> Result<AgentProviderCredential<DecisionCredentialProvider>, MacosAgentProviderCredentialError>
-{
-    static LOADS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _turn = LOADS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let load = || {
-        load_keychain_login_credential(
-            DecisionCredentialProvider::TypeSafe,
-            MACOS_TYPESAFE_KEYCHAIN_SERVICE,
-            MACOS_TYPESAFE_KEYCHAIN_ACCOUNT,
-        )
-    };
-    match load() {
-        Err(MacosAgentProviderCredentialError::Inaccessible) => load(),
-        loaded => loaded,
-    }
 }
 
 /// One Keychain call at a time across the process: concurrent reads of the
@@ -402,63 +331,6 @@ const fn vault_error(error: zephium_credentials::VaultError) -> AgentProviderVau
             AgentProviderVaultError::AwaitingApproval
         }
     }
-}
-
-#[cfg(target_os = "macos")]
-fn load_keychain_login_credential<P: AgentCredentialBinding>(
-    provider: P,
-    service: &'static str,
-    account: &'static str,
-) -> Result<AgentProviderCredential<P>, MacosAgentProviderCredentialError> {
-    let _turn = keychain_turn().map_err(vault_error)?;
-    match read_keychain_login_credential(provider, service, account) {
-        Err(MacosAgentProviderCredentialError::Inaccessible) => {
-            std::thread::sleep(std::time::Duration::from_millis(40));
-            read_keychain_login_credential(provider, service, account)
-        }
-        loaded => loaded,
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn read_keychain_login_credential<P: AgentCredentialBinding>(
-    provider: P,
-    service: &'static str,
-    account: &'static str,
-) -> Result<AgentProviderCredential<P>, MacosAgentProviderCredentialError> {
-    use security_framework::os::macos::keychain::SecKeychain;
-    use security_framework::os::macos::passwords::find_generic_password;
-    use security_framework_sys::base::errSecItemNotFound;
-
-    let login_path = dirs::home_dir()
-        .ok_or(MacosAgentProviderCredentialError::Inaccessible)?
-        .join("Library/Keychains/login.keychain-db");
-    let login = SecKeychain::open(login_path)
-        .map_err(|_| MacosAgentProviderCredentialError::Inaccessible)?;
-    let (password, _item) =
-        find_generic_password(Some(&[login]), service, account).map_err(|error| {
-            if error.code() == errSecItemNotFound {
-                MacosAgentProviderCredentialError::Missing
-            } else {
-                MacosAgentProviderCredentialError::Inaccessible
-            }
-        })?;
-    let mut secret = Zeroizing::new(Vec::new());
-    secret
-        .try_reserve_exact(password.len())
-        .map_err(|_| MacosAgentProviderCredentialError::Capacity)?;
-    secret.extend_from_slice(password.as_ref());
-    AgentProviderCredential::try_from_zeroizing(provider, secret).map_err(|error| match error {
-        AgentProviderCredentialError::Content => MacosAgentProviderCredentialError::Invalid,
-        AgentProviderCredentialError::Capacity => MacosAgentProviderCredentialError::Capacity,
-    })
-}
-
-/// Uses the signed probe's own Keychain identity, just like the development app.
-#[cfg(all(target_os = "macos", feature = "probe-harness"))]
-pub fn load_macos_probe_openai_credential(
-) -> Result<AgentProviderCredential, MacosAgentProviderCredentialError> {
-    load_macos_development_openai_credential()
 }
 
 impl<P: AgentCredentialBinding> fmt::Debug for AgentProviderCredential<P> {

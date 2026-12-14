@@ -23,32 +23,6 @@ fn main_frame_only(source: &str) -> String {
     format!("if (window.top === window.self) {{\n{source}\n}}")
 }
 
-#[cfg(target_os = "macos")]
-fn add_to_view(view: &wry::WebView, source: &str) -> bool {
-    use objc2::MainThreadOnly as _;
-    use objc2_foundation::{MainThreadMarker, NSString};
-    use objc2_web_kit::{WKUserScript, WKUserScriptInjectionTime};
-    use wry::WebViewExtMacOS;
-    let Some(mtm) = MainThreadMarker::new() else {
-        return false;
-    };
-    // SAFETY: main-thread WebKit calls on a live view; the script is a fixed
-    // page-world, main-frame, document-start user script.
-    unsafe {
-        let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
-            WKUserScript::alloc(mtm),
-            &NSString::from_str(source),
-            WKUserScriptInjectionTime::AtDocumentStart,
-            true,
-        );
-        view.webview()
-            .configuration()
-            .userContentController()
-            .addUserScript(&script);
-    }
-    true
-}
-
 #[cfg(target_os = "windows")]
 fn add_to_view(view: &wry::WebView, source: &str) -> bool {
     use webview2_com::AddScriptToExecuteOnDocumentCreatedCompletedHandler;

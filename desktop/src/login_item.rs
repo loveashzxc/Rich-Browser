@@ -13,53 +13,6 @@ pub(crate) struct LoginItemStatus {
     pub(crate) needs_approval: bool,
 }
 
-#[cfg(target_os = "macos")]
-mod macos {
-    use super::LoginItemStatus;
-    use objc2_foundation::NSBundle;
-    use objc2_service_management::{SMAppService, SMAppServiceStatus};
-
-    /// A development binary is not an app the system can list.
-    fn bundled() -> bool {
-        NSBundle::mainBundle()
-            .bundleURL()
-            .path()
-            .is_some_and(|path| path.to_string().ends_with(".app"))
-    }
-
-    pub(super) fn status() -> LoginItemStatus {
-        if !bundled() {
-            return LoginItemStatus::default();
-        }
-        // SAFETY: a class method returning the process's own service object.
-        let raw = unsafe { SMAppService::mainAppService().status() };
-        super::from_service_status(raw.0)
-    }
-
-    pub(super) fn set(enabled: bool) {
-        if !bundled() {
-            return;
-        }
-        // SAFETY: the service is the main app's; errors are read back as status.
-        unsafe {
-            let service = SMAppService::mainAppService();
-            let current = service.status();
-            let _ = if enabled {
-                service.registerAndReturnError()
-            } else if current != SMAppServiceStatus::NotRegistered {
-                service.unregisterAndReturnError()
-            } else {
-                Ok(())
-            };
-        }
-    }
-
-    pub(super) fn open_settings() {
-        // SAFETY: opens System Settings › General › Login Items.
-        unsafe { SMAppService::openSystemSettingsLoginItems() };
-    }
-}
-
 /// `SMAppServiceStatus`: 0 not registered, 1 enabled, 2 requires approval,
 /// 3 not found.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -220,8 +173,6 @@ mod windows {
 }
 
 fn status() -> LoginItemStatus {
-    #[cfg(target_os = "macos")]
-    return macos::status();
     #[cfg(target_os = "windows")]
     return windows::status();
     #[allow(unreachable_code)]
@@ -233,8 +184,6 @@ fn status() -> LoginItemStatus {
     allow(unused_variables)
 )]
 fn set(enabled: bool) {
-    #[cfg(target_os = "macos")]
-    macos::set(enabled);
     #[cfg(target_os = "windows")]
     windows::set(enabled);
 }
@@ -272,11 +221,7 @@ pub(crate) fn login_item_open_settings(caller: WebviewWindow) -> bool {
     if !authorize(&caller, CallerPolicy::Main, "login_item_open_settings") {
         return false;
     }
-    #[cfg(target_os = "macos")]
-    {
-        macos::open_settings();
-        return true;
-    }
+
     #[allow(unreachable_code)]
     false
 }

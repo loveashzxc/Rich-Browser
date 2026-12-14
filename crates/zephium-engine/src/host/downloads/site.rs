@@ -3,8 +3,7 @@
 use std::cell::Cell;
 
 use zephium_core::ids::ItemId;
-#[cfg(target_os = "macos")]
-use zephium_core::permissions::download_gate;
+
 use zephium_core::permissions::{
     download_answer_allows, DownloadGate, DownloadPermissionPrompt, MAX_DOWNLOAD_SITES,
 };

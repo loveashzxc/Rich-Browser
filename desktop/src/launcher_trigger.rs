@@ -10,9 +10,6 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use zephium_core::ports::store::Store;
 
-#[cfg(target_os = "macos")]
-mod double_tap;
-
 pub const DEFAULT: &str = "CmdOrCtrl+Shift+Space";
 const SHORTCUT_KEY: &str = "launcher.shortcut";
 const DOUBLE_TAP_KEY: &str = "launcher.double-tap";
@@ -234,8 +231,6 @@ pub fn install(app: &AppHandle, keymap_override: Option<String>) {
         state.registered = registered;
         state.double_tap = double_tap;
     }
-    #[cfg(target_os = "macos")]
-    double_tap::apply(app, double_tap);
 }
 
 pub fn snapshot(app: &AppHandle) -> LauncherTrigger {
@@ -250,15 +245,7 @@ pub fn snapshot(app: &AppHandle) -> LauncherTrigger {
             )
         },
     );
-    #[cfg(target_os = "macos")]
-    let accessibility = {
-        // Permission can be granted in System Settings at any time; the
-        // settings page asks again when it is shown, which is when the
-        // observers are brought in line with it.
-        double_tap::apply(app, double_tap);
-        double_tap::trusted()
-    };
-    #[cfg(not(target_os = "macos"))]
+
     let accessibility = false;
     LauncherTrigger {
         shortcut,
@@ -366,17 +353,11 @@ pub fn set_double_tap(app: &AppHandle, mode: DoubleTap) -> LauncherTrigger {
             DoubleTap::Option => "option",
         },
     );
-    #[cfg(target_os = "macos")]
-    if mode != DoubleTap::Off && !double_tap::trusted() {
-        double_tap::request();
-    }
+
     snapshot(app)
 }
 
-pub fn open_accessibility_settings() {
-    #[cfg(target_os = "macos")]
-    double_tap::open_settings();
-}
+pub fn open_accessibility_settings() {}
 
 #[cfg(test)]
 mod tests {
@@ -385,9 +366,7 @@ mod tests {
     #[test]
     fn launcher_shortcuts_need_a_real_modifier() {
         assert!(validate(DEFAULT).is_ok());
-        #[cfg(target_os = "macos")]
-        assert!(validate("Alt+Space").is_ok());
-        #[cfg(not(target_os = "macos"))]
+
         assert_eq!(validate("Alt+Space"), Err(Rejection::System));
         assert!(validate("Ctrl+Alt+KeyK").is_ok());
         assert_eq!(validate("Shift+Space"), Err(Rejection::NeedsModifier));
@@ -407,19 +386,5 @@ mod tests {
             assert_eq!(validate(taken), Err(Rejection::AppCommand), "{taken}");
         }
         assert!(validate("CmdOrCtrl+Shift+F5").is_ok());
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn the_system_keeps_its_own_shortcuts() {
-        for taken in [
-            "Cmd+Space",
-            "Ctrl+Space",
-            "Ctrl+Alt+Space",
-            "Ctrl+Cmd+Space",
-            "Alt+Cmd+Space",
-        ] {
-            assert_eq!(validate(taken), Err(Rejection::System), "{taken}");
-        }
     }
 }

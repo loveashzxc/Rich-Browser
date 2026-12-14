@@ -801,7 +801,6 @@ const PROTECTED_SCRIPT_SPECS: [ProtectedScriptSpec;
     },
     // WKWebView has no page-initiated print surface, so only WebView2 needs
     // the guard; on macOS it would only mark built-ins as altered.
-    #[cfg(not(target_os = "macos"))]
     ProtectedScriptSpec {
         id: 3,
         source: crate::PAGE_PRINT_DENY_SCRIPT,
@@ -822,17 +821,6 @@ const PROTECTED_SCRIPT_SPECS: [ProtectedScriptSpec;
         all_frames: true,
     },
 ];
-
-/// Exact native installation descriptors for the feature-gated macOS
-/// WKWebExtension admission probe. Keeping the probe sourced from this single
-/// registry makes a future protected-script addition fail the installed-state
-/// gate unless its real source and frame scope survive native extension
-/// load/unload as well.
-#[cfg(all(target_os = "macos", feature = "agentic-browser-qa"))]
-pub(crate) fn protected_script_specs_for_native_probe(
-) -> [(&'static str, bool); PROTECTED_SCRIPT_SPECS.len()] {
-    PROTECTED_SCRIPT_SPECS.map(|spec| (spec.source, spec.all_frames))
-}
 
 fn protected_scripts() -> &'static [UserScript; PROTECTED_SCRIPT_SPECS.len()] {
     // These descriptors contain only immutable, profile-independent source

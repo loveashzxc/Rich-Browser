@@ -407,9 +407,6 @@ mod supported {
     }
 }
 
-#[cfg(all(feature = "agentic-browser", target_os = "macos"))]
-pub(super) use supported::{rasterize, watch};
-
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 impl super::EngineHost {
     pub(crate) fn discover_favicon(&mut self, _id: zephium_core::ids::ItemId) {}

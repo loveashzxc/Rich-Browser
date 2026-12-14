@@ -77,10 +77,6 @@ fn relative(value: &str) -> Result<PathBuf, Failure> {
     Ok(path.to_owned())
 }
 pub(crate) fn ensure_available() -> Result<(), Failure> {
-    #[cfg(target_os = "macos")]
-    if super::macos::qualified() && super::guard::installed() {
-        return Ok(());
-    }
     // Windows requires packaged runtime hashes and native LPAC/Job qualification.
     Err(Failure::PythonUnavailable)
 }
@@ -135,8 +131,7 @@ where
             control.check()?;
             control.native();
             let cancelled = || async { control.cancelled.load(Ordering::Acquire) };
-            #[cfg(target_os = "macos")]
-            let output = super::guard::run(&files, &request.modules, &cancelled).await?;
+
             #[cfg(windows)]
             let output = {
                 control.filesystem();

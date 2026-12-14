@@ -84,21 +84,6 @@ impl Host for DesktopHost {
     }
 }
 
-/// A folder opens; a note is selected in its folder.
-#[cfg(target_os = "macos")]
-fn reveal(path: &Path) {
-    use objc2_app_kit::NSWorkspace;
-    use objc2_foundation::{NSArray, NSString, NSURL};
-    let Some(text) = path.to_str() else { return };
-    let url = NSURL::fileURLWithPath(&NSString::from_str(text));
-    let workspace = NSWorkspace::sharedWorkspace();
-    if path.is_dir() {
-        workspace.openURL(&url);
-    } else {
-        workspace.activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
-    }
-}
-
 #[cfg(target_os = "windows")]
 fn reveal(path: &Path) {
     let mut explorer = std::process::Command::new("explorer.exe");

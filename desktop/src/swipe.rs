@@ -44,12 +44,7 @@ pub(crate) async fn swipe_region(caller: WebviewWindow, region: Option<SwipeRegi
     if !authorize(&caller, CallerPolicy::Main, "swipe_region") {
         return false;
     }
-    #[cfg(target_os = "macos")]
-    {
-        let region = region.map(|region| [region.x, region.y, region.width, region.height]);
-        platform::imp::configure_swipe(&caller, region).await
-    }
-    #[cfg(not(target_os = "macos"))]
+
     {
         let _ = (caller, region);
         false

@@ -137,12 +137,6 @@ impl Renderers {
     }
 }
 
-/// Whether a privileged document by this label recovers here.
-#[cfg(target_os = "macos")]
-pub(crate) fn owns(label: &str) -> bool {
-    Renderers::default().surface(label).is_some()
-}
-
 /// The content process of the document labelled `label` ended. With
 /// `browser_exited` the whole engine is gone and nothing can be reloaded.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -211,29 +205,6 @@ pub(crate) fn failed(app: &AppHandle, label: &str, browser_exited: bool) {
             }
         });
     });
-}
-
-/// Marks the main document's next process end as asked for, not a crash.
-#[cfg(target_os = "macos")]
-pub(crate) fn expect_restart(app: &AppHandle) {
-    if let Some(renderers) = app.try_state::<Renderers>() {
-        renderers
-            .main
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .expect_restart();
-    }
-}
-
-#[cfg(target_os = "macos")]
-pub(crate) fn restart_settled(app: &AppHandle) {
-    if let Some(renderers) = app.try_state::<Renderers>() {
-        renderers
-            .main
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .restart_settled();
-    }
 }
 
 /// The recovered document initialized; true once per recovery.

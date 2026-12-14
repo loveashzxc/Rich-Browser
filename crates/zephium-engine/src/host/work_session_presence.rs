@@ -2,137 +2,14 @@
 //! hosts' sites. Each answer is one closed fact: no cookie name, value,
 //! account or page crosses it, and it never reads a cookie. Work uses it to offer a grant the person
 //! still approves; it never grants or identifies anything.
-#[cfg(target_os = "macos")]
-use std::ptr::NonNull;
+
 use std::sync::mpsc::Sender;
 
-#[cfg(target_os = "macos")]
-use objc2_foundation::{MainThreadMarker, NSArray, NSSet, NSUUID};
-#[cfg(target_os = "macos")]
-use objc2_web_kit::{WKWebsiteDataRecord, WKWebsiteDataStore, WKWebsiteDataTypeCookies};
 use zephium_core::ids::ProfileId;
 
 #[cfg(any(target_os = "macos", feature = "agentic-browser"))]
 use super::profiles::ProfilePersistenceClass;
 use super::EngineHost;
-
-/// Records WebKit returns for one store are bounded before they are scanned.
-#[cfg(target_os = "macos")]
-const MAX_RECORDS: usize = 8192;
-
-#[cfg(target_os = "macos")]
-impl EngineHost {
-    pub(crate) fn work_sessions_present(
-        &mut self,
-        profile: ProfileId,
-        hosts: Vec<String>,
-        reply: Sender<Vec<bool>>,
-    ) {
-        let none = vec![false; hosts.len()];
-        // Only a live durable profile: never create a store for one that is
-        // gone, erasing, or private.
-        if self.erasure_tombstones.contains(&profile)
-            || self.profile_persistence_classes.get(&profile)
-                != Some(&ProfilePersistenceClass::Durable)
-        {
-            let _ = reply.send(none);
-            return;
-        }
-        let Some(mtm) = MainThreadMarker::new() else {
-            let _ = reply.send(none);
-            return;
-        };
-        let identifier = NSUUID::from_bytes(profile.bytes());
-        // SAFETY: main thread (`mtm`); the retained store outlives these calls.
-        let store = unsafe { WKWebsiteDataStore::dataStoreForIdentifier(&identifier, mtm) };
-        // SAFETY: as above.
-        let exact = unsafe {
-            store.isPersistent()
-                && store.identifier().map(|value| value.as_bytes()) == Some(profile.bytes())
-        };
-        if !exact {
-            let _ = reply.send(none);
-            return;
-        }
-        reply_cookie_sites(&store, hosts, reply);
-    }
-
-    /// QA only: visits the addresses in the profile's own store, binding it
-    /// as durable as its first ordinary tab would.
-    #[cfg(feature = "agentic-browser-qa")]
-    pub(crate) fn visit_in_profile(&mut self, profile: ProfileId, urls: Vec<String>) -> usize {
-        if self.erasure_tombstones.contains(&profile)
-            || !super::profiles::bind_profile_persistence_class(
-                &mut self.profile_persistence_classes,
-                zephium_core::ports::engine::Partition::Persistent(profile),
-            )
-        {
-            return 0;
-        }
-        crate::platform::imp::profile_seed_probe::start(profile, urls)
-    }
-
-    /// The same closed facts for Work's own store of the profile. A profile
-    /// whose Work store was never created answers all false without one.
-    #[cfg(feature = "agentic-browser")]
-    pub(crate) fn work_store_sessions_present(
-        &mut self,
-        profile: ProfileId,
-        hosts: Vec<String>,
-        reply: Sender<Vec<bool>>,
-    ) {
-        use wry::WebViewExtDarwin;
-        let none = vec![false; hosts.len()];
-        if self.erasure_tombstones.contains(&profile) {
-            let _ = reply.send(none);
-            return;
-        }
-        if let Some(store) = self.work_data_stores.get(&profile) {
-            reply_cookie_sites(store, hosts, reply);
-            return;
-        }
-        let identifier = crate::work_website_data::identifier(profile);
-        let _ =
-            <wry::WebView as WebViewExtDarwin>::fetch_data_store_identifiers(move |identifiers| {
-                if !identifiers.contains(&identifier) {
-                    let _ = reply.send(none);
-                    return;
-                }
-                match crate::platform::imp::work_data_store(profile) {
-                    Ok(store) => reply_cookie_sites(&store, hosts, reply),
-                    Err(_) => {
-                        let _ = reply.send(none);
-                    }
-                }
-            });
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn reply_cookie_sites(store: &WKWebsiteDataStore, hosts: Vec<String>, reply: Sender<Vec<bool>>) {
-    // SAFETY: callers run on the main thread; the retained store, set and
-    // block stay live for the call and WebKit copies the block.
-    unsafe {
-        let types = NSSet::from_slice(&[WKWebsiteDataTypeCookies]);
-        let callback =
-            block2::RcBlock::new(move |records: NonNull<NSArray<WKWebsiteDataRecord>>| {
-                // SAFETY: WebKit owns the array for the callback's duration.
-                let records = records.as_ref();
-                let sites: Vec<String> = records
-                    .iter()
-                    .take(MAX_RECORDS)
-                    .map(|record| record.displayName().to_string())
-                    .collect();
-                let _ = reply.send(
-                    hosts
-                        .iter()
-                        .map(|host| sites.iter().any(|site| site_matches(host, site)))
-                        .collect(),
-                );
-            });
-        store.fetchDataRecordsOfTypes_completionHandler(&types, &callback);
-    }
-}
 
 /// Hosts counted before the oldest is dropped.
 const MAX_COUNTED_HOSTS: usize = 256;

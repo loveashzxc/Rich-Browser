@@ -1,10 +1,3 @@
-#[cfg(target_os = "macos")]
-pub mod macos;
-#[cfg(target_os = "macos")]
-pub use macos as imp;
-#[cfg(target_os = "macos")]
-mod window_controls;
-
 #[cfg(any(target_os = "macos", test))]
 pub(crate) mod fullscreen_reveal;
 

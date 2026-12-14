@@ -12,8 +12,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment;
 
 #[cfg(all(unix, not(target_os = "macos")))]
 use super::dispatch::try_with;
-#[cfg(target_os = "macos")]
-use super::dispatch::try_with_profile_erasure;
+
 #[cfg(target_os = "windows")]
 use super::dispatch::{
     drain_windows_cleanup_debts, windows_cleanup_invariant_failed, with_profile_exit,
@@ -277,22 +276,6 @@ pub(crate) fn release_linux_erasure_obligations(profile: ProfileId, attempt: Arc
             linux_erasure_release_matches(host.erasure_attempts.get(&profile), &attempt);
         if exact_settled_attempt {
             host.linux_data_managers.remove(&profile);
-        }
-    });
-}
-
-/// Release a private profile's last host-owned WKWebsiteDataStore handle only
-/// after the exact native erasure attempt has positively settled. A failed,
-/// timed-out, or superseded callback must retain the handle so a retry cannot
-/// mistake forgotten in-memory state for verified deletion.
-#[cfg(target_os = "macos")]
-pub(crate) fn release_macos_erasure_obligation(profile: ProfileId, attempt: Arc<AtomicBool>) {
-    let _ = try_with_profile_erasure(move |host| {
-        if macos_erasure_release_matches(host.erasure_attempts.get(&profile), &attempt) {
-            host.macos_ephemeral_data_stores.remove(&profile);
-            #[cfg(feature = "agentic-browser")]
-            host.anonymous_work_stores
-                .retain(|_, entry| entry.profile != profile);
         }
     });
 }
@@ -915,23 +898,6 @@ impl EngineHost {
         // owned until the controllers are closed below.
         self.retire_content_policy(profile);
         self.user_content.remove_profile(profile);
-        #[cfg(target_os = "macos")]
-        let ephemeral_stores = self
-            .macos_ephemeral_data_stores
-            .get(&profile)
-            .cloned()
-            .into_iter()
-            .collect::<Vec<_>>();
-        #[cfg(all(target_os = "macos", feature = "agentic-browser"))]
-        let ephemeral_stores = ephemeral_stores
-            .into_iter()
-            .chain(
-                self.anonymous_work_stores
-                    .values()
-                    .filter(|entry| entry.profile == profile)
-                    .map(|entry| entry.store.clone()),
-            )
-            .collect();
 
         #[cfg(all(unix, not(target_os = "macos")))]
         let managers = self
@@ -1010,8 +976,7 @@ impl EngineHost {
         for id in ids {
             self.close(id);
         }
-        #[cfg(target_os = "macos")]
-        self.release_closing_views(profile);
+
         if self
             .spare
             .as_ref()
@@ -1027,7 +992,7 @@ impl EngineHost {
                 && !self.unverifiable_browser_processes.contains(&profile)
                 && !self.windows_cleanup_invariant_failed;
         }
-        #[cfg(not(target_os = "macos"))]
+
         self.web_contexts.remove(&profile);
         #[cfg(target_os = "windows")]
         self.browser_version_observers.remove(&profile);
@@ -1035,10 +1000,7 @@ impl EngineHost {
         self.environments.remove(&profile);
 
         // WebKit removes a named store only once nothing holds it.
-        #[cfg(all(target_os = "macos", feature = "agentic-browser"))]
-        self.work_data_stores.remove(&profile);
-        #[cfg(target_os = "macos")]
-        crate::platform::imp::erase_profile_data(profile, ephemeral_stores, completion);
+
         #[cfg(all(unix, not(target_os = "macos")))]
         crate::platform::imp::erase_profile_data(
             managers,

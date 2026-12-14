@@ -272,15 +272,7 @@ pub(crate) fn import_open_permission(caller: WebviewWindow, source: String) -> b
     if !authorize(&caller, CallerPolicy::Main, "import_open_permission") {
         return false;
     }
-    #[cfg(target_os = "macos")]
-    if source == "safari" {
-        use objc2_app_kit::NSWorkspace;
-        use objc2_foundation::{NSString, NSURL};
-        let url = NSURL::URLWithString(&NSString::from_str(
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
-        ));
-        return url.is_some_and(|url| NSWorkspace::sharedWorkspace().openURL(&url));
-    }
+
     let _ = source;
     false
 }

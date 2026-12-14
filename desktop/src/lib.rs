@@ -30,17 +30,13 @@ compile_error!("resource UI QA is macOS debug-only");
     any(not(debug_assertions), not(target_os = "macos"))
 ))]
 compile_error!("the actual-lifecycle rendering witness is macOS debug-only");
-#[cfg(all(feature = "macos-work-rendering-probe", target_os = "macos"))]
-mod foreground_rendering_probe;
 
 #[cfg(all(
     feature = "macos-work-navigation-probe",
     any(not(debug_assertions), not(target_os = "macos"))
 ))]
 compile_error!("the actual-application navigation witness is macOS debug-only");
-#[cfg(all(feature = "macos-work-navigation-probe", target_os = "macos"))]
-#[cfg_attr(feature = "macos-work-profile-enrollment", allow(dead_code))]
-mod navigation_probe;
+
 #[cfg(all(
     feature = "macos-work-profile-enrollment",
     any(
@@ -106,8 +102,7 @@ mod notes;
 mod onboarding_host;
 mod overlay;
 mod page_source;
-#[cfg(target_os = "macos")]
-mod panel;
+
 mod platform;
 mod presence;
 mod private_window;
@@ -182,14 +177,14 @@ use zephium_core::extensions::{
     ExtensionRuntimeGeneration, ExtensionRuntimeInstance,
 };
 use zephium_core::geometry::{Rect, Size};
-#[cfg(not(target_os = "macos"))]
+
 use zephium_core::ids::ScriptId;
 use zephium_core::ids::{ExtensionInstallId, ItemId, ProfileId};
-#[cfg(not(target_os = "macos"))]
+
 use zephium_core::injection::MatchSet;
 use zephium_core::ports::blocker::{BlockerCompiler as _, BlockerShutdownOutcome};
 use zephium_core::ports::engine::{Engine as _, UserContent, UserContentGeneration};
-#[cfg(not(target_os = "macos"))]
+
 use zephium_core::ports::engine::{ScriptOwner, UserStyle};
 use zephium_core::ports::store::{Store as _, StoreShutdownOutcome};
 use zephium_core::split::Axis;
@@ -209,7 +204,7 @@ macro_rules! diagnostic {
 // shows through the gutter (an unstyled scrollbar background rendered as a
 // detached band along the edge), and Chromium paints an unstyled corner
 // with its default theme square.
-#[cfg(not(target_os = "macos"))]
+
 const SCROLLBAR_CSS: &str = "::-webkit-scrollbar{width:10px;height:10px;background:transparent}::-webkit-scrollbar-thumb{background:rgba(140,140,150,.45);border-radius:8px;border:2px solid transparent;background-clip:padding-box}::-webkit-scrollbar-thumb:hover{background:rgba(140,140,150,.75);background-clip:padding-box}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-button{display:none}::-webkit-scrollbar-corner{background:transparent}";
 
 static APP_STARTED: OnceLock<std::time::Instant> = OnceLock::new();
@@ -712,8 +707,7 @@ impl UiStartupGate {
         }
         // Onboarding leaves tens of MB in its content process for as long as
         // it lives; the browser starts in a new one.
-        #[cfg(target_os = "macos")]
-        platform::imp::restart_content_process(window);
+
         if let Err(error) = window.navigate(handover.browser.clone()) {
             request_startup_failure(
                 window.app_handle(),
@@ -754,8 +748,7 @@ impl UiStartupGate {
         {
             return;
         }
-        #[cfg(target_os = "macos")]
-        renderer_recovery::restart_settled(window.app_handle());
+
         let _ = window.set_resizable(true);
         let _ = window.set_maximizable(true);
         #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -2600,39 +2593,6 @@ fn emit_ui_command(app: &tauri::AppHandle, id: &str) {
     }
 }
 
-/// Development builds name each privileged WebView's content process, so its
-/// memory and CPU can be measured on its own instead of guessed from a list
-/// of identical WebKit helpers.
-#[cfg(all(debug_assertions, target_os = "macos"))]
-fn log_webview_processes(main: &WebviewWindow, panel: &WebviewWindow) {
-    let windows = [main.clone(), panel.clone()];
-    // A content process is only assigned once navigation has started.
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(4)).await;
-        for window in windows {
-            log_webview_process(&window);
-        }
-    });
-}
-
-#[cfg(all(debug_assertions, target_os = "macos"))]
-fn log_webview_process(window: &WebviewWindow) {
-    {
-        let label = window.label().to_owned();
-        let _ = window.with_webview(move |webview| {
-            // SAFETY: a main-thread callback with Tauri's live WKWebView; the
-            // selector is WebKit's own, read without taking ownership.
-            let pid: i32 = unsafe {
-                objc2::msg_send![
-                    &*webview.inner().cast::<objc2::runtime::AnyObject>(),
-                    _webProcessIdentifier
-                ]
-            };
-            write_diagnostic(format_args!("webview: {label} content process {pid}"));
-        });
-    }
-}
-
 fn shutdown_started(app: &tauri::AppHandle) -> bool {
     app.try_state::<ShutdownCoordinator>()
         .is_some_and(|state| state.terminal_started())
@@ -4093,12 +4053,6 @@ fn apply_native_material(app: &tauri::AppHandle, value: &str) {
 fn reinstall_native_materials(app: &tauri::AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        #[cfg(target_os = "macos")]
-        for (label, panel) in [(MAIN_LABEL, false), (overlay::PANEL_LABEL, true)] {
-            if let Some(window) = handle.get_webview_window(label) {
-                material::install(&window, panel);
-            }
-        }
         #[cfg(target_os = "windows")]
         apply_native_materials(
             &handle,
@@ -4126,8 +4080,6 @@ fn apply_native_theme(app: &tauri::AppHandle, mode: &str) {
     apply_native_materials(app, mode);
     // The window's ground and the glass's tint follow the app's appearance,
     // which a forced choice changes without the system's changing.
-    #[cfg(target_os = "macos")]
-    reinstall_native_materials(app);
 }
 
 fn accepted_ui_operation() -> zephium_ipc::OperationAdmission {
@@ -4814,8 +4766,7 @@ fn ui_info(caller: WebviewWindow) -> UiInfo {
             material: material::Material::None,
         };
     }
-    #[cfg(target_os = "macos")]
-    let material = material::current(caller.label());
+
     #[cfg(target_os = "windows")]
     let material = platform::imp::material(caller.label());
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -5112,16 +5063,7 @@ fn download_open_access_settings(caller: WebviewWindow) -> bool {
     if !authorize(&caller, CallerPolicy::Both, "download_open_access_settings") {
         return false;
     }
-    #[cfg(target_os = "macos")]
-    {
-        use objc2_app_kit::NSWorkspace;
-        use objc2_foundation::{NSString, NSURL};
-        let url = NSURL::URLWithString(&NSString::from_str(
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
-        ));
-        url.is_some_and(|url| NSWorkspace::sharedWorkspace().openURL(&url))
-    }
-    #[cfg(not(target_os = "macos"))]
+
     false
 }
 
@@ -6198,13 +6140,10 @@ fn sidebar_set_width(
     {
         return;
     }
-    #[cfg(target_os = "macos")]
-    if !platform::imp::publish_sidebar_resize_revision(revision) {
-        return;
-    }
+
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     platform::imp::sidebar_column_width(&caller, width);
-    #[cfg(not(target_os = "macos"))]
+
     let _ = revision;
     shell.dispatch(Command::SetSidebarWidth(width, animate));
 }
@@ -6293,9 +6232,7 @@ fn sidebar_peek(
     if !authorize(&caller, CallerPolicy::Main, "sidebar_peek") {
         return;
     }
-    #[cfg(target_os = "macos")]
-    platform::imp::sidebar_card_lights(&caller, peek && lights);
-    #[cfg(not(target_os = "macos"))]
+
     let _ = lights;
     shell.dispatch(Command::PeekSidebar { peek, slide });
 }
@@ -6316,11 +6253,7 @@ async fn sidebar_resize(caller: WebviewWindow, width: f64, enabled: bool, revisi
     else {
         return false;
     };
-    #[cfg(target_os = "macos")]
-    {
-        platform::imp::configure_sidebar_resize(&caller, width, enabled, revision, shell).await
-    }
-    #[cfg(not(target_os = "macos"))]
+
     {
         let _ = (shell, enabled, revision);
         false
@@ -6519,14 +6452,7 @@ fn build_menu(
         .separator()
         .item(&item("browser.settings")?)
         .separator();
-    #[cfg(target_os = "macos")]
-    let app_menu = app_menu
-        .services_with_text(menu_text::label("Services"))
-        .separator()
-        .hide_with_text(menu_text::label("Hide Zephium"))
-        .hide_others_with_text(menu_text::label("Hide Others"))
-        .show_all_with_text(menu_text::label("Show All"))
-        .separator();
+
     let app_menu = app_menu.item(&build_quit_menu_item(handle)?).build()?;
     let file = SubmenuBuilder::new(handle, menu_text::label("File"))
         .item(&item("tab.new")?)
@@ -6556,8 +6482,7 @@ fn build_menu(
         .separator()
         .item(&find)
         .item(&item("page.copyLink")?);
-    #[cfg(target_os = "macos")]
-    let edit = edit.separator().item(&item("page.autofillPassword")?);
+
     let edit = edit.build()?;
     let appearance = SubmenuBuilder::new(handle, menu_text::label("Appearance"))
         .item(&item("theme.system")?)
@@ -6605,8 +6530,7 @@ fn build_menu(
     let spaces = spaces::build_menu_section(handle, overrides)?;
     let window = SubmenuBuilder::new(handle, menu_text::label("Window"))
         .minimize_with_text(menu_text::label("Minimize"));
-    #[cfg(target_os = "macos")]
-    let window = window.fullscreen_with_text(menu_text::label("Enter Full Screen"));
+
     let sides = private_window::items(handle, &resolved)?;
     let window = window.separator().item(&item("window.togglePrivate")?);
     let window = if sides.is_empty() {
@@ -6638,18 +6562,6 @@ fn build_menu(
             &app_menu, &file, &edit, &view, &history, &bookmarks, &spaces, &window, &help,
         ],
     )
-}
-
-/// Installs (or reinstalls, after a rebinding or a Work pane showing or
-/// hiding) the macOS menu bar. Main thread only.
-#[cfg(target_os = "macos")]
-fn install_menu_bar(
-    app: &tauri::AppHandle,
-    overrides: &std::collections::HashMap<String, String>,
-    work_pane: bool,
-) -> tauri::Result<()> {
-    app.set_menu(offered_only(app, build_menu(app, overrides, work_pane)?)?)?;
-    Ok(())
 }
 
 /// Takes out the items of features switched off, then the separators that
@@ -6881,11 +6793,6 @@ fn build_sidebar_menu(
     }
     items.extend([&separator as &dyn IsMenuItem<tauri::Wry>, &compact]);
 
-    #[cfg(target_os = "macos")]
-    {
-        Menu::with_items(handle, &items)
-    }
-    #[cfg(not(target_os = "macos"))]
     {
         let window_separator = PredefinedMenuItem::separator(handle)?;
         let minimize = PredefinedMenuItem::minimize(handle, None)?;
@@ -7152,10 +7059,7 @@ fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
     if navigation_probe::on_run_event(app, &event) {
         return;
     }
-    #[cfg(all(feature = "macos-work-rendering-probe", target_os = "macos"))]
-    if foreground_rendering_probe::on_run_event(app, &event) {
-        return;
-    }
+
     #[cfg(target_os = "linux")]
     if matches!(&event, tauri::RunEvent::Exit) {
         linux_global_shortcuts::shutdown(app);
@@ -7164,11 +7068,7 @@ fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
     if matches!(&event, tauri::RunEvent::Exit) {
         relaunch::finish_on_exit(app);
     }
-    #[cfg(target_os = "macos")]
-    if let tauri::RunEvent::Opened { urls } = &event {
-        external_links::hand_off(app, urls.iter().map(|url| url.to_string()), true);
-        return;
-    }
+
     let tauri::RunEvent::ExitRequested { code, api, .. } = event else {
         return;
     };
@@ -7301,10 +7201,7 @@ fn finish_browser_setup(
         tauri::Url::parse(PRIVILEGED_BOOTSTRAP_URL)
             .map_err(|error| std::io::Error::other(error.to_string()))?,
     );
-    #[cfg(target_os = "macos")]
-    if let Some(position) = main_config.traffic_light_position.as_mut() {
-        position.y += platform::imp::window_controls_lift();
-    }
+
     let main_builder = tauri::WebviewWindowBuilder::from_config(app, &main_config)?
         // Do not expose an interactive privileged renderer until the
         // platform deny handlers below have replaced WebKit/WebView2
@@ -7392,8 +7289,7 @@ fn finish_browser_setup(
                 && window.label() == MAIN_LABEL
             {
                 page_gate.mark_document_started();
-                #[cfg(target_os = "macos")]
-                platform::imp::sidebar_card_lights(&window, false);
+
                 if let Some(shell) = window.app_handle().try_state::<Handle>() {
                     shell.dispatch(Command::PeekSidebar {
                         peek: false,
@@ -7484,13 +7380,7 @@ fn finish_browser_setup(
         &privileged_runtime.main,
         runtime_update_notifier.clone(),
     )?;
-    #[cfg(target_os = "macos")]
-    if !platform::imp::init(&window) {
-        return Err(std::io::Error::other(
-            "the browser window couldn't be set up with its required protections",
-        )
-        .into());
-    }
+
     #[cfg(all(unix, not(target_os = "macos")))]
     platform::imp::init(&window).map_err(|error| {
         std::io::Error::other(format!(
@@ -7515,7 +7405,7 @@ fn finish_browser_setup(
                 scripts: Vec::new(),
                 #[cfg(target_os = "macos")]
                 styles: Vec::new(),
-                #[cfg(not(target_os = "macos"))]
+
                 styles: vec![UserStyle {
                     id: ScriptId::from(4),
                     owner: ScriptOwner::Builtin,
@@ -7528,20 +7418,7 @@ fn finish_browser_setup(
         move |event| {
             #[cfg(feature = "adblock-qa")]
             blocker_bench::engine_event(&event);
-            #[cfg(all(feature = "macos-work-retained-controller-probe", target_os = "macos"))]
-            if zephium_work_composition::retained_qualification::retained_controller_policy_event(
-                &event,
-            ) {
-                return;
-            }
-            #[cfg(all(feature = "macos-work-resource-probe", target_os = "macos"))]
-            if zephium_engine::work_resource_policy_event(&event) {
-                return;
-            }
-            #[cfg(all(feature = "macos-work-rendering-probe", target_os = "macos"))]
-            if zephium_engine::foreground_rendering_policy_event(&event) {
-                return;
-            }
+
             use zephium_core::ports::engine::EngineEvent;
             if let EngineEvent::ShortcutPressed { item: _, command } = &event {
                 let _ = execute_command(&sink_app, command);
@@ -7599,8 +7476,7 @@ fn finish_browser_setup(
     let keymap = keymap_overrides(&handle);
     // Windows and Linux get the same menu as a popup from the sidebar
     // "more" button instead of a persistent bar.
-    #[cfg(target_os = "macos")]
-    install_menu_bar(&handle, &keymap, false)?;
+
     app.on_menu_event(|app, event| {
         let id = event.id().0.as_str();
         let _ = execute_command(app, id);
@@ -7608,31 +7484,7 @@ fn finish_browser_setup(
     let keys_engine = engine.clone();
     app.state::<keymap::Keymap>()
         .attach_engine(Box::new(move |table| keys_engine.set_shortcuts(table)));
-    #[cfg(target_os = "macos")]
-    let _ = std::thread::Builder::new()
-        .name("webkit-private-api".into())
-        .spawn(|| {
-            let missing = zephium_engine::missing_private_webkit_api();
-            if missing.is_empty() {
-                write_diagnostic(format_args!("webkit: private api present"));
-            } else {
-                write_diagnostic(format_args!(
-                    "webkit: missing private api {}",
-                    missing.join(", ")
-                ));
-            }
-        });
-    #[cfg(target_os = "macos")]
-    {
-        let shortcut_app = handle.clone();
-        platform::imp::install_key_monitor(
-            &window,
-            app.state::<keymap::Keymap>().key_table(),
-            move |id| {
-                let _ = execute_command(&shortcut_app, id);
-            },
-        );
-    }
+
     #[cfg(target_os = "linux")]
     let global_registration = linux_shortcut_portal::GlobalRegistration::default();
     #[cfg(target_os = "linux")]
@@ -7754,10 +7606,7 @@ fn finish_browser_setup(
             if id.starts_with("preference.search.") {
                 search_providers::cancel_all();
             }
-            #[cfg(target_os = "macos")]
-            if let Some(value) = id.strip_prefix("preference.ui.reduce-motion=") {
-                panel::set_reduce_motion(value == "true");
-            }
+
             if let Some(alert) = id.strip_prefix("focus.alert=") {
                 focus_alerts::phase_ended(&emit_handle, alert);
             }
@@ -7818,9 +7667,7 @@ fn finish_browser_setup(
                 let Some(main) = app.get_webview_window(MAIN_LABEL) else {
                     return;
                 };
-                #[cfg(target_os = "macos")]
-                panel::raise(&main);
-                #[cfg(not(target_os = "macos"))]
+
                 {
                     let _ = main.unminimize();
                     let _ = main.show();
@@ -8068,10 +7915,7 @@ fn finish_browser_setup(
         );
         return Err(error.into());
     }
-    #[cfg(all(feature = "macos-work-rendering-probe", target_os = "macos"))]
-    if !foreground_rendering_probe::install(app, engine.clone(), store.clone()) {
-        return Err(std::io::Error::other("rendering probe owner already installed").into());
-    }
+
     #[cfg(all(
         feature = "macos-work-navigation-probe",
         not(feature = "macos-work-profile-enrollment"),
@@ -8337,17 +8181,6 @@ fn finish_browser_setup(
             .visible(false)
             .build()?;
 
-        #[cfg(target_os = "macos")]
-        {
-            if !platform::imp::harden_privileged(&panel_window) {
-                return Err(std::io::Error::other(
-                    "the launcher panel couldn't be set up with its required protections",
-                )
-                .into());
-            }
-            material::install(&panel_window, true);
-            overlay::fit_to_shapes(&panel_window);
-        }
         #[cfg(target_os = "windows")]
         {
             platform::imp::round_corners(&panel_window);
@@ -8422,8 +8255,6 @@ fn finish_browser_setup(
             }
         });
         app.manage(overlay);
-        #[cfg(all(debug_assertions, target_os = "macos"))]
-        log_webview_processes(&window, &panel_window);
 
         apply_native_theme(
             app,
@@ -8551,19 +8382,6 @@ pub fn run() {
     if zephium_credentials::set_windows_identity(&context.config().identifier).is_err() {
         diagnostic!("security: could not initialize the Windows credential namespace");
     }
-    #[cfg(target_os = "macos")]
-    let runtime_security_advisories = match platform::imp::enforce_runtime_security_floor() {
-        Ok(advisory) => advisory,
-        Err(error) => {
-            // WebKit is dynamically supplied by macOS. Only an unsupported
-            // or unparseable runtime stops here, before Builder creates even
-            // the privileged blank bootstrap WKWebView; an outdated one
-            // starts with an update advisory.
-            diagnostic!("security: {error}");
-            startup_alert::show_blocking(startup_alert::StartupProblem::UnsupportedSystem, &error);
-            std::process::exit(78);
-        }
-    };
 
     #[cfg(all(unix, not(target_os = "macos")))]
     let runtime_security_advisories = match zephium_engine::enforce_runtime_security_floor() {
@@ -8621,17 +8439,7 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(onboarding_host::SCHEME, onboarding_host::serve);
     // Windows hears the same from WebView2 ProcessFailed. Any other WebView
     // keeps Tauri's own plain reload, which this hook replaces for all.
-    #[cfg(target_os = "macos")]
-    let builder = builder.on_web_content_process_terminate(|webview| {
-        let label = webview.label().to_owned();
-        if !renderer_recovery::owns(&label) {
-            let _ = webview.reload();
-            return;
-        }
-        let app = webview.app_handle().clone();
-        let target = app.clone();
-        let _ = app.run_on_main_thread(move || renderer_recovery::failed(&target, &label, false));
-    });
+
     let app = builder
         .invoke_handler(specta.invoke_handler())
         // This state must predate the setup hook: every environmental failure
@@ -8719,10 +8527,7 @@ pub fn run() {
                 let data_dir = webext_qa::data_dir(data_dir, qa_session.as_deref())?;
                 #[cfg(feature = "adblock-qa")]
                 let data_dir = webext_qa::data_dir(data_dir, blocker_bench::session()?.as_deref())?;
-                #[cfg(all(feature = "macos-work-rendering-probe", target_os = "macos"))]
-                foreground_rendering_probe::validate_data_root(&data_dir)?;
-                #[cfg(all(feature = "macos-work-navigation-probe", target_os = "macos"))]
-                navigation_probe::validate_data_root(&data_dir)?;
+
                 std::fs::create_dir_all(&data_dir)?;
                 #[cfg(feature = "work-product")]
                 zephium_app::work_lead::skills::install_root(data_dir.clone());
@@ -8733,8 +8538,7 @@ pub fn run() {
                     use std::os::unix::fs::PermissionsExt;
                     std::fs::set_permissions(&data_dir, std::fs::Permissions::from_mode(0o700))?;
                 }
-                #[cfg(all(feature = "macos-work-profile-enrollment", target_os = "macos"))]
-                navigation_probe::mark_profile_enrollment(&data_dir)?;
+
                 #[cfg(target_os = "windows")]
                 {
                     // Release builds have no console. Establish the bounded,
@@ -8743,15 +8547,6 @@ pub fn run() {
                     // constructing WebView2 state merely to initialize logs.
                     platform::imp::redirect_stderr(&data_dir);
                     diagnostics::install(data_dir.clone());
-                    diagnostic!("zephium {} starting", env!("CARGO_PKG_VERSION"));
-                }
-                #[cfg(target_os = "macos")]
-                {
-                    // Finder-launched apps write stderr nowhere; keep it in
-                    // a private, bounded log the person can choose to share.
-                    let logs = app.path().app_log_dir()?;
-                    platform::imp::redirect_stderr(&logs);
-                    diagnostics::install(logs);
                     diagnostic!("zephium {} starting", env!("CARGO_PKG_VERSION"));
                 }
 

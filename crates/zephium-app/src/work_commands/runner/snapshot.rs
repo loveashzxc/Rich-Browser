@@ -1,6 +1,6 @@
 //! The child never receives a source grant. It sees only bounded checked copies.
 use super::Failure;
-#[cfg(not(target_os = "macos"))]
+
 use crate::work_files::WorkFileGrant;
 use crate::work_files::{protected_path, snapshot_bytes};
 use std::{
@@ -27,7 +27,6 @@ pub(super) struct Snapshot {
     pub files: BTreeMap<PathBuf, Vec<u8>>,
 }
 impl Snapshot {
-    #[cfg(not(target_os = "macos"))]
     pub fn capture_checked(
         grant: &WorkFileGrant,
         requested: &Path,
@@ -141,9 +140,7 @@ impl Snapshot {
             // root also contains Git-generated metadata and must never be public.
             builder.permissions(fs::Permissions::from_mode(0o700));
         }
-        #[cfg(target_os = "macos")]
-        let directory = builder.tempdir_in("/private/tmp");
-        #[cfg(not(target_os = "macos"))]
+
         let directory = builder.tempdir();
         let directory = directory.map_err(|_| Failure::Storage)?;
         let private = match directory.path().canonicalize() {
@@ -232,10 +229,7 @@ impl Snapshot {
     pub fn write(&self, relative: &Path, bytes: &[u8]) -> Result<(), Failure> {
         self.write_mode(relative, bytes, false)
     }
-    #[cfg(target_os = "macos")]
-    pub(super) fn write_new(&self, relative: &Path, bytes: &[u8]) -> Result<(), Failure> {
-        self.write_mode(relative, bytes, true)
-    }
+
     fn write_mode(&self, relative: &Path, bytes: &[u8], exclusive: bool) -> Result<(), Failure> {
         if relative.is_absolute()
             || protected_path(relative)
