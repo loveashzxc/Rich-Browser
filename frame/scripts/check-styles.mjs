@@ -27,6 +27,9 @@ for (const file of files) {
         "--shadow-suggest",
         "--shadow-thumb",
         "--shadow-thumb-grab",
+        "--shadow-studio-dot",
+        "--shadow-studio-segment",
+        "--shadow-studio-segment-panel",
       ].includes(prop)
     )
       return;
