@@ -192,7 +192,7 @@ fn redactor(app: &tauri::AppHandle) -> Redactor {
 fn app_line(app: &tauri::AppHandle) -> String {
     let version = app.package_info().version.to_string();
     let revision = option_env!("ZEPHIUM_BUILD_REVISION").unwrap_or("unknown");
-    format!("Zephium {version}, {}", build_label(revision))
+    format!("Rich Browser {version}, {}", build_label(revision))
 }
 
 /// The commit and whether the tree was clean: `882c92d8f1a2`, `…+dirty`.
@@ -392,7 +392,7 @@ fn compose(rows: &[(&str, String)], crash: Vec<String>, log: Vec<String>) -> Str
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    let mut text = format!("Zephium diagnostics\nCreated: {}\n", utc(now));
+    let mut text = format!("Rich Browser diagnostics\nCreated: {}\n", utc(now));
     for (label, value) in rows {
         text.push_str(&format!("{label}: {value}\n"));
     }
@@ -567,15 +567,15 @@ mod tests {
         std::fs::write(dir.path().join(LOG), log.join("\n") + "\n").unwrap();
         let lines = recent_lines(dir.path(), &mut redactor());
         let rows = vec![
-            ("App", "Zephium 1.0.3, build 882c92d8f1a2".to_owned()),
+            ("App", "Rich Browser 1.0.3, build 882c92d8f1a2".to_owned()),
             ("Channel", "stable".to_owned()),
             ("System", "macOS 26.1.0 (arm64)".to_owned()),
             ("Web engine", "WebKit 21622.2.11 (Safari 26.1)".to_owned()),
         ];
         let text = compose(&rows, Vec::new(), lines);
 
-        assert!(text.starts_with("Zephium diagnostics\nCreated: 20"));
-        assert!(text.contains("\nApp: Zephium 1.0.3, build 882c92d8f1a2\n"));
+        assert!(text.starts_with("Rich Browser diagnostics\nCreated: 20"));
+        assert!(text.contains("\nApp: Rich Browser 1.0.3, build 882c92d8f1a2\n"));
         assert!(text.contains("\nLog, last 7 lines"));
         assert!(text.contains("WebView2 runtime selected at launch: 156.0.4314.42"));
         assert!(text.contains("zephium.db for <email>"));

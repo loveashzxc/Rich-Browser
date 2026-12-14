@@ -109,7 +109,7 @@ impl StartupProblem {
                 but edits that hadn't been saved may be lost."
                 .to_owned(),
             Self::NewerProfile => "Your profile was last opened by a newer version of Rich Browser. \
-                 Install the latest version from zephium.app to open it. \
+                 Install a compatible Rich Browser release to open it. \
                  Nothing in your profile was changed."
                 .to_owned(),
             Self::DamagedProfile => format!(

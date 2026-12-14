@@ -14,7 +14,6 @@
   import { Onboarding } from "$features/onboarding";
   import WindowControls from "$shared/ui/WindowControls";
   import { applyLanguage } from "$shared/lib/locale.svelte";
-  import { prepareSky, scene } from "$shared/sky";
 
   $effect(() => void applyLanguage(preferences.value("ui.language")));
 
@@ -75,11 +74,6 @@
         // (and the choice itself, made here, is kept wherever they move it).
         if ((await commands.settingGet("ui.tab-layout").catch(() => null)) === null)
           await preferences.set("ui.tab-layout", "horizontal");
-        // Welcome opens on the sky, so the window is shown with it whole.
-        await Promise.race([
-          prepareSky(scene()).catch(() => {}),
-          new Promise((resolve) => setTimeout(resolve, 1500)),
-        ]);
         if (disposed) return;
         ready = true;
         await tick();

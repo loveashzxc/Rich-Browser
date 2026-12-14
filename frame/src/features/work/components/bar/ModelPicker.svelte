@@ -535,19 +535,25 @@
       ? effort
         ? m.model_trigger_effort({ model: current.display_name, effort: effortName(effort) })
         : m.work_model_trigger({ model: current.display_name })
-      : removed ? m.work_model_reselect() : m.work_model_label(),
+      : removed
+        ? m.work_model_reselect()
+        : m.work_model_label(),
   );
   const title = $derived(
-    shown === "favourites" ? m.model_favourites() : shown ? nameOf(shown) : removed ? m.work_model_reselect() : m.work_model_label(),
+    shown === "favourites"
+      ? m.model_favourites()
+      : shown
+        ? nameOf(shown)
+        : removed
+          ? m.work_model_reselect()
+          : m.work_model_label(),
   );
 </script>
 
 {#if keyless}
   <button type="button" class="model-trigger add-key ui-shine ui-shine-press" onclick={settings}>
     <span class="trigger-mark" aria-hidden="true"><Icon icon={Key01Icon} size={14} /></span>
-    <span class="trigger-name"
-      >{m.work_model_add_model_key()}</span
-    >
+    <span class="trigger-name">{m.work_model_add_model_key()}</span>
   </button>
 {:else}<Popover.Root {open} onOpenChange={(next) => void opened(next)}>
     <Popover.Trigger
@@ -565,7 +571,9 @@
             ><span class="trigger-dot" aria-hidden="true">·</span>{effortName(effort)}</span
           >{/if}
       {:else}
-        <span class="trigger-name empty">{removed ? m.work_model_reselect() : m.work_model_none()}</span>
+        <span class="trigger-name empty"
+          >{removed ? m.work_model_reselect() : m.work_model_none()}</span
+        >
       {/if}
     </Popover.Trigger>
     <Popover.Portal>

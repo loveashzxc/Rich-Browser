@@ -641,6 +641,31 @@ pub fn apply_material(window: &WebviewWindow, dark: bool) -> bool {
     };
     set_dark_frame(window, dark);
     caption::set_dark(window, dark);
+    if window.label() == crate::MAIN_LABEL {
+        // Windows keeps shortcut icons in its own cache. Only change the live HWND.
+        let bytes: &[u8] = if dark {
+            include_bytes!("../../icons/icon.ico")
+        } else {
+            include_bytes!("../../icons/light.ico")
+        };
+        match image::load_from_memory_with_format(bytes, image::ImageFormat::Ico) {
+            Ok(image) => {
+                let rgba = image.into_rgba8();
+                let (width, height) = rgba.dimensions();
+                if window
+                    .set_icon(tauri::image::Image::new_owned(
+                        rgba.into_raw(),
+                        width,
+                        height,
+                    ))
+                    .is_err()
+                {
+                    eprintln!("window: could not apply the theme icon");
+                }
+            }
+            Err(_) => eprintln!("window: invalid embedded icon"),
+        }
+    }
     // Use the fallible native adapter directly; the Tauri effect dispatcher
     // discards the underlying DWM error and can falsely report acrylic.
     let preference = crate::material::preference();

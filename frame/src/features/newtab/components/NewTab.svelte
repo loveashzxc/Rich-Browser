@@ -58,7 +58,6 @@
   const tint = $derived(
     tintBrand({ light, upper, ...folio.current(preferences.value("ui.folio-colors")) }),
   );
-
 </script>
 
 <!--
@@ -116,7 +115,6 @@
       /><path class="fold" d="M37 55V108H1L15 63Q18 50 32 50Z" /></svg
     ><span>Rich Browser</span>
   </div>
-
 
   {#if oncustomize}
     <button type="button" class="tune" onclick={oncustomize}>

@@ -12,7 +12,6 @@
   import SettingsRow from "$shared/ui/SettingsRow";
   import Button from "$shared/ui/Button";
 
-
   let about = $state<AboutInfo | null>(null);
   let confirming = $state(false);
   let resetting = $state(false);

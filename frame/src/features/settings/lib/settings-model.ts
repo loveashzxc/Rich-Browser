@@ -187,6 +187,7 @@ export const sections = allSections.filter(
 );
 /** Pages that leave with their feature's switch. */
 const featureSections: Partial<Record<SettingsSection, () => boolean>> = {
+  account: () => false,
   work: () => preferences.enabled("work"),
   focus: () => preferences.enabled("time"),
   ai: preferences.workEnabled,

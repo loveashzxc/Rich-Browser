@@ -50,8 +50,7 @@
     { role: "light", title: m.ai_role_light, description: m.ai_role_light_desc },
   ];
   const anyUsable = $derived(
-    !!models &&
-      keyedProviders.some((provider) => usable(models, provider)),
+    !!models && keyedProviders.some((provider) => usable(models, provider)),
   );
 
   function label(entry: WorkModelEntry) {
@@ -95,7 +94,6 @@
 {:else if session?.unavailable && !models}<p class="ai-note" role="alert">{m.ai_unavailable()}</p>
 {:else}
   {#if !anyUsable}<p class="ai-note">{m.ai_byok_start()}</p>{/if}
-
 
   <SettingsGroup title={m.ai_keys_group()} description={m.ai_keys_note()}>
     {#if session}{#each keyedProviders as provider (provider)}<AiProviderRow
