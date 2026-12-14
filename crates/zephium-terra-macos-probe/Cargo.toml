@@ -1,5 +1,6 @@
 [package]
-name = "zephium-terra-macos-probe"
+name = "zephium-windows-work-probe"
+autobins = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -19,11 +20,6 @@ live-probe = [
     "zephium-work-composition/public-qualification",
     "zephium-work-composition/navigation-qualification",
 ]
-
-[[bin]]
-name = "macos-terra-agentic-probe"
-path = "src/main.rs"
-required-features = ["live-probe"]
 
 [[bin]]
 name = "windows-work-probe"
@@ -50,9 +46,6 @@ zephium-blocker.workspace = true
 zephium-blocker-service.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt", "time", "process", "io-util"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-zephium-blocker = { workspace = true, features = ["webkit"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 zephium-blocker = { workspace = true, features = ["runtime"] }

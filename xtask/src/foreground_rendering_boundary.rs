@@ -23,15 +23,39 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
         &read("desktop/src/foreground_rendering_probe.rs")?,
         &read("crates/zephium-engine/src/platform/macos/agentic_foreground_driver.rs")?,
     )?;
+    for path in [
+        "desktop/src/lib.rs",
+        "desktop/Cargo.toml",
+        "crates/zephium-engine/src/agent_context_port.rs",
+    ] {
+        let source = read(path)?;
+        if source.contains("macos-work-rendering-probe")
+            || source.contains("mod foreground_rendering_probe;")
+            || source.contains("fn probe_foreground_rendering(")
+        {
+            return Err(format!("retired foreground entry in {path}"));
+        }
+    }
     for (path, needle) in [
-        ("crates/zephium-engine/Cargo.toml", "native-agentic-foreground-probe=[\"native-agentic-semantic-probe\"]"),
-        ("crates/zephium-engine/src/platform/macos/mod.rs", "#[cfg(feature=\"native-agentic-foreground-probe\")]modagentic_foreground_probe;"),
-        ("crates/zephium-engine/src/agent_context_port.rs", "#[cfg(all(target_os=\"macos\",feature=\"native-agentic-foreground-probe\"))]fnprobe_foreground_rendering("),
-        ("crates/zephium-agentic/src/context_port.rs", "#[cfg(feature=\"probe-harness\")]fnprobe_foreground_rendering("),
-        ("crates/zephium-agentic/src/lib.rs", "#[cfg(feature=\"probe-harness\")]modforeground_rendering_probe;"),
-        ("desktop/src/lib.rs", "#[cfg(all(feature=\"macos-work-rendering-probe\",target_os=\"macos\"))]modforeground_rendering_probe;"),
-        ("desktop/Cargo.toml", "macos-work-rendering-probe=[\"zephium-engine/native-agentic-foreground-probe\",\"tauri/custom-protocol\",]"),
-    ] { require(&compact(&read(path)?), needle)?; }
+        (
+            "crates/zephium-engine/Cargo.toml",
+            "native-agentic-foreground-probe=[\"native-agentic-semantic-probe\"]",
+        ),
+        (
+            "crates/zephium-engine/src/platform/macos/mod.rs",
+            "#[cfg(feature=\"native-agentic-foreground-probe\")]modagentic_foreground_probe;",
+        ),
+        (
+            "crates/zephium-agentic/src/context_port.rs",
+            "#[cfg(feature=\"probe-harness\")]fnprobe_foreground_rendering(",
+        ),
+        (
+            "crates/zephium-agentic/src/lib.rs",
+            "#[cfg(feature=\"probe-harness\")]modforeground_rendering_probe;",
+        ),
+    ] {
+        require(&compact(&read(path)?), needle)?;
+    }
     Ok(())
 }
 

@@ -27,36 +27,6 @@ work-product = [
 # The dependency feature rejects optimized builds.
 work-integration-qa = ["work-development-traces", "tauri/custom-protocol", "zephium-engine/agentic-browser-qa"]
 work-development-traces = ["work-product", "zephium-work-composition/public-qualification", "zephium-work-composition/retained-lifetime-diagnostic", "zephium-agentic/probe-harness"]
-# Frozen one-hop witness through ordinary trusted Work admission, never retained.
-macos-work-navigation-probe = ["macos-work", "zephium-work-composition/navigation-qualification", "tauri/custom-protocol"]
-# Release-excluded normal Browse session under the exact isolated qualification
-# identity. It creates the durable profile state used by an authenticated Work
-# witness but deliberately installs no automatic qualification observer.
-macos-work-profile-enrollment = ["macos-work-navigation-probe"]
-# Same actual-application owners, public inspectable unknown-route objective.
-macos-work-discovery-probe = ["macos-work-navigation-probe", "zephium-work-composition/discovery-qualification"]
-# Same isolated launcher, but only the shipping retained product entry/handle.
-macos-work-retained-product-probe = ["macos-work-navigation-probe", "zephium-work-composition/retained-product-qualification"]
-# Same retained owners, rendering and limits; selects the open commerce objective.
-macos-work-retained-commerce-probe = ["macos-work-retained-product-probe", "zephium-work-composition/retained-commerce-qualification"]
-macos-work-retained-action-probe = ["macos-work-retained-product-probe", "zephium-work-composition/retained-action-qualification"]
-# Controlled open-objective native Back witness through the retained product path.
-macos-work-retained-back-probe = [
-    "macos-work-retained-product-probe",
-    "zephium-work-composition/retained-back-qualification",
-]
-# Same deliberately enrolled isolated profile, one authenticated synthetic
-# Notion page, and the shipping retained read-only Work entry.
-macos-work-retained-notion-probe = [
-    "macos-work-retained-product-probe",
-    "zephium-work-composition/retained-notion-qualification",
-]
-# Same enrolled profile and exact page, but two reversible authenticated title
-# transitions followed by source-bound cleanup evidence.
-macos-work-retained-notion-write-probe = [
-    "macos-work-retained-product-probe",
-    "zephium-work-composition/retained-notion-write-qualification",
-]
 # Isolated actual-product protection QA; never a shipping application. It
 # also carries the stdin/stdout benchmark driver and its page-script seam.
 adblock-qa = ["tauri/custom-protocol", "zephium-engine/blocker-bench", "zephium-blocker/qa-test-hosts"]
@@ -66,48 +36,6 @@ file-workflows-qa = ["tauri/custom-protocol"]
 resource-ui-qa = ["tauri/custom-protocol"]
 # The extension runtime in an isolated, bundled QA application.
 webext-qa = ["tauri/custom-protocol"]
-# Same release-excluded retained path, one closed real-public product-brief task.
-macos-work-retained-public-probe = [
-    "macos-work-retained-controller-probe",
-    "zephium-work-composition/retained-public-qualification",
-]
-# One explicit paid public-fixture controller witness in the isolated debug app.
-macos-work-retained-controller-probe = [
-    "macos-work-rendering-probe",
-    "dep:zephium-work-composition",
-    "zephium-work-composition/retained-qualification",
-]
-# Same isolated actual-application bundle, selected only at compile time.
-macos-work-resource-probe = [
-    "macos-work-rendering-probe",
-    "zephium-engine/native-agentic-work-resource-probe",
-]
-# Provider-free actual-application rendering witness; never optimized or ordinary Browse.
-macos-work-rendering-probe = [
-    "zephium-engine/native-agentic-foreground-probe",
-    "tauri/custom-protocol",
-]
-# Explicit, non-UI Work composition. Default desktop remains unchanged.
-macos-work = ["dep:zephium-work-composition", "zephium-work-composition/macos-work"]
-# Development-only dynamic input/output adapter on the ordinary objective entry.
-# No task runs without an explicit request file; no profile enrollment or fixed
-# route is included. Composition rejects optimized builds. Retention is opt-in.
-macos-work-public-inspection = [
-    "macos-work",
-    "zephium-work-composition/public-qualification",
-    "dep:zephium-agentic",
-    "dep:zephium-agent-controller",
-    "dep:zephium-agent-runtime",
-    "dep:zephium-agent-provider-transport",
-]
-# Optional content-free first native failure for the dynamic development runner.
-# Includes its debug-only qualification guard, without selecting a fixed task.
-macos-work-lifetime-diagnostic = [
-    "macos-work-public-inspection",
-    "zephium-work-composition/retained-lifetime-diagnostic",
-]
-# Browser-owned camera/microphone prompts for foreground macOS tabs.
-macos-page-permission-prompts = ["zephium-app/macos-page-permission-prompts"]
 
 [lib]
 name = "zephium_desktop_lib"
@@ -133,7 +61,6 @@ zephium-agent-model-catalog = { workspace = true, optional = true }
 zephium-agentic = { workspace = true, optional = true }
 zephium-agent-controller = { workspace = true, optional = true }
 zephium-agent-runtime = { workspace = true, optional = true }
-zephium-agent-provider-transport = { workspace = true, optional = true }
 zephium-engine.workspace = true
 zephium-store.workspace = true
 zephium-notes.workspace = true

@@ -5,61 +5,22 @@
     feature = "adblock-qa",
     any(
         not(any(debug_assertions, zephium_protection_qa_profile)),
-        not(any(target_os = "macos", target_os = "windows"))
+        not(target_os = "windows")
     )
 ))]
-compile_error!("protection QA requires a macOS or Windows debug or protection-qa build");
+compile_error!("protection QA requires a Windows debug or protection-qa build");
 
 #[cfg(all(
     feature = "file-workflows-qa",
-    any(
-        not(debug_assertions),
-        not(any(target_os = "macos", target_os = "windows"))
-    )
+    any(not(debug_assertions), not(target_os = "windows"))
 ))]
-compile_error!("file workflows QA requires a macOS or Windows debug build");
+compile_error!("file workflows QA requires a Windows debug build");
 
 #[cfg(all(
     any(feature = "resource-ui-qa", feature = "work-integration-qa"),
     any(not(debug_assertions), not(target_os = "macos"))
 ))]
 compile_error!("resource UI QA is macOS debug-only");
-
-#[cfg(all(
-    feature = "macos-work-rendering-probe",
-    any(not(debug_assertions), not(target_os = "macos"))
-))]
-compile_error!("the actual-lifecycle rendering witness is macOS debug-only");
-
-#[cfg(all(
-    feature = "macos-work-navigation-probe",
-    any(not(debug_assertions), not(target_os = "macos"))
-))]
-compile_error!("the actual-application navigation witness is macOS debug-only");
-
-#[cfg(all(
-    feature = "macos-work-profile-enrollment",
-    any(
-        feature = "macos-work-retained-notion-probe",
-        feature = "macos-work-retained-notion-write-probe"
-    )
-))]
-compile_error!("profile enrollment and authenticated execution are separate application builds");
-
-#[cfg(feature = "macos-work")]
-pub use zephium_work_composition::{
-    MacosWorkComposition, PublicReadWorkAccount, PublicReadWorkInvocation, PublicReadWorkObjective,
-    PublicReadWorkSettings, TrustedWorkRequest,
-};
-#[cfg(feature = "macos-work")]
-mod work;
-#[cfg(feature = "macos-work-public-inspection")]
-mod work_development;
-#[cfg(feature = "macos-work")]
-pub use work::{
-    admit_retained_trusted_work, admit_successor_trusted_work, admit_trusted_work,
-    launch_public_read_work, selected_work_profile, WorkAdmissionFailure,
-};
 
 mod about;
 #[cfg(feature = "adblock-qa")]
@@ -72,7 +33,7 @@ mod data_export;
 mod default_browser;
 mod diagnostic_report;
 mod diagnostics;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod edge_reach;
 mod external_links;
 #[cfg(feature = "work-product")]
@@ -133,7 +94,7 @@ mod webext;
     feature = "adblock-qa"
 ))]
 mod webext_qa;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod window_frame;
 mod windows_privacy;
 #[cfg(feature = "work-product")]
@@ -160,7 +121,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use raw_window_handle::HasWindowHandle;
 use serde::{Deserialize, Serialize};
 use tauri::{LogicalPosition, Manager, State, WebviewWindow};
@@ -601,7 +562,7 @@ impl UiStartupGate {
         {
             return;
         }
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         if renderer_recovery::ready(window) && !platform::imp::set_chrome_hidden(window, false) {
             request_startup_failure(window.app_handle(), "could not reveal recovered chrome");
             return;
@@ -751,7 +712,7 @@ impl UiStartupGate {
 
         let _ = window.set_resizable(true);
         let _ = window.set_maximizable(true);
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         window_frame::activate(window, true);
         #[cfg(target_os = "windows")]
         if let Err(error) = window_frame::show(window) {
@@ -773,7 +734,7 @@ impl UiStartupGate {
         self.visible.load(Ordering::Acquire)
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn prepare_recovery(&self, window: &WebviewWindow) -> Option<tauri::Url> {
         self.mark_document_started();
         platform::imp::set_chrome_hidden(window, true).then(|| self.expected())
@@ -1149,7 +1110,7 @@ impl ShutdownCoordinator {
         }
         hide_windows_for_shutdown(&app);
         let deadline = shell.shutdown_deadline();
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        #[cfg(target_os = "windows")]
         let deadline = tao::event_loop::system_termination_deadline()
             .map_or(deadline, |system| system.min(deadline));
         #[cfg(feature = "work-product")]
@@ -1347,7 +1308,7 @@ impl ShutdownCoordinator {
 /// A closed browser leaves the screen at once; the windows themselves stay
 /// alive until native teardown destroys them in order.
 fn hide_windows_for_shutdown(app: &tauri::AppHandle) {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     window_frame::closing(app);
     for window in app.webview_windows().into_values() {
         if let Err(error) = window.hide() {
@@ -4058,7 +4019,7 @@ fn reinstall_native_materials(app: &tauri::AppHandle) {
             &handle,
             &app_setting("appearance").unwrap_or_else(|| "system".into()),
         );
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         let _ = handle;
     });
 }
@@ -5954,7 +5915,7 @@ fn panel_ready(
     overlay: State<'_, overlay::Overlay>,
 ) -> Option<zephium_ipc::PanelState> {
     authorize(&caller, CallerPolicy::Panel, "panel_ready").then(|| {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         renderer_recovery::ready(&caller);
         overlay.ready()
     })
@@ -6141,7 +6102,7 @@ fn sidebar_set_width(
         return;
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     platform::imp::sidebar_column_width(&caller, width);
 
     let _ = revision;
@@ -6211,7 +6172,7 @@ fn sidebar_set_hidden(caller: WebviewWindow, shell: State<'_, Handle>, hidden: b
     if !authorize(&caller, CallerPolicy::Main, "sidebar_set_hidden") {
         return;
     }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     platform::imp::sidebar_hidden(&caller, hidden);
     shell.dispatch(Command::SetSidebarHidden(hidden));
 }
@@ -7039,7 +7000,7 @@ fn build_profile_menu(
 }
 
 fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     if matches!(event, tauri::RunEvent::Exit)
         && tao::event_loop::system_termination_deadline()
             .is_some_and(|deadline| std::time::Instant::now() >= deadline)
@@ -7049,17 +7010,6 @@ fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
             shutdown.authorized_exit_code.store(1, Ordering::Release);
         }
     }
-    #[cfg(feature = "macos-work-public-inspection")]
-    work_development::on_run_event(app, &event);
-    #[cfg(all(
-        feature = "macos-work-navigation-probe",
-        not(feature = "macos-work-profile-enrollment"),
-        target_os = "macos"
-    ))]
-    if navigation_probe::on_run_event(app, &event) {
-        return;
-    }
-
     #[cfg(target_os = "linux")]
     if matches!(&event, tauri::RunEvent::Exit) {
         linux_global_shortcuts::shutdown(app);
@@ -7250,7 +7200,7 @@ fn finish_browser_setup(
         UiStartupGate::new(app_url.clone())
     };
     app.manage(ui_startup_gate.clone());
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     app.manage(renderer_recovery::Renderers::default());
     let page_gate = ui_startup_gate.clone();
     #[cfg(target_os = "windows")]
@@ -7300,7 +7250,7 @@ fn finish_browser_setup(
             }
         })
         .build()?;
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     window_frame::install(
         &window,
         store.clone(),
@@ -7341,7 +7291,7 @@ fn finish_browser_setup(
                         "could not start UI startup watchdog: {error}"
                     ))
                 })?;
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     let parent = window.window_handle()?.as_raw();
     let handle = app.clone();
 
@@ -7394,7 +7344,7 @@ fn finish_browser_setup(
     let sink_app = handle.clone();
     let terminal_failure_app = handle.clone();
     let engine = Arc::new(zephium_engine::install(
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         parent,
         dispatch.clone(),
         data_dir.join("web-content"),
@@ -7403,8 +7353,6 @@ fn finish_browser_setup(
             UserContentGeneration::new(1).expect("initial user-content generation is nonzero"),
             UserContent {
                 scripts: Vec::new(),
-                #[cfg(target_os = "macos")]
-                styles: Vec::new(),
 
                 styles: vec![UserStyle {
                     id: ScriptId::from(4),
@@ -7903,27 +7851,6 @@ fn finish_browser_setup(
     let web_extensions = webext::WebExtensions::new(&data_dir);
     web_extensions.restore(&shell);
     app.manage(web_extensions);
-    #[cfg(feature = "macos-work")]
-    if !work::install(app, engine.clone(), store.clone()) {
-        let error = std::io::Error::other("Work composition owner is already installed");
-        shutdown.request_terminal_startup_failure(
-            app.clone(),
-            TerminalStartupResources {
-                shell: Some(shell),
-                ..TerminalStartupResources::default()
-            },
-        );
-        return Err(error.into());
-    }
-
-    #[cfg(all(
-        feature = "macos-work-navigation-probe",
-        not(feature = "macos-work-profile-enrollment"),
-        target_os = "macos"
-    ))]
-    navigation_probe::install(app)?;
-    #[cfg(feature = "macos-work-public-inspection")]
-    work_development::install(app)?;
     // Before admission: the shell's one profile projection can come
     // right after it, and the driver waits on that projection.
     #[cfg(feature = "adblock-qa")]
@@ -8467,11 +8394,11 @@ pub fn run() {
                 // callback or persistent actor exists. Later callbacks only
                 // signal it and can never fail while spawning a watchdog.
                 shutdown.prepare_hard_exit_watchdog()?;
-                #[cfg(any(target_os = "windows", target_os = "macos"))]
+                #[cfg(target_os = "windows")]
                 let termination_app = app.handle().clone();
-                #[cfg(any(target_os = "windows", target_os = "macos"))]
+                #[cfg(target_os = "windows")]
                 let termination_owner = shutdown.inner().clone();
-                #[cfg(any(target_os = "windows", target_os = "macos"))]
+                #[cfg(target_os = "windows")]
                 tao::event_loop::set_system_termination_handler(
                     PRE_SHELL_CLEANUP_TIMEOUT,
                     menu_text::shutdown_reason(),

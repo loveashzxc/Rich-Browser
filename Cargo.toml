@@ -4,7 +4,6 @@ members = ["crates/*", "desktop", "xtask"]
 exclude = [
     "crates/zephium-account",
     "crates/zephium-webext-macos",
-    "crates/zephium-terra-macos-probe",
     "vendor/adblock",
     "vendor/tao",
     "vendor/tauri",

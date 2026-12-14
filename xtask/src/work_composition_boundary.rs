@@ -133,7 +133,9 @@ fn inspection_composition(retained: &str, discovery: &str, observer: &str) -> Re
 fn commerce_selection(desktop: &str, composition: &str, retained: &str) -> Result<(), String> {
     // Specialization must inherit the exact debug/isolated/retained entry and
     // public-retention gates, not introduce an independent launcher or runtime.
-    require(desktop, &["macos-work-retained-commerce-probe = [\"macos-work-retained-product-probe\", \"zephium-work-composition/retained-commerce-qualification\"]"])?;
+    if desktop.contains("macos-work") || desktop.contains("retained-commerce-qualification") {
+        return Err("retired qualification must not enter the Windows desktop graph".into());
+    }
     require(
         composition,
         &["retained-commerce-qualification = [\"retained-product-qualification\"]"],
@@ -182,20 +184,12 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
         &read("crates/zephium-work-composition/src/discovery_qualification.rs")?,
         &read("crates/zephium-work-composition/src/navigation_qualification_observer.rs")?,
     )?;
-    require(&read("desktop/Cargo.toml")?, &[
-        "macos-work-navigation-probe = [\"macos-work\", \"zephium-work-composition/navigation-qualification\", \"tauri/custom-protocol\"]",
-    ])?;
-    require(
-        &read("desktop/build.rs")?,
-        &[
-            "env::var_os(\"CARGO_FEATURE_MACOS_WORK_NAVIGATION_PROBE\").is_some()",
-            "navigation_probe_config::validate(",
-        ],
-    )?;
-    require(&read("desktop/src/lib.rs")?, &[
-        "#[cfg(all(feature = \"macos-work-navigation-probe\", any(not(debug_assertions), not(target_os = \"macos\"))))] compile_error!",
-        "#[cfg(all(feature = \"macos-work-navigation-probe\", not(feature = \"macos-work-profile-enrollment\"), target_os = \"macos\"))] navigation_probe::install(app)?;",
-    ])?;
+    let shell = read("desktop/src/lib.rs")?;
+    if shell.contains("navigation_probe::install") || shell.contains("mod work_development;") {
+        return Err("retired probe entry in production shell".into());
+    }
+    require(&shell, &["mod work_product;", "if !work_product::install("])?;
+    require(&read("desktop/build.rs")?, &["Target::Windows"])?;
     production(&native)?;
     require(
         &native,
@@ -242,8 +236,13 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
         ],
     )?;
     preparation_precedes_attachment(&desktop)?;
-    require(&read("desktop/src/lib.rs")?, &["#[cfg(feature = \"macos-work\")] mod work;", "#[cfg(feature = \"macos-work\")] if !work::install(app, engine.clone(), store.clone())"])?;
-    require(&read("desktop/Cargo.toml")?, &["macos-work = [\"dep:zephium-work-composition\", \"zephium-work-composition/macos-work\"]", "zephium-work-composition = { workspace = true, optional = true }"])?;
+    require(
+        &read("desktop/Cargo.toml")?,
+        &[
+            "zephium-work-composition = { workspace = true, optional = true }",
+            "zephium-work-composition/durable-runtime",
+        ],
+    )?;
     let manifest = read("crates/zephium-work-composition/Cargo.toml")?;
     require(
         &read("crates/zephium-engine/Cargo.toml")?,
@@ -369,10 +368,7 @@ mod tests {
         );
         commerce_selection(desktop, composition, retained).unwrap();
         assert!(commerce_selection(
-            &desktop.replace(
-                "macos-work-retained-commerce-probe = [\"macos-work-retained-product-probe\",",
-                "macos-work-retained-commerce-probe = [\"macos-work-navigation-probe\","
-            ),
+            &format!("{desktop}\nmacos-work-navigation-probe = []"),
             composition,
             retained
         )

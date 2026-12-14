@@ -95,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2025]
+        os: [windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -127,8 +127,8 @@ jobs:
           fi
           for adapter in \
             "vendor/wry/Cargo.toml:" \
-            "vendor/tauri-runtime-wry/Cargo.toml:macos-private-api" \
-            "vendor/tauri/Cargo.toml:macos-private-api,specta"
+            "vendor/tauri-runtime-wry/Cargo.toml:" \
+            "vendor/tauri/Cargo.toml:specta"
           do
             manifest="${adapter%%:*}"
             features="${adapter#*:}"
@@ -139,21 +139,9 @@ jobs:
           done
 
       - name: Agentic probe harness
-        if: runner.os == 'macOS'
         run: |
           cargo test --locked -p zephium-agentic --features probe-harness
           cargo clippy --locked -p zephium-agentic --all-targets --features probe-harness -- -D warnings
-
-      - name: macOS native probe graphs
-        if: runner.os == 'macOS'
-        timeout-minutes: 15
-        run: |
-          cargo clippy --locked -p zephium-engine --features native-isolation-probes \
-            --bin macos-principal-isolation-probe -- -D warnings
-          cargo clippy --locked -p zephium-engine --features native-agentic-input-probe \
-            --bin macos-agentic-input-probe -- -D warnings
-          cargo run --locked -p zephium-engine --features native-agentic-input-probe \
-            --bin macos-agentic-input-probe -- --ci-hidden-fixed-dom
 
       - name: Windows feature graphs
         if: runner.os == 'Windows'
@@ -164,8 +152,8 @@ jobs:
           cargo nextest run --locked -p zephium-app --features work-runtime,work-execution
           cargo nextest run --locked -p zephium-agentic --features provider-transport,probe-harness
           cargo nextest run --locked -p zephium-work-composition --features durable-runtime
-          cargo clippy --locked -p zephium-terra-macos-probe --features durable-runtime --bin windows-work-probe -- -D warnings
-          cargo build --locked -p zephium-terra-macos-probe --features durable-runtime --bin windows-work-probe
+          cargo clippy --locked -p zephium-windows-work-probe --features durable-runtime --bin windows-work-probe -- -D warnings
+          cargo build --locked -p zephium-windows-work-probe --features durable-runtime --bin windows-work-probe
 
       # `cargo xtask check-agentic-probe-boundary` requires these two steps.
       - name: Parse the Windows agentic qualification workflow
@@ -203,7 +191,7 @@ jobs:
 
   coverage:
     name: Coverage
-    runs-on: macos-15
+    runs-on: windows-2025
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
