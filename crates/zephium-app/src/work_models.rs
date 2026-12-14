@@ -18,21 +18,6 @@ use zephium_core::work::model::*;
 
 use WorkModelProvider as P;
 
-/// The order a role falls back to a provider when nothing is chosen: the
-/// person's own keys first, then the signed-in account's hosted models.
-const FALLBACK_ORDER: [WorkModelProvider; 11] = [
-    P::Anthropic,
-    P::OpenAi,
-    P::Google,
-    P::XAi,
-    P::Mistral,
-    P::DeepSeek,
-    P::Groq,
-    P::Cerebras,
-    P::OpenRouter,
-    P::Compatible,
-    P::Cloud,
-];
 /// Providers that take a key in Settings, in display order.
 pub const KEYED_PROVIDERS: [WorkModelProvider; 10] = [
     P::Anthropic,
@@ -107,7 +92,8 @@ pub fn install_settings(settings: Arc<dyn WorkModelSettings>) {
 }
 
 /// Installs the Cloud session. Without one, Cloud reads as signed out.
-pub fn install_cloud_session(session: Arc<dyn WorkCloudSession>) {
+#[cfg(test)]
+fn install_cloud_session(session: Arc<dyn WorkCloudSession>) {
     if let Ok(mut slot) = CLOUD.write() {
         *slot = Some(session);
     }
@@ -325,8 +311,7 @@ pub(crate) async fn blocking<T: Send + 'static>(
 /// Reads which keys exist, from Keychain attributes only, once per process.
 pub(crate) async fn ensure_presence() {
     let missing: Vec<_> = {
-        let mut state = state();
-        load_cloud_cache(&mut state);
+        let state = state();
         KEYED_PROVIDERS
             .into_iter()
             .filter(|provider| !state.presence.contains_key(provider))
@@ -547,6 +532,11 @@ fn stored_choice(state: &State, profile: ProfileId, role: WorkModelRole) -> Opti
         Some(text) => serde_json::from_str(&text).ok()?,
         None => state.choices.get(&key).cloned()?,
     };
+    // A removed provider remains a choice, never permission to send history
+    // to the first direct provider. Do not match by display ID across providers.
+    if stored.entry.model.provider == P::Cloud {
+        return Some(stored.entry);
+    }
     let endpoint = compatible_base().map(|base| base.trim().trim_end_matches('/').to_owned());
     let local = endpoint.as_ref().is_some_and(|base| is_local(base));
     if stored.entry.model.provider == P::Compatible && stored.pricing_endpoint.is_none() {
@@ -695,7 +685,7 @@ fn effective(state: &State, profile: ProfileId, role: WorkModelRole) -> Option<W
             return family_entry(state, lead.model.provider, role).or(Some(lead));
         }
     }
-    FALLBACK_ORDER
+    KEYED_PROVIDERS
         .into_iter()
         .filter(|provider| usable(state, *provider))
         .find_map(|provider| family_entry(state, provider, role))
@@ -1087,7 +1077,9 @@ pub async fn view(profile: ProfileId) -> WorkModelsView {
     let mut entries = entries(&state);
     for role in ROLES {
         if let Some(choice) = stored_choice(&state, profile, role) {
-            if !entries.iter().any(|entry| entry.id == choice.id) {
+            if choice.model.provider != P::Cloud
+                && !entries.iter().any(|entry| entry.id == choice.id)
+            {
                 entries.push(choice);
             }
         }
@@ -1444,13 +1436,6 @@ pub async fn more_models(
     state().listed.insert(provider, listed.clone());
     notify();
     Ok(listed)
-}
-
-#[doc(hidden)]
-pub fn cloud_session_for_tests(session: Option<Arc<dyn WorkCloudSession>>) {
-    if let Ok(mut slot) = CLOUD.write() {
-        *slot = session;
-    }
 }
 
 #[doc(hidden)]
@@ -2196,6 +2181,8 @@ mod tests {
              "display_name": "Claude Opus 5.5", "roles": ["lead"], "recommended": true,
              "supports": {"tools": true}}
         ]}));
+        assert!(!ready(hosted).await);
+        choose(hosted, WorkModelRole::Lead, Some("zephium/fast")).unwrap();
         assert!(ready(hosted).await);
         let lead = effective(&state(), hosted, WorkModelRole::Lead).unwrap();
         assert_eq!(lead.model.provider, P::Cloud);
@@ -2236,6 +2223,8 @@ mod tests {
             Err(WorkModelError::BadRequest)
         );
         choose(hosted, WorkModelRole::Lead, None).unwrap();
+        assert!(!ready(hosted).await);
+        choose(hosted, WorkModelRole::Lead, Some("zephium/fast")).unwrap();
         let lead = effective(&state(), hosted, WorkModelRole::Lead).unwrap();
         assert_eq!(lead.id, "zephium/fast");
         choose(hosted, WorkModelRole::Lead, Some("zephium/fast")).unwrap();
@@ -2259,6 +2248,13 @@ mod tests {
         assert!(stored_choice(&state(), hosted, WorkModelRole::Lead).is_some());
 
         // The lead's effort is the profile's, held to what each model takes.
+        with_keys(&[P::OpenAi]);
+        assert!(!ready(hosted).await);
+        assert!(super::view(hosted)
+            .await
+            .entries
+            .iter()
+            .all(|entry| entry.model.provider != P::Cloud));
         let tuned = profile_id(44);
         with_keys(&[P::OpenAi, P::DeepSeek, P::Mistral]);
         choose(tuned, WorkModelRole::Lead, Some("openai/gpt-6-luna")).unwrap();

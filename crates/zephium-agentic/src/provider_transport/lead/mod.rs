@@ -48,7 +48,8 @@ const MISTRAL_BASE: &str = "https://api.mistral.ai/v1";
 const GROQ_BASE: &str = "https://api.groq.com/openai/v1";
 const CEREBRAS_BASE: &str = "https://api.cerebras.ai/v1";
 /// Zephium Cloud's production base; each wire appends its provider's own path.
-pub const ZEPHIUM_CLOUD_BASE: &str = "https://api.zephium.app";
+#[cfg(test)]
+const ZEPHIUM_CLOUD_BASE: &str = "https://hosted.invalid";
 const ANTHROPIC_VERSION: &str = "2023-06-01";
 const USER_AGENT: &str = "Zephium/1 (lead)";
 

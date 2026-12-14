@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Popover } from "bits-ui";
-  import { onDestroy, onMount, tick, untrack } from "svelte";
-  import { accountSession, planName } from "$domain/account";
+  import { onDestroy, tick, untrack } from "svelte";
+  import { planName } from "$domain/account";
   import type { WorkModelEntry, WorkModelProvider, WorkModelReasoning } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
   import {
@@ -63,16 +63,6 @@
     return () => owner.dispose();
   });
 
-  onMount(() => {
-    void accountSession.retain();
-    return () => accountSession.release();
-  });
-  const account = $derived(accountSession.account());
-  /** Hosted models this server offers to someone not yet signed in. */
-  const hostedOffer = $derived(
-    !!account?.available && !account.signed_in && account.hosted_models === true,
-  );
-
   let open = $state(false);
   let trigger = $state<HTMLElement | null>(null);
   let material = $state<"opaque" | undefined>();
@@ -96,18 +86,11 @@
         ? m.ai_custom_name()
         : providerName(provider);
 
-  /** Every provider Settings offers: Zephium's own first, then the ready ones, then each with the one step that readies it. */
   const seats = $derived.by<Seat[]>(() => {
-    const own: Seat[] = [];
     const ready: Seat[] = [];
     const rest: Seat[] = [];
-    for (const provider of ["cloud", ...keyedProviders] as const) {
-      if (provider === "cloud") {
-        if (usable(models, provider) || account?.signed_in)
-          own.push({ provider, standing: "ready" });
-        else if (account?.available && account.hosted_models === true)
-          own.push({ provider, standing: "sign_in" });
-      } else if (usable(models, provider)) ready.push({ provider, standing: "ready" });
+    for (const provider of keyedProviders) {
+      if (usable(models, provider)) ready.push({ provider, standing: "ready" });
       else
         rest.push({
           provider,
@@ -120,7 +103,7 @@
                 : "key",
         });
     }
-    return [...own, ...ready, ...rest];
+    return [...ready, ...rest];
   });
 
   const starred = $derived(new Set(favourites()));
@@ -219,7 +202,8 @@
     return () => (live = false);
   });
   /** No model can run yet: the one thing to do is add a key, so the control is that, not a menu. */
-  const keyless = $derived(!!models && leadMissing);
+  const removed = $derived(models?.chosen[role]?.startsWith("zephium/") ?? false);
+  const keyless = $derived(!!models && leadMissing && !removed);
 
   /** The card shows the effort control until it is put away: by Escape, a click elsewhere, or a rest. */
   let effortOpen = $state(false);
@@ -341,7 +325,7 @@
 
   /** The menu stays while the choice lands, so the card and the trigger change before it closes. */
   async function choose(entry: WorkModelEntry) {
-    if (locked(models, entry.id)) return upgrade();
+    if (locked(models, entry.id)) return settings();
     if (session?.busy) return;
     if (entry.id !== chosen && !(await session?.choose(role, entry.id))) return;
     close();
@@ -374,26 +358,10 @@
     }
   }
 
-  /** A model the plan does not include opens Account, where the plans are. */
-  function upgrade() {
-    open = false;
-    reset();
-    void commands.runCommand("settings.account");
-  }
-
   function settings() {
     open = false;
     reset();
     onsettings();
-  }
-
-  /** The step a provider waits on: signing in for the hosted models, otherwise Settings. */
-  function step(row: Seat | null) {
-    if (row?.standing === "sign_in") {
-      open = false;
-      reset();
-      void commands.runCommand("settings.account");
-    } else settings();
   }
 
   async function pick(view: View | null) {
@@ -497,7 +465,7 @@
         const item = focus ?? items[0];
         event.preventDefault();
         if (item) void choose(item.entry);
-        else if (!searching && seat && seat.standing !== "ready") step(seat);
+        else if (!searching && seat && seat.standing !== "ready") settings();
         return;
       }
     }
@@ -567,10 +535,10 @@
       ? effort
         ? m.model_trigger_effort({ model: current.display_name, effort: effortName(effort) })
         : m.work_model_trigger({ model: current.display_name })
-      : m.work_model_label(),
+      : removed ? m.work_model_reselect() : m.work_model_label(),
   );
   const title = $derived(
-    shown === "favourites" ? m.model_favourites() : shown ? nameOf(shown) : m.work_model_label(),
+    shown === "favourites" ? m.model_favourites() : shown ? nameOf(shown) : removed ? m.work_model_reselect() : m.work_model_label(),
   );
 </script>
 
@@ -578,7 +546,7 @@
   <button type="button" class="model-trigger add-key ui-shine ui-shine-press" onclick={settings}>
     <span class="trigger-mark" aria-hidden="true"><Icon icon={Key01Icon} size={14} /></span>
     <span class="trigger-name"
-      >{hostedOffer ? m.work_model_start() : m.work_model_add_model_key()}</span
+      >{m.work_model_add_model_key()}</span
     >
   </button>
 {:else}<Popover.Root {open} onOpenChange={(next) => void opened(next)}>
@@ -597,7 +565,7 @@
             ><span class="trigger-dot" aria-hidden="true">·</span>{effortName(effort)}</span
           >{/if}
       {:else}
-        <span class="trigger-name empty">{m.work_model_none()}</span>
+        <span class="trigger-name empty">{removed ? m.work_model_reselect() : m.work_model_none()}</span>
       {/if}
     </Popover.Trigger>
     <Popover.Portal>
@@ -719,7 +687,7 @@
               provider={seat.provider}
               name={nameOf(seat.provider)}
               standing={seat.standing}
-              onact={() => step(seat)}
+              onact={() => settings()}
             />
           {:else}
             <!-- svelte-ignore a11y_click_events_have_key_events -->

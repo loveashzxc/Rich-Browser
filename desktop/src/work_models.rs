@@ -253,11 +253,7 @@ mod product {
 
     pub(super) async fn act(profile: ProfileId, action: Action) -> Option<WorkModelsFaultV1> {
         let result = match action {
-            Action::Read => {
-                // Refreshes only a stale hosted catalog, at most hourly.
-                tauri::async_runtime::spawn(models::refresh_cloud_catalog());
-                Ok(())
-            }
+            Action::Read => Ok(()),
             Action::Choose(role, id) => models::choose(profile, role, id.as_deref()),
             Action::Effort(effort) => models::set_effort(profile, effort),
             Action::SetKey(provider, secret) => match models::set_key(provider, secret).await {
