@@ -3122,6 +3122,8 @@
   "native_copy_link": "링크 복사",
   "native_autofill_password_more": "암호 자동 완성…",
   "native_bookmark_tab": "탭 북마크",
+  "native_pin_tab": "탭 고정",
+  "native_unpin_tab": "탭 고정 해제",
   "native_remove_from_essentials": "필수 항목에서 제거",
   "native_add_to_essentials": "필수 항목에 추가",
   "native_open_in_split_view": "분할 보기로 열기",

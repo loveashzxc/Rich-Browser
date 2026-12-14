@@ -3122,6 +3122,8 @@
   "native_copy_link": "Link kopieren",
   "native_autofill_password_more": "Passwort automatisch ausfüllen…",
   "native_bookmark_tab": "Tab als Lesezeichen speichern",
+  "native_pin_tab": "Tab anpinnen",
+  "native_unpin_tab": "Tab lösen",
   "native_remove_from_essentials": "Aus Essentials entfernen",
   "native_add_to_essentials": "Zu Essentials hinzufügen",
   "native_open_in_split_view": "In geteilter Ansicht öffnen",

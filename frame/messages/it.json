@@ -3122,6 +3122,8 @@
   "native_copy_link": "Copia link",
   "native_autofill_password_more": "Compila automaticamente la password…",
   "native_bookmark_tab": "Aggiungi scheda ai segnalibri",
+  "native_pin_tab": "Fissa scheda",
+  "native_unpin_tab": "Sblocca scheda",
   "native_remove_from_essentials": "Rimuovi da Essenziali",
   "native_add_to_essentials": "Aggiungi a Essenziali",
   "native_open_in_split_view": "Apri in vista divisa",

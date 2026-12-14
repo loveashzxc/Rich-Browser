@@ -3122,6 +3122,8 @@
   "native_copy_link": "Copier le lien",
   "native_autofill_password_more": "Remplir automatiquement le mot de passe…",
   "native_bookmark_tab": "Ajouter l'onglet aux signets",
+  "native_pin_tab": "Épingler l’onglet",
+  "native_unpin_tab": "Désépingler l’onglet",
   "native_remove_from_essentials": "Retirer des Essentiels",
   "native_add_to_essentials": "Ajouter aux Essentiels",
   "native_open_in_split_view": "Ouvrir dans l'écran partagé",

@@ -3122,6 +3122,8 @@
   "native_copy_link": "リンクをコピー",
   "native_autofill_password_more": "パスワードを自動入力…",
   "native_bookmark_tab": "タブをブックマーク",
+  "native_pin_tab": "タブを固定",
+  "native_unpin_tab": "タブの固定を解除",
   "native_remove_from_essentials": "よく使う項目から削除",
   "native_add_to_essentials": "よく使う項目に追加",
   "native_open_in_split_view": "分割表示で開く",

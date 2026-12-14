@@ -3122,6 +3122,8 @@
   "native_copy_link": "Copiar enlace",
   "native_autofill_password_more": "Autorrellenar contraseña…",
   "native_bookmark_tab": "Añadir pestaña a marcadores",
+  "native_pin_tab": "Fijar pestaña",
+  "native_unpin_tab": "Desfijar pestaña",
   "native_remove_from_essentials": "Quitar de Esenciales",
   "native_add_to_essentials": "Añadir a Esenciales",
   "native_open_in_split_view": "Abrir en vista dividida",

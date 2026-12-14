@@ -3122,6 +3122,8 @@
   "native_copy_link": "拷贝链接",
   "native_autofill_password_more": "自动填充密码…",
   "native_bookmark_tab": "为标签页添加书签",
+  "native_pin_tab": "固定标签页",
+  "native_unpin_tab": "取消固定标签页",
   "native_remove_from_essentials": "从常用中移除",
   "native_add_to_essentials": "添加到常用",
   "native_open_in_split_view": "在分屏视图中打开",

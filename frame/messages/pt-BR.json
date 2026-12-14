@@ -3122,6 +3122,8 @@
   "native_copy_link": "Copiar Link",
   "native_autofill_password_more": "Preencher Senha Automaticamente…",
   "native_bookmark_tab": "Adicionar Aba aos Favoritos",
+  "native_pin_tab": "Fixar aba",
+  "native_unpin_tab": "Desafixar aba",
   "native_remove_from_essentials": "Remover dos Essenciais",
   "native_add_to_essentials": "Adicionar aos Essenciais",
   "native_open_in_split_view": "Abrir em Tela Dividida",

@@ -3181,6 +3181,8 @@
   "native_copy_link": "Копировать ссылку",
   "native_autofill_password_more": "Автозаполнение пароля…",
   "native_bookmark_tab": "Добавить в закладки",
+  "native_pin_tab": "Закрепить вкладку",
+  "native_unpin_tab": "Открепить вкладку",
   "native_remove_from_essentials": "Убрать из «Основного»",
   "native_add_to_essentials": "Добавить в «Основное»",
   "native_open_in_split_view": "Открыть в разделенном экране",

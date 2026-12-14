@@ -8643,6 +8643,16 @@ mod frame_sources;
 
 #[cfg(test)]
 mod tests {
+    /// Everything this file ships: all of it above this module. A test-only
+    /// item in the middle of the working code must not cut the rest off, or a
+    /// `!contains` check would pass over code it never read.
+    fn production_source() -> &'static str {
+        include_str!("lib.rs")
+            .split_once("\nmod tests {")
+            .expect("desktop production source")
+            .0
+    }
+
     fn composed_setup_source(production: &str) -> String {
         let initial = production
             .split(".setup(move |app| {")
@@ -8969,7 +8979,7 @@ mod tests {
 
     #[test]
     fn chrome_document_replacement_lowers_sidebar_before_resetting_modal() {
-        let source = include_str!("lib.rs").split("#[cfg(test)]").next().unwrap();
+        let source = production_source();
         let load = source
             .split(".on_page_load(move |window, payload| {")
             .nth(1)
@@ -8989,7 +8999,7 @@ mod tests {
 
     #[test]
     fn quit_menus_use_the_coordinated_exit_request() {
-        let source = include_str!("lib.rs").split("#[cfg(test)]").next().unwrap();
+        let source = production_source();
         assert!(!source.contains(".quit()"));
         assert!(!source.contains("PredefinedMenuItem::quit"));
         assert!(source.contains("if id == \"browser.quit\""));
@@ -8998,12 +9008,10 @@ mod tests {
 
     #[test]
     fn menu_bar_hosts_pane_keys_in_view_and_lists_each_panel_once() {
-        let source = include_str!("lib.rs");
-        let menu = source
-            .split("fn build_menu(")
-            .nth(1)
-            .and_then(|rest| rest.split("fn install_menu_bar").next())
-            .expect("menu builder");
+        let (menu, _) = production_source()
+            .split_once("\nfn build_menu(")
+            .and_then(|(_, rest)| rest.split_once("\nfn offered_only("))
+            .expect("the menu builder, up to the function after it");
         assert!(!menu.contains("\"Work\""), "the menu bar has no Work menu");
         assert!(menu.contains("for id in WORK_PANE_MENU_COMMAND_IDS"));
         let pane: Vec<_> = zephium_core::commands::REGISTRY
@@ -9027,7 +9035,7 @@ mod tests {
 
     #[test]
     fn about_and_help_go_through_the_command_router() {
-        let source = include_str!("lib.rs").split("#[cfg(test)]").next().unwrap();
+        let source = production_source();
         assert!(!source.contains("about_with_text"));
         assert!(source.contains("| \"settings.about\""));
         assert!(!source.contains("help::url(id)"));
@@ -10024,11 +10032,7 @@ mod tests {
 
     #[test]
     fn onboarding_hands_the_window_to_the_browser_without_showing_it_unready() {
-        let source = include_str!("lib.rs");
-        let production = source
-            .split("#[cfg(test)]")
-            .next()
-            .expect("desktop production source");
+        let production = production_source();
         let hand_over = production
             .split("fn hand_over(&self, window: &WebviewWindow) -> bool {")
             .nth(1)
@@ -10102,11 +10106,7 @@ mod tests {
 
     #[test]
     fn linux_global_shortcut_lifecycle_preserves_fallback_and_startup_order() {
-        let source = include_str!("lib.rs");
-        let production = source
-            .split("#[cfg(test)]")
-            .next()
-            .expect("desktop production source");
+        let production = production_source();
         let plugin = production
             .find("let builder = builder.plugin(tauri_plugin_global_shortcut")
             .expect("non-Linux Tauri global-shortcut plugin");
@@ -10202,11 +10202,7 @@ mod tests {
 
     #[test]
     fn setup_stages_startup_owners_for_lossless_shell_handoff() {
-        let source = include_str!("lib.rs");
-        let production = source
-            .split("#[cfg(test)]")
-            .next()
-            .expect("desktop production source");
+        let production = production_source();
         let setup = composed_setup_source(production);
 
         assert_eq!(
@@ -10450,11 +10446,7 @@ mod tests {
 
     #[test]
     fn pre_shell_failure_reaps_store_native_and_blocker_under_one_deadline() {
-        let source = include_str!("lib.rs");
-        let production = source
-            .split("#[cfg(test)]")
-            .next()
-            .expect("desktop production source");
+        let production = production_source();
         let claim = production
             .split("impl TerminalStartupResources {")
             .nth(1)
