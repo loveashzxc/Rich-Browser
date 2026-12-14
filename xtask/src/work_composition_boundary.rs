@@ -256,9 +256,8 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
         &[
             "default = []",
             "native-work = [\"dep:zephium-app\", \"dep:zephium-engine\", \"dep:zephium-store\", \"dep:zephium-agent-controller\", \"dep:zephium-agent-provider-transport\", \"dep:zephium-agentic\"]",
-            "macos-work = [\"native-work\"]",
-            "navigation-qualification = [\"macos-work\", \"dep:zephium-agentic\", \"dep:zephium-core\", \"dep:zephium-agent-runtime\"]",
-            "public-qualification = [\"macos-work\", \"zephium-app/work-execution-probe\", \"zephium-agent-provider-transport/probe-harness\",]",
+            "navigation-qualification = [\"native-work\", \"dep:zephium-agentic\", \"dep:zephium-core\", \"dep:zephium-agent-runtime\"]",
+            "public-qualification = [\"native-work\", \"zephium-app/work-execution-probe\", \"zephium-agent-provider-transport/probe-harness\",]",
             "retained-public-qualification = [\"retained-qualification\", \"zephium-engine/native-agentic-public-resource-probe\"]",
         ],
     )?;
@@ -279,7 +278,6 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
         &[
             "#[cfg(feature = \"native-work\")] mod native;",
             "#[cfg(feature = \"native-work\")] pub use native::{NativeWorkComposition, TrustedWorkRequest};",
-            "#[cfg(feature = \"macos-work\")] pub use native::NativeWorkComposition as MacosWorkComposition;",
             "#[cfg(all(feature = \"native-work\", not(any(target_os = \"macos\", target_os = \"windows\"))))] compile_error!",
             "#[cfg(feature = \"public-qualification\")] mod qualification;",
             "#[cfg(all(feature = \"navigation-qualification\", not(debug_assertions)))] compile_error!",
@@ -377,7 +375,7 @@ mod tests {
             desktop,
             &composition.replace(
                 "retained-commerce-qualification = [\"retained-product-qualification\"]",
-                "retained-commerce-qualification = [\"macos-work\"]"
+                "retained-commerce-qualification = [\"native-work\"]"
             ),
             retained
         )

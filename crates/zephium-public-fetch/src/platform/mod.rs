@@ -9,7 +9,7 @@ use crate::route::Route;
 #[cfg(target_os = "windows")]
 pub(crate) use windows::system_route;
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(target_os = "windows"))]
 pub(crate) fn system_route() -> Route {
     Route::Unsupported
 }

@@ -31,7 +31,7 @@ pub(crate) mod work_human_survey;
 mod agent_semantic_cdp_protocol;
 #[cfg(all(feature = "agentic-browser", any(target_os = "windows", test)))]
 pub(crate) mod agent_suspension;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(crate) mod cosmetic_pull;
 #[cfg(all(
     feature = "agentic-browser",
@@ -54,9 +54,9 @@ pub(crate) mod top_document;
 
 /// The frame's content ground in each theme (`--color-page`); native covers
 /// paint it so a page that has not painted yet reads as the empty pane.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(crate) const PAGE_GROUND_DARK: (u8, u8, u8) = (0x1a, 0x1a, 0x1d);
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(crate) const PAGE_GROUND_LIGHT: (u8, u8, u8) = (0xf1, 0xf1, 0xf3);
 
 // The codec is the engine's one optional image dependency, which every

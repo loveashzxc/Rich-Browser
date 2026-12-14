@@ -827,9 +827,9 @@ impl EngineHost {
         profile: ProfileId,
         completion: Arc<crate::erasure::Completion>,
     ) {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         self.forget_certificate_exceptions(profile);
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         if let Some(downloads) = self
             .downloads
             .as_ref()
@@ -863,10 +863,7 @@ impl EngineHost {
             return;
         }
         self.forget_discarded_state(profile, None);
-        #[cfg(all(
-            feature = "agentic-browser",
-            any(target_os = "macos", target_os = "windows")
-        ))]
+        #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
         if self.has_agent_context_for_profile(profile) {
             // The shell-side profile lease is the primary deletion fence. A
             // native caller bypassing it still cannot clear storage out from

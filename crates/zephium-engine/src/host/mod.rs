@@ -2,18 +2,15 @@
 mod agent_context;
 #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
 mod agent_cookie_source;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod automatic_pip;
-#[cfg(all(
-    feature = "blocker-bench",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "blocker-bench", target_os = "windows"))]
 mod blocker_bench;
 mod blocker_statistics;
 #[cfg(all(test, target_os = "windows"))]
 mod browser_windows_qualification;
 mod browsing_data;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod certificates;
 
 mod construction;
@@ -25,7 +22,7 @@ mod dispatch;
 #[cfg(target_os = "windows")]
 #[path = "download_files_windows.rs"]
 mod download_files;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(crate) mod downloads;
 mod element_picker;
 
@@ -33,15 +30,15 @@ mod extension_browser_surface;
 mod favicon;
 
 mod focus;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod fullscreen;
 mod generic_styles;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod http_auth;
 mod lifecycle;
 mod media;
 mod navigation;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod page_open;
 mod page_ops;
 
@@ -49,7 +46,7 @@ mod permits;
 mod popup_sites;
 mod profiles;
 mod resources;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod scriptlet_source;
 
 #[cfg(target_os = "windows")]
@@ -58,41 +55,29 @@ mod scriptlets;
 mod scripts;
 mod site_permissions;
 mod stages;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod store_button;
 mod style_worker;
 
 #[cfg(target_os = "windows")]
 mod webext_windows;
-#[cfg(all(
-    feature = "agentic-browser",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "agentic-browser", target_os = "windows"))]
 pub(crate) mod work_frames;
-#[cfg(all(
-    feature = "agentic-browser",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "agentic-browser", target_os = "windows"))]
 mod work_resource;
 #[cfg(feature = "agentic-browser")]
 pub(crate) use work_resource::visual_store::{FreshNativeStore, FreshStoreLoss};
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod work_session_presence;
 #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
 mod work_windows;
-#[cfg(all(
-    feature = "agentic-browser",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "agentic-browser", target_os = "windows"))]
 pub(crate) use work_resource::notify_work_resource;
 
 #[cfg(test)]
 pub(crate) use dispatch::make_unavailable_for_test;
 
-#[cfg(all(
-    feature = "agentic-browser",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "agentic-browser", target_os = "windows"))]
 pub(crate) use dispatch::try_with_agent_context_terminal;
 pub(crate) use dispatch::try_with_discard_state_erasure;
 
@@ -121,7 +106,7 @@ use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
 use wry::WebView;
 
@@ -136,10 +121,10 @@ use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment;
 
 #[cfg(target_os = "windows")]
 const MAX_WINDOWS_CLEANUP_DEBTS: usize = resources::MAX_NATIVE_TEARDOWN_DEBTS;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 struct ParentHandle(RawWindowHandle);
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 impl HasWindowHandle for ParentHandle {
     fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
         // SAFETY: the parent is the app window, which outlives every child
@@ -159,11 +144,11 @@ struct Spare {
 // Keep native observer registrations adjacent to their WebView and drop them
 // first. Platform observers never strongly capture this wrapper or WebView.
 struct ObservedView {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     automatic_pip_sequence: Rc<Cell<u64>>,
     // A tab left while its page was still leaving element fullscreen offers
     // its video once the page is out.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     automatic_pip_after_fullscreen: std::cell::RefCell<Option<Rc<dyn Fn() -> bool>>>,
     #[cfg(target_os = "macos")]
     _capture_observer: objc2::rc::Retained<crate::platform::macos::capture::CaptureObserver>,
@@ -191,7 +176,7 @@ struct ObservedView {
     discard_probe_lease: std::cell::RefCell<Option<discard::ProbeLease>>,
     #[cfg(target_os = "macos")]
     final_discard: Option<Rc<discard::FinalDiscard>>,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     discard_settle_timer: std::cell::RefCell<Option<crate::platform::imp::ContentPolicyTimeout>>,
     #[cfg(target_os = "windows")]
     request_witness: Option<crate::platform::imp::RequestWitness>,
@@ -209,7 +194,7 @@ struct ObservedView {
     suspend_deadline: Option<crate::platform::imp::ContentPolicyTimeout>,
     #[cfg(target_os = "windows")]
     suspend_attempt: Option<Arc<discard::SuspendAttempt>>,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     paint_cover: Option<crate::platform::imp::PaintCover>,
     site_scope: Rc<content_styles::ViewSiteScope>,
     #[cfg(target_os = "macos")]
@@ -217,14 +202,14 @@ struct ObservedView {
     content_styles: Arc<content_styles::DocumentStyleState>,
     #[cfg(target_os = "macos")]
     file_uploads: Rc<file_uploads::FileUploadBroker>,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     http_auth: Rc<http_auth::HttpAuthBroker>,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     certificates: Rc<certificates::CertificateWatch>,
     // A current layout may request a view before its first document commits
     // (for example a download URL entered in a new tab). This permits only a
     // native download decision, never document presentation or file access.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     download_surface_intent: Arc<AtomicBool>,
     event_permit: EventPermit,
     navigation: NavigationEpochTracker,
@@ -280,7 +265,7 @@ struct ObservedView {
     native_terminal_failure: Arc<dyn Fn(&'static str) + Send + Sync>,
     // Before `view`, so a running search is stopped while its view lives.
     find: Option<crate::platform::imp::FindSession>,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     store_button: store_button::StoreButtonSlot,
     view: WebView,
     // Keep this after `view`: fields drop in declaration order, so the native
@@ -361,7 +346,7 @@ impl Drop for ObservedView {
         self.event_permit.revoke();
         self.navigation.revoke();
 
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         self.http_auth.cancel();
         let policy_cleanup_failed = self
             .content_policy_registration
@@ -505,7 +490,7 @@ struct ProfileContentPolicy {
 }
 
 pub(crate) struct EngineHost {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     parent: ParentHandle,
     // Content web data never shares a directory or WebContext with the
     // privileged Tauri chrome. A context is further partitioned per profile.
@@ -518,15 +503,9 @@ pub(crate) struct EngineHost {
     // Run-owned agent pages are intentionally absent from ordinary tab,
     // session, stage, navigation-snapshot, and extension-principal maps. The
     // feature-gated private owner is the only native identity projection.
-    #[cfg(all(
-        feature = "agentic-browser",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
     agent_contexts: HashMap<zephium_agentic::ContextId, agent_context::AgentOwnedContext>,
-    #[cfg(all(
-        feature = "agentic-browser",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
     work_resources: HashMap<zephium_agentic::ContextId, work_resource::WorkNativeResource>,
     // Native cookie callbacks retain their exact port task and deadline owner
     // outside the context map. At most two exist and each destination context
@@ -547,9 +526,9 @@ pub(crate) struct EngineHost {
     extension_browser_surfaces: HashMap<ProfileId, ExtensionBrowserSurface>,
     #[cfg(target_os = "macos")]
     page_permissions: page_permissions::PagePermissionBroker,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     pub(crate) downloads: Option<Rc<downloads::Downloads>>,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     native_open_authority: Arc<crate::NativeOpenAuthority>,
     native_resource_accounting_failed: bool,
     navigation_snapshots: HashMap<ItemId, NavigationSnapshot>,
@@ -581,10 +560,10 @@ pub(crate) struct EngineHost {
     popup_sites: HashMap<ProfileId, Rc<popup_sites::PopupSites>>,
     /// Handed from a native new-tab request to the view it builds, so a
     /// download that tab starts at once is asked about on its opener.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     native_tab_download_ask: Option<downloads::SiteAsk>,
     /// Certificates people chose to continue past, per profile, until quit.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     certificate_exceptions: HashMap<ProfileId, certificates::SharedExceptions>,
     picker: Option<Arc<element_picker::PickerSession>>,
     next_picker: u64,
@@ -637,7 +616,7 @@ pub(crate) struct EngineHost {
     /// open pages without rebuilding them.
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     shortcuts: Arc<std::sync::RwLock<Vec<Shortcut>>>,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fullscreen: crate::fullscreen::FullscreenLedger,
     #[cfg(target_os = "macos")]
     fullscreen_retiring: HashMap<u64, fullscreen::RetiringView>,
@@ -675,11 +654,11 @@ pub(crate) struct EngineHost {
     work_data_stores: HashMap<ProfileId, crate::platform::imp::WebsiteDataStore>,
     /// Finished page loads per profile and host in ordinary tabs: a count,
     /// never a URL, path or page fact.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     work_site_loads: HashMap<(ProfileId, String), u64>,
     #[cfg(target_os = "macos")]
     webext: webext::WebextHost,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     scriptlets: scriptlets::Scriptlets,
     #[cfg(target_os = "windows")]
     windows_extensions: webext_windows::WindowsExtensions,
@@ -687,7 +666,7 @@ pub(crate) struct EngineHost {
     // to suspend.
     #[cfg(target_os = "windows")]
     hidden: std::collections::HashSet<ItemId>,
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     dormant: std::collections::HashSet<ItemId>,
     #[cfg(target_os = "windows")]
     desired_dormant: std::collections::HashSet<ItemId>,
@@ -712,7 +691,7 @@ pub(crate) struct EngineHost {
     #[cfg(target_os = "windows")]
     suspend_uncertain: std::collections::HashSet<ItemId>,
     // Dormant views that skipped a cosmetic refresh, owed one when they wake.
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     styles_missed: std::collections::HashSet<ItemId>,
 
     web_contexts: HashMap<ProfileId, wry::WebContext>,
@@ -792,5 +771,5 @@ pub(crate) struct EngineHost {
 #[cfg(test)]
 mod tests;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod tab_preview;

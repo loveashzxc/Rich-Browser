@@ -186,7 +186,7 @@ impl TokenStore for OAuthItem {
 #[path = "keychain_windows.rs"]
 mod platform;
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(target_os = "windows"))]
 mod platform {
     use super::KeychainError;
     pub(super) fn read(_: &str, _: &str) -> Result<String, KeychainError> {

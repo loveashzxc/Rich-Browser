@@ -27,7 +27,7 @@ fn short_time_pattern() -> Option<String> {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(target_os = "windows"))]
 fn short_time_pattern() -> Option<String> {
     None
 }

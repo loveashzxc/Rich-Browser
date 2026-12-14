@@ -3,7 +3,7 @@
 //! return neutral values. Nothing here writes to Zephium's own storage.
 //!
 //! Every browser keeps its data in one of four layouts: Chromium's (Chrome
-//! and what is built on it), Firefox's (and its forks), Safari's, or Arc's
+//! and what is built on it), Firefox's (and its forks), or Arc's
 //! own sidebar.
 
 #![forbid(unsafe_code)]
@@ -14,7 +14,6 @@ mod firefox;
 mod icons;
 mod mozlz4;
 mod rich_transfer;
-mod safari;
 mod snapshot;
 mod zen;
 
@@ -39,7 +38,6 @@ pub enum Browser {
     Arc,
     Zen,
     Chrome,
-    Safari,
     Brave,
     Helium,
     Dia,
@@ -59,11 +57,10 @@ pub enum Browser {
 impl Browser {
     /// In the order they are offered: where this audience most often comes
     /// from first.
-    pub const ALL: [Browser; 18] = [
+    pub const ALL: [Browser; 17] = [
         Browser::Arc,
         Browser::Zen,
         Browser::Chrome,
-        Browser::Safari,
         Browser::Brave,
         Browser::Helium,
         Browser::Dia,
@@ -85,7 +82,6 @@ impl Browser {
             Browser::Arc => "arc",
             Browser::Zen => "zen",
             Browser::Chrome => "chrome",
-            Browser::Safari => "safari",
             Browser::Brave => "brave",
             Browser::Helium => "helium",
             Browser::Dia => "dia",
@@ -112,7 +108,6 @@ impl Browser {
             Browser::Arc => "Arc",
             Browser::Zen => "Zen",
             Browser::Chrome => "Chrome",
-            Browser::Safari => "Safari",
             Browser::Brave => "Brave",
             Browser::Helium => "Helium",
             Browser::Dia => "Dia",
@@ -246,7 +241,7 @@ pub struct Essential {
 pub struct Source {
     pub browser: Browser,
     pub profiles: Vec<Profile>,
-    /// The system must grant access first (Safari's Full Disk Access).
+    /// The system must grant access first.
     pub needs_permission: bool,
 }
 
@@ -254,7 +249,7 @@ pub struct Source {
 pub enum ImportError {
     /// The source or profile is not on this device any more.
     Missing,
-    /// The system refused access (Safari without Full Disk Access).
+    /// The system refused access.
     Permission,
     /// The browser holds the file locked (Windows, while it runs).
     Busy,
@@ -293,7 +288,6 @@ pub fn discover(locations: &Locations) -> Vec<Source> {
 pub fn source(locations: &Locations, browser: Browser) -> Option<Source> {
     let profiles = match browser {
         Browser::Zephium => rich_transfer::profiles(locations),
-        Browser::Safari => return safari::source(locations),
         Browser::Arc => arc::profiles(locations),
         browser if browser.is_firefox_family() => firefox::profiles(locations, browser),
         browser => chromium::installed(locations, browser)
@@ -307,15 +301,13 @@ pub fn source(locations: &Locations, browser: Browser) -> Option<Source> {
     })
 }
 
-/// The directory holding one profile's databases. Safari has none: it keeps
-/// them in a fixed place.
+/// The directory holding one profile's databases.
 fn profile_dir(
     locations: &Locations,
     browser: Browser,
     profile: &str,
 ) -> Result<PathBuf, ImportError> {
     match browser {
-        Browser::Safari => Err(ImportError::Missing),
         Browser::Arc => arc::profile_dir(locations, profile),
         browser if browser.is_firefox_family() => firefox::profile_dir(locations, browser, profile),
         browser => chromium::profile_dir(locations, browser, profile),
@@ -331,7 +323,6 @@ pub fn bookmarks(
     let mut budget = MAX_NODES;
     let nodes = match browser {
         Browser::Zephium => rich_transfer::bookmarks(locations, profile)?,
-        Browser::Safari => safari::bookmarks(locations)?,
         Browser::Arc => arc::bookmarks(locations, profile)?,
         Browser::Zen => {
             let dir = profile_dir(locations, browser, profile)?;
@@ -363,7 +354,6 @@ pub fn history(
     let limit = zephium_core::ports::store::MAX_IMPORTED_VISITS;
     match browser {
         Browser::Zephium => rich_transfer::history(locations, profile, since, now, limit),
-        Browser::Safari => safari::history(locations, since, limit),
         browser if browser.is_firefox_family() => {
             firefox::history(&profile_dir(locations, browser, profile)?, since, limit)
         }
@@ -373,7 +363,7 @@ pub fn history(
 }
 
 /// The icons one profile already holds for `wanted` origins, most wanted
-/// first. Safari keeps its icon cache out of reach, so it has none to offer.
+/// first.
 pub fn icons(
     locations: &Locations,
     browser: Browser,
@@ -381,7 +371,7 @@ pub fn icons(
     wanted: &[String],
 ) -> Result<Vec<SourceIcon>, ImportError> {
     match browser {
-        Browser::Safari | Browser::Zephium => Ok(Vec::new()),
+        Browser::Zephium => Ok(Vec::new()),
         browser if browser.is_firefox_family() => {
             icons::firefox(&profile_dir(locations, browser, profile)?, wanted)
         }
@@ -469,12 +459,11 @@ mod tests {
         }
         assert_eq!(Browser::from_id("netscape"), None);
         assert_eq!(
-            Browser::ALL[..7],
+            Browser::ALL[..6],
             [
                 Browser::Arc,
                 Browser::Zen,
                 Browser::Chrome,
-                Browser::Safari,
                 Browser::Brave,
                 Browser::Helium,
                 Browser::Dia
@@ -486,26 +475,20 @@ mod tests {
     fn discovery_lists_what_is_installed_in_the_order_people_are_offered_it() {
         let home = tempfile::tempdir().unwrap();
         for tree in [
-            "Library/Application Support/Vivaldi/Default",
-            "Library/Application Support/Google/Chrome/Default",
-            "Library/Application Support/net.imput.helium/Default",
+            "Local/Vivaldi/User Data/Default",
+            "Local/Google/Chrome/User Data/Default",
+            "Local/imput/Helium/User Data/Default",
         ] {
             std::fs::create_dir_all(home.path().join(tree)).unwrap();
             std::fs::write(home.path().join(tree).join("History"), b"").unwrap();
         }
-        let found = discover(&Locations::scratch(Os::Mac, home.path()));
-        // Safari ships with every Mac, so it is always listed.
+        let found = discover(&Locations::scratch(Os::Windows, home.path()));
         assert_eq!(
             found
                 .iter()
                 .map(|source| source.browser)
                 .collect::<Vec<_>>(),
-            [
-                Browser::Chrome,
-                Browser::Safari,
-                Browser::Helium,
-                Browser::Vivaldi
-            ]
+            [Browser::Chrome, Browser::Helium, Browser::Vivaldi]
         );
         assert!(discover(&Locations::scratch(Os::Linux, home.path())).is_empty());
     }

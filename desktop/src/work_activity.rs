@@ -19,12 +19,12 @@ type FrameKey = (WorkAttemptId, WorkStepId, u64);
 type PageChanged = Arc<dyn Fn(WorkChangedV1) + Send + Sync>;
 
 /// Data-only invalidation: neither the receiver nor its callback owns a run.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 struct PageProjectionWake {
     changed: PageChanged,
     scope: WorkChangedV1,
 }
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 impl std::task::Wake for PageProjectionWake {
     fn wake(self: Arc<Self>) {
         self.wake_by_ref();
@@ -145,7 +145,7 @@ impl WorkActivity {
         owners.insert(attempt, profile);
         pages.insert(attempt, (execution, opened));
     }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     pub(crate) fn track(&self, observer: WorkAttemptObserver) {
         let retired = self.retired.read().unwrap_or_else(|p| p.into_inner());
         if observer

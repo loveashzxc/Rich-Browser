@@ -24,5 +24,5 @@ pub(crate) fn play(_app: &tauri::AppHandle) {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(target_os = "windows"))]
 pub(crate) fn play(_app: &tauri::AppHandle) {}

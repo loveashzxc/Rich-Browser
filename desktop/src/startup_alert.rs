@@ -29,7 +29,7 @@ pub(crate) enum StartupProblem {
     DamagedProfile,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     UnsupportedSystem,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     RendererFailed,
     /// No WebView2 Runtime is installed.
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -53,7 +53,7 @@ pub(crate) enum StartupProblem {
 
 impl StartupProblem {
     fn title(self) -> &'static str {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         if self == Self::RendererFailed {
             return "Rich Browser needs to restart";
         }
@@ -103,7 +103,7 @@ impl StartupProblem {
 
     fn message_with_log(self, detail: &str, log: Option<&Path>) -> String {
         let mut message = match self {
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             Self::RendererFailed => "Rich Browser couldn't restore its browser controls. \
                 Close this message and open Rich Browser again. Your saved browsing data is kept, \
                 but edits that hadn't been saved may be lost."

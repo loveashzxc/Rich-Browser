@@ -201,7 +201,7 @@ fn retained_observations_carry_only_the_frozen_discovery_url_capability() {
         // image, where the platform can take one (c509850a).
         assert_eq!(
             native.screenshots.load(Ordering::Acquire),
-            usize::from(production && cfg!(any(target_os = "macos", target_os = "windows")))
+            usize::from(production && cfg!(target_os = "windows"))
         );
         let budgets = native.observation_budgets.lock().unwrap();
         assert_eq!(budgets.len(), 3);

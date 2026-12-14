@@ -60,11 +60,11 @@ pub fn resume(window: &WebviewWindow) {
     });
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(target_os = "windows"))]
 pub fn suspend(_: &WebviewWindow, done: impl FnOnce() + Send + 'static) {
     done();
 }
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(target_os = "windows"))]
 pub fn resume(_: &WebviewWindow) {}
 
 pub fn destroyed() {}

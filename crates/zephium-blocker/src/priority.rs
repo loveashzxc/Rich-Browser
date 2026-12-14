@@ -29,7 +29,7 @@ impl Lowered {
         Self { lowered }
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     fn begin() -> Self {
         Self {}
     }
@@ -48,6 +48,6 @@ impl Drop for Lowered {
         }
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     fn drop(&mut self) {}
 }

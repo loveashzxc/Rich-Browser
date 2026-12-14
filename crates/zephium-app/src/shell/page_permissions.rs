@@ -22,13 +22,7 @@ use super::*;
 
 const PAGE_PERMISSION_SHELL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 const MAX_DOCUMENT_DECISIONS: usize = 32;
-const PAGE_PERMISSION_PROMPTS_ENABLED: bool = cfg!(any(
-    test,
-    all(
-        target_os = "macos",
-        feature = "macos-page-permission-prompts"
-    )
-));
+const PAGE_PERMISSION_PROMPTS_ENABLED: bool = cfg!(test);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ReconciliationSource {

@@ -52,19 +52,13 @@ fn record_presence(profile: ProfileId, present: bool) {
     }
 }
 
-#[cfg(all(
-    feature = "work-product",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "work-product", target_os = "windows"))]
 fn load_presence() -> bool {
     // Exactly what a run treats as usable: anything else already falls back.
     zephium_agentic::load_development_typesafe_credential().is_ok()
 }
 
-#[cfg(not(all(
-    feature = "work-product",
-    any(target_os = "macos", target_os = "windows")
-)))]
+#[cfg(not(all(feature = "work-product", target_os = "windows")))]
 fn load_presence() -> bool {
     false
 }
@@ -94,10 +88,7 @@ async fn typesafe_key_present(profile: ProfileId) -> bool {
 }
 
 /// Observation from the one site that already loads the key for a real run.
-#[cfg(all(
-    feature = "work-product",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "work-product", target_os = "windows"))]
 pub(crate) fn observe_typesafe_key(profile: ProfileId, epoch: u64, present: bool) {
     let _turn = PRESENCE_TURN
         .lock()
@@ -107,18 +98,12 @@ pub(crate) fn observe_typesafe_key(profile: ProfileId, epoch: u64, present: bool
     }
 }
 
-#[cfg(all(
-    feature = "work-product",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "work-product", target_os = "windows"))]
 pub(crate) fn typesafe_presence_epoch() -> u64 {
     TYPESAFE_EPOCH.load(Ordering::Acquire)
 }
 
-#[cfg(all(
-    feature = "work-product",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "work-product", target_os = "windows"))]
 fn begin_presence_mutation() {
     let _presence = PRESENCE_TURN
         .lock()
@@ -127,10 +112,7 @@ fn begin_presence_mutation() {
     TYPESAFE_PRESENCE.store(0, Ordering::Release);
 }
 
-#[cfg(all(
-    feature = "work-product",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "work-product", target_os = "windows"))]
 fn finish_presence_mutation(profile: ProfileId, present: Option<bool>) {
     let _presence = PRESENCE_TURN
         .lock()
@@ -178,18 +160,12 @@ async fn write_choice(profile: ProfileId, choice: WorkDecisionChoiceV1) -> Resul
 
 /// The preference the next read will run under; a running read keeps the
 /// configuration it was constructed with.
-#[cfg(all(
-    feature = "work-product",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "work-product", target_os = "windows"))]
 pub(crate) async fn selected_choice(profile: ProfileId) -> WorkDecisionChoiceV1 {
     read_choice(profile).await
 }
 
-#[cfg(all(
-    feature = "work-product",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "work-product", target_os = "windows"))]
 pub(crate) fn composition_preference(
     choice: WorkDecisionChoiceV1,
 ) -> zephium_work_composition::durable_runtime::WorkDecisionPreference {
@@ -209,10 +185,7 @@ async fn confirm_profile(app: &tauri::AppHandle, expected: &str) -> Result<Profi
     let profile = ProfileId::parse(expected)
         .filter(|id| id.to_string() == expected)
         .ok_or(WorkError::Invalid)?;
-    #[cfg(all(
-        feature = "work-product",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "work-product", target_os = "windows"))]
     {
         let request = app.state::<zephium_app::Handle>().work_profile_binding();
         let readiness = tokio::time::timeout(std::time::Duration::from_secs(4), async move {
@@ -235,10 +208,7 @@ async fn confirm_profile(app: &tauri::AppHandle, expected: &str) -> Result<Profi
         }
         Ok(profile)
     }
-    #[cfg(not(all(
-        feature = "work-product",
-        any(target_os = "macos", target_os = "windows")
-    )))]
+    #[cfg(not(all(feature = "work-product", target_os = "windows")))]
     {
         let _ = profile;
         Err(WorkError::Unavailable)
@@ -325,10 +295,7 @@ async fn mutate_key(
         if !authorize(&caller, CallerPolicy::Main, label) {
             return Err(WorkError::Unavailable);
         }
-        #[cfg(all(
-            feature = "work-product",
-            any(target_os = "macos", target_os = "windows")
-        ))]
+        #[cfg(all(feature = "work-product", target_os = "windows"))]
         {
             use zephium_agentic::lead::{keys, LeadSecret};
             // Own and validate the inbound secret before the first await. It
@@ -364,10 +331,7 @@ async fn mutate_key(
             stored?;
             Ok((read_choice(profile).await, present))
         }
-        #[cfg(not(all(
-            feature = "work-product",
-            any(target_os = "macos", target_os = "windows")
-        )))]
+        #[cfg(not(all(feature = "work-product", target_os = "windows")))]
         {
             let _ = (app, secret);
             Err(WorkError::Unavailable)
@@ -430,10 +394,7 @@ mod tests {
         assert_eq!(WorkDecisionChoiceV1::Standard.as_str(), "standard");
     }
 
-    #[cfg(all(
-        feature = "work-product",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "work-product", target_os = "windows"))]
     #[test]
     fn late_provider_observations_cannot_override_acknowledged_key_mutations() {
         static TEST_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());

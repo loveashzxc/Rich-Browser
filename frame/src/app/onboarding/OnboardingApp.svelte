@@ -4,7 +4,6 @@
   import "$styles/global.css";
   import { onMount, tick } from "svelte";
   import { commands } from "$shared/ipc/bindings";
-  import { IS_MAC, IS_WINDOWS } from "$shared/platform";
   import { theme } from "$domain/appearance";
   import { operations } from "$domain/operations";
   import { preferences } from "$domain/preferences";
@@ -12,7 +11,6 @@
   import { browserImport, nativeImportAdapter } from "$domain/browser-import";
   import * as motion from "$session/motion.svelte";
   import { Onboarding } from "$features/onboarding";
-  import WindowControls from "$shared/ui/WindowControls";
   import { applyLanguage } from "$shared/lib/locale.svelte";
 
   $effect(() => void applyLanguage(preferences.value("ui.language")));
@@ -103,8 +101,5 @@
 </script>
 
 {#if ready && !finished}
-  <Onboarding onfinish={finish}
-    >{#snippet windowControls()}{#if !IS_MAC && !IS_WINDOWS}<WindowControls
-        />{/if}{/snippet}</Onboarding
-  >
+  <Onboarding onfinish={finish} />
 {/if}

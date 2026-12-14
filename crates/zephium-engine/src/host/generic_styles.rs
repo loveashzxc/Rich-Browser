@@ -1,7 +1,7 @@
 //! Bounded generic matching, pulled by native and resolved on the style worker.
 //! A visible page owns at most one asynchronous request; DOM mutations resolve
 //! it. Unchanged or hidden pages do not cause periodic native/renderer work.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod supported {
     use super::super::content_styles::{DocumentStyleState, StyleKey};
     use super::super::dispatch::with_generic_style;
@@ -261,7 +261,7 @@ mod supported {
         }
     }
 }
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(target_os = "windows"))]
 impl super::EngineHost {
     pub(crate) fn refresh_generic_styles(&mut self, _: zephium_core::ids::ItemId) {}
     pub(crate) fn refresh_visible_generic_styles(&mut self) {}

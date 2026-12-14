@@ -277,7 +277,7 @@ fn engine() -> String {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(target_os = "windows"))]
 fn engine() -> String {
     tauri::webview_version().map_or_else(
         |_| "WebKitGTK, version unavailable".into(),

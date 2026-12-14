@@ -374,7 +374,7 @@ pub(crate) async fn work_models_ready(
             use zephium_app::work_models::{self as models, WorkSearchReadiness};
             // Runs search results pages in the agent browser wherever Work
             // runs; a model's search is only their fallback.
-            let search = if cfg!(any(target_os = "macos", target_os = "windows")) {
+            let search = if cfg!(target_os = "windows") {
                 WorkSearchReadyV1::Browser
             } else {
                 match models::search_readiness(profile).await {

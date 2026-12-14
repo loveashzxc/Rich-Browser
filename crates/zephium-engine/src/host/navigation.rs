@@ -153,7 +153,7 @@ impl EngineHost {
             view.presentation_permit.store(false, Ordering::Release);
             view.title_ready = None;
         }
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         self.fullscreen_document_committed(id);
         let mut stages_pending = true;
         for stage in self.stages.values() {
@@ -521,7 +521,7 @@ impl EngineHost {
         if !self.navigation_is_attributed(id, source_permit, source_navigation, epoch) {
             return;
         }
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             let previous = self.views.get_mut(&id).and_then(|view| {
                 if view.presentable {

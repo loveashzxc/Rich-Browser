@@ -1,9 +1,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use raw_window_handle::RawWindowHandle;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use wry::WebView;
 
 use zephium_core::geometry::Rect;
@@ -11,13 +11,13 @@ use zephium_core::ids::{ItemId, WindowId};
 use zephium_core::ports::engine::{EngineEvent, StageMotion};
 use zephium_core::split::Pane;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use super::dispatch::seal_ingress;
 
 #[cfg(target_os = "windows")]
 use super::dispatch::with_renderer_exit;
 use super::EngineHost;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use super::ParentHandle;
 
 #[cfg(target_os = "windows")]
@@ -156,18 +156,18 @@ impl EngineHost {
         active: Option<ItemId>,
         motion: Option<StageMotion>,
     ) -> bool {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let shown = match region {
             Some(_) => tree.as_ref().map(Pane::tabs).unwrap_or_default(),
             None => Vec::new(),
         };
         let applied = self.apply_content(window, tree, region, active, motion);
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         self.fullscreen_layout_applied(window, &shown);
         applied
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     pub(crate) fn raise_chrome(&mut self, window: WindowId, raised: bool, card: Rect, slide: bool) {
         if let Some(stage) = self.stages.get(&window) {
             #[cfg(target_os = "windows")]
@@ -178,7 +178,7 @@ impl EngineHost {
     /// A band panel cut over the content, beside the card's own cut where
     /// both stand. macOS stacks the whole chrome view, so there the panel's
     /// presence is the raise, as a peek's is.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     pub(crate) fn overlay_chrome(&mut self, window: WindowId, rect: Option<Rect>) {
         if let Some(stage) = self.stages.get(&window) {
             #[cfg(target_os = "windows")]

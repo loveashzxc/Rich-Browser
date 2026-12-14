@@ -62,7 +62,6 @@ export const BROWSERS: readonly (readonly [string, string])[] = [
   ["arc", "Arc"],
   ["zen", "Zen"],
   ["chrome", "Chrome"],
-  ["safari", "Safari"],
   ["brave", "Brave"],
   ["firefox", "Firefox"],
   ["edge", "Edge"],

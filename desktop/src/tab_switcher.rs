@@ -45,7 +45,7 @@ pub(crate) fn control_down() -> bool {
             ) < 0
         }
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     {
         false
     }

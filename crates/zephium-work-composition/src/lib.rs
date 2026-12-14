@@ -2,10 +2,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::dbg_macro, clippy::print_stderr, clippy::print_stdout)]
 
-#[cfg(all(
-    feature = "native-work",
-    not(any(target_os = "macos", target_os = "windows"))
-))]
+#[cfg(all(feature = "native-work", not(target_os = "windows")))]
 compile_error!("native Work composition requires macOS or Windows");
 #[cfg(all(feature = "public-qualification", not(debug_assertions)))]
 compile_error!("public Work qualification is forbidden in optimized builds");
@@ -47,8 +44,6 @@ mod native;
 mod native_work_clock;
 #[cfg(feature = "native-work")]
 mod open_objective;
-#[cfg(feature = "macos-work")]
-pub use native::NativeWorkComposition as MacosWorkComposition;
 #[cfg(feature = "native-work")]
 pub use native::{NativeWorkComposition, TrustedWorkRequest};
 #[cfg(feature = "native-work")]

@@ -2,10 +2,7 @@ use super::*;
 use zephium_ipc::work::*;
 
 #[cfg_attr(
-    not(all(
-        feature = "work-product",
-        any(target_os = "macos", target_os = "windows")
-    )),
+    not(all(feature = "work-product", target_os = "windows")),
     allow(dead_code)
 )]
 enum Operation {
@@ -27,10 +24,7 @@ async fn human_command(
             return Err(WorkError::Unavailable);
         }
         let profile = selected_work(&app, &expected_profile, work).await?;
-        #[cfg(all(
-            feature = "work-product",
-            any(target_os = "macos", target_os = "windows")
-        ))]
+        #[cfg(all(feature = "work-product", target_os = "windows"))]
         {
             let owner = app.state::<WorkProductState>();
             let Some(providers) = owner.providers_if_present() else {
@@ -61,10 +55,7 @@ async fn human_command(
             };
             Ok((accepted, browser.human_pages(profile, work)?))
         }
-        #[cfg(not(all(
-            feature = "work-product",
-            any(target_os = "macos", target_os = "windows")
-        )))]
+        #[cfg(not(all(feature = "work-product", target_os = "windows")))]
         {
             let _ = (profile, operation);
             Err(WorkError::Unavailable)
@@ -178,10 +169,7 @@ pub(crate) async fn work_human_check(
         let Ok(profile) = selected_work(&app, &expected_profile, work).await else {
             return WorkHumanCheckOutcomeV1::Unavailable;
         };
-        #[cfg(all(
-            feature = "work-product",
-            any(target_os = "macos", target_os = "windows")
-        ))]
+        #[cfg(all(feature = "work-product", target_os = "windows"))]
         {
             match app.state::<WorkProductState>().providers_if_present() {
                 Some(providers) => {
@@ -193,10 +181,7 @@ pub(crate) async fn work_human_check(
                 None => WorkHumanCheckOutcomeV1::Unavailable,
             }
         }
-        #[cfg(not(all(
-            feature = "work-product",
-            any(target_os = "macos", target_os = "windows")
-        )))]
+        #[cfg(not(all(feature = "work-product", target_os = "windows")))]
         {
             let _ = profile;
             WorkHumanCheckOutcomeV1::Unavailable

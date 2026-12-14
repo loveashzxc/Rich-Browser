@@ -221,7 +221,7 @@ pub(super) fn action_expression(
     ))
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod supported {
     use super::*;
     use crate::host::EngineHost;
@@ -337,7 +337,7 @@ mod supported {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(target_os = "windows"))]
 impl super::EngineHost {
     pub(crate) fn watch_media(&mut self, _id: zephium_core::ids::ItemId) {}
     pub(crate) fn media_action(

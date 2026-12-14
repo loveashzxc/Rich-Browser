@@ -197,7 +197,7 @@ impl EngineHost {
         probe: DiscardProbeId,
         done: FinalDiscardDone,
     ) {
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = (id, probe);
             done(self, false);
@@ -308,7 +308,7 @@ impl EngineHost {
         }
     }
 
-    #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     fn native_owned_state_allows_discard(&self, id: ItemId) -> bool {
         let Some(view) = self.views.get(&id) else {
             return false;
@@ -491,7 +491,7 @@ impl EngineHost {
                 return;
             }
         }
-        if !cfg!(any(target_os = "macos", target_os = "windows")) {
+        if !cfg!(target_os = "windows") {
             view.event_permit.emit(
                 &self.sink,
                 EngineEvent::DiscardSafety {
@@ -533,7 +533,7 @@ impl EngineHost {
                 return;
             }
             let renderer_safe = renderer_report_allows_discard(&result);
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             if matches!(result.as_str(), "513" | "1537") {
                 let completion_permit = queued_permit.clone();
                 let completion_navigation = queued_navigation.clone();
@@ -809,7 +809,7 @@ impl EngineHost {
 
         #[cfg(not(target_os = "windows"))]
         let _ = request;
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        #[cfg(not(target_os = "windows"))]
         let _ = ids;
     }
 

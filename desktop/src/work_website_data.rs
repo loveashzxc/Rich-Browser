@@ -27,10 +27,7 @@ pub(crate) async fn work_clear_website_data(
     clear(&app, profile).await
 }
 
-#[cfg(all(
-    feature = "work-product",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "work-product", target_os = "windows"))]
 async fn clear(app: &tauri::AppHandle, profile: zephium_core::ids::ProfileId) -> bool {
     use tauri::Manager;
     let Some(state) = app.try_state::<super::work_product::WorkProductState>() else {
@@ -46,10 +43,7 @@ async fn clear(app: &tauri::AppHandle, profile: zephium_core::ids::ProfileId) ->
     .unwrap_or(false)
 }
 
-#[cfg(not(all(
-    feature = "work-product",
-    any(target_os = "macos", target_os = "windows")
-)))]
+#[cfg(not(all(feature = "work-product", target_os = "windows")))]
 async fn clear(_app: &tauri::AppHandle, _profile: zephium_core::ids::ProfileId) -> bool {
     false
 }

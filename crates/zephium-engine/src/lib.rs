@@ -6,10 +6,7 @@ mod background_groups;
 pub use agent_context_port::{
     last_action_timeout_stage, AgentBrowserLifetimeFactory, MAX_AGENT_BROWSER_LIFETIMES,
 };
-#[cfg(all(
-    feature = "agentic-browser",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "agentic-browser", target_os = "windows"))]
 pub use agent_context_port::{work_browser_monotonic_deadline, work_browser_monotonic_now};
 #[cfg(any(target_os = "windows", test))]
 mod caption_keys;
@@ -21,7 +18,7 @@ mod data_kinds;
 mod erasure;
 #[cfg(any(target_os = "windows", test))]
 mod extension_navigation;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod fullscreen;
 mod haptics;
 #[cfg(any(target_os = "windows", test))]
@@ -82,7 +79,7 @@ compile_error!(
 compile_error!("native Work lifetime diagnostics are forbidden in optimized builds");
 
 #[cfg(all(
-    any(target_os = "macos", target_os = "windows"),
+    target_os = "windows",
     feature = "native-agentic-work-lifetime-diagnostic"
 ))]
 #[doc(hidden)]
@@ -92,7 +89,7 @@ pub use agent_context_port::work_resource_failure_diagnostic::{
 };
 
 #[cfg(all(
-    any(target_os = "macos", target_os = "windows"),
+    target_os = "windows",
     feature = "native-agentic-work-lifetime-diagnostic"
 ))]
 impl WebviewEngine {
@@ -145,17 +142,11 @@ macro_rules! diagnostic {
 }
 
 /// Release-excluded main-thread observer of a real product runtime actor.
-#[cfg(all(
-    any(target_os = "macos", target_os = "windows"),
-    feature = "native-agentic-semantic-probe"
-))]
+#[cfg(all(target_os = "windows", feature = "native-agentic-semantic-probe"))]
 #[doc(hidden)]
 pub type MacosAgentWorkProbePoll = Box<dyn FnMut(bool) -> Option<Result<(), &'static str>>>;
 
-#[cfg(all(
-    any(target_os = "macos", target_os = "windows"),
-    feature = "native-agentic-semantic-probe"
-))]
+#[cfg(all(target_os = "windows", feature = "native-agentic-semantic-probe"))]
 #[derive(Clone, Copy)]
 #[doc(hidden)]
 pub enum MacosWorkProbeInput {
@@ -210,10 +201,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use raw_window_handle::RawWindowHandle;
 use zephium_core::blocker::{ContentPolicyGeneration, ContentRules};
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use zephium_core::extensions::{
     ExtensionActionRejection, ExtensionActionSettlement, ExtensionActionSnapshotSettlement,
 };
@@ -1097,13 +1088,13 @@ fn retirement_filtering_sink(
     })
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(crate) struct NativeOpenAuthority {
     retirement: Arc<Mutex<RetirementGate>>,
     dispatch: MainThreadDispatch,
     fatal: Arc<dyn Fn(&'static str) + Send + Sync>,
 }
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 impl NativeOpenAuthority {
     pub(crate) fn reserve(
         &self,
@@ -1311,9 +1302,9 @@ impl TabPreviewRequest {
 
     fn capture(&self, host: &mut host::EngineHost) {
         if let Some((id, url, done)) = self.take() {
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             host.capture_tab_preview(id, url, done);
-            #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+            #[cfg(not(target_os = "windows"))]
             {
                 let _ = (host, id, url);
                 done(None);
@@ -1356,7 +1347,7 @@ impl InitialUserContent {
 }
 
 pub fn install(
-    #[cfg(any(target_os = "macos", target_os = "windows"))] parent: RawWindowHandle,
+    #[cfg(target_os = "windows")] parent: RawWindowHandle,
     dispatch: MainThreadDispatch,
     data_root: PathBuf,
     runtime_security_advisories: RuntimeSecurityAdvisories,
@@ -1384,13 +1375,13 @@ pub fn install(
         fatal_security_failure.clone(),
     );
     let cleanup_advisory = host::install(
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         parent,
         data_root,
         dispatch.clone(),
         initial_user_content.generation,
         initial_user_content.content,
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         Arc::new(NativeOpenAuthority {
             retirement: retirement.clone(),
             dispatch: dispatch.clone(),
@@ -1431,7 +1422,7 @@ pub fn enforce_runtime_security_floor() -> Result<RuntimeSecurityAdvisories, Str
 
 /// Reports active downloads across all profiles. Call on the native main thread;
 /// false means the host could not admit the query and will not call `done`.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub fn downloads_in_progress(done: impl FnOnce(bool) + 'static) -> bool {
     host::try_with(move |host| {
         done(
@@ -1457,7 +1448,7 @@ impl WebviewEngine {
         store: Arc<dyn zephium_core::ports::store::Store + Send + Sync>,
         notify: impl Fn(ProfileId) + Send + Sync + 'static,
     ) -> bool {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             self.run(move || {
                 host::try_with(move |host| {
@@ -1468,7 +1459,7 @@ impl WebviewEngine {
                 });
             })
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = (store, notify);
             true
@@ -1511,7 +1502,7 @@ impl WebviewEngine {
     /// For each host, whether the profile's own website data holds cookies
     /// for its site: closed facts, never a cookie or an account. The receiver
     /// yields all false, or disconnects, when the answer is not available.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     pub fn work_sessions_present(
         &self,
         profile: zephium_core::ids::ProfileId,
@@ -1527,10 +1518,7 @@ impl WebviewEngine {
     /// Clears Work's own website data for the profile: cookies, storage and
     /// caches of the pages Work opened without the person's session. The
     /// profile's own store is untouched. Yields whether the store is empty.
-    #[cfg(all(
-        feature = "agentic-browser",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
     pub fn clear_work_website_data(
         &self,
         profile: zephium_core::ids::ProfileId,
@@ -1544,10 +1532,7 @@ impl WebviewEngine {
 
     /// QA only: runs script in the page's main world and yields its string
     /// result, or `None` when the page gave none within the engine's limits.
-    #[cfg(all(
-        feature = "blocker-bench",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "blocker-bench", target_os = "windows"))]
     #[doc(hidden)]
     pub fn blocker_bench_evaluate(
         &self,
@@ -1575,10 +1560,7 @@ impl WebviewEngine {
     /// QA only: runs script at document start, in the main world of the main
     /// frame of every page loaded from now on; yields whether every open page
     /// took it.
-    #[cfg(all(
-        feature = "blocker-bench",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "blocker-bench", target_os = "windows"))]
     #[doc(hidden)]
     pub fn blocker_bench_preload(&self, script: String) -> std::sync::mpsc::Receiver<bool> {
         let (reply, answer) = std::sync::mpsc::channel();
@@ -1595,7 +1577,7 @@ impl WebviewEngine {
 
     /// Finished page loads in the profile's ordinary tabs on a site: a count
     /// that grows when the person loads a page there, such as after signing in.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     pub fn work_site_loads(
         &self,
         profile: zephium_core::ids::ProfileId,
@@ -1686,7 +1668,7 @@ pub fn page_mute_supported() -> bool {
     {
         true
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     {
         false
     }
@@ -1775,7 +1757,7 @@ impl Engine for WebviewEngine {
         let _ = self.run(move || {
             let _ = host::try_with(move |host| {
                 let applied = host.set_blocker_site_preferences(profile, preferences);
-                #[cfg(any(target_os = "macos", target_os = "windows"))]
+                #[cfg(target_os = "windows")]
                 if applied {
                     return host.finish_site_change(profile, completion);
                 }
@@ -1795,7 +1777,7 @@ impl Engine for WebviewEngine {
     }
     // Only these platforms hold downloads; elsewhere the trait's default
     // keeps nothing.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn set_download_sites(
         &self,
         profile: ProfileId,
@@ -1847,7 +1829,7 @@ impl Engine for WebviewEngine {
         call: zephium_core::browsing_data::EngineDataCall,
         completion: zephium_core::browsing_data::EngineDataCompletion,
     ) {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             if !lock_retirement_gate(&self.retirement).profile_is_active(partition.profile()) {
                 completion.finish(zephium_core::browsing_data::EngineDataReply::Failed(
@@ -1863,7 +1845,7 @@ impl Engine for WebviewEngine {
                 });
             });
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = (partition, call);
             completion.finish(zephium_core::browsing_data::EngineDataReply::Failed(
@@ -1877,7 +1859,7 @@ impl Engine for WebviewEngine {
         call: zephium_core::downloads::DownloadCall,
         done: zephium_core::downloads::DownloadCompletion,
     ) -> bool {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             self.run(move || {
                 host::try_with(move |host| {
@@ -1891,7 +1873,7 @@ impl Engine for WebviewEngine {
                 });
             })
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = (partition, call);
             done.finish(zephium_core::downloads::DownloadResponse::Error {
@@ -1986,11 +1968,11 @@ impl Engine for WebviewEngine {
     }
 
     fn sample_page_memory(&self, ids: Vec<ItemId>) {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         self.run(move || {
             host::best_effort_with(move |host| host.sample_page_memory(ids));
         });
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         let _ = ids;
     }
 
@@ -2073,7 +2055,7 @@ impl Engine for WebviewEngine {
         }))
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn load_web_extension(
         &self,
         profile: ProfileId,
@@ -2087,7 +2069,7 @@ impl Engine for WebviewEngine {
         }))
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn unload_web_extension(
         &self,
         profile: ProfileId,
@@ -2098,7 +2080,7 @@ impl Engine for WebviewEngine {
         }))
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn remove_web_extension(
         &self,
         profile: ProfileId,
@@ -2115,7 +2097,7 @@ impl Engine for WebviewEngine {
         tab: ItemId,
         surface_generation: ExtensionBrowserSurfaceGeneration,
     ) -> NativeDispatch {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             if !lock_retirement_gate(&self.retirement).profile_is_active(profile) {
                 return NativeDispatch::Rejected;
@@ -2154,7 +2136,7 @@ impl Engine for WebviewEngine {
                 }
             }))
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = (profile, tab, surface_generation);
             NativeDispatch::Unsupported
@@ -2162,7 +2144,7 @@ impl Engine for WebviewEngine {
     }
 
     fn invoke_extension_action(&self, request: ExtensionActionRequest) -> NativeDispatch {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             let profile = request.runtime().profile();
             if !lock_retirement_gate(&self.retirement).profile_is_active(profile) {
@@ -2200,7 +2182,7 @@ impl Engine for WebviewEngine {
                 }
             }))
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = request;
             NativeDispatch::Unsupported
@@ -2241,13 +2223,13 @@ impl Engine for WebviewEngine {
     }
 
     fn allow_certificate_exception(&self, item: ItemId, url: String) -> NativeDispatch {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             self.run_for_active_item(item, move |host| {
                 host.allow_certificate_exception(item, &url)
             })
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = (item, url);
             NativeDispatch::Unsupported
@@ -2264,14 +2246,14 @@ impl Engine for WebviewEngine {
         request: u32,
         credentials: Option<zephium_core::http_auth::HttpCredentials>,
     ) -> NativeDispatch {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             // A retiring view cancels its own native request as it drops.
             self.run_for_active_item(item, move |host| {
                 host.answer_http_auth(item, request, credentials)
             })
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = (item, request, credentials);
             NativeDispatch::Unsupported
@@ -2284,13 +2266,13 @@ impl Engine for WebviewEngine {
         request: u32,
         allow: bool,
     ) -> NativeDispatch {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             self.run_for_active_item(item, move |host| {
                 host.answer_download_permission(item, request, allow)
             })
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = (item, request, allow);
             NativeDispatch::Unsupported
@@ -2306,11 +2288,11 @@ impl Engine for WebviewEngine {
     }
 
     fn automatic_pip(&self, id: ItemId, background: bool) -> NativeDispatch {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             self.run_for_active_item(id, move |host| host.automatic_pip(id, background))
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = (id, background);
             NativeDispatch::Unsupported
@@ -2318,18 +2300,18 @@ impl Engine for WebviewEngine {
     }
 
     fn cancel_automatic_pip(&self) {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let _ = self.run(|| {
             let _ = host::try_with(|host| host.cancel_automatic_pip());
         });
     }
 
     fn exit_fullscreen(&self, id: ItemId) -> NativeDispatch {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             self.run_for_active_item(id, move |host| host.exit_fullscreen(id))
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = id;
             NativeDispatch::Unsupported
@@ -2562,7 +2544,7 @@ impl Engine for WebviewEngine {
         card: Rect,
         slide: bool,
     ) -> NativeDispatch {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             let queued_retirement = self.retirement.clone();
             let queued_delivery = self.event_delivery.clone();
@@ -2578,7 +2560,7 @@ impl Engine for WebviewEngine {
                 }
             }))
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = (window, raised, card, slide);
             NativeDispatch::Unsupported
@@ -2586,7 +2568,7 @@ impl Engine for WebviewEngine {
     }
 
     fn overlay_chrome(&self, window: WindowId, rect: Option<Rect>) -> NativeDispatch {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             let queued_retirement = self.retirement.clone();
             let queued_delivery = self.event_delivery.clone();
@@ -2602,7 +2584,7 @@ impl Engine for WebviewEngine {
                 }
             }))
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = (window, rect);
             NativeDispatch::Unsupported
@@ -2620,11 +2602,11 @@ impl Engine for WebviewEngine {
         if !page_mute_supported() {
             return NativeDispatch::Unsupported;
         }
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             self.run_for_active_item(id, move |h| h.set_muted(id, muted))
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = (id, muted);
             NativeDispatch::Unsupported
@@ -2636,11 +2618,11 @@ impl Engine for WebviewEngine {
     }
 
     fn watch_media(&self, id: ItemId) -> NativeDispatch {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             self.run_for_active_item(id, move |h| h.watch_media(id))
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = id;
             NativeDispatch::Unsupported
@@ -2656,11 +2638,11 @@ impl Engine for WebviewEngine {
         {
             return NativeDispatch::Rejected;
         }
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             self.run_for_active_item(id, move |h| h.media_action(id, action))
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = id;
             NativeDispatch::Unsupported
@@ -2686,9 +2668,9 @@ impl Engine for WebviewEngine {
     }
 
     fn show_store_button(&self, id: ItemId, button: zephium_core::ports::engine::StoreButton) {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let _ = self.run_for_active_item(id, move |h| h.show_store_button(id, button));
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         let _ = (id, button);
     }
 

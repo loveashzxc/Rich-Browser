@@ -26,7 +26,7 @@ impl WorkProductState {
             self.store.clone(),
             self.frames.clone(),
         ));
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         if let Some(routes) = &self.public_routes {
             providers.browser.set_public_routes(routes.clone());
         }
@@ -43,7 +43,7 @@ impl WorkProductState {
                     );
                 }));
         }
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             let app = self.app.clone();
             let alerts = alerts::WorkAlerts::default();
@@ -124,7 +124,7 @@ impl WorkProductState {
     ) -> Option<std::sync::Arc<Vec<u8>>> {
         self.providers_if_present()?.activity.frame(attempt, step)
     }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     pub(crate) fn clear_website_data(&self, profile: ProfileId) -> std::sync::mpsc::Receiver<bool> {
         self.providers().clear_website_data(profile)
     }
@@ -161,12 +161,12 @@ pub(crate) fn install(
             );
         }));
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     let public_routes = {
         drop(public_routes);
         None
     };
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     let public_routes = Some(public_routes);
     app.manage(WorkProductState {
         operations: super::work_operations::WorkOperations::with_enablement(work_enabled),
@@ -715,29 +715,20 @@ fn call_name(call: &WorkCallV1) -> &'static str {
     }
 }
 
-#[cfg(all(
-    feature = "work-product",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "work-product", target_os = "windows"))]
 #[path = "work_alerts.rs"]
 mod alerts;
 #[path = "work_human.rs"]
 pub(crate) mod human;
 
 pub(crate) fn release_human_presentations(app: &tauri::AppHandle) {
-    #[cfg(all(
-        feature = "work-product",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "work-product", target_os = "windows"))]
     if let Some(owner) = app.try_state::<WorkProductState>() {
         if let Some(providers) = owner.providers_if_present() {
             providers.browser.release_presented_human_pages();
         }
     }
-    #[cfg(not(all(
-        feature = "work-product",
-        any(target_os = "macos", target_os = "windows")
-    )))]
+    #[cfg(not(all(feature = "work-product", target_os = "windows")))]
     let _ = app;
 }
 

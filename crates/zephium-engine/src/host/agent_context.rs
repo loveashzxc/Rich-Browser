@@ -12,11 +12,11 @@
 //! this owner retains every native and profile obligation until exact close
 //! or process shutdown.
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use std::sync::Arc;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use std::time::{Duration, Instant};
 
 use zephium_agentic::{
@@ -37,13 +37,13 @@ use zephium_agentic::{
     MAX_LIVE_CONTEXTS, MAX_PENDING_COOKIE_TRANSFERS,
 };
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use zephium_core::ports::engine::Partition;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use super::profiles::bind_profile_persistence_class;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use super::resources::{NativeResourceClass, NativeResourceLease};
 use super::EngineHost;
 
@@ -54,7 +54,7 @@ const AGENT_PAGE_LOAD_COMMIT_TIMEOUT: Duration = Duration::from_secs(30);
 #[cfg(target_os = "windows")]
 const AGENT_SUSPEND_TIMEOUT: Duration = Duration::from_secs(10);
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum AgentReplacementAdvance {
     #[cfg(target_os = "macos")]
@@ -63,7 +63,7 @@ enum AgentReplacementAdvance {
     Full,
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum AgentReplacementRejoin {
     NotPending,
@@ -81,7 +81,7 @@ struct AgentPendingNavigation {
     task: AgentContextTask,
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 impl AgentPendingNavigation {
     fn accepts_committed_target(&self, committed: &ContextNavigationTarget) -> bool {
         committed == &self.target
@@ -559,7 +559,7 @@ impl Drop for AgentOwnedContext {
 }
 
 impl EngineHost {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn admit_navigation_replacement_rejoin(
         &mut self,
         task: AgentContextTask,
@@ -637,7 +637,7 @@ impl EngineHost {
             return;
         };
 
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         match request {
             ContextNativeRequest::Construct(request) => {
                 let operation = request.operation();
@@ -688,7 +688,7 @@ impl EngineHost {
                 task.refuse(ContextPortFailure::Unsupported);
             }
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = request;
             task.refuse(ContextPortFailure::Unsupported);
@@ -700,16 +700,16 @@ impl EngineHost {
         task: AgentContextTask,
         _audit: zephium_agentic::ContextResourceAuditId,
     ) {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let binding_count = u8::try_from(self.agent_contexts.len()).ok();
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let binding_count = binding_count
             .and_then(|count| usize::from(count).checked_add(self.work_resources.len()))
             .and_then(|count| u8::try_from(count).ok());
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         let binding_count = Some(0);
 
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let resident_view_count = u8::try_from(
             self.agent_contexts
                 .values()
@@ -717,7 +717,7 @@ impl EngineHost {
                 .count(),
         )
         .ok();
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let resident_view_count = resident_view_count
             .and_then(|count| {
                 usize::from(count).checked_add(
@@ -728,10 +728,10 @@ impl EngineHost {
                 )
             })
             .and_then(|count| u8::try_from(count).ok());
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         let resident_view_count = Some(0);
 
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let pending_operations = self
             .agent_contexts
             .values()
@@ -740,7 +740,7 @@ impl EngineHost {
                 count.checked_add(usize::from(pending))
             })
             .and_then(|count| u8::try_from(count).ok());
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let pending_operations = pending_operations
             .and_then(|count| {
                 usize::from(count).checked_add(
@@ -751,7 +751,7 @@ impl EngineHost {
                 )
             })
             .and_then(|count| u8::try_from(count).ok());
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         let pending_operations = Some(0);
 
         #[cfg(target_os = "windows")]
@@ -770,7 +770,7 @@ impl EngineHost {
 
         #[cfg(not(all(target_os = "macos", feature = "native-agentic-foreground-probe")))]
         let visible_surfaces = 0usize;
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let visible_surfaces = visible_surfaces
             + self
                 .work_resources
@@ -793,12 +793,12 @@ impl EngineHost {
                     .and_then(|queued| u8::try_from(queued).ok())
             });
 
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let bindings_consistent = self
             .agent_contexts
             .iter()
             .all(|(id, binding)| binding.is_consistent_with_key(*id));
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let bindings_consistent = bindings_consistent
             && self
                 .work_resources
@@ -810,7 +810,7 @@ impl EngineHost {
                     .map(|resource| resource.guard())
                     .collect(),
             );
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         let bindings_consistent = true;
 
         #[cfg(target_os = "windows")]
@@ -853,13 +853,13 @@ impl EngineHost {
         #[cfg(not(target_os = "windows"))]
         let cookie_bindings_consistent = true;
 
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let resource_count_matches = binding_count.is_some_and(|binding_count| {
             self.native_resources
                 .count_for_audit(NativeResourceClass::AgentContext)
                 == Some(usize::from(binding_count))
         });
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         let resource_count_matches = true;
 
         let outcome = match (
@@ -2863,7 +2863,7 @@ fn map_owned_view_construction_failure(
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 fn navigation_targets_share_origin(
     prior: &ContextNavigationTarget,
     current: &ContextNavigationTarget,
@@ -2874,7 +2874,7 @@ fn navigation_targets_share_origin(
         .is_some_and(|(prior, current)| prior == current)
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 fn full_successor(prior: ContextJoin, current: ContextJoin) -> bool {
     prior.identity() == current.identity()
         && prior.frame() == current.frame()
@@ -2884,7 +2884,7 @@ fn full_successor(prior: ContextJoin, current: ContextJoin) -> bool {
         && prior.cancellation_generation().next() == Some(current.cancellation_generation())
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 fn double_full_successor(prior: ContextJoin, current: ContextJoin) -> bool {
     prior.identity() == current.identity()
         && prior.frame() == current.frame()
@@ -2910,7 +2910,7 @@ fn double_full_successor(prior: ContextJoin, current: ContextJoin) -> bool {
             == Some(current.cancellation_generation())
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 fn navigation_successor(prior: ContextJoin, current: ContextJoin) -> bool {
     prior.identity() == current.identity()
         && prior.frame() == current.frame()
@@ -2920,7 +2920,7 @@ fn navigation_successor(prior: ContextJoin, current: ContextJoin) -> bool {
         && prior.cancellation_generation() == current.cancellation_generation()
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 fn double_navigation_successor(prior: ContextJoin, current: ContextJoin) -> bool {
     prior.identity() == current.identity()
         && prior.frame() == current.frame()
@@ -2938,7 +2938,7 @@ fn double_navigation_successor(prior: ContextJoin, current: ContextJoin) -> bool
         && prior.cancellation_generation() == current.cancellation_generation()
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 fn replacement_then_full_successor(prior: ContextJoin, current: ContextJoin) -> bool {
     prior.identity() == current.identity()
         && prior.frame() == current.frame()
@@ -2956,7 +2956,7 @@ fn replacement_then_full_successor(prior: ContextJoin, current: ContextJoin) -> 
         && prior.cancellation_generation().next() == Some(current.cancellation_generation())
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 fn replacement_rejoin_matches(
     prior: ContextJoin,
     current: ContextJoin,
@@ -2970,7 +2970,7 @@ fn replacement_rejoin_matches(
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 fn same_or_full_successor(prior: ContextJoin, current: ContextJoin) -> bool {
     prior == current || full_successor(prior, current)
 }

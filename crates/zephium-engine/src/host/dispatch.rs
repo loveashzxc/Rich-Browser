@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use raw_window_handle::RawWindowHandle;
 use zephium_core::ids::ItemId;
 use zephium_core::ids::ProfileId;
@@ -13,7 +13,7 @@ use zephium_core::ports::engine::{UserContent, UserContentGeneration};
 use super::permits::Sink;
 use super::resources::{NativeResourceLedger, MAX_NATIVE_VIEW_RESOURCES};
 use super::EngineHost;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use super::ParentHandle;
 
 thread_local! {
@@ -123,10 +123,7 @@ enum HostTaskPriority {
     // Exact agent-context lifecycle and audit tasks own an independent fixed
     // band and are never coalesced or replaced.
     AgentContext,
-    #[cfg(all(
-        feature = "agentic-browser",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
     // A commit/timeout winner or one renderer-loss callback rejoins an owned
     // context. Neither can compete with new request ingress for capacity.
     AgentContextTerminal,
@@ -149,10 +146,10 @@ enum HostTaskKey {
     Title(ItemId),
     NavigationCommit(ItemId),
     NavigationSettlement(ItemId),
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     Fullscreen(ItemId),
     Discard(ItemId),
-    #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     DiscardTerminal(ItemId),
     DiscardState(ProfileId, Option<ItemId>),
     #[cfg(target_os = "windows")]
@@ -201,23 +198,14 @@ const PROFILE_ERASURE_PENDING_HOST_TASK_CAPACITY: usize =
     zephium_core::session::MAX_SESSION_PROFILES;
 const NON_PROFILE_ERASURE_PENDING_HOST_TASK_CAPACITY: usize =
     NON_SHUTDOWN_PENDING_HOST_TASK_CAPACITY - PROFILE_ERASURE_PENDING_HOST_TASK_CAPACITY;
-#[cfg(all(
-    feature = "agentic-browser",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "agentic-browser", target_os = "windows"))]
 const AGENT_CONTEXT_TERMINAL_PENDING_HOST_TASK_CAPACITY: usize =
     2 * zephium_agentic::MAX_LIVE_CONTEXTS;
-#[cfg(all(
-    feature = "agentic-browser",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "agentic-browser", target_os = "windows"))]
 const NON_AGENT_CONTEXT_TERMINAL_PENDING_HOST_TASK_CAPACITY: usize =
     NON_PROFILE_ERASURE_PENDING_HOST_TASK_CAPACITY
         - AGENT_CONTEXT_TERMINAL_PENDING_HOST_TASK_CAPACITY;
-#[cfg(all(
-    feature = "agentic-browser",
-    not(any(target_os = "macos", target_os = "windows"))
-))]
+#[cfg(all(feature = "agentic-browser", not(target_os = "windows")))]
 const NON_AGENT_CONTEXT_TERMINAL_PENDING_HOST_TASK_CAPACITY: usize =
     NON_PROFILE_ERASURE_PENDING_HOST_TASK_CAPACITY;
 #[cfg(feature = "agentic-browser")]
@@ -244,14 +232,12 @@ static PENDING_OVERFLOW_LOGS_REMAINING: AtomicUsize = AtomicUsize::new(4);
     reason = "startup injects distinct native ownership and terminal-failure capabilities"
 )]
 pub(crate) fn install(
-    #[cfg(any(target_os = "macos", target_os = "windows"))] parent: RawWindowHandle,
+    #[cfg(target_os = "windows")] parent: RawWindowHandle,
     data_root: PathBuf,
     main_dispatch: crate::MainThreadDispatch,
     initial_user_content_generation: UserContentGeneration,
     initial_user_content: UserContent,
-    #[cfg(any(target_os = "macos", target_os = "windows"))] native_open_authority: Arc<
-        crate::NativeOpenAuthority,
-    >,
+    #[cfg(target_os = "windows")] native_open_authority: Arc<crate::NativeOpenAuthority>,
     sink: crate::EngineEventIngressSink,
     native_terminal_failure: Arc<dyn Fn(&'static str) + Send + Sync>,
 ) -> Result<Option<zephium_core::runtime_security::RuntimeSecurityAdvisory>, String> {
@@ -309,7 +295,7 @@ pub(crate) fn install(
             .map_err(|_| "engine host is re-entrantly borrowed during install".to_owned())?;
         debug_assert!(host.is_none(), "the install claim proves host vacancy");
         *host = Some(EngineHost {
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             parent: ParentHandle(parent),
 
             profiles_root,
@@ -320,10 +306,10 @@ pub(crate) fn install(
             views: HashMap::new(),
             #[cfg(all(
                 feature = "agentic-browser",
-                any(target_os = "macos", target_os = "windows")
+                target_os = "windows"
             ))]
             agent_contexts: HashMap::new(),
-            #[cfg(all(feature = "agentic-browser", any(target_os = "macos", target_os = "windows")))]
+            #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
             work_resources: HashMap::new(),
             #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
             agent_cookie_transfers: HashMap::new(),
@@ -333,7 +319,7 @@ pub(crate) fn install(
             extension_browser_surfaces: HashMap::new(),
             #[cfg(target_os = "macos")]
             page_permissions: super::page_permissions::PagePermissionBroker::default(),
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             downloads: None,
             #[cfg(any(target_os="macos",target_os="windows"))]
             native_open_authority,
@@ -355,9 +341,9 @@ pub(crate) fn install(
             blocker_sites: HashMap::new(),
             blocker_navigation: HashMap::new(),
             popup_sites: HashMap::new(),
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             native_tab_download_ask: None,
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             certificate_exceptions: HashMap::new(),
             picker: None,
             next_picker: 0,
@@ -392,7 +378,7 @@ pub(crate) fn install(
             discarded_state_revision: 0,
             user_content,
             shortcuts: Arc::default(),
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             fullscreen: crate::fullscreen::FullscreenLedger::default(),
             #[cfg(target_os = "macos")]
             fullscreen_retiring: HashMap::new(),
@@ -410,7 +396,7 @@ pub(crate) fn install(
             anonymous_work_stores: HashMap::new(),
             #[cfg(all(target_os = "macos", feature = "agentic-browser"))]
             work_data_stores: HashMap::new(),
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             work_site_loads: HashMap::new(),
             #[cfg(target_os = "macos")]
             webext: Default::default(),
@@ -422,7 +408,7 @@ pub(crate) fn install(
             windows_extensions: Default::default(),
             #[cfg(target_os = "windows")]
             hidden: std::collections::HashSet::new(),
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(target_os = "windows")]
             dormant: std::collections::HashSet::new(),
             #[cfg(target_os = "windows")]
             desired_dormant: std::collections::HashSet::new(),
@@ -440,7 +426,7 @@ pub(crate) fn install(
             suspend_retries: HashMap::new(),
             #[cfg(target_os = "windows")]
             suspend_uncertain: std::collections::HashSet::new(),
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(target_os = "windows")]
             styles_missed: std::collections::HashSet::new(),
 
             web_contexts: HashMap::new(),
@@ -510,7 +496,7 @@ where
     with_priority(HostTaskPriority::Normal, None, f)
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(super) fn try_open_native_tab(
     source: zephium_core::ids::ItemId,
     permit: &super::permits::EventPermit,
@@ -639,10 +625,7 @@ where
 }
 
 /// Admit one exact terminal for an already-owned agent-context operation.
-#[cfg(all(
-    feature = "agentic-browser",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "agentic-browser", target_os = "windows"))]
 pub(crate) fn try_with_agent_context_terminal<F>(f: F) -> bool
 where
     F: FnOnce(&mut EngineHost) + 'static,
@@ -652,10 +635,7 @@ where
 
 /// Exact queued terminal depth used only by the privacy-preserving resource
 /// audit while the host is already running on its owner thread.
-#[cfg(all(
-    feature = "agentic-browser",
-    any(target_os = "macos", target_os = "windows")
-))]
+#[cfg(all(feature = "agentic-browser", target_os = "windows"))]
 pub(crate) fn agent_context_terminal_depth_for_audit() -> Option<usize> {
     PENDING.with(|pending| {
         pending.try_borrow().ok().map(|pending| {
@@ -667,10 +647,7 @@ pub(crate) fn agent_context_terminal_depth_for_audit() -> Option<usize> {
     })
 }
 
-#[cfg(all(
-    feature = "agentic-browser",
-    not(any(target_os = "macos", target_os = "windows"))
-))]
+#[cfg(all(feature = "agentic-browser", not(target_os = "windows")))]
 pub(crate) const fn agent_context_terminal_depth_for_audit() -> Option<usize> {
     Some(0)
 }
@@ -739,7 +716,7 @@ where
 
 /// Each callback re-reads the view's native state when it runs, so only the
 /// newest of adjacent callbacks for one view needs to survive.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(super) fn with_fullscreen_observation<F>(id: ItemId, f: F)
 where
     F: FnOnce(&mut EngineHost) + 'static,
@@ -848,7 +825,7 @@ where
     );
 }
 
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn with_discard_terminal<F>(id: ItemId, f: F) -> bool
 where
     F: FnOnce(&mut EngineHost) + 'static,
@@ -986,7 +963,7 @@ where
     )
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(super) fn seal_ingress() {
     HOST_SEALED.with(|sealed| sealed.set(true));
 }
@@ -1162,10 +1139,7 @@ fn enqueue_pending(pending: &mut VecDeque<QueuedHostTask>, queued: QueuedHostTas
     {
         return false;
     }
-    #[cfg(all(
-        feature = "agentic-browser",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
     if queued.priority == HostTaskPriority::AgentContextTerminal
         && pending
             .iter()
@@ -1175,20 +1149,14 @@ fn enqueue_pending(pending: &mut VecDeque<QueuedHostTask>, queued: QueuedHostTas
     {
         return false;
     }
-    #[cfg(all(
-        feature = "agentic-browser",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
     if matches!(
         queued.priority,
         HostTaskPriority::AgentContext | HostTaskPriority::AgentContextTerminal
     ) {
         return enqueue_bounded_pending(pending, queued);
     }
-    #[cfg(all(
-        feature = "agentic-browser",
-        not(any(target_os = "macos", target_os = "windows"))
-    ))]
+    #[cfg(all(feature = "agentic-browser", not(target_os = "windows")))]
     if queued.priority == HostTaskPriority::AgentContext {
         return enqueue_bounded_pending(pending, queued);
     }
@@ -1228,10 +1196,7 @@ fn enqueue_bounded_pending(pending: &mut VecDeque<QueuedHostTask>, queued: Queue
     let capacity = match queued.priority {
         HostTaskPriority::Shutdown => PENDING_HOST_TASK_CAPACITY,
         HostTaskPriority::ProfileErasure => NON_SHUTDOWN_PENDING_HOST_TASK_CAPACITY,
-        #[cfg(all(
-            feature = "agentic-browser",
-            any(target_os = "macos", target_os = "windows")
-        ))]
+        #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
         HostTaskPriority::AgentContextTerminal => NON_PROFILE_ERASURE_PENDING_HOST_TASK_CAPACITY,
         #[cfg(feature = "agentic-browser")]
         HostTaskPriority::AgentContext => NON_AGENT_CONTEXT_TERMINAL_PENDING_HOST_TASK_CAPACITY,
@@ -1267,15 +1232,9 @@ fn enqueue_bounded_pending(pending: &mut VecDeque<QueuedHostTask>, queued: Queue
                 .iter()
                 .position(|task| task.priority < queued.priority)
         }
-        #[cfg(all(
-            feature = "agentic-browser",
-            any(target_os = "macos", target_os = "windows")
-        ))]
+        #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
         HostTaskPriority::AgentContext | HostTaskPriority::AgentContextTerminal => None,
-        #[cfg(all(
-            feature = "agentic-browser",
-            not(any(target_os = "macos", target_os = "windows"))
-        ))]
+        #[cfg(all(feature = "agentic-browser", not(target_os = "windows")))]
         HostTaskPriority::AgentContext => None,
         // Its dedicated band guarantees the bounded first cohort. Past that
         // point rejecting this attempt is safer than dropping an already
@@ -1554,7 +1513,7 @@ mod tests {
         assert!(claim < pending_reset);
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn install_empty_host_for_release_test() -> tempfile::TempDir {
         make_unavailable_for_test();
         let root = tempfile::tempdir().unwrap();
@@ -1585,7 +1544,7 @@ mod tests {
         root
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     #[test]
     fn temporary_spare_release_waits_for_loop_turn_with_a_free_host() {
         let _root = install_empty_host_for_release_test();
@@ -1638,7 +1597,7 @@ mod tests {
         make_unavailable_for_test();
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     #[test]
     fn temporary_spare_release_is_owned_by_shutdown_if_it_wins_the_loop_turn() {
         let _root = install_empty_host_for_release_test();
@@ -1663,7 +1622,7 @@ mod tests {
         make_unavailable_for_test();
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     #[test]
     fn temporary_spare_release_leaves_page_when_deferral_is_refused() {
         let _root = install_empty_host_for_release_test();
@@ -1844,10 +1803,7 @@ mod tests {
         assert_eq!(pending.len(), AGENT_CONTEXT_PENDING_HOST_TASK_CAPACITY);
     }
 
-    #[cfg(all(
-        feature = "agentic-browser",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
     #[test]
     fn agent_context_terminals_have_an_independent_exact_band() {
         assert_eq!(
@@ -1926,10 +1882,7 @@ mod tests {
                 queued(HostTaskPriority::AgentContext)
             ));
         }
-        #[cfg(all(
-            feature = "agentic-browser",
-            any(target_os = "macos", target_os = "windows")
-        ))]
+        #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
         for _ in 0..AGENT_CONTEXT_TERMINAL_PENDING_HOST_TASK_CAPACITY {
             assert!(enqueue_pending(
                 &mut pending,
@@ -1998,10 +1951,7 @@ mod tests {
                 queued(HostTaskPriority::AgentContext)
             ));
         }
-        #[cfg(all(
-            feature = "agentic-browser",
-            any(target_os = "macos", target_os = "windows")
-        ))]
+        #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
         for _ in 0..AGENT_CONTEXT_TERMINAL_PENDING_HOST_TASK_CAPACITY {
             assert!(enqueue_pending(
                 &mut pending,

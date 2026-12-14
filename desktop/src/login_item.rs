@@ -179,10 +179,7 @@ fn status() -> LoginItemStatus {
     LoginItemStatus::default()
 }
 
-#[cfg_attr(
-    not(any(target_os = "macos", target_os = "windows")),
-    allow(unused_variables)
-)]
+#[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
 fn set(enabled: bool) {
     #[cfg(target_os = "windows")]
     windows::set(enabled);

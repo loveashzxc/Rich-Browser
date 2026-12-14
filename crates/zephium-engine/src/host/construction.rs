@@ -1,4 +1,4 @@
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use super::dispatch::with_fullscreen_observation;
 #[cfg(target_os = "windows")]
 use super::dispatch::with_profile_exit;
@@ -31,7 +31,7 @@ use wry::{DownloadPolicy, WebViewBuilder};
 use crate::navigation_epoch::{NavigationEpochTracker, NavigationTransition};
 use zephium_core::geometry::Rect;
 use zephium_core::ids::ItemId;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use zephium_core::ports::engine::NavigationFailureReason;
 use zephium_core::ports::engine::{EngineEvent, Partition, RunAt, UserScript, World};
 
@@ -57,7 +57,7 @@ fn admit_native_url_refusal(
 }
 
 pub(super) enum NativeViewPurpose {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     NativeTab(wry::NewWindowOpener),
     Tab,
     #[cfg(not(all(unix, not(target_os = "macos"))))]
@@ -68,7 +68,7 @@ impl NativeViewPurpose {
     const fn resource_class(&self) -> NativeResourceClass {
         match self {
             Self::Tab => NativeResourceClass::Tab,
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             Self::NativeTab(_) => NativeResourceClass::Tab,
             #[cfg(not(all(unix, not(target_os = "macos"))))]
             Self::WarmSpare => NativeResourceClass::WarmSpare,
@@ -175,7 +175,7 @@ impl EngineHost {
         // A first address the lists refuse is explained, not loaded: the view
         // is built, or a spare adopted, on a blank page, so no navigation is
         // cancelled while native construction is under way.
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let url = {
             let profile = partition.profile();
             let (first, refused) = super::content_styles::first_navigation(
@@ -638,14 +638,14 @@ impl EngineHost {
     ) -> Option<ObservedView> {
         let report_failure = purpose.reports_failure();
         let popup_opener = match purpose {
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             NativeViewPurpose::NativeTab(opener) => Some(opener),
             _ => None::<wry::NewWindowOpener>,
         };
         let native_popup = popup_opener.is_some();
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let initial_download = Rc::new(Cell::new(native_popup));
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let initial_download_deadline =
             std::time::Instant::now() + std::time::Duration::from_secs(30);
         #[cfg(target_os = "macos")]
@@ -654,7 +654,7 @@ impl EngineHost {
             .and_then(|opener| crate::platform::imp::home_window(&opener.webview));
         // A download a new tab starts before showing anything is asked about
         // on the tab that opened it.
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let opener_download_ask = if native_popup {
             self.native_tab_download_ask.take()
         } else {
@@ -725,7 +725,7 @@ impl EngineHost {
             .clone();
         let site_scope =
             super::content_styles::ViewSiteScope::new(site_preferences, navigation, url);
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let popup_policy = Rc::new(super::popup_sites::ViewPopupPolicy::new(
             self.popup_sites_for(partition.profile()),
         ));
@@ -778,21 +778,21 @@ impl EngineHost {
         );
         #[cfg(target_os = "macos")]
         let load_file_uploads = Rc::downgrade(&file_uploads);
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let http_auth = super::http_auth::HttpAuthBroker::new(
             id.clone(),
             event_permit.clone(),
             self.sink.clone(),
         );
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let load_http_auth = Rc::downgrade(&http_auth);
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let certificates = Rc::new(super::certificates::CertificateWatch::default());
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let load_certificates = Rc::downgrade(&certificates);
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let certificate_exceptions = self.certificate_exceptions_for(partition.profile());
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let download_surface_intent = Arc::new(AtomicBool::new(false));
         let guard_presentation_permit = presentation_permit.clone();
         let load_presentation_permit = presentation_permit.clone();
@@ -805,11 +805,11 @@ impl EngineHost {
         // A page's link for another application never loads; it becomes a
         // request the person answers in chrome. One per second per view, so
         // a page cannot flood it.
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let page_asked = Rc::new(std::cell::RefCell::new(
             std::collections::HashSet::<String>::new(),
         ));
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let app_link = {
             let permit = event_permit.clone();
             let sink = self.sink.clone();
@@ -866,7 +866,7 @@ impl EngineHost {
         };
         // A page the lists refuse is named for chrome to explain; a refused
         // frame is only cancelled.
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let navigation_refused: Rc<super::content_styles::NavigationJudge> = {
             let scope = site_scope.clone();
             let permit = event_permit.clone();
@@ -1307,9 +1307,9 @@ impl EngineHost {
                 }
             });
 
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let native_url_refusal_clock = Rc::new([Cell::new(None), Cell::new(None)]);
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             let refused_permit = event_permit.clone();
             let refused_id = id.clone();
@@ -1425,7 +1425,7 @@ impl EngineHost {
         #[cfg(all(unix, not(target_os = "macos")))]
         let _ = focus_shuts;
 
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             if native_popup || cfg!(target_os = "windows") {
                 let closing_item = id.clone();
@@ -1547,10 +1547,7 @@ impl EngineHost {
                 !script.all_frames,
             );
         }
-        #[cfg(all(
-            feature = "blocker-bench",
-            any(target_os = "macos", target_os = "windows")
-        ))]
+        #[cfg(all(feature = "blocker-bench", target_os = "windows"))]
         for source in super::blocker_bench::preloads() {
             builder = builder.with_initialization_script_for_main_only(source, true);
         }
@@ -1895,7 +1892,7 @@ impl EngineHost {
         // WebView2 can put its error document in place of the shown page;
         // the failure handler names that navigation for its Failed event.
         let replaced_navigation = Rc::new(Cell::new(None::<wry::NavigationId>));
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             let failure_permit = load_permit.clone();
             let failure_sink = on_load.clone();
@@ -1960,7 +1957,7 @@ impl EngineHost {
         // Held while this view's main frame loads; list updates wait for quiet.
         let page_load = Cell::new(None::<zephium_core::blocker::ActivePageLoad>);
         builder = builder.with_navigation_event_handler(move |event| {
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             if event.phase == wry::NavigationEventPhase::Committed && event.url != "about:blank" {
                 initial_download.set(false);
             }
@@ -1980,11 +1977,11 @@ impl EngineHost {
                     if let Some(broker) = load_file_uploads.upgrade() {
                         broker.cancel();
                     }
-                    #[cfg(any(target_os = "macos", target_os = "windows"))]
+                    #[cfg(target_os = "windows")]
                     if let Some(broker) = load_http_auth.upgrade() {
                         broker.navigation_started(&event.url);
                     }
-                    #[cfg(any(target_os = "macos", target_os = "windows"))]
+                    #[cfg(target_os = "windows")]
                     if let Some(watch) = load_certificates.upgrade() {
                         watch.navigating(&event.url);
                     }
@@ -2005,11 +2002,11 @@ impl EngineHost {
                 }
                 NavigationTransition::Redirected(_) => {
                     load_site_scope.navigating(&event.url);
-                    #[cfg(any(target_os = "macos", target_os = "windows"))]
+                    #[cfg(target_os = "windows")]
                     if let Some(broker) = load_http_auth.upgrade() {
                         broker.navigation_redirected(&event.url);
                     }
-                    #[cfg(any(target_os = "macos", target_os = "windows"))]
+                    #[cfg(target_os = "windows")]
                     if let Some(watch) = load_certificates.upgrade() {
                         watch.navigating(&event.url);
                     }
@@ -2017,11 +2014,11 @@ impl EngineHost {
                 NavigationTransition::Committed(epoch) => {
                     #[cfg(target_os = "macos")]
                     load_replay.commit();
-                    #[cfg(any(target_os = "macos", target_os = "windows"))]
+                    #[cfg(target_os = "windows")]
                     if let Some(broker) = load_http_auth.upgrade() {
                         broker.navigation_committed(&event.url);
                     }
-                    #[cfg(any(target_os = "macos", target_os = "windows"))]
+                    #[cfg(target_os = "windows")]
                     if let Some(watch) = load_certificates.upgrade() {
                         watch.committed();
                     }
@@ -2053,7 +2050,7 @@ impl EngineHost {
                 } => {
                     #[cfg(target_os = "macos")]
                     load_replay.abandon();
-                    #[cfg(any(target_os = "macos", target_os = "windows"))]
+                    #[cfg(target_os = "windows")]
                     if let Some(broker) = load_http_auth.upgrade() {
                         broker.navigation_failed();
                     }
@@ -2190,7 +2187,7 @@ impl EngineHost {
                 return None;
             }
         };
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         popup_policy.bind(&view);
         // Lets Safari's Web Inspector reach tab pages and the content scripts
         // running in them while diagnosing extensions.
@@ -2658,7 +2655,7 @@ impl EngineHost {
                 }
             })
         };
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let fullscreen_observer = {
             let fullscreen_id = id.clone();
             let fullscreen_permit = event_permit.clone();
@@ -2712,7 +2709,7 @@ impl EngineHost {
             })
         };
         // Whether the page makes sound, from the engine's own notification.
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let audio_observer = {
             let audio_id = id.clone();
             let audio_permit = event_permit.clone();
@@ -2828,9 +2825,9 @@ impl EngineHost {
             return None;
         }
         Some(ObservedView {
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             automatic_pip_sequence: Rc::new(Cell::new(0)),
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             automatic_pip_after_fullscreen: std::cell::RefCell::new(None),
             favicon_watch: Cell::new(0),
             #[cfg(target_os = "macos")]
@@ -2844,13 +2841,13 @@ impl EngineHost {
             _audio_observer: audio_observer,
             #[cfg(target_os = "windows")]
             audio_observer,
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             _fullscreen_observer: fullscreen_observer,
             replay_safety,
             discard_probe_lease: std::cell::RefCell::new(None),
             #[cfg(target_os = "macos")]
             final_discard: None,
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             discard_settle_timer: std::cell::RefCell::new(None),
             #[cfg(target_os = "windows")]
             request_witness,
@@ -2872,11 +2869,11 @@ impl EngineHost {
             content_styles: Arc::new(super::content_styles::DocumentStyleState::default()),
             #[cfg(target_os = "macos")]
             file_uploads,
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             http_auth,
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             certificates,
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             download_surface_intent,
             event_permit,
             navigation,
@@ -2884,7 +2881,7 @@ impl EngineHost {
             applied_zoom,
             presentable: false,
             presentation_announced: None,
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             paint_cover: None,
             title_ready: None,
             nonpresentable_bootstrap: (!report_failure && !native_popup).then_some(epoch),
@@ -3289,7 +3286,7 @@ fn to_wry(r: Rect) -> wry::Rect {
 
 /// Where a page's download is asked about: the tab itself, or, for a new tab
 /// whose first load is the download, the tab that opened it.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 fn download_ask(
     initial: bool,
     opener: &Option<super::downloads::SiteAsk>,
@@ -3313,7 +3310,7 @@ fn download_ask(
 /// What the shell hears about an app link's source, or None when it is not
 /// heard at all: a frame from another site, such as an ad, only when the
 /// person clicked in it. A frame of the tab's own site speaks for the tab.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 fn heard_app_link_source(
     source: zephium_core::navigation::AppLinkSource,
     committed: Option<&zephium_core::permissions::PageOrigin>,
@@ -3362,7 +3359,7 @@ fn webview2_app_link_source(origin: Option<&str>) -> zephium_core::navigation::A
 }
 
 /// The origin of the document the view has committed, if any.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(super) fn committed_origin(
     navigation: &crate::navigation_epoch::NavigationEpochTracker,
 ) -> Option<zephium_core::permissions::PageOrigin> {
@@ -3404,7 +3401,7 @@ pub(super) fn raw_content_permission_on(
 #[cfg(test)]
 mod tests;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 fn failure_reason(failure: wry::NavigationFailure) -> NavigationFailureReason {
     match failure {
         wry::NavigationFailure::Offline => NavigationFailureReason::Offline,

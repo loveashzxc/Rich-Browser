@@ -21,7 +21,7 @@ pub(crate) async fn work_release_memory(caller: WebviewWindow, idle: bool) -> bo
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(target_os = "windows"))]
 fn release(_window: &WebviewWindow) -> bool {
     false
 }

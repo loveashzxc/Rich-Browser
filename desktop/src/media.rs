@@ -177,7 +177,7 @@ pub(crate) async fn media_open(
 
 #[cfg(not(target_os = "windows"))]
 fn open_with_os(path: &std::path::Path) -> bool {
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     let mut command = {
         let mut command = std::process::Command::new("xdg-open");
         command.arg(path);
@@ -911,18 +911,12 @@ pub(crate) async fn work_reveal_path(
     {
         return Ok(false);
     }
-    #[cfg(not(all(
-        feature = "work-product",
-        any(target_os = "macos", target_os = "windows")
-    )))]
+    #[cfg(not(all(feature = "work-product", target_os = "windows")))]
     {
         let _ = path;
         Ok(false)
     }
-    #[cfg(all(
-        feature = "work-product",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "work-product", target_os = "windows"))]
     {
         let target = std::path::PathBuf::from(&path);
         let folder = if target.is_dir() {

@@ -45,7 +45,7 @@ impl EngineHost {
     }
 
     /// The person's mute for this view; it holds across its navigations.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     pub(crate) fn set_muted(&self, id: ItemId, muted: bool) {
         let Some(view) = self.views.get(&id) else {
             return;

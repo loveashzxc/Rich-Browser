@@ -20,7 +20,7 @@ use zephium_agentic::{
     SemanticScreenshotNativeCompletion, SemanticScreenshotNativeRequest,
     MAX_PENDING_NATIVE_CONTEXT_TASKS, MAX_PENDING_SEMANTIC_SCREENSHOTS,
 };
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use zephium_agentic::{
     ContextJoin, ContextNavigationReplacement, ContextNavigationTarget, ContextOperationKind,
     ContextRendererLoss,
@@ -28,18 +28,18 @@ use zephium_agentic::{
 
 use crate::MainThreadDispatch;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 #[path = "work_resource_port.rs"]
 mod work_resource;
 #[cfg(all(
-    any(target_os = "macos", target_os = "windows"),
+    target_os = "windows",
     feature = "native-agentic-work-lifetime-diagnostic"
 ))]
 #[path = "work_resource_failure_diagnostic.rs"]
 pub(crate) mod work_resource_failure_diagnostic;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub use work_resource::{work_browser_monotonic_deadline, work_browser_monotonic_now};
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(crate) use work_resource::{
     WorkActionTask, WorkHistoryBackTask, WorkLifecycleTask, WorkNavigationTask,
     WorkNotificationPermit, WorkObservationTask, WorkResourceGuard,
@@ -49,7 +49,7 @@ pub(crate) use work_resource::{
 /// so a failed page task can name what it was waiting for.
 static ACTION_TIMEOUT_STAGE: std::sync::Mutex<&'static str> = std::sync::Mutex::new("");
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(crate) fn note_action_timeout_stage(stage: &'static str) {
     *ACTION_TIMEOUT_STAGE
         .lock()
@@ -70,14 +70,14 @@ pub(crate) type AgentContextEventSink = Arc<dyn Fn(ContextNativeEvent) + Send + 
 /// A callback rejected during ordinary operation means an accepted native
 /// owner can no longer rejoin the shell. Shutdown sealing is different: the
 /// host teardown path still owns and terminally drops every retained task.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 #[derive(Clone)]
 pub(crate) struct AgentContextCallbackGuard {
     admission: Arc<AgentPortAdmission>,
     sink: AgentContextEventSink,
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 impl AgentContextCallbackGuard {
     pub(crate) fn callback_dispatch_rejected(&self) {
         let sealed = match self.admission.state.lock() {
@@ -141,7 +141,7 @@ struct AgentPortAdmission {
     fatal: Arc<dyn Fn(&'static str) + Send + Sync>,
     fatal_reported: AtomicBool,
     lineage_failed: Option<Arc<AtomicBool>>,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     work: Mutex<work_resource::WorkIngress>,
 }
 
@@ -153,7 +153,7 @@ impl AgentPortAdmission {
             fatal,
             fatal_reported: AtomicBool::new(false),
             lineage_failed: None,
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             work: Mutex::new(work_resource::WorkIngress::default()),
         }
     }
@@ -386,7 +386,7 @@ impl AgentPortAdmission {
     // Only the exact native shutdown task may attest its own sealed cohort.
     // Its permit is still held; every other request/capture must be absent.
     fn verify_native_shutdown(&self, snapshot: ContextNativeResourceSnapshot) {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         if !self.work_is_absent() {
             return;
         }
@@ -439,7 +439,7 @@ impl AgentPortAdmission {
     // Linearizes retirement with old read-only audit admission. An old port
     // never unseals, changes its sink, or audits a successor's native cohort.
     fn retire_for_successor(&self) -> Result<(), ContextPortFailure> {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         if !self.work_is_absent() {
             return Err(ContextPortFailure::ProfileBusy);
         }
@@ -635,7 +635,7 @@ impl AgentContextTask {
         }
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     pub(crate) fn callback_guard(&self) -> AgentContextCallbackGuard {
         AgentContextCallbackGuard {
             admission: self.permit.admission.clone(),
@@ -915,7 +915,7 @@ impl AgentPortGroup {
             .members
             .lock()
             .map_err(|_| ContextPortFailure::Shutdown)?;
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         if members.iter().any(|member| !member.work_is_absent()) {
             return Err(ContextPortFailure::ProfileBusy);
         }
@@ -1297,17 +1297,14 @@ impl AgentBrowserPort for EngineAgentBrowserPort {
         self.claim_native_image_source(lease, image)
     }
 
-    #[cfg(all(
-        feature = "agentic-browser",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
     fn latest_work_frame(
         &self,
         resource: &zephium_agentic::WorkBrowserResourceJoin,
     ) -> Option<Arc<zephium_agentic::WorkBrowserFrame>> {
         crate::host::work_frames::latest(resource.identity().context())
     }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn supports_work_resource_history_back(&self) -> bool {
         #[cfg(target_os = "windows")]
         {
@@ -1315,7 +1312,7 @@ impl AgentBrowserPort for EngineAgentBrowserPort {
         }
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn work_resource_act(
         &self,
         request: zephium_agentic::WorkBrowserActionRequest,
@@ -1323,7 +1320,7 @@ impl AgentBrowserPort for EngineAgentBrowserPort {
     ) -> zephium_agentic::WorkBrowserActionDispatch {
         self.schedule_work_action(request, completion)
     }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn work_resource_navigate(
         &self,
         request: zephium_agentic::WorkBrowserNavigationRequest,
@@ -1331,7 +1328,7 @@ impl AgentBrowserPort for EngineAgentBrowserPort {
     ) -> zephium_agentic::WorkBrowserNavigationDispatch {
         self.schedule_work_navigation(request, completion)
     }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn work_resource_back(
         &self,
         request: zephium_agentic::WorkBrowserHistoryBackRequest,
@@ -1339,7 +1336,7 @@ impl AgentBrowserPort for EngineAgentBrowserPort {
     ) -> zephium_agentic::WorkBrowserHistoryBackDispatch {
         self.schedule_work_history_back(request, completion)
     }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn work_resource_lifecycle(
         &self,
         request: zephium_agentic::WorkBrowserResourceRequest,
@@ -1347,7 +1344,7 @@ impl AgentBrowserPort for EngineAgentBrowserPort {
     ) -> zephium_agentic::WorkBrowserResourceDispatch {
         self.schedule_work_lifecycle(request, completion)
     }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn work_resource_observe(
         &self,
         request: zephium_agentic::WorkBrowserObservationRequest,
@@ -1451,7 +1448,7 @@ fn dispatch_to_host(task: AgentContextTask) {
 }
 
 fn supports_native_request(request: &ContextNativeRequest) -> bool {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     {
         match request {
             ContextNativeRequest::Construct(request) => matches!(
@@ -1472,7 +1469,7 @@ fn supports_native_request(request: &ContextNativeRequest) -> bool {
             }
         }
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     {
         let _ = request;
         false
@@ -1491,7 +1488,7 @@ const fn supports_owned_transition(kind: ContextOperationKind) -> bool {
         )
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     {
         let _ = kind;
         false
@@ -1793,7 +1790,7 @@ mod tests {
             .1
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn recovery_request() -> ContextNativeRequest {
         let identity = ContextIdentity::new(
             ContextId::generate(),
@@ -2421,7 +2418,7 @@ mod tests {
             port.seal_for_shutdown(ContextResourceAuditId::new(42).expect("repeat audit")),
             ContextShutdownDispatch::SealedWithoutAudit(ContextPortFailure::Shutdown)
         );
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         assert_eq!(
             port.dispatch(construction_request()),
             ContextDispatch::Rejected(ContextPortFailure::Shutdown)
@@ -2470,7 +2467,7 @@ mod tests {
             port.seal_for_shutdown(ContextResourceAuditId::new(100).expect("shutdown audit")),
             ContextShutdownDispatch::SealedWithoutAudit(ContextPortFailure::ResourceExhausted)
         );
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         assert_eq!(
             port.dispatch(construction_request()),
             ContextDispatch::Rejected(ContextPortFailure::Shutdown)
@@ -2511,7 +2508,7 @@ mod tests {
             port.seal_for_shutdown(ContextResourceAuditId::new(1).expect("shutdown audit")),
             ContextShutdownDispatch::SealedWithoutAudit(ContextPortFailure::Shutdown)
         );
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         assert_eq!(
             port.dispatch(construction_request()),
             ContextDispatch::Rejected(ContextPortFailure::Shutdown)
@@ -2648,7 +2645,7 @@ mod tests {
             Arc::new(|_| {}),
         );
         let port = slot.take(Arc::new(|_| {})).expect("port");
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         assert!(supports_native_request(&recovery_request()));
         assert_eq!(
             supports_owned_transition(ContextOperationKind::Suspend),
@@ -2659,16 +2656,16 @@ mod tests {
             cfg!(target_os = "windows")
         );
         let outcome = port.dispatch(construction_request());
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         assert_eq!(
             outcome,
             ContextDispatch::Rejected(ContextPortFailure::Shutdown)
         );
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         assert_eq!(outcome, ContextDispatch::Unsupported);
         assert_eq!(
             dispatches.load(Ordering::Relaxed),
-            usize::from(cfg!(any(target_os = "macos", target_os = "windows")))
+            usize::from(cfg!(target_os = "windows"))
         );
     }
 
@@ -2780,7 +2777,7 @@ mod tests {
         assert_eq!(fatal.load(Ordering::Relaxed), 1);
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     #[test]
     fn rejected_native_callback_seals_admission_and_reports_fatal_once() {
         let fatal = Arc::new(AtomicUsize::new(0));
@@ -2812,7 +2809,7 @@ mod tests {
         );
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     #[test]
     fn retained_callback_guard_emits_only_closed_unsolicited_events() {
         let prior = construction_request().context();

@@ -492,7 +492,7 @@ impl EngineHost {
                 );
             }
         };
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         let cancellation = crate::platform::imp::compile_content_policy(
             &self.content_rule_cache,
             job.encoded,
@@ -1105,7 +1105,7 @@ impl EngineHost {
             });
             self.set_profile_navigation(profile, navigation);
             self.refresh_profile_document_styles(profile);
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             if self.wait_for_scriptlets(profile, generation) {
                 return;
             }
@@ -1185,10 +1185,7 @@ impl EngineHost {
                 return;
             }
         };
-        #[cfg(all(
-            feature = "agentic-browser",
-            any(target_os = "macos", target_os = "windows")
-        ))]
+        #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
         let agent_registrations = {
             let mut context_ids: Vec<_> = self
                 .agent_contexts
@@ -1217,7 +1214,7 @@ impl EngineHost {
                     }
                 }
             }
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             if agent_failure.is_none() {
                 let mut resource_ids: Vec<_> = self
                     .work_resources
@@ -1293,12 +1290,9 @@ impl EngineHost {
                 return;
             }
         }
-        #[cfg(all(
-            feature = "agentic-browser",
-            any(target_os = "macos", target_os = "windows")
-        ))]
+        #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
         for (id, registration) in agent_registrations {
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(target_os = "windows")]
             if let Some(resource) = self.work_resources.get_mut(&id) {
                 let Some(replaced) = resource.replace_content_policy_registration(registration)
                 else {
@@ -1345,7 +1339,7 @@ impl EngineHost {
         });
         self.set_profile_navigation(profile, navigation);
         self.refresh_profile_document_styles(profile);
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         if self.wait_for_scriptlets(profile, generation) {
             return;
         }
@@ -1408,10 +1402,7 @@ impl EngineHost {
         clean
     }
 
-    #[cfg(all(
-        feature = "agentic-browser",
-        any(target_os = "macos", target_os = "windows")
-    ))]
+    #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
     fn rollback_agent_content_policy_cohort(
         &mut self,
         registrations: Vec<(
@@ -1477,7 +1468,7 @@ impl EngineHost {
         for waiters in self.declarative_content_policy_compilations.values_mut() {
             waiters.retain(|(waiting_profile, _)| *waiting_profile != profile);
         }
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         {
             self.refresh_profile_scriptlets(profile);
             self.scriptlets.forget(profile);

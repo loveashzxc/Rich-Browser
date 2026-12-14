@@ -3688,14 +3688,14 @@ async fn resume_access(
     }
 }
 async fn load_resume_credential() -> Result<AgentProviderCredential, WorkError> {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     {
         tokio::task::spawn_blocking(zephium_agentic::load_development_openai_credential)
             .await
             .map_err(|_| WorkError::Unavailable)?
             .map_err(|_| WorkError::Unavailable)
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     {
         Err(WorkError::Unavailable)
     }

@@ -72,7 +72,7 @@ pub(crate) fn set_language(preference: Option<&str>) -> bool {
     true
 }
 
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(target_os = "windows")]
 pub(crate) fn shutdown_reason() -> String {
     text("shutdown_saving_session", "Saving your browsing session")
 }

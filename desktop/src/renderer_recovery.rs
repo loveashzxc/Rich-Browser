@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 
 const STABLE_RECOVERY: Duration = Duration::from_secs(10 * 60);
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use std::sync::Mutex;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 #[derive(Default)]
@@ -119,14 +119,14 @@ impl Recovery {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 #[derive(Default)]
 pub(crate) struct Renderers {
     pub(crate) main: Mutex<Recovery>,
     panel: Mutex<Recovery>,
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 impl Renderers {
     fn surface(&self, label: &str) -> Option<&Mutex<Recovery>> {
         match label {
@@ -139,7 +139,7 @@ impl Renderers {
 
 /// The content process of the document labelled `label` ended. With
 /// `browser_exited` the whole engine is gone and nothing can be reloaded.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(crate) fn failed(app: &AppHandle, label: &str, browser_exited: bool) {
     if crate::shutdown_started(app) {
         return;
@@ -208,7 +208,7 @@ pub(crate) fn failed(app: &AppHandle, label: &str, browser_exited: bool) {
 }
 
 /// The recovered document initialized; true once per recovery.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(crate) fn ready(window: &WebviewWindow) -> bool {
     window
         .app_handle()
@@ -220,7 +220,7 @@ pub(crate) fn ready(window: &WebviewWindow) -> bool {
         })
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 fn explain_failure(app: &AppHandle) {
     crate::write_diagnostic(format_args!("chrome: privileged renderer recovery failed"));
     crate::startup_alert::show_then(
@@ -350,7 +350,7 @@ mod tests {
         assert!(!recovery.timed_out(1));
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     #[test]
     fn only_the_privileged_documents_recover_through_the_shared_policy() {
         let renderers = Renderers::default();

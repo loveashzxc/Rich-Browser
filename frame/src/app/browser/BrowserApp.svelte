@@ -11,7 +11,6 @@
   import * as tabLayout from "$session/tab-layout.svelte";
   import { Dividers } from "$features/split";
   import { commands } from "$shared/ipc/bindings";
-  import { IS_MAC } from "$shared/platform";
   import { blocker } from "$domain/blocker";
   import { extensions } from "$domain/extensions";
   import { favicons } from "$domain/favicons";
@@ -125,9 +124,9 @@
     // The native content stage is suppressed while this browser-owned modal
     // is active. Keep chrome shortcuts from mutating tabs behind it as well.
     if (consentActive || event.defaultPrevented || event.isComposing) return;
-    const pressed = acceleratorFrom(event, IS_MAC);
+    const pressed = acceleratorFrom(event, false);
     if (pressed === null) return;
-    const command = keymap.commandFor(event, IS_MAC, pressed);
+    const command = keymap.commandFor(event, false, pressed);
     if (command === null) return;
     event.preventDefault();
     void commands.runCommand(command);
@@ -198,7 +197,7 @@
     if (ownsImport) browserImport.provide(nativeImportAdapter());
     void operations.init();
     void blocker.init();
-    if (!IS_MAC) void layout.init();
+    void layout.init();
     document.addEventListener("keydown", handleKeydown);
 
     void (async () => {
@@ -261,7 +260,7 @@
       keymap.dispose();
       findInPage.dispose();
       if (ownsImport) browserImport.provide(null);
-      if (!IS_MAC) layout.dispose();
+      layout.dispose();
       document.removeEventListener("keydown", handleKeydown);
     };
   });
@@ -269,9 +268,7 @@
 
 <div class="contents" inert={consentActive}>
   <Shell />
-  {#if !IS_MAC}
-    <Dividers />
-  {/if}
+  <Dividers />
 </div>
 {#if webext.review() !== null}
   <WebExtensionReview review={webext.review()!} />

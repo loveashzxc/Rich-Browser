@@ -23,7 +23,7 @@ pub(super) type SitePreferencesSlot =
 /// What judges a profile's pages and frames before they load.
 pub(super) type NavigationSlot = Rc<RefCell<NavigationGuard>>;
 /// Whether a view refuses a page, or a frame (`true`), before it loads.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(super) type NavigationJudge = dyn Fn(&str, bool) -> bool;
 type Policy = Arc<dyn NetworkRequestPolicy>;
 
@@ -41,7 +41,7 @@ pub(super) struct NavigationGuard {
 /// Where a new view first goes: the address it was opened for or, when the
 /// lists refuse that, a blank page under the explanation, with the reason.
 /// The view is then never built on a navigation it must cancel.
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(super) fn first_navigation(
     preferences: SitePreferencesSlot,
     navigation: NavigationSlot,
@@ -217,7 +217,7 @@ pub(super) struct StyleKey {
 pub(super) struct DocumentStyleState(Mutex<StyleState>);
 
 #[derive(Default)]
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 struct StyleState {
     sequence: u64,
     active: Option<u64>,
@@ -239,7 +239,7 @@ impl DocumentStyleState {
         self.0.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     pub(super) fn begin_generic(&self) -> Option<(StyleKey, String, String, u64)> {
         let mut state = self.lock();
         let key = state.applied_key.clone()?;
@@ -254,7 +254,7 @@ impl DocumentStyleState {
             state.generic_visibility_revision,
         ))
     }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     pub(super) fn generic_visibility(&self, visible: bool) -> u64 {
         let mut state = self.lock();
         if state.generic_visible != visible {
@@ -263,11 +263,11 @@ impl DocumentStyleState {
         }
         state.generic_visibility_revision
     }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     pub(super) fn end_generic(&self) {
         self.lock().generic_active = false;
     }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     pub(super) fn generic_current(&self, key: &StyleKey, fingerprint: &str) -> bool {
         let state = self.lock();
         state.generic_enabled
@@ -365,7 +365,7 @@ impl EngineHost {
             spare.view.site_scope.refresh();
         }
         self.refresh_profile_document_styles(profile);
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         self.refresh_profile_scriptlets(profile);
         true
     }
@@ -381,7 +381,7 @@ impl EngineHost {
     }
 
     /// Delivers the refresh a dormant view skipped, once it is awake again.
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     pub(super) fn refresh_missed_styles(&mut self, id: ItemId) {
         #[cfg(target_os = "windows")]
         let suspending = self.suspending.contains(&id);
@@ -680,17 +680,17 @@ fn document_style_script(
     personal: &str,
     reuse: bool,
 ) -> String {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     let index = serde_json::json!(!reuse && plan.generic_index.as_ref() != "[]");
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     let index = serde_json::json!(if reuse {
         ""
     } else {
         plan.generic_index.as_ref()
     });
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     let exceptions = "";
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     let exceptions = if reuse { "" } else { plan.exceptions.as_ref() };
     let arguments = serde_json::json!([
         identity.token,
@@ -922,9 +922,9 @@ mod tests {
             ".personal{display:none!important}",
             true,
         );
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         assert!(full.len() < 1024);
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         assert!(full.len() > 487_107);
         assert!(reuse.len() < 1024);
         assert!(!reuse.contains(".site-ad"));
@@ -956,7 +956,7 @@ mod tests {
         );
     }
     #[test]
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     fn one_generic_pull_survives_visibility_changes_without_overlapping_requests() {
         let tracker = NavigationEpochTracker::new();
         let key = StyleKey {

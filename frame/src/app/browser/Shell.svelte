@@ -78,7 +78,6 @@
     ArrowRight01Icon,
   } from "@hugeicons/core-free-icons";
   import { isHidden, toggleMode } from "$session/sidebar-mode.svelte";
-  import { IS_MAC, IS_WINDOWS } from "$shared/platform";
   import { installChromeMenu } from "$shared/lib/chrome-menu";
   import { tabs } from "$domain/tabs";
   import { preferences } from "$domain/preferences";
@@ -757,7 +756,7 @@
   class="shell flex h-screen w-screen flex-col p-2"
   data-tauri-drag-region
   class:pb-0={inWork}
-  data-caption={IS_WINDOWS || undefined}
+  data-caption
   data-tab-layout={horizontal ? "top" : "sidebar"}
   data-zephium-active-tab={tabs.activeId() ?? ""}
   data-zephium-surface={browserPage.currentPage() ?? "browse"}
@@ -781,7 +780,6 @@
     <div
       class="address-row"
       class:vertical={!horizontal}
-      class:mac={!horizontal && IS_MAC}
       data-tauri-drag-region
     >
       {#if !horizontal}{@render layoutControls()}{/if}
@@ -1312,10 +1310,6 @@
 
   .band-action:active {
     scale: 0.95;
-  }
-
-  .vertical.mac {
-    padding-inline-start: var(--traffic-light-inset);
   }
 
   .shell[data-caption] .vertical {

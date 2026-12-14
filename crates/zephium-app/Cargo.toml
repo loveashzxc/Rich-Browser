@@ -18,8 +18,6 @@ agentic-browser = ["dep:zephium-agentic"]
 work-execution = ["agentic-browser", "dep:zephium-agent-controller", "dep:zephium-agent-runtime", "dep:zephium-agent-provider-transport"]
 # Explicit public-data qualification only; dependencies independently refuse release.
 work-execution-probe = ["work-execution", "zephium-agent-controller/probe-harness"]
-# Browser-owned camera/microphone prompts for foreground macOS tabs.
-macos-page-permission-prompts = []
 
 [dependencies]
 socket2 = { version = "=0.6.5", optional = true }

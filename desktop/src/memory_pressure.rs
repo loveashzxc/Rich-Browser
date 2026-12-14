@@ -1,16 +1,16 @@
 //! OS-driven residency input. No process sampling; only a critically low
 //! state on Windows is read again periodically, to notice it easing.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 use tauri::Manager;
 
 pub(crate) fn install(app: &tauri::AppHandle) {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     if let Some(shell) = app.try_state::<zephium_app::Handle>() {
         if let Some(monitor) = native::Monitor::new(shell.inner().clone()) {
             app.manage(monitor);
         }
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     let _ = app;
 }
 

@@ -175,7 +175,7 @@ impl AgentWorkRetainedBrowser for RetainedBrowser {
         }))
     }
     fn supports_screenshots(&self) -> bool {
-        cfg!(any(target_os = "macos", target_os = "windows"))
+        cfg!(target_os = "windows")
     }
     fn dispatch_screenshot(
         &mut self,

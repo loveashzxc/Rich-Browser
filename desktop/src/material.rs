@@ -70,7 +70,7 @@ pub fn choose(value: &str) {
     *CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Preference::parse(value));
 }
 
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub fn preference() -> Preference {
     if let Some(chosen) = *CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) {
         return chosen;
@@ -114,7 +114,7 @@ pub fn theme_changed(key: &str, value: &str) -> bool {
 
 /// The theme's chrome rung, which is the window's ground when it is solid,
 /// or nothing while the theme is the graphite default.
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub fn themed_ground(light: bool) -> Option<[u8; 3]> {
     let theme = THEME.lock().unwrap_or_else(|e| e.into_inner());
     // A themed space paints its own ground while it is active.

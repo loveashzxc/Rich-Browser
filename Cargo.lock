@@ -7517,7 +7517,6 @@ dependencies = [
 name = "zephium-import"
 version = "0.1.0"
 dependencies = [
- "plist",
  "rusqlite",
  "serde_json",
  "tempfile",

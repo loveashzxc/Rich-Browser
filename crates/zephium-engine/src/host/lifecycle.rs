@@ -238,7 +238,7 @@ impl EngineHost {
             .get(&id)
             .map(|partition| partition.profile());
 
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         self.forget_fullscreen(id);
         let removed = self.views.remove(&id);
         self.navigation_snapshots.remove(&id);
@@ -406,10 +406,7 @@ impl EngineHost {
     fn shutdown_common(&mut self) {
         #[cfg(target_os = "windows")]
         self.shutdown_windows_extensions();
-        #[cfg(all(
-            feature = "agentic-browser",
-            any(target_os = "macos", target_os = "windows")
-        ))]
+        #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
         if !self.force_shutdown_agent_contexts() {
             // Physical teardown still completes, but clean shutdown requires
             // the shell to have settled every exact Close before this barrier.
@@ -541,10 +538,10 @@ impl EngineHost {
 #[cfg(test)]
 mod tests;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 type ShutdownPart = Box<dyn FnOnce(bool) + Send>;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 pub(super) fn join_download_shutdown(
     done: Box<dyn FnOnce(bool) + Send>,
 ) -> (ShutdownPart, ShutdownPart) {
