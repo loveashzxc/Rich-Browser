@@ -22,9 +22,7 @@ pub enum VoiceEngine {
 
 const ENGINE_KEY: &str = "voice.engine";
 const LANGUAGE_KEY: &str = "voice.language";
-/// The order a fallback tries the cloud: the account first, then the keys.
-const CLOUD_ORDER: [VoiceEngine; 3] =
-    [VoiceEngine::Zephium, VoiceEngine::OpenAi, VoiceEngine::Groq];
+const CLOUD_ORDER: [VoiceEngine; 2] = [VoiceEngine::OpenAi, VoiceEngine::Groq];
 
 impl VoiceEngine {
     fn id(self) -> &'static str {
@@ -89,7 +87,7 @@ pub async fn cloud_engines() -> Vec<VoiceEngine> {
     let mut usable = Vec::new();
     for engine in CLOUD_ORDER {
         let ready = match engine {
-            VoiceEngine::Zephium => work_models::hosted_transcriber().await.is_some(),
+            VoiceEngine::Zephium => false,
             VoiceEngine::OpenAi => work_models::key_usable(WorkModelProvider::OpenAi).await,
             VoiceEngine::Groq => work_models::key_usable(WorkModelProvider::Groq).await,
             VoiceEngine::OnDevice => false,
@@ -109,6 +107,9 @@ pub fn effective(
     on_device: bool,
     cloud: &[VoiceEngine],
 ) -> Option<VoiceEngine> {
+    if chosen == Some(VoiceEngine::Zephium) {
+        return None;
+    }
     if let Some(engine) = chosen.filter(|engine| engine.cloud() && cloud.contains(engine)) {
         return Some(engine);
     }
@@ -129,35 +130,7 @@ pub async fn transcribe(
 ) -> Result<String, WorkModelError> {
     let provider = match engine {
         VoiceEngine::OnDevice => return Err(WorkModelError::BadRequest),
-        VoiceEngine::Zephium => {
-            let (session, transcriber) = work_models::hosted_transcriber()
-                .await
-                .ok_or(WorkModelError::MissingKey)?;
-            let target = TranscriptionTarget::cloud(
-                &session.base(),
-                &transcriber.id,
-                transcriber.max_request_bytes,
-            )?;
-            let credential = session.credential();
-            // The take's usage settles server-side: the account refreshes and
-            // checks the receipt however the take ended.
-            let observer: lead::LeadCloudObserver = {
-                let session = session.clone();
-                std::sync::Arc::new(move |record| session.recorded(record))
-            };
-            let transcript = lead::transcribe_observed(
-                &target,
-                credential.as_ref(),
-                wav,
-                language,
-                Some(&observer),
-            )
-            .await?;
-            if let Some(id) = &transcript.request_id {
-                session.sourced(id, &work_models::WorkCallSource::Voice);
-            }
-            return Ok(transcript.text);
-        }
+        VoiceEngine::Zephium => return Err(WorkModelError::BadRequest),
         VoiceEngine::OpenAi => WorkModelProvider::OpenAi,
         VoiceEngine::Groq => WorkModelProvider::Groq,
     };
@@ -179,7 +152,7 @@ mod tests {
     fn this_device_comes_first_and_the_cloud_only_when_it_cannot() {
         assert_eq!(effective(None, true, &[Zephium, OpenAi]), Some(OnDevice));
         assert_eq!(effective(Some(OnDevice), true, &[OpenAi]), Some(OnDevice));
-        assert_eq!(effective(None, false, &[OpenAi, Zephium]), Some(Zephium));
+        assert_eq!(effective(None, false, &[OpenAi, Zephium]), Some(OpenAi));
         assert_eq!(effective(Some(OnDevice), false, &[Groq]), Some(Groq));
         assert_eq!(effective(None, false, &[]), None);
     }
@@ -188,7 +161,7 @@ mod tests {
     fn a_chosen_cloud_engine_wins_while_it_is_usable() {
         assert_eq!(effective(Some(Groq), true, &[OpenAi, Groq]), Some(Groq));
         assert_eq!(effective(Some(Groq), true, &[OpenAi]), Some(OnDevice));
-        assert_eq!(effective(Some(Zephium), false, &[OpenAi]), Some(OpenAi));
+        assert_eq!(effective(Some(Zephium), false, &[OpenAi]), None);
     }
 
     #[test]

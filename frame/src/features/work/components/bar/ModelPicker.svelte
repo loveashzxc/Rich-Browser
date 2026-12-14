@@ -11,7 +11,6 @@
     favourites,
     keyState,
     keyedProviders,
-    locked,
     pickerGroups,
     providerName,
     searchEntries,
@@ -78,11 +77,7 @@
   type Section = { key: string; label: string; provider: WorkModelProvider; items: Item[] };
 
   const nameOf = (provider: WorkModelProvider) =>
-    provider === "cloud"
-      ? m.ai_cloud_title()
-      : provider === "compatible"
-        ? m.ai_custom_name()
-        : providerName(provider);
+    provider === "compatible" ? m.ai_custom_name() : providerName(provider);
 
   const seats = $derived.by<Seat[]>(() => {
     const ready: Seat[] = [];
@@ -113,7 +108,7 @@
   const sheetHeight = $derived.by(() => {
     const rows = Math.max(0, ...groups.ready.map((group) => group.entries.length));
     // The rail's own height: its padding, a seat and a gap for each, and the hairline after the leading seats.
-    const rail = 26 + seats.length * 34 + (seats[0]?.provider === "cloud" ? 8 : 0);
+    const rail = 26 + seats.length * 34;
     return Math.min(520, Math.max(rail, 148 + 34 * rows));
   });
 
@@ -323,7 +318,6 @@
 
   /** The menu stays while the choice lands, so the card and the trigger change before it closes. */
   async function choose(entry: WorkModelEntry) {
-    if (locked(models, entry.id)) return settings();
     if (session?.busy) return;
     if (entry.id !== chosen && !(await session?.choose(role, entry.id))) return;
     close();

@@ -3,14 +3,13 @@ import { events } from "$shared/ipc/native-events";
 import * as m from "$shared/i18n/messages";
 import { listenAll } from "$shared/lib/lifecycle";
 import { observe } from "$shared/lib/observe";
-import { IS_MAC } from "$shared/platform";
 
 const TIMEOUT = 9000;
 
 export function engineName(engine: VoiceEngineV1): string {
   switch (engine) {
     case "on_device":
-      return IS_MAC ? m.voice_engine_mac() : m.voice_engine_device();
+      return m.voice_engine_device();
     case "zephium":
       return m.voice_engine_zephium();
     case "open_ai":
@@ -33,7 +32,7 @@ export function languageName(tag: string, locale: string): string {
 /**
  * Settings → AI's view of dictation: the engines that can run, the person's
  * choice and language. Rust owns all of it; this mirrors its last answer and
- * reads again when keys or the account change.
+ * reads again when provider keys change.
  */
 export class VoiceSettings {
   status = $state.raw<VoiceStatusV1 | null>(null);

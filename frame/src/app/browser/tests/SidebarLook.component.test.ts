@@ -84,16 +84,13 @@ test("the rail at rest", async () => {
     .screenshot({ path: "../../../../../target/rail-shelf.png" });
 });
 
-test("in Work the rail ends in the account, where Browse keeps its tools", async () => {
+test("Work omits the cloud account and the Browse shelf", async () => {
   const screen = await render(SidebarLook, { props: { compact: true, work: true } });
   await page.viewport(420, 700);
   document.documentElement.dataset.theme = "dark";
-  await expect.element(screen.getByRole("button", { name: "Account" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Account" }).query()).toBeNull();
   expect(screen.container.querySelector(".shelf")).toBeNull();
   await page
     .elementLocator(screen.container)
     .screenshot({ path: "../../../../../target/rail-work-dark.png" });
-  await screen.getByRole("button", { name: "Account" }).click();
-  await expect.element(page.getByRole("menuitem", { name: "Settings", exact: true })).toBeVisible();
-  await page.screenshot({ path: "../../../../../target/rail-work-menu.png" });
 });

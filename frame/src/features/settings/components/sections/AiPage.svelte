@@ -6,7 +6,6 @@
     ModelsSession,
     entryOf,
     keyedProviders,
-    locked,
     pickerGroups,
     providerName,
     usable,
@@ -63,7 +62,7 @@
       .filter(Boolean)
       .join(" · ");
     const name =
-      provider === "anthropic" || provider === "deep_seek" || provider === "cloud"
+      provider === "anthropic" || provider === "deep_seek"
         ? entry.display_name
         : `${entry.display_name} · ${providerName(provider)}`;
     return note ? `${name} · ${note}` : name;
@@ -81,11 +80,7 @@
     ]).ready.flatMap((group) => group.entries);
     return [
       automatic,
-      ...offered.map((entry) =>
-        locked(models, entry.id)
-          ? { value: entry.id, label: m.ai_model_locked({ model: label(entry) }), disabled: true }
-          : { value: entry.id, label: label(entry) },
-      ),
+      ...offered.map((entry) => ({ value: entry.id, label: label(entry) })),
     ];
   }
 </script>
