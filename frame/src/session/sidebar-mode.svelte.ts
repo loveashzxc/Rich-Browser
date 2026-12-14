@@ -26,7 +26,9 @@ export const MAX_EXPANDED_WIDTH = 460;
  *  width always wins over this default when it is restored. */
 function defaultExpandedWidth(): number {
   if (typeof window === "undefined") return 240;
-  return Math.round(Math.min(282, Math.max(196, window.innerWidth * 0.17)));
+  const viewport = window.innerWidth;
+  if (!Number.isFinite(viewport) || viewport <= 0) return 240;
+  return Math.round(Math.min(282, Math.max(196, viewport * 0.17)));
 }
 
 /**

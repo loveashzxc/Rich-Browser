@@ -355,23 +355,27 @@
   .tab-list-rows {
     gap: var(--sidebar-row-gap);
   }
+
   .tab-list-rows.pin-row {
-    flex-direction: row;
-    flex-wrap: wrap;
+    flex-flow: row wrap;
   }
+
   .pin-row > :global(.browse-tab) {
     flex: 0 0 var(--u);
     min-width: 0;
     background: var(--row-hover);
   }
+
   .pin-row > :global(.browse-tab[data-selected="true"]) {
     background: var(--row-active);
   }
+
   .pin-row :global(.tab-open) {
     padding-inline: 0 !important;
     justify-content: center;
     gap: 0;
   }
+
   .pin-row :global(.tab-label) {
     position: absolute;
     clip-path: inset(50%);

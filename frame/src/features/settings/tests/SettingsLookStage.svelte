@@ -17,10 +17,8 @@
     width: min(94%, 935px);
     height: min(calc(100% - 114px), 595px);
     margin: auto;
-    border-radius: 21px;
-    box-shadow:
-      0 12px 40px -10px rgb(0 0 0 / 22%),
-      0 0 0 1px var(--color-border);
+    border-radius: var(--radius-portal);
+    box-shadow: var(--shadow-overlay);
     display: flex;
     overflow: hidden;
     background: var(--color-chrome);

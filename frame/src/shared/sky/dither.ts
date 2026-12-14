@@ -78,7 +78,7 @@ export type SkyFrame = {
   quiet?: Quiet | null;
 };
 
-export type Quiet = { x: number; y: number; rx: number; ry: number };
+type Quiet = { x: number; y: number; rx: number; ry: number };
 
 /** The page's size in dots for a page `width`×`height` page pixels. */
 export function frameFor(width: number, height: number, density: number) {

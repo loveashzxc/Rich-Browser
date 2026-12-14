@@ -15,11 +15,9 @@ import { folio } from "$domain/appearance";
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
-    accountGet: (async () => ({ account: null, fault: null, retry_after: null })) as never,
     loginItemStatus: async () => ({ supported: true, enabled: false, needs_approval: false }),
     defaultBrowserStatus: async () => ({ is_default: false, can_request: true }),
     aboutInfo: async () => ({ version: "1.0.5", os: "Windows", arch: "x86_64" }),
-    updateStatus: async () => ({ state: "upToDate" }),
     settingGet: async () => null,
     keymapEntries: async () => [],
   });

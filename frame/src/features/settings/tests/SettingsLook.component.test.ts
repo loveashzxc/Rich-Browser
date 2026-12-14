@@ -61,5 +61,4 @@ test("Settings pages in their final shape, both themes", async () => {
   native.login = { supported: true, enabled: true, needs_approval: true };
   await shoot("general-approval", "general");
   await screen.unmount();
-
 });

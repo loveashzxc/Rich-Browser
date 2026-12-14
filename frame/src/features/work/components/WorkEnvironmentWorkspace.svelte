@@ -3210,6 +3210,7 @@
   .environment {
     --dialog-width: clamp(360px, 31%, 510px);
     --work-top: 56px;
+
     position: relative;
     inline-size: 100%;
     block-size: 100%;

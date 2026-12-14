@@ -37,8 +37,6 @@ vi.mock("$domain/profiles/avatar", async (original) => {
   return {
     ...actual,
     drawn: (profile: Parameters<typeof actual.drawn>[0]) => swap(actual.drawn(profile)),
-    identityAvatar: (...args: Parameters<typeof actual.identityAvatar>) =>
-      swap(actual.identityAvatar(...args)),
   };
 });
 

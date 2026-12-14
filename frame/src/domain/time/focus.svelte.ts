@@ -33,13 +33,6 @@ export function remaining(view: FocusView, now = Date.now()): number {
   return Math.max(0, (ends(view) - now) / 1000);
 }
 
-/** Seconds focused in this session up to `now`, the running round included. */
-export function focusedSeconds(view: FocusView, now = Date.now()): number {
-  const running =
-    view.phase === "focus" ? Math.max(0, Math.min(now, ends(view)) - began(view)) / 1000 : 0;
-  return view.focused + running;
-}
-
 /** Phase progress from 0 to 1. */
 export function progress(view: FocusView, now = Date.now()): number {
   const length = ends(view) - began(view);

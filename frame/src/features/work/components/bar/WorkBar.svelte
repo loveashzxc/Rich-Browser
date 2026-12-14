@@ -340,6 +340,18 @@
     transition: grid-template-columns var(--motion-slow) var(--ease-emphasized);
   }
 
+  .docked .surface {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "field" "tools";
+    padding: 10px;
+    background: var(--color-raised);
+    border-radius: var(--radius-panel);
+    box-shadow:
+      inset 0 0 0 1px var(--color-border),
+      var(--shadow-sheet);
+    transition: none;
+  }
+
   :global(:root:not([data-material="none"])[data-material]) .surface {
     --fill: transparent;
   }
@@ -396,6 +408,10 @@
   }
 
   /* At rest nothing folds, so the tools' hints may rise above the bar. */
+  .docked .tools-inner {
+    flex-wrap: wrap;
+  }
+
   .work-bar[data-mode="rest"] .tools-inner {
     overflow: visible;
   }
@@ -416,6 +432,10 @@
     min-inline-size: 0;
     margin: 0;
     padding: 0 0 0 8px;
+  }
+
+  .docked .field {
+    padding: 0;
   }
 
   .work-bar[data-engaged="true"] .field {
@@ -615,30 +635,10 @@
     transition: none;
   }
 
-  .docked .surface {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "field" "tools";
-    padding: 10px;
-    background: var(--color-raised);
-    border-radius: var(--radius-panel);
-    box-shadow:
-      inset 0 0 0 1px var(--color-border),
-      var(--shadow-sheet);
-    transition: none;
-  }
-
   .docked .edge,
   .docked .rule,
   .docked[data-mode="focus"] .tools {
     display: none;
-  }
-
-  .docked .field {
-    padding: 0;
-  }
-
-  .docked .tools-inner {
-    flex-wrap: wrap;
   }
 
   .docked[data-engaged="true"] .row:not([hidden]) {

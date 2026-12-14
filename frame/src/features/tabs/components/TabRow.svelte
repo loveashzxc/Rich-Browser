@@ -241,8 +241,8 @@
 
   /* While the close control shows, the title dissolves before it rather than
      running underneath it. */
-  .browse-tab[data-selected="true"]:has(.tab-close) .tab-label,
   .browse-tab:is(:hover, :focus-within) .tab-label,
+  .browse-tab[data-selected="true"]:has(.tab-close) .tab-label,
   :global([data-close-buttons="always"]) .browse-tab:has(.tab-close) .tab-label {
     margin-inline-end: 22px;
   }
@@ -299,6 +299,7 @@
       mask-image: none;
     }
   }
+
   .browse-tab[data-selected="true"]::before {
     content: "";
     position: absolute;

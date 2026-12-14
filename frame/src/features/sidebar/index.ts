@@ -1,5 +1,4 @@
 export { default as Sidebar } from "./components/Sidebar.svelte";
-export { default as SidebarSearch } from "./components/SidebarSearch.svelte";
 export { default as ModeTabs } from "./components/ModeTabs.svelte";
 export { default as PrivateBar } from "./components/PrivateBar.svelte";
 export { default as PrivateReturn } from "./components/PrivateReturn.svelte";

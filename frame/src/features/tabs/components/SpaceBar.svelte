@@ -126,13 +126,6 @@
     padding-block: 0;
   }
 
-  .space-chip:not(:focus-visible):not([aria-expanded="true"]) {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    padding: 0;
-  }
   .space-chip {
     display: flex;
     flex: 0 1 auto;
@@ -154,6 +147,14 @@
     transition:
       background-color var(--motion-fast) var(--ease-out),
       color var(--motion-fast) var(--ease-out);
+  }
+
+  .space-chip:not(:focus-visible, [aria-expanded="true"]) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    padding: 0;
   }
 
   .space-chip:hover,

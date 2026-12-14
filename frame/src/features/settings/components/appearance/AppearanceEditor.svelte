@@ -24,6 +24,7 @@
     overflow: auto;
     scrollbar-width: thin;
   }
+
   header {
     display: flex;
     gap: 11px;
@@ -31,6 +32,7 @@
     color: var(--color-accent);
     margin: 0 0 10px;
   }
+
   strong {
     font-size: 15px;
     letter-spacing: -0.035em;
@@ -38,14 +40,16 @@
     flex: 1;
     color: var(--color-text);
   }
+
   button {
     display: grid;
     place-items: center;
     width: 30px;
     height: 30px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     color: var(--color-text);
   }
+
   button:hover {
     background: var(--color-fill-hover);
   }

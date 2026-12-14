@@ -149,7 +149,9 @@
       description={security === "browser_runtime"
         ? m.update_webview_detail()
         : m.update_security_detail()}
-    />
+    >
+      <span></span>
+    </SettingsRow>
   {/if}
   <SettingsRow
     settingId="about.diagnostics"
@@ -228,7 +230,7 @@
 
 <style>
   .hero {
-    border-radius: 18px;
+    border-radius: var(--radius-card);
     background: var(--color-fill);
     padding: 26px 16px;
     gap: 12px;
@@ -246,15 +248,18 @@
     width: 64px;
     color: var(--color-text);
   }
+
   .fold {
     fill: var(--color-muted);
   }
+
   .identity strong {
     font-size: 23px;
     line-height: 1.2;
     letter-spacing: -0.035em;
     font-weight: 600;
   }
+
   .identity small {
     color: var(--color-muted);
     text-align: center;

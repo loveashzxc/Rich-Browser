@@ -14,3 +14,4 @@ Additional artwork retrieved on 2026-10-28:
 | LibreWolf | https://librewolf.net/icon.svg                                                                                                                                                            |
 | Waterfox  | https://www.waterfox.com/favicons/favicon.svg (intrinsic dimensions converted to a viewBox)                                                                                               |
 | Opera GX  | https://cdn-production-opera-website.operacdn.com/staticfiles/assets/gx/images/welcomeGx/favicon/safari-pinned-tab.190a988cfb47.svg (with the official page’s mask-icon color, `#ff0a21`) |
+| Zephium   | The upstream browser's own icon from this repository (`frame/public/zephium-icon.png`, MPL-2.0), kept so a Zephium profile is recognisable as an import source |

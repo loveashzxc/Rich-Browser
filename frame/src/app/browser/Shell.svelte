@@ -777,11 +777,7 @@
         {#snippet trailing()}{@render endControls()}{/snippet}
         {#snippet essentialTile(props)}<EssentialTile {...props} />{/snippet}
       </TabStrip>{/if}
-    <div
-      class="address-row"
-      class:vertical={!horizontal}
-      data-tauri-drag-region
-    >
+    <div class="address-row" class:vertical={!horizontal} data-tauri-drag-region>
       {#if !horizontal}{@render layoutControls()}{/if}
       <NavControls />
       <div class="address-grow">
@@ -898,20 +894,14 @@
                 {@render player(false)}
               {/if}
             </div>{/key}{/if}
-      {/snippet}{#snippet dock(
-        compact,
-      )}{#if horizontal}<PrivateReturn
+      {/snippet}{#snippet dock(compact)}{#if horizontal}<PrivateReturn
             compact
           />{:else if compact && incognito}{@render player(true)}<PrivateBar
             compact
           />{:else if compact}{@render player(true)}<PrivateReturn compact /><UpdateNotice
             view="glyph"
             onabout={openAbout}
-          /><Dock
-            compact
-            roomy={besideRail}
-            tools={!inWork}
-          >
+          /><Dock compact roomy={besideRail} tools={!inWork}>
             {#snippet sites()}<EssentialsRail
                 entries={railEssentials}
                 onSelect={selectTab}
@@ -1227,17 +1217,17 @@
     margin-block-start: var(--g);
   }
 
-  /* The top band starts 4px from the window's top edge, not at the shell's
-     full padding: the strip's own 2px and the header's 4px are one measure. */
-  .shell[data-tab-layout="sidebar"]:not(.pb-0) {
-    padding-bottom: var(--g);
-  }
-
   .shell[data-tab-layout="sidebar"] {
     padding-inline-start: var(--g);
     padding-top: var(--g);
 
     --sidebar-row-gap: var(--g);
+  }
+
+  /* The top band starts 4px from the window's top edge, not at the shell's
+     full padding: the strip's own 2px and the header's 4px are one measure. */
+  .shell[data-tab-layout="sidebar"]:not(.pb-0) {
+    padding-bottom: var(--g);
   }
 
   .shell[data-tab-layout="top"] {
@@ -1250,9 +1240,7 @@
     flex-direction: column;
     min-width: 0;
     gap: var(--g);
-  }
 
-  .top-chrome {
     /* The band is an isolated context (the Folio wash sits behind it), which
        would trap every dropdown inside it — profile menu, site tray, page
        requests — under later siblings such as the New Tab page, whose own
@@ -1262,6 +1250,7 @@
     position: relative;
     z-index: 35;
   }
+
   .top-chrome::before {
     content: "";
     position: absolute;
@@ -1271,6 +1260,7 @@
     background: var(--folio-wash, none);
     opacity: calc(var(--folio-amount, 0) * 0.62);
   }
+
   .address-row {
     display: flex;
     align-items: center;
@@ -1318,14 +1308,15 @@
     padding-inline: 4px 127px;
   }
 
-  :global(:root[data-address="float"]) .address-grow {
-    max-width: min(720px, 60vw);
-    margin-inline: auto;
-  }
   .address-grow {
     margin-inline: 6px;
     flex: 1;
     min-width: 0;
+  }
+
+  :global(:root[data-address="float"]) .address-grow {
+    max-width: min(720px, 60vw);
+    margin-inline: auto;
   }
 
   .stage-column {
@@ -1370,16 +1361,19 @@
     inset: 0;
     margin: auto;
     overflow: hidden;
-    border-radius: 21px;
+    border-radius: var(--radius-portal);
     background: var(--color-surface);
     box-shadow: var(--shadow-overlay);
+    min-height: 0;
   }
+
   .stage-page:has(> .settings-stage) {
     position: relative;
     isolation: isolate;
     container-type: size;
     background: var(--color-page);
   }
+
   .stage-page:has(> .settings-stage)::before {
     content: "";
     position: absolute;
@@ -1388,16 +1382,15 @@
     background: var(--folio-wash, none);
     opacity: calc(var(--folio-amount, 0) * 0.28);
   }
+
   @container (max-width:930px) {
     .settings-stage {
       width: 96%;
     }
+
     .settings-stage .settings-stage-nav {
       width: 202px;
     }
-  }
-  .settings-stage {
-    min-height: 0;
   }
 
   .settings-stage-nav {
@@ -1457,6 +1450,7 @@
   .folio-panel[data-panel="appearance"] {
     width: min(390px, calc(100vw - 18px));
   }
+
   .folio-panel {
     position: fixed;
     z-index: 40;

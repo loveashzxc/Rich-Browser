@@ -6,7 +6,7 @@ import type { WorkModelReasoning, WorkModelsReadyV1 } from "$shared/ipc/bindings
 import { preferences } from "$domain/preferences";
 import ModelPicker from "../components/bar/ModelPicker.svelte";
 import ModelBarStage from "./ModelBarStage.svelte";
-import { PROFILE, entry, models } from "$shared/testing/work-models";
+import { PROFILE, models } from "$shared/testing/work-models";
 
 const native = vi.hoisted(() => ({
   read: vi.fn(),

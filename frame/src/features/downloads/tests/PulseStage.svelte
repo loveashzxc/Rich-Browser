@@ -19,7 +19,7 @@
     top: 36px;
     width: 32px;
     height: 32px;
-    border-radius: 10px;
+    border-radius: var(--radius-control-compact);
     background: var(--color-chrome);
     color: var(--color-text);
   }

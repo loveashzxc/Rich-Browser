@@ -106,7 +106,7 @@
     inset: 44px auto auto 50%;
     transform: translateX(-50%);
     width: min(270px, 95%);
-    border-radius: 17px;
+    border-radius: var(--radius-control-large);
     background: var(--color-menu);
     backdrop-filter: blur(20px);
     padding: 13px;
@@ -115,15 +115,17 @@
     box-shadow: var(--shadow-menu);
     z-index: 3;
   }
+
   .sv {
     height: 130px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     position: relative;
     touch-action: none;
     cursor: crosshair;
     background-image:
       linear-gradient(transparent, black), linear-gradient(90deg, white, transparent);
   }
+
   i {
     position: absolute;
     width: 14px;
@@ -134,13 +136,16 @@
     translate: -50% -50%;
     pointer-events: none;
   }
+
   input[type="range"] {
     appearance: none;
     width: 100%;
     height: 12px;
-    border-radius: 9px;
+    border-radius: var(--radius-inset);
+    /* stylelint-disable-next-line declaration-property-value-disallowed-list -- the hue spectrum is literal by job. */
     background: linear-gradient(90deg, red, #ff0, #0f0, cyan, blue, magenta, red);
   }
+
   input::-webkit-slider-thumb {
     appearance: none;
     width: 16px;
@@ -149,34 +154,40 @@
     border-radius: 100%;
     box-shadow: var(--shadow-thumb-grab);
   }
+
   .hex {
     display: flex;
     align-items: center;
     gap: 10px;
   }
+
   .hex span {
     width: 26px;
     height: 26px;
-    border-radius: 9px;
+    border-radius: var(--radius-inset);
     box-shadow: inset 0 0 0 1px var(--color-border);
   }
+
   .hex input {
     min-width: 0;
     flex: 1;
     background: var(--color-fill);
     padding: 7px 10px;
-    border-radius: 9px;
+    border-radius: var(--radius-control-compact);
     font: 13px monospace;
   }
+
   .hex input[aria-invalid="true"] {
     outline: 1px solid var(--color-danger);
   }
+
   .hex button {
     width: 29px;
     height: 29px;
-    border-radius: 9px;
+    border-radius: var(--radius-control-compact);
     font-size: 18px;
   }
+
   .hex button:hover {
     background: var(--color-fill-hover);
   }

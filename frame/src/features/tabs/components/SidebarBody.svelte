@@ -173,6 +173,7 @@
   .tab-scroller :global(.tab-list + .tab-list:not([hidden])) {
     margin-block-start: max(0px, calc(var(--g) - 4px));
   }
+
   .new-tab {
     justify-content: center;
     display: flex;

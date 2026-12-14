@@ -16,6 +16,7 @@ import safari from "./marks/safari.svg";
 import vivaldi from "./marks/vivaldi.svg";
 import waterfox from "./marks/waterfox.svg";
 import zen from "./marks/zen.svg";
+import zephium from "./marks/zephium.png";
 
 const MARKS: Readonly<Record<string, BrandArt>> = {
   arc: { light: arc },
@@ -35,6 +36,7 @@ const MARKS: Readonly<Record<string, BrandArt>> = {
   vivaldi: { light: vivaldi },
   waterfox: { light: waterfox },
   zen: { light: zen },
+  zephium: { light: zephium },
 };
 
 /** A browser's own mark, by the id an import source reports. A browser this

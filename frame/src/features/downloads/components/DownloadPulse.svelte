@@ -71,6 +71,7 @@
     position: absolute;
     pointer-events: none;
   }
+
   span,
   svg {
     opacity: 0;
@@ -78,18 +79,22 @@
     inset: 0;
     margin: auto;
   }
+
   svg {
     z-index: 1;
   }
+
   i,
   b {
     background: var(--color-accent);
-    border-radius: 8px;
+    border-radius: var(--radius-inset);
   }
+
   i {
     bottom: 2px;
     height: 2px;
   }
+
   b {
     top: -1px;
     right: -2px;

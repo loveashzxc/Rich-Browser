@@ -162,6 +162,7 @@
     background: var(--color-page);
     color: var(--color-text);
   }
+
   .top {
     position: fixed;
     inset: 0 0 auto;
@@ -169,6 +170,7 @@
     background: var(--color-page);
     z-index: 1;
   }
+
   main {
     width: min(100%, 520px);
     padding: clamp(18px, 4vw, 36px);
@@ -177,12 +179,14 @@
     box-shadow: var(--shadow-raise);
     text-align: center;
   }
+
   h1 {
     margin: 14px 0 24px;
     font-size: 22px;
     font-weight: 600;
     letter-spacing: -0.025em;
   }
+
   .row,
   nav {
     display: flex;
@@ -191,22 +195,27 @@
     gap: 12px;
     flex-wrap: wrap;
   }
+
   .row {
     padding: 10px 0;
     border-bottom: 1px solid var(--color-border);
     font-size: 13px;
   }
+
   nav {
     margin: 24px 0 10px;
   }
+
   section {
     display: grid;
     justify-items: center;
     text-align: start;
   }
+
   p {
     color: var(--color-muted);
   }
+
   @media (prefers-reduced-motion: reduce) {
     section :global(*) {
       animation: none;

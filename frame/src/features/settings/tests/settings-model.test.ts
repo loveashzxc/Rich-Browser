@@ -31,13 +31,11 @@ it("finds the agent destinations without exposing unimplemented controls", async
   );
 });
 
-it("offers Account through the identity card and search, outside the groups", async () => {
-  const { groups, sections, searchSettings } = await import("../lib/settings-model");
-  const account = sections.find((section) => String(section.id) === "account");
-  expect(account).toBeDefined();
-  expect(groups.some((group) => String(group.id) === account!.group)).toBe(false);
+it("no longer offers an Account section, in sections or search", async () => {
+  const { sections, searchSettings } = await import("../lib/settings-model");
+  expect(sections.some((section) => String(section.id) === "account")).toBe(false);
   expect(searchSettings("account").some((result) => String(result.section) === "account")).toBe(
-    true,
+    false,
   );
 });
 
@@ -129,69 +127,45 @@ it("offers SmartScreen search results only on Windows", async () => {
   vi.doUnmock("$shared/platform");
 });
 
-it.each([true, false])(
-  "About localizes update reasons and install timing (mac=%s)",
-  async (mac) => {
+it.each([
+  ["profile", "Rich Browser needs to restart to keep browsing safely in a profile."],
+  [
+    "runtime_update",
+    "A newer WebView2 is installed. Rich Browser starts using it after a restart.",
+  ],
+] as const)(
+  "About localizes the restart reason (%s)",
+  async (reason, message) => {
     vi.resetModules();
-    vi.doMock("$shared/platform", () => ({ IS_MAC: mac, IS_WINDOWS: !mac }));
-    let reason: "previousInstallIncomplete" | "workNotSaved" | "activityCheckFailed" =
-      "previousInstallIncomplete";
-    vi.doMock("$domain/updates", () => ({
-      updates: {
-        status: () => ({ state: "ready", version: "1.0.5", retry_reason: reason }),
+    vi.doMock("$domain/runtime", () => ({
+      runtime: {
+        status: () => ({
+          restart_required: true,
+          restart_reason: reason,
+          session_set_aside: false,
+          user_content_degraded_scope_count: 0,
+          security_advisories: [],
+        }),
         pendingRelaunch: () => false,
+        relaunch: async () => false,
       },
-      releaseNotesUrl: () => "",
+    }));
+    vi.doMock("$domain/updates", () => ({
       systemUpdateTarget: () => null,
     }));
     try {
       const { render } = await import("svelte/server");
       const { default: AboutPage } = await import("../components/sections/AboutPage.svelte");
-      for (const [value, message] of [
-        [
-          "previousInstallIncomplete",
-          "The previous update did not finish. Your downloaded update is still ready to install.",
-        ],
-        ["activityCheckFailed", "Couldn’t check for active downloads. Try again."],
-        [
-          "workNotSaved",
-          "Your work could not be saved. The update is still ready; try again after saving.",
-        ],
-      ] as const) {
-        reason = value;
-        const html = render(AboutPage).body;
-        expect(html).toContain(message);
-        expect(html).toContain(
-          "New versions download in the background and install when you relaunch.",
-        );
-      }
+      const html = render(AboutPage).body;
+      expect(html).toContain("Restart needed");
+      expect(html).toContain(message);
     } finally {
-      vi.doUnmock("$shared/platform");
+      vi.doUnmock("$domain/runtime");
       vi.doUnmock("$domain/updates");
       vi.resetModules();
     }
   },
 );
 
-it.each([
-  ["macOS 26.1.0", true],
-  ["Windows 11", false],
-  [undefined, true],
-] as const)(
-  "update install timing uses native OS %s despite the user agent",
-  async (os, windows) => {
-    vi.resetModules();
-    vi.doMock("$shared/platform", () => ({ IS_WINDOWS: windows, IS_MAC: !windows }));
-    try {
-      const { fields } = await import("../lib/catalog");
-      expect(fields["updates.auto-check"].description(os)).toBe(
-        os?.startsWith("macOS")
-          ? "New versions download in the background and install when you relaunch or quit."
-          : "New versions download in the background and install when you relaunch.",
-      );
-    } finally {
-      vi.doUnmock("$shared/platform");
-      vi.resetModules();
-    }
-  },
-);
+// The retired updater's "updates.auto-check" setting was removed from the
+// catalog with the updater; there is no install-timing text left to check.

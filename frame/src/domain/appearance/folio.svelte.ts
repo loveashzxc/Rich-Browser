@@ -1,4 +1,4 @@
-export type Point = [number, number];
+type Point = [number, number];
 export type Colors = { v: 1; colors: string[]; points: Point[]; strength: number };
 export function neutral(): Colors {
   return {

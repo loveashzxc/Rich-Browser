@@ -605,6 +605,7 @@
     color: color-mix(in srgb, var(--color-text) 66%, transparent);
     opacity: 1;
   }
+
   .address-field input[data-zephium-address] {
     font-size: var(--text-body);
   }

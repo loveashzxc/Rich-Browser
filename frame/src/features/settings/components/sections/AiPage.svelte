@@ -78,10 +78,7 @@
       ...(session?.endpoint ?? []),
       ...(expanded ? (session?.more ?? []) : []),
     ]).ready.flatMap((group) => group.entries);
-    return [
-      automatic,
-      ...offered.map((entry) => ({ value: entry.id, label: label(entry) })),
-    ];
+    return [automatic, ...offered.map((entry) => ({ value: entry.id, label: label(entry) }))];
   }
 </script>
 

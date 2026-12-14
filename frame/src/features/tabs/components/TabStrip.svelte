@@ -361,6 +361,7 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
+
   .strip-leading :global(.rail-spaces:focus-visible) {
     width: var(--u);
     height: var(--u);
@@ -368,6 +369,7 @@
     z-index: 2;
     background: var(--color-chrome);
   }
+
   .strip-leading :global(.rail-item) {
     border-radius: var(--radius-row);
   }

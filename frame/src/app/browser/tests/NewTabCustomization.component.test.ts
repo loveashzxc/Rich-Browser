@@ -33,16 +33,6 @@ vi.mock("$shared/platform", () => ({ IS_MAC: true, IS_WINDOWS: false }));
 vi.mock("$domain/tabs", () => ({
   tabs: { profile: () => ({ id: native.profile, kind: "default", name: "Alex" }) },
 }));
-vi.mock("$shared/sky", async (original) => {
-  const real = await original<typeof import("$shared/sky")>();
-  return {
-    ...real,
-    prepareSky: (scene: import("$shared/sky").Scene) => {
-      native.decode(scene);
-      return real.prepareSky(scene);
-    },
-  };
-});
 vi.mock("$domain/resources", async (original) => ({
   ...(await original<Record<string, unknown>>()),
   mediaUrl: native.media,

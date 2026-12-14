@@ -299,6 +299,28 @@
     color: var(--color-accent);
   }
 
+  .title {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    overflow-wrap: anywhere;
+  }
+
+  .detail {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: 11px;
+    line-height: 14px;
+    overflow-wrap: anywhere;
+  }
+
+  .actions {
+    display: flex;
+    gap: 6px;
+    justify-content: flex-end;
+  }
+
   .download .title {
     font-size: 14px;
     line-height: 20px;
@@ -332,22 +354,6 @@
     min-inline-size: 0;
   }
 
-  .title {
-    margin: 0;
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 16px;
-    overflow-wrap: anywhere;
-  }
-
-  .detail {
-    margin: 0;
-    color: var(--color-muted);
-    font-size: 11px;
-    line-height: 14px;
-    overflow-wrap: anywhere;
-  }
-
   .notice {
     margin: 0;
     color: var(--color-danger);
@@ -367,11 +373,5 @@
     color: var(--color-muted);
     font-size: 11px;
     line-height: 14px;
-  }
-
-  .actions {
-    display: flex;
-    gap: 6px;
-    justify-content: flex-end;
   }
 </style>

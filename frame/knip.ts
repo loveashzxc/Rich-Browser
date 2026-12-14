@@ -13,6 +13,10 @@ export default {
     "*.test.ts",
     "*.config.{js,ts}",
     "bootstrap-report.ts",
+    // Read as text by the installer-art script, and run by hand to bake the
+    // desktop icons: entry points no import graph can see.
+    "src/shared/lib/wordmark.ts",
+    "scripts/render-rich-icons.mjs",
   ],
   ignoreIssues: migrationIssues,
   project: ["src/**/*.{ts,svelte,css}", "*.{js,ts}", "scripts/**/*.mjs"],

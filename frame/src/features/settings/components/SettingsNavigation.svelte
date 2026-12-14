@@ -90,45 +90,53 @@
     background: var(--color-chrome);
     gap: 0;
   }
+
   nav .settings-panel-header {
     padding: 0 4px 10px 11px;
     min-height: 0;
     height: auto;
   }
+
   nav .settings-panel-header h2 {
     font-size: 17px;
     font-weight: 600;
     letter-spacing: -0.035em;
   }
+
   nav .settings-sidebar-search {
     height: var(--u);
     min-height: var(--u);
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     margin: 0 2px 16px;
     background: var(--color-surface);
   }
+
   nav .settings-navigation-list {
     padding: 0;
     overflow: auto;
     scrollbar-width: thin;
   }
+
   nav .settings-nav-group {
     padding: 0;
     margin: 0 0 14px;
     gap: 2px;
   }
+
   nav.settings-sidebar-navigation .settings-nav-item {
     height: calc(var(--u) + 6px);
     min-height: calc(var(--u) + 6px);
     padding: 0 11px;
     gap: 9px;
     font-size: 13px;
-    border-radius: 11px;
+    border-radius: var(--radius-control);
   }
+
   nav.settings-sidebar-navigation .settings-nav-item[aria-current="page"] {
     background: var(--color-accent-soft);
     color: var(--color-text);
   }
+
   nav .settings-nav-item[aria-current="page"] :global(svg) {
     color: var(--color-accent);
   }

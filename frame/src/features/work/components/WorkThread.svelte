@@ -83,7 +83,7 @@
         </button>
       </header>
       <p class="request" dir="auto">{stage.request}</p>
-      {#each stage.turns.exchange as turn}
+      {#each stage.turns.exchange as turn, index (index)}
         {#if turn.kind === "ask"}
           <p dir="auto">{turn.question}</p>
           {#if turn.answer}<p class="request" dir="auto">{turn.answer}</p>{/if}
@@ -95,7 +95,7 @@
         <details>
           <summary>{m.work_actions()} · {stage.trail.length}</summary>
           <ol>
-            {#each stage.trail as step}
+            {#each stage.trail as step (step.key)}
               <li class:live={step.live} dir="auto">{step.text}</li>
             {/each}
           </ol>
@@ -107,11 +107,11 @@
         {#if reply.text}<p dir="auto">{reply.text}</p>{/if}
         {#if reply.points.length}
           <ul>
-            {#each reply.points as point}<li dir="auto">{point}</li>{/each}
+            {#each reply.points as point, index (index)}<li dir="auto">{point}</li>{/each}
           </ul>
         {/if}
       {/if}
-      {#each made as item}
+      {#each made as item (item.id)}
         <button class="result" onclick={() => reveal(item.id)} title={item.title}>
           <span dir="auto">{item.title}</span><Icon icon={ArrowUpRight01Icon} size={16} />
         </button>
@@ -192,6 +192,12 @@
     border-radius: var(--radius-control);
   }
 
+  .result {
+    inline-size: 100%;
+    justify-content: space-between;
+    text-align: start;
+  }
+
   .live,
   .result:hover {
     color: var(--color-accent);
@@ -199,12 +205,6 @@
 
   .locate {
     margin-inline-start: auto;
-  }
-
-  .result {
-    inline-size: 100%;
-    justify-content: space-between;
-    text-align: start;
   }
 
   .result span {
@@ -227,7 +227,7 @@
     outline-offset: -2px;
   }
 
-  @media (max-height: 820px) {
+  @media (height <= 820px) {
     article {
       padding-block: 10px;
     }
