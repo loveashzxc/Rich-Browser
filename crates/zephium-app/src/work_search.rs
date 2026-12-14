@@ -705,7 +705,9 @@ mod shared {
 
         #[test]
         fn reordered_terms_and_versions_do_not_bypass_semantic_reuse_checks() {
-            let _serial = crate::WORK_RUNTIME_TEST_SERIAL.lock().unwrap();
+            let _serial = crate::WORK_RUNTIME_TEST_SERIAL
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             for (first, changed) in [
                 ("flights Warsaw to Paris", "flights Paris to Warsaw"),
                 ("library 1.2 compatibility", "library 2.1 compatibility"),
