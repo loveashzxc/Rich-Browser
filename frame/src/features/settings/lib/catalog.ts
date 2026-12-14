@@ -497,6 +497,12 @@ export const fields = {
     description: m.pref_downloads_ask_help,
     initial: false,
   },
+  "downloads.warn": {
+    section: "general",
+    label: m.pref_downloads_warn,
+    description: m.pref_downloads_warn_help,
+    initial: true,
+  },
   "accessibility.contrast": {
     section: "shortcuts",
     label: m.pref_accessibility_contrast,
