@@ -12,7 +12,7 @@ import Shell from "../Shell.svelte";
 import { paint, settle } from "./look-bench";
 
 const native = vi.hoisted(() => ({
-  layout: vi.fn(async (_horizontal: boolean, _height: number | null, _animate: boolean) => true),
+  layout: vi.fn(async (_horizontal: boolean, _height: number | null, _animate: boolean) => {}),
 }));
 vi.mock("../WorkWorkspace.svelte", async () => await import("./StageStub.svelte"));
 vi.mock("$shared/ipc/bindings", async () => {
