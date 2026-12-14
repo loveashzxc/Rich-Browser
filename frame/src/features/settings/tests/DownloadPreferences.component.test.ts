@@ -138,9 +138,7 @@ test("profiles keep opposite warning choices apart", async () => {
   native.profile = profileB;
   const second = await render(DownloadPreferences);
   await expect
-    .element(
-      second.getByRole("switch", { name: "Warn about potentially dangerous file types" }),
-    )
+    .element(second.getByRole("switch", { name: "Warn about potentially dangerous file types" }))
     .toHaveAttribute("aria-checked", "false");
   await expect.element(page.getByRole("heading", { name: "Downloads" })).toBeVisible();
 });
