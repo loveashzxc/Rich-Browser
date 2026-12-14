@@ -190,7 +190,7 @@ impl LeadToolSet for PersonalTools {
             },
             WorkModelTool {
                 name: "day_sources".into(),
-                description: "Where the person's day lives, for planning their day or what they have to do today: the apps and connections to read and how (one part each), and whether to read their Zephium tasks. Remembered after the person's first answer; call it before starting those parts.".into(),
+                description: "Where the person's day lives, for planning their day or what they have to do today: the apps and connections to read and how (one part each), and whether to read their Rich Browser tasks. Remembered after the person's first answer; call it before starting those parts.".into(),
                 schema: schema(json!({}), &[]),
                 strict: false,
             },

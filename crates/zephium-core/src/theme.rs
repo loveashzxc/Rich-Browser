@@ -56,7 +56,7 @@ const fn seeds(bg: u32, fg: u32, accent: u32) -> Seeds {
 pub const PRESETS: &[Preset] = &[
     Preset {
         id: "zephium",
-        name: "Zephium",
+        name: "Rich",
         light: seeds(0xf7f6f4, 0x252529, 0xa94229),
         dark: seeds(0x1e1e22, 0xf2f1f0, 0xff9e7c),
     },

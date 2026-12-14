@@ -16,7 +16,7 @@ pub const MAX_LEAD_STEPS: usize = 255;
 pub const MAX_LEAD_ARTIFACTS: usize = 128;
 pub const MAX_WORK_STEP_NOTE_BYTES: usize = 512;
 /// The note of a step that was running when the app closed.
-pub const WORK_STEP_INTERRUPTED: &str = "Zephium closed during this step";
+pub const WORK_STEP_INTERRUPTED: &str = "Rich Browser closed during this step";
 pub const MAX_WORK_FOLLOWUPS: usize = 3;
 pub const MAX_WORK_FOLLOWUP_BYTES: usize = 120;
 /// A work's name: at most five words in one short line.

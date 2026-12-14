@@ -314,7 +314,7 @@ fn measure_tree(root: &Path, usage: &mut QuarantineUsage, budgeted: bool) -> io:
 
 fn remediation_error(reason: &str) -> io::Error {
     io::Error::other(format!(
-        "{reason}. Fully restart Windows and start Zephium again so prior-boot WebView2 generations can be reclaimed. If this persists, keep Zephium closed and move the affected runtime directory aside for manual recovery"
+        "{reason}. Fully restart Windows and start Rich Browser again so prior-boot WebView2 generations can be reclaimed. If this persists, keep Rich Browser closed and move the affected runtime directory aside for manual recovery"
     ))
 }
 
@@ -471,7 +471,7 @@ fn maintain_generation(
         usage.generations = usage.generations.saturating_add(1);
         note_overdue(
             report,
-            "a runtime folder holds data Zephium does not recognise",
+            "a runtime folder holds data Rich Browser does not recognise",
         );
         return measure_tree(path, usage, true);
     };
@@ -480,7 +480,7 @@ fn maintain_generation(
             usage.generations = usage.generations.saturating_add(1);
             note_overdue(
                 report,
-                "a runtime generation's marker is not one Zephium wrote",
+                "a runtime generation's marker is not one Rich Browser wrote",
             );
             measure_tree(path, usage, true)
         }
@@ -490,7 +490,7 @@ fn maintain_generation(
             // cannot be reclaimed until a later reboot, so an old child still
             // terminating during this launch remains protected.
             usage.generations = usage.generations.saturating_add(1);
-            note_overdue(report, "data from an older Zephium waits for a reboot");
+            note_overdue(report, "data from an older Rich Browser waits for a reboot");
             usage.same_boot_generations = usage.same_boot_generations.saturating_add(1);
             measure_tree(path, usage, true)?;
             ensure_current_boot(boot, generation)?;
@@ -649,7 +649,7 @@ fn keep_unchecked(report: &mut GenerationReport, generation: &str, reason: &str)
 fn note_overdue(report: &mut GenerationReport, reason: &str) {
     report
         .overdue
-        .get_or_insert_with(|| format!("{reason}. Zephium started anyway"));
+        .get_or_insert_with(|| format!("{reason}. Rich Browser started anyway"));
 }
 
 fn forget_current_boot(boot: &RegKey, generation: &str) -> io::Result<()> {

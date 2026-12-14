@@ -819,6 +819,21 @@ fn agent_executions_commit_steps_incrementally_and_finish_explicitly() {
         WorkStepStatus::Running,
     ));
     fact.validate(&plan, revision).unwrap();
+    // A run cut off now says so under the browser's name, and a record written
+    // before the rename still reads and validates as it was stored.
+    let mut cut = fact.clone();
+    cut.interrupt();
+    let note = |fact: &WorkExecutionFact| fact.steps.last().and_then(|step| step.note.clone());
+    assert_eq!(
+        note(&cut).as_deref(),
+        Some("Rich Browser closed during this step")
+    );
+    cut.validate(&plan, revision).unwrap();
+    cut.steps.last_mut().unwrap().note = Some("Zephium closed during this step".into());
+    let stored = serde_json::to_string(&cut).unwrap();
+    let read: WorkExecutionFact = serde_json::from_str(&stored).unwrap();
+    read.validate(&plan, revision).unwrap();
+    assert_eq!(note(&read), note(&cut));
     // A settled search binds its provider record and usage.
     let record = WorkProviderSearchRecordV1 {
         ranking: None,

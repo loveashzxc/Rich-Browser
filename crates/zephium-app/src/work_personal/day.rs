@@ -57,12 +57,12 @@ pub(crate) const APPS: [DayApp; 6] = [
         read: "review requests, assigned issues and mentions",
     },
 ];
-/// Zephium's own tasks and notes, as the person sees the choice.
-const ZEPHIUM: &str = "Zephium tasks and notes";
+/// The browser's own tasks and notes, as the person sees the choice.
+const ZEPHIUM: &str = "Rich Browser tasks and notes";
 /// How a remembered answer begins; the lead reads it in its memory too.
 const REMEMBERED: &str = "Plans the day from";
 const USE_THESE: &str = "Use these";
-const ONLY_ZEPHIUM: &str = "Only my Zephium tasks";
+const ONLY_ZEPHIUM: &str = "Only my Rich Browser tasks";
 /// Visits older than this don't make an app a daily one.
 const RECENT_DAYS: i64 = 30;
 
@@ -93,10 +93,14 @@ pub(crate) fn named(text: &str) -> (Vec<&'static str>, bool) {
         })
         .map(|app| app.key)
         .collect();
-    (apps, lower.contains("zephium") || lower.contains("tasks"))
+    // "Zephium" is how answers saved before the rename name the browser.
+    let own = ["rich browser", "zephium", "tasks"]
+        .iter()
+        .any(|word| lower.contains(word));
+    (apps, own)
 }
 
-/// "Gmail, Google Calendar and Zephium tasks and notes".
+/// "Gmail, Google Calendar and Rich Browser tasks and notes".
 fn listed(names: &[String]) -> String {
     match names {
         [] => String::new(),
@@ -212,16 +216,15 @@ pub(crate) async fn day_sources(
             let detected = detect(&context).await;
             let names: Vec<String> = detected.iter().map(source_name).collect();
             let prompt = format!("Plan your day from {}?", listed(&names));
-            let answer =
-                match context
-                    .ask(prompt, vec![USE_THESE.into(), ONLY_ZEPHIUM.into()])
-                    .await
-                {
-                    Ok(Some(answer)) => answer,
-                    _ => return LeadToolOutcome::ok(
-                        "The person didn't answer; plan from their Zephium tasks and notes only.",
-                    ),
-                };
+            let answer = match context
+                .ask(prompt, vec![USE_THESE.into(), ONLY_ZEPHIUM.into()])
+                .await
+            {
+                Ok(Some(answer)) => answer,
+                _ => return LeadToolOutcome::ok(
+                    "The person didn't answer; plan from their Rich Browser tasks and notes only.",
+                ),
+            };
             let answer = answer.trim();
             let (keys, zephium) = if answer.eq_ignore_ascii_case(USE_THESE) {
                 (
@@ -305,7 +308,7 @@ pub(crate) async fn day_sources(
     LeadToolOutcome::ok(
         json!({
             "sources": sources,
-            "how": "Start one part per app in one turn, with the part given, and read Zephium's tasks yourself meanwhile. Never ask about these sources again."
+            "how": "Start one part per app in one turn, with the part given, and read Rich Browser's tasks yourself meanwhile. Never ask about these sources again."
         })
         .to_string(),
     )
@@ -378,6 +381,25 @@ mod tests {
         assert!((82_800..=90_000).contains(&(today - yesterday)));
     }
 
+    /// Answers saved before the browser was renamed still name their sources.
+    #[test]
+    fn answers_saved_under_the_old_name_and_the_new_one_are_read_the_same() {
+        for said in [
+            "Only my Zephium tasks",
+            "Plans the day from Zephium tasks and notes",
+            "Only my Rich Browser tasks",
+            "Plans the day from Rich Browser tasks and notes",
+            "just Rich Browser",
+        ] {
+            assert_eq!(named(said), (Vec::new(), true), "{said}");
+        }
+        assert_eq!(
+            listed(&["Gmail".into(), ZEPHIUM.into()]),
+            "Gmail and Rich Browser tasks and notes"
+        );
+        assert_eq!(ONLY_ZEPHIUM, "Only my Rich Browser tasks");
+    }
+
     #[test]
     fn an_answer_names_its_sources() {
         assert_eq!(
@@ -390,7 +412,7 @@ mod tests {
         );
         assert_eq!(
             listed(&["Gmail".into(), "Slack".into(), ZEPHIUM.into()]),
-            "Gmail, Slack and Zephium tasks and notes"
+            "Gmail, Slack and Rich Browser tasks and notes"
         );
         assert_eq!(
             source_name(&DaySource::App {

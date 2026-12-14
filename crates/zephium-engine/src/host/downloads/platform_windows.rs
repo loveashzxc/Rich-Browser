@@ -1034,7 +1034,7 @@ impl Downloads {
         };
         let dialog = match dialog(
             true,
-            "Choose where Zephium saves downloads",
+            "Choose where Rich Browser saves downloads",
             preferences.directory.as_deref().map(Path::new),
             None,
         ) {

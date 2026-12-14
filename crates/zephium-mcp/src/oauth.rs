@@ -268,7 +268,7 @@ async fn sign_in_inner(
     let mut state = OAuthState::Unauthorized(manager);
     state
         .start_authorization(
-            AuthorizationRequest::new(redirect.clone()).with_client_name("Zephium"),
+            AuthorizationRequest::new(redirect.clone()).with_client_name("Rich Browser"),
         )
         .await
         .map_err(|_| McpError::Protocol)?;
