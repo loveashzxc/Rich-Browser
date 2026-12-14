@@ -510,8 +510,10 @@ mod tests {
         // Rollback story: the base payload a pre-field binary reads must
         // not gain the new key, and a corrupt warning row degrades to
         // warning rather than failing the whole preference read.
-        let mut value = DownloadPreferences::default();
-        value.warn_dangerous_types = false;
+        let value = DownloadPreferences {
+            warn_dangerous_types: false,
+            ..DownloadPreferences::default()
+        };
         let payload = base_preferences_payload(&value);
         assert!(!payload.contains("warn_dangerous_types"), "{payload}");
         let parsed: DownloadPreferences = serde_json::from_str(&payload).unwrap();

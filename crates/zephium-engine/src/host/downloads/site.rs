@@ -7,10 +7,13 @@
 use std::cell::Cell;
 
 use zephium_core::ids::ItemId;
+#[cfg(target_os = "macos")]
+use zephium_core::permissions::download_gate;
 use zephium_core::permissions::{
-    download_answer_allows, download_gate, windows_download_gate, DownloadGate,
-    DownloadPermissionPrompt, DownloadSource, MAX_DOWNLOAD_SITES,
+    download_answer_allows, DownloadGate, DownloadPermissionPrompt, MAX_DOWNLOAD_SITES,
 };
+#[cfg(target_os = "windows")]
+use zephium_core::permissions::{windows_download_gate, DownloadSource};
 use zephium_core::ports::engine::EngineEvent;
 
 use super::*;
@@ -57,7 +60,9 @@ pub(super) struct Prompt {
 /// instead, because `DownloadStarting` reports neither the click nor the
 /// frame.
 pub(super) enum SiteGate {
+    #[cfg(target_os = "macos")]
     Clicked(bool),
+    #[cfg(target_os = "windows")]
     Windows(DownloadSource),
 }
 
@@ -68,6 +73,7 @@ pub(super) enum SiteGate {
 /// opener's ask and consumed once by the initial-download flag. An
 /// ordinary download in an existing document is honestly unknown — it is
 /// never rewritten as a confirmed click.
+#[cfg(target_os = "windows")]
 pub(in crate::host) const fn windows_source(
     explicit_command: bool,
     initial_open: bool,
@@ -122,7 +128,9 @@ impl Downloads {
             .get(&profile)
             .and_then(|sites| sites.get(&site).copied());
         let (decided, clicked) = match gate {
+            #[cfg(target_os = "macos")]
             SiteGate::Clicked(clicked) => (download_gate(remembered, clicked), clicked),
+            #[cfg(target_os = "windows")]
             SiteGate::Windows(source) => {
                 let loaded = self.sites_loaded.borrow().contains(&profile);
                 let clicked = matches!(
