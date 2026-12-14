@@ -66,7 +66,6 @@ pub use work::{
 };
 
 mod about;
-mod account;
 #[cfg(feature = "adblock-qa")]
 mod blocker_bench;
 mod blocker_service;
@@ -132,7 +131,6 @@ mod tab_previews;
 mod tab_switcher;
 #[cfg(all(target_os = "windows", feature = "work-product"))]
 mod taskbar_badge;
-mod updates;
 mod voice;
 mod webext;
 #[cfg(any(
@@ -2006,35 +2004,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             voice::voice_stop,
             voice::voice_cancel,
             voice::voice_open_privacy,
-            account::account_get,
-            account::account_send_code,
-            account::account_verify,
-            account::account_cancel_code,
-            account::account_sign_out,
-            account::account_refresh,
-            account::account_buy,
-            account::account_manage,
-            account::account_set_daily_limit,
-            account::account_plan_preview,
-            account::account_plan_confirm,
-            account::account_plan_dismiss,
-            account::account_sessions,
-            account::account_revoke_session,
-            account::account_set_server,
-            account::account_deletion_code,
-            account::account_delete,
-            account::account_set_name,
-            account::account_reauth_code,
-            account::account_email_code,
-            account::account_change_email,
-            account::account_sign_out_everywhere,
-            account::account_export,
-            account::account_usage_history,
-            account::account_receipt,
-            account::avatar::account_avatar_pick,
-            account::avatar::account_avatar_save,
-            account::avatar::account_avatar_discard,
-            account::avatar::account_avatar_remove,
             work_sites::work_sites,
             work_sites::work_set_site,
             work_sites::work_screenshot_sites,
@@ -2185,12 +2154,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             download_open_access_settings,
             about::about_info,
             system_time::system_clock_24h,
-            updates::update_status,
-            updates::update_check,
-            updates::update_relaunch,
             relaunch::app_relaunch,
-            updates::update_highlights,
-            updates::open_software_update,
             browser_open_url,
             keymap::keymap_entries,
             keymap::keymap_bind,
@@ -2232,7 +2196,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             voice::VoiceChanged,
             voice::VoiceLevels,
             swipe::SwipeScroll,
-            account::AccountChanged,
             ItemsChanged,
             FaviconsChanged,
             ResourceChanged,
@@ -4259,7 +4222,6 @@ fn execute_command_or(
         id,
         "settings.profiles"
             | "settings.about"
-            | "settings.account"
             | "settings.newtab"
             | "settings.ai"
             | "settings.focus"
@@ -4278,20 +4240,6 @@ fn execute_command_or(
             (Some(window), Ok(menu)) if window.popup_menu(&menu).is_ok() => accepted_ui_operation(),
             _ => rejected_operation(),
         };
-    }
-    if let Some(url) = help::url(id) {
-        return app
-            .try_state::<Handle>()
-            .map_or_else(rejected_operation, |shell| {
-                dispatch_operation(
-                    app,
-                    &shell,
-                    Command::OpenUrl {
-                        input: url.into(),
-                        new_tab: true,
-                    },
-                )
-            });
     }
     if id == "settings.connections" || id.starts_with("settings.connections.") {
         let section = id.replacen("settings.", "settings.section.", 1);
@@ -7145,8 +7093,6 @@ fn build_profile_menu(
     let item = |id: &str| build_command_menu_item(handle, &resolved, id);
     let profile = MenuItemBuilder::with_id("settings.profiles", menu_text::label("Profile…"))
         .build(handle)?;
-    let account =
-        MenuItemBuilder::with_id("settings.account", menu_text::label("Account…")).build(handle)?;
     let first = PredefinedMenuItem::separator(handle)?;
     let new_tab = item("tab.new")?;
     let new_private = item("window.newPrivate")?;
@@ -7166,7 +7112,7 @@ fn build_profile_menu(
     let settings = item("browser.settings")?;
     let quit = build_quit_menu_item(handle)?;
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
-        vec![&profile, &account, &first, &new_tab, &new_private];
+        vec![&profile, &first, &new_tab, &new_private];
     items.extend(private_window::refs(&sides));
     items.extend([
         &split as &dyn tauri::menu::IsMenuItem<tauri::Wry>,
@@ -7214,10 +7160,6 @@ fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
     if matches!(&event, tauri::RunEvent::Exit) {
         linux_global_shortcuts::shutdown(app);
     }
-    #[cfg(target_os = "macos")]
-    if matches!(&event, tauri::RunEvent::Exit) {
-        updates::finish_on_exit(app);
-    }
     #[cfg(not(target_os = "windows"))]
     if matches!(&event, tauri::RunEvent::Exit) {
         relaunch::finish_on_exit(app);
@@ -7230,11 +7172,6 @@ fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
     let tauri::RunEvent::ExitRequested { code, api, .. } = event else {
         return;
     };
-    if code != Some(1) && updates::blocks_exit(app) {
-        api.prevent_exit();
-        relaunch::exit_refused();
-        return;
-    }
     let Some(coordinator) = app.try_state::<ShutdownCoordinator>() else {
         write_diagnostic(format_args!(
             "shutdown: exit requested before coordinator setup"
@@ -7246,6 +7183,7 @@ fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
             return;
         }
         api.prevent_exit();
+        relaunch::exit_refused();
         app.exit(1);
         return;
     };
@@ -7335,17 +7273,7 @@ fn finish_browser_setup(
     #[cfg(target_os = "windows")]
     windows_privacy::initialize(app, store.clone());
     menu_text::set_language(store.app_setting("ui.language").as_deref());
-    updates::schedule_native_checks(app);
     work_models::install(app);
-    // The benchmark must not reach the person's keychain or the
-    // account server: the keychain asks for their password.
-    #[cfg(feature = "adblock-qa")]
-    if !blocker_bench::enabled() {
-        account::install(app);
-    }
-    #[cfg(not(feature = "adblock-qa"))]
-    account::install(app);
-
     #[cfg(target_os = "windows")]
     let privileged_runtime = prepare_privileged_runtime_directories(&data_dir)?;
     #[cfg(target_os = "windows")]
@@ -8271,7 +8199,6 @@ fn finish_browser_setup(
                     // shell command queued before close has been snapshotted.
                     tauri::WindowEvent::CloseRequested { api, .. } => {
                         api.prevent_close();
-                        if updates::blocks_exit(&exit_handle) { return; }
                         let owner=window_shutdown.clone();
                         let app=exit_handle.clone();
                         let shell=resize_shell.clone();
@@ -8676,7 +8603,6 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(tab_previews::SCHEME, tab_previews::serve)
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, media::serve)
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         // Must register first: a second launch (file association, dock, a
         // stale instance holding the global hotkey and the profile dbs)
         // focuses the running window and exits.
@@ -8712,7 +8638,6 @@ pub fn run() {
         // is contained inside that native Ready callback and converted into a
         // correlated event-loop exit instead of escaping as Tauri's panic.
         .manage(ShutdownCoordinator::default())
-        .manage(updates::Updates::default())
         // Storage is admitted first inside setup, but its temporary cleanup
         // owner must already exist so installation and later Shell transfer are
         // one exact, failure-observable transaction.
@@ -8799,8 +8724,6 @@ pub fn run() {
                 #[cfg(all(feature = "macos-work-navigation-probe", target_os = "macos"))]
                 navigation_probe::validate_data_root(&data_dir)?;
                 std::fs::create_dir_all(&data_dir)?;
-                #[cfg(target_os = "windows")]
-                updates::restore(app.handle(), &data_dir);
                 #[cfg(feature = "work-product")]
                 zephium_app::work_lead::skills::install_root(data_dir.clone());
                 #[cfg(feature = "work-product")]
@@ -8980,7 +8903,6 @@ pub fn run() {
                         }
                     });
                 let clean = cleanup_succeeded && process_exit_clean && exit_code == 0;
-                updates::finish_after_exit(clean);
                 relaunch::finish_after_cleanup(app, clean);
                 app.cleanup_before_exit();
                 terminate_windows_process(if clean { 0 } else { 1 });
@@ -9347,7 +9269,8 @@ mod tests {
                 < run.find("terminate_windows_process").unwrap()
         );
         assert!(
-            run.find("updates::finish_after_exit(clean)").unwrap()
+            run.find("relaunch::finish_after_cleanup(app, clean)")
+                .unwrap()
                 < run.find("terminate_windows_process").unwrap()
         );
     }
@@ -9437,7 +9360,7 @@ mod tests {
         let source = include_str!("lib.rs").split("#[cfg(test)]").next().unwrap();
         assert!(!source.contains("about_with_text"));
         assert!(source.contains("| \"settings.about\""));
-        assert!(source.contains("help::url(id)"));
+        assert!(!source.contains("help::url(id)"));
         assert!(source.contains("id == help::MENU"));
         assert!(source.contains("id == help::DIAGNOSTICS"));
     }
@@ -10444,7 +10367,6 @@ mod tests {
     fn every_tauri_config_leaves_privileged_window_construction_to_rust() {
         for (name, source, must_define_windows) in [
             ("base", include_str!("../tauri.conf.json"), true),
-            ("macOS", include_str!("../tauri.macos.conf.json"), false),
             ("Windows", include_str!("../tauri.windows.conf.json"), false),
             ("Linux", include_str!("../tauri.linux.conf.json"), false),
         ] {

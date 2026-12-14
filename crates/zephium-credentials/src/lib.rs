@@ -71,7 +71,7 @@ pub fn turn_within(patience: Duration) -> Result<Turn, VaultError> {
     Ok(Turn(()))
 }
 
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, test))]
 fn isolated_identity(identifier: &str) -> Option<&str> {
     match identifier {
         "app.zephium" | "app.zephium.dev" => None,
@@ -86,11 +86,6 @@ pub use windows::{delete, list, present, read, set_windows_identity, write};
 
 #[cfg(any(windows, test))]
 mod windows_target;
-
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "macos")]
-pub use macos::{delete, present, read, write};
 
 #[cfg(test)]
 mod tests {

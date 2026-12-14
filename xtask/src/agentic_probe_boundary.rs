@@ -13893,8 +13893,7 @@ mod tests {
         let parent = include_str!(
             "../../crates/zephium-engine/src/platform/macos/agentic_semantic_probe.rs"
         );
-        let binary =
-            include_str!("../../crates/zephium-engine/src/bin/macos_agentic_semantic_probe.rs");
+        let binary = include_str!("fixtures/legacy_macos_semantic_probe.rs.txt");
         validate_macos_rendering_presented_probe(source, parent, binary).unwrap();
         for required in [
             "Duration::from_secs(5)",
@@ -13990,8 +13989,7 @@ mod tests {
         let parent = include_str!(
             "../../crates/zephium-engine/src/platform/macos/agentic_semantic_probe.rs"
         );
-        let binary =
-            include_str!("../../crates/zephium-engine/src/bin/macos_agentic_semantic_probe.rs");
+        let binary = include_str!("fixtures/legacy_macos_semantic_probe.rs.txt");
         validate_macos_rendering_opportunity_probe(source, parent, binary).unwrap();
         for required in [
             "Duration::from_secs(1)",
@@ -14053,8 +14051,7 @@ mod tests {
         let parent = include_str!(
             "../../crates/zephium-engine/src/platform/macos/agentic_semantic_probe.rs"
         );
-        let binary =
-            include_str!("../../crates/zephium-engine/src/bin/macos_agentic_semantic_probe.rs");
+        let binary = include_str!("fixtures/legacy_macos_semantic_probe.rs.txt");
         let fixture = include_str!("../../crates/zephium-agentic/src/fixture_server.rs");
         validate_macos_rendering_probe(source, parent, binary, fixture).unwrap();
         for (required, replacement) in [

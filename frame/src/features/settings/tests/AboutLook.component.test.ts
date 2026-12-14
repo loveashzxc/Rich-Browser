@@ -4,14 +4,12 @@ import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import { preferences } from "$domain/preferences";
 import { runtime } from "$domain/runtime";
-import { updates } from "$domain/updates";
 import AboutStage from "./AboutStage.svelte";
 
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
-    aboutInfo: async () => ({ version: "1.0.1", os: "macOS 26.1.0", arch: "aarch64" }),
-    updateStatus: async () => ({ state: "upToDate" }),
+    aboutInfo: async () => ({ version: "1.0.1", os: "Windows 11", arch: "x86_64" }),
     settingGet: async () => null,
   });
 });
@@ -21,7 +19,6 @@ const settle = () => new Promise((done) => setTimeout(done, 450));
 
 afterEach(() => {
   preferences.dispose();
-  updates.dispose();
   runtime.dispose();
 });
 

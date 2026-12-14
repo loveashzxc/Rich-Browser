@@ -57,7 +57,6 @@ const defaults = {
   "performance.memory": "balanced",
   "performance.custom": "5,30,2,24,1,256,3",
   "performance.exceptions": "",
-  "updates.auto-check": "false",
   "ui.theme": "zephium",
   "ui.theme-custom": "",
   "ui.window-tint": "0",

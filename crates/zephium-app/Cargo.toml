@@ -11,7 +11,7 @@ windows-namespace-validation = ["work-runtime", "zephium-private-fs/windows-name
 # ordinary desktop graph does not enable it until a concrete lifecycle owner
 # and its full platform qualification are integrated.
 work-planning = ["dep:serde", "dep:tokio", "dep:zephium-agentic", "zephium-agentic/provider-transport", "dep:lopdf"]
-work-runtime = ["work-planning", "dep:reqwest", "dep:socket2", "dep:serde", "dep:sha2", "dep:sha1", "dep:flate2", "dep:regex", "dep:globset", "dep:libc", "dep:ignore", "dep:grep-searcher", "dep:grep-regex", "dep:grep-matcher", "dep:similar", "dep:zephium-mcp", "dep:tempfile", "dep:zephium-private-fs", "dep:objc2-foundation", "dep:objc2"]
+work-runtime = ["work-planning", "dep:reqwest", "dep:socket2", "dep:serde", "dep:sha2", "dep:sha1", "dep:flate2", "dep:regex", "dep:globset", "dep:libc", "dep:ignore", "dep:grep-searcher", "dep:grep-regex", "dep:grep-matcher", "dep:similar", "dep:zephium-mcp", "dep:tempfile", "dep:zephium-private-fs"]
 # Explicit public synthesis diagnostics; agentic refuses probe-harness in optimized builds.
 work-synthesis-probe = ["work-runtime", "zephium-agentic/probe-harness"]
 agentic-browser = ["dep:zephium-agentic"]
@@ -52,10 +52,6 @@ grep-matcher = { version = "=0.1.9", optional = true }
 similar = { version = "=3.2.1", optional = true }
 zephium-mcp = { path = "../zephium-mcp", version = "=0.1.0", features = ["keychain"], optional = true }
 lopdf = { version = "=0.45.0", default-features = false, optional = true }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2 = { version = "0.6", optional = true }
-objc2-foundation = { version = "0.3", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { version = "=0.2.191", optional = true }

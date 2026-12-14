@@ -3,23 +3,19 @@
 //! cloud transcription. Audio is never written to disk or logged, and the
 //! device is released the moment a take finishes or is cancelled.
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(test)]
 mod failure;
 mod language;
 mod meter;
 mod pcm;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(test)]
 mod stitch;
 
-#[cfg(target_os = "macos")]
-mod apple;
 #[cfg(target_os = "windows")]
 mod wasapi;
 
 use std::sync::{Arc, Mutex};
 
-#[cfg(all(feature = "file-probe", target_os = "macos"))]
-pub use apple::transcribe_file;
 pub use language::pick_locale;
 pub use meter::{Ending, MAX_MS};
 pub use pcm::{wav, SPEECH_RATE};
@@ -91,17 +87,11 @@ pub enum Permission {
 
 /// The microphone permission, without prompting.
 pub fn microphone_permission() -> Permission {
-    #[cfg(target_os = "macos")]
-    return apple::microphone_permission();
-    #[cfg(not(target_os = "macos"))]
     Permission::Granted
 }
 
 /// The on-device speech recognition permission, without prompting.
 pub fn recognition_permission() -> Permission {
-    #[cfg(target_os = "macos")]
-    return apple::recognition_permission();
-    #[cfg(not(target_os = "macos"))]
     Permission::Denied
 }
 
@@ -109,9 +99,6 @@ pub fn recognition_permission() -> Permission {
 /// or the system's preferred languages when `None`), if it recognizes
 /// on-device.
 pub fn on_device_locale(language: Option<&str>) -> Option<String> {
-    #[cfg(target_os = "macos")]
-    return apple::on_device_locale(language);
-    #[cfg(not(target_os = "macos"))]
     {
         let _ = language;
         None
@@ -120,11 +107,9 @@ pub fn on_device_locale(language: Option<&str>) -> Option<String> {
 
 /// The person's preferred languages as BCP 47 tags, most preferred first.
 pub fn preferred_languages() -> Vec<String> {
-    #[cfg(target_os = "macos")]
-    return apple::preferred_languages();
     #[cfg(target_os = "windows")]
     return windows_preferred_languages();
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     Vec::new()
 }
 
@@ -160,12 +145,10 @@ fn windows_preferred_languages() -> Vec<String> {
 
 /// One live take. Dropping it cancels.
 pub struct Capture {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     inner: Option<platform::Capture>,
 }
 
-#[cfg(target_os = "macos")]
-use apple as platform;
 #[cfg(target_os = "windows")]
 use wasapi as platform;
 
@@ -178,11 +161,11 @@ impl Capture {
         pause: bool,
         listener: Arc<dyn Listener>,
     ) -> Result<Self, Fault> {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         return Ok(Self {
             inner: Some(platform::Capture::start(recognition, pause, listener)?),
         });
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = (recognition, pause, listener);
             Err(Fault::Unsupported)
@@ -192,18 +175,18 @@ impl Capture {
     /// Releases the microphone and returns the words or the audio. With the
     /// on-device recognizer this waits briefly for its final words.
     pub fn finish(mut self) -> Result<Outcome, Fault> {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         return match self.inner.take() {
             Some(inner) => inner.finish(),
             None => Ok(Outcome::Nothing),
         };
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(target_os = "windows"))]
         Ok(Outcome::Nothing)
     }
 
     /// Releases the microphone and discards everything.
     pub fn cancel(mut self) {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         if let Some(inner) = self.inner.take() {
             inner.cancel();
         }
@@ -212,7 +195,7 @@ impl Capture {
 
 impl Drop for Capture {
     fn drop(&mut self) {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         if let Some(inner) = self.inner.take() {
             inner.cancel();
         }
@@ -220,7 +203,7 @@ impl Drop for Capture {
 }
 
 /// The platform-neutral half of a take: level, endings and the upload audio.
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) struct Core {
     state: Mutex<CoreState>,
     listener: Arc<dyn Listener>,
@@ -233,7 +216,7 @@ struct CoreState {
     stopped: bool,
 }
 
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 impl Core {
     pub(crate) fn new(rate: f64, upload: bool, pause: bool, listener: Arc<dyn Listener>) -> Self {
         Self {

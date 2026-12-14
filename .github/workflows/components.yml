@@ -1,6 +1,6 @@
 name: Components
 
-# Mounts the real UI in headless WebKit. It is heavy, so it runs when asked:
+# Mounts the real UI in headless Chromium. It is heavy, so it runs when asked:
 # the `full-ui-tests` label on a pull request, a manual run, or as part of
 # every release.
 on:
@@ -18,11 +18,11 @@ concurrency:
 
 jobs:
   components:
-    name: Frontend components (WebKit ${{ matrix.shard }}/8)
+    name: Frontend components (Chromium ${{ matrix.shard }}/8)
     if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ui-tests') }}
-    runs-on: macos-15
+    runs-on: windows-2025
     timeout-minutes: 40
-    # Bound each headless WebKit worker to roughly thirty real UI files.
+    # Bound each headless Chromium worker to roughly thirty real UI files.
     # Longer batches can stop progressing late in the run.
     strategy:
       fail-fast: false
@@ -39,5 +39,5 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --dir frame run i18n
-      - run: pnpm --dir frame exec playwright install webkit
+      - run: pnpm --dir frame exec playwright install chromium
       - run: pnpm --dir frame run test:component --retry=1 --shard=${{ matrix.shard }}/8

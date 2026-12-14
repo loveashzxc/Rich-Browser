@@ -5,33 +5,22 @@
  */
 import { commands } from "$shared/ipc/bindings";
 import { runtime } from "$domain/runtime";
-import { updates } from "$domain/updates";
 import { selectNotices, type Notices } from "./select";
 
-const SEEN = "notice.seen-version";
 const SECURITY = "notice.security-dismissed";
 
 let version = $state<string | null>(null);
-let seen = $state<string | null>(null);
 let securityDismissed = $state<string | null>(null);
 /** Only this launch: the notice is about what happened as it started. */
 let sessionDismissed = $state(false);
 /** Only this launch: a later launch says it again while the data is still there. */
 let cleanupDismissed = $state(false);
-let releaseHighlights = $state.raw<{ version: string; items: string[] } | null>(null);
-
-/** The running release's highlights, when it arrived as an update. */
-export const highlights = (version: string): string[] =>
-  releaseHighlights?.version === version ? releaseHighlights.items : [];
 let generation = 0;
 let started = false;
 
 export const current = (): Notices =>
   selectNotices({
-    status: updates.status(),
-    relaunching: updates.pendingRelaunch(),
     version,
-    seen,
     securityDismissed,
     advisories: runtime.status().security_advisories,
     sessionSetAside: runtime.status().session_set_aside && !sessionDismissed,
@@ -78,14 +67,7 @@ export async function init(): Promise<void> {
 export function dispose() {
   started = false;
   generation += 1;
-  version = seen = securityDismissed = null;
-  releaseHighlights = null;
-}
-
-export function acknowledgeUpdate() {
-  if (version === null) return;
-  seen = version;
-  remember(SEEN, version);
+  version = securityDismissed = null;
 }
 
 export function dismissSecurity() {

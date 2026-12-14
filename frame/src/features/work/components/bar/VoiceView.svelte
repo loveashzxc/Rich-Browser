@@ -82,7 +82,7 @@
       case "plans":
       case "account":
       case "limit":
-        void commands.runCommand("settings.account");
+        void commands.runCommand("settings.ai");
         return cancel();
       case "microphone":
       case "recognition":
@@ -100,7 +100,7 @@
       : problem?.remedy === "plans"
         ? m.work_fault_fix_plans()
         : problem?.remedy === "account"
-          ? m.work_fault_fix_account()
+          ? m.work_model_reselect()
           : problem?.remedy === "limit"
             ? m.work_fault_fix_limit()
             : problem?.remedy === "microphone" || problem?.remedy === "recognition"

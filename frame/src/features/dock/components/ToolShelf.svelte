@@ -19,7 +19,6 @@
   import { commands } from "$shared/ipc/bindings";
   import * as tools from "$session/tools.svelte";
   import type { ToolKind } from "$session/tools.svelte";
-  import { accountFoot } from "$domain/account";
   import { preferences } from "$domain/preferences";
   import { tabs } from "$domain/tabs";
   import { drawn, profiles } from "$domain/profiles";
@@ -98,7 +97,10 @@
   const aside = $derived(profiles.privateAside());
   const privateLabel = $derived(aside ? m.private_return() : m.browse_incognito_window());
   /** The avatar the profile chose; a private window shows none. */
-  const foot = accountFoot({ private: () => privately });
+  const face = $derived.by(() => {
+    const current = profiles.current();
+    return !privately && current && current.avatar.revision > 0 ? drawn(current) : null;
+  });
   // A tool whose feature is off is not offered here either.
   const shelf = $derived<ToolKind[]>([...SHELF_TOOLS.filter((kind) => preferences.enabled(kind))]);
   const groups = $derived([shelf, RECORD_TOOLS].filter((group) => group.length > 0));
@@ -162,11 +164,9 @@
   </button>
 {/snippet}
 
-{#snippet me(size: number)}{#if foot.face}<ProfileAvatar
-      view={foot.face}
-      {size}
-    />{:else if size >= 29}<span class="person-glyph" aria-hidden="true"
-      ><Icon icon={UserCircleIcon} size={29} /></span
+{#snippet me(size: number)}{#if face}<ProfileAvatar view={face} {size} />{:else if size >= 29}<span
+      class="person-glyph"
+      aria-hidden="true"><Icon icon={UserCircleIcon} size={29} /></span
     >{:else}<span class="avatar" style:--size={`${size}px`} aria-hidden="true"
       ><Icon icon={UserIcon} size={Math.round(size * 0.58)} strokeWidth={1.8} /></span
     >{/if}{/snippet}
@@ -202,9 +202,9 @@
       onPanelClose?.();
     }}
   >
-    {#snippet trigger()}{#if menu && !foot.face && name}<span class="band-initial"
+    {#snippet trigger()}{#if menu && !face && name}<span class="band-initial"
           >{Array.from(name.trim())[0]?.toLocaleUpperCase()}</span
-        >{:else if foot.face}<ProfileAvatar view={foot.face} size={compact ? 36 : 40} />{:else}<Icon
+        >{:else if face}<ProfileAvatar view={face} size={compact ? 36 : 40} />{:else}<Icon
           icon={UserIcon}
           size={compact ? 16 : 17}
           strokeWidth={1.7}

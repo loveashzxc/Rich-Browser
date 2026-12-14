@@ -28,10 +28,16 @@ try {
       if (theme === "dark" && [32, 128, 256].includes(size)) {
         const name = size === 256 ? "128x128@2x" : `${size}x${size}`;
         await writeFile(new URL(name + ".png", icons), png);
+        if (size !== 32) {
+          const suffix = size === 256 ? "@2x" : "";
+          await writeFile(new URL(`../public/zephium-icon${suffix}.png`, import.meta.url), png);
+        }
       }
     }
-    await writeFile(new URL(theme === "dark" ? "icon.ico" : "light.ico", icons),
-      Buffer.concat([header, ...frames]));
+    await writeFile(
+      new URL(theme === "dark" ? "icon.ico" : "light.ico", icons),
+      Buffer.concat([header, ...frames]),
+    );
   }
 } finally {
   await browser.close();

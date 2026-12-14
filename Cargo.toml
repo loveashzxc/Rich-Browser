@@ -2,6 +2,9 @@
 resolver = "2"
 members = ["crates/*", "desktop", "xtask"]
 exclude = [
+    "crates/zephium-account",
+    "crates/zephium-webext-macos",
+    "crates/zephium-terra-macos-probe",
     "vendor/adblock",
     "vendor/tao",
     "vendor/tauri",
@@ -27,7 +30,6 @@ zephium-agent-controller = { path = "crates/zephium-agent-controller", version =
 zephium-blocker = { path = "crates/zephium-blocker", version = "=0.1.0", default-features = false }
 zephium-blocker-service = { path = "crates/zephium-blocker-service", version = "=0.1.0", default-features = false }
 zephium-blocker-update = { path = "crates/zephium-blocker-update", version = "=0.1.0", default-features = false }
-zephium-account = { path = "crates/zephium-account", version = "=0.1.0" }
 zephium-core = { path = "crates/zephium-core", version = "=0.1.0" }
 zephium-credentials = { path = "crates/zephium-credentials", version = "=0.1.0" }
 zephium-ipc = { path = "crates/zephium-ipc", version = "=0.1.0" }
@@ -41,7 +43,7 @@ zephium-update-transport = { path = "crates/zephium-update-transport", version =
 zephium-app = { path = "crates/zephium-app", version = "=0.1.0" }
 zephium-work-composition = { path = "crates/zephium-work-composition", version = "=0.1.0" }
 
-tauri = { version = "=2.11.3", features = ["macos-private-api"] }
+tauri = "=2.11.3"
 tauri-build = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
@@ -72,7 +74,6 @@ tough = { version = "=0.24.0", default-features = false }
 # construction policy and Wry's callback, prompt, teardown, profile, and Linux
 # process-isolation policy reproducible without relying on mutable forks.
 [patch.crates-io]
-tauri-plugin-updater = { path = "vendor/tauri-plugin-updater" }
 adblock = { path = "vendor/adblock" }
 tao = { path = "vendor/tao" }
 tauri = { path = "vendor/tauri" }

@@ -13,15 +13,14 @@ pub(crate) fn app_relaunch(caller: WebviewWindow, app: tauri::AppHandle) -> bool
     if !authorize(&caller, CallerPolicy::Main, "app_relaunch") {
         return false;
     }
-    // An update being swapped in holds the app open, as it holds a quit.
-    if shutdown_started(&app) || resource_close::is_closing() || updates::blocks_exit(&app) {
+    if shutdown_started(&app) || resource_close::is_closing() {
         return false;
     }
     let exit_app = app.clone();
     resource_close::request_with_result(app, move |saved| {
         // Unsaved work the person kept open cancels the restart, as it
         // cancels a quit.
-        if !saved || shutdown_started(&exit_app) || updates::blocks_exit(&exit_app) {
+        if !saved || shutdown_started(&exit_app) {
             resource_close::cancel_prepared(&exit_app);
             return;
         }
@@ -82,10 +81,10 @@ mod tests {
     }
 
     #[test]
-    fn a_restart_waits_out_an_update_swap_and_on_windows_the_cleanup() {
+    fn a_restart_requires_shutdown_admission_and_windows_cleanup() {
         let relaunch = include_str!("relaunch.rs");
         let admission = relaunch.split("AFTER_EXIT.store(true").next().unwrap();
-        assert_eq!(admission.matches("updates::blocks_exit(").count(), 2);
+        assert_eq!(admission.matches("shutdown_started(").count(), 2);
         let lib = include_str!("lib.rs");
         let refused = lib.split("relaunch::exit_refused()").next().unwrap();
         assert!(refused.trim_end().ends_with("api.prevent_exit();"));

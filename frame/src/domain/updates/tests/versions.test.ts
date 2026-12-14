@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareVersions, releaseNotesUrl, systemUpdateTarget } from "../versions";
+import { compareVersions, systemUpdateTarget } from "../versions";
 
 describe("versions", () => {
   it("orders releases, prereleases and build metadata like semver", () => {
@@ -19,12 +19,6 @@ describe("versions", () => {
     expect(compareVersions("1.0.9007199254740993", "1.0.9007199254740992")).toBe(1);
     expect(compareVersions("1.0.0-9007199254740992", "1.0.0-9007199254740993")).toBe(-1);
     expect(compareVersions("1.0.0-9007199254740993", "1.0.0-9007199254740992")).toBe(1);
-  });
-
-  it("links a version's entry on the site's changelog", () => {
-    expect(releaseNotesUrl("1.0.3")).toBe("https://zephium.app/changelog#v1-0-3");
-    expect(releaseNotesUrl("1.0.0-beta.2")).toBe("https://zephium.app/changelog#v1-0-0-beta-2");
-    expect(releaseNotesUrl("1.0.0+7")).toBe("https://zephium.app/changelog#v1-0-0");
   });
 
   it("surfaces only platform updates a person can install", () => {

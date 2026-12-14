@@ -2,10 +2,7 @@ import { describe, expect, it } from "vitest";
 import { selectNotices, type NoticeFacts } from "../lib/select";
 
 const facts = (overrides: Partial<NoticeFacts> = {}): NoticeFacts => ({
-  status: { state: "upToDate" },
-  relaunching: false,
   version: "1.0.1",
-  seen: "1.0.1",
   securityDismissed: "",
   advisories: [],
   sessionSetAside: false,
@@ -23,55 +20,22 @@ describe("update notices", () => {
       pill: restart,
       card: null,
     });
-    expect(
-      selectNotices(facts({ restart: "profile", status: { state: "unavailable" } })).pill,
-    ).toEqual({ ...restart, reason: "profile" });
+    expect(selectNotices(facts({ restart: "profile" })).pill).toEqual({
+      ...restart,
+      reason: "profile",
+    });
     expect(selectNotices(facts({ restart: "runtime_update", restarting: true })).pill).toEqual({
       ...restart,
       pending: true,
     });
   });
 
-  it("lets a waiting update's relaunch stand for the restart too", () => {
-    expect(
-      selectNotices(
-        facts({ restart: "runtime_update", status: { state: "ready", version: "1.0.2" } }),
-      ).pill,
-    ).toEqual({ kind: "ready", version: "1.0.2" });
-  });
-
   it("is quiet when there is nothing to say", () => {
     expect(selectNotices(facts())).toEqual({ pill: null, card: null });
   });
 
-  it("offers the relaunch while an update waits, and shows it under way", () => {
-    expect(selectNotices(facts({ status: { state: "ready", version: "1.0.2" } })).pill).toEqual({
-      kind: "ready",
-      version: "1.0.2",
-    });
-    expect(
-      selectNotices(facts({ status: { state: "ready", version: "1.0.2" }, relaunching: true }))
-        .pill,
-    ).toEqual({ kind: "installing" });
-    expect(selectNotices(facts({ status: { state: "installing" } })).pill).toEqual({
-      kind: "installing",
-    });
-    for (const state of ["idle", "checking", "downloading", "failed"] as const)
-      expect(selectNotices(facts({ status: { state } })).pill).toBeNull();
-  });
-
-  it("announces a new version once, and never on a first run", () => {
-    expect(selectNotices(facts({ seen: "1.0.0" })).card).toEqual({
-      kind: "updated",
-      version: "1.0.1",
-    });
-    expect(selectNotices(facts({ seen: "" })).card).toBeNull();
-    expect(selectNotices(facts({ seen: null })).card).toBeNull();
-    expect(selectNotices(facts({ seen: "1.0.0", version: null })).card).toBeNull();
-  });
-
-  it("puts a platform security update ahead of the version notice", () => {
-    expect(selectNotices(facts({ seen: "1.0.0", advisories: behind })).card).toEqual({
+  it("keeps OS and WebView2 security advisories without a browser updater", () => {
+    expect(selectNotices(facts({ advisories: behind })).card).toEqual({
       kind: "security",
       target: "operating_system",
     });
@@ -96,7 +60,7 @@ describe("update notices", () => {
     ).toBeNull();
   });
 
-  it("brings a dismissed security notice back only with a newer Zephium", () => {
+  it("brings a dismissed security notice back only with a newer Rich Browser", () => {
     const at = (securityDismissed: string | null) =>
       selectNotices(facts({ advisories: behind, securityDismissed })).card?.kind ?? null;
     expect(at("1.0.1")).toBeNull();
@@ -104,39 +68,27 @@ describe("update notices", () => {
     expect(at("1.0.0")).toBe("security");
     expect(at("1.1.0")).toBeNull();
     expect(at(null)).toBeNull();
+    expect(selectNotices(facts({ advisories: behind, version: "dev" })).card?.kind).toBe(
+      "security",
+    );
     expect(
-      selectNotices(facts({ advisories: behind, version: "dev", seen: "dev" })).card?.kind,
-    ).toBe("security");
-    expect(
-      selectNotices(
-        facts({ advisories: behind, version: "dev", seen: "dev", securityDismissed: "dev" }),
-      ).card,
+      selectNotices(facts({ advisories: behind, version: "dev", securityDismissed: "dev" })).card,
     ).toBeNull();
   });
 
-  it("shows nothing in a build that cannot update", () => {
-    expect(
-      selectNotices(facts({ status: { state: "unavailable" }, seen: "1.0.0", advisories: behind })),
-    ).toEqual({ pill: null, card: null });
-  });
-
   it("says first, in any build, that the last tabs could not be reopened", () => {
-    expect(
-      selectNotices(facts({ sessionSetAside: true, seen: "1.0.0", advisories: behind })).card,
-    ).toEqual({ kind: "session" });
-    expect(
-      selectNotices(facts({ status: { state: "unavailable" }, sessionSetAside: true })).card,
-    ).toEqual({ kind: "session" });
+    expect(selectNotices(facts({ sessionSetAside: true, advisories: behind })).card).toEqual({
+      kind: "session",
+    });
+    expect(selectNotices(facts({ sessionSetAside: true })).card).toEqual({ kind: "session" });
   });
 
   it("says, in any build, that old data waits for a restart, until dismissed this launch", () => {
     const cleanup = [{ kind: "cleanup_overdue", update_target: "operating_system" }] as const;
-    expect(
-      selectNotices(facts({ seen: "1.0.0", advisories: [...behind, ...cleanup] })).card,
-    ).toEqual({ kind: "cleanup" });
-    expect(
-      selectNotices(facts({ status: { state: "unavailable" }, advisories: cleanup })).card,
-    ).toEqual({ kind: "cleanup" });
+    expect(selectNotices(facts({ advisories: [...behind, ...cleanup] })).card).toEqual({
+      kind: "cleanup",
+    });
+    expect(selectNotices(facts({ advisories: cleanup })).card).toEqual({ kind: "cleanup" });
     expect(selectNotices(facts({ sessionSetAside: true, advisories: cleanup })).card).toEqual({
       kind: "session",
     });

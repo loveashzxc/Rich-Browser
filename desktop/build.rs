@@ -30,6 +30,11 @@ const LEGAL_RESOURCES: [(&str, &str); 4] = [
 ];
 
 fn main() {
+    assert_eq!(
+        env::var("TARGET").as_deref(),
+        Ok("x86_64-pc-windows-msvc"),
+        "Rich Browser requires Windows x64 MSVC"
+    );
     record_source_revision();
     if let Err(error) = validate_privileged_window_ownership() {
         eprintln!("Tauri privileged-window ownership check failed: {error}");
@@ -105,7 +110,6 @@ fn validate_privileged_window_ownership() -> Result<(), Box<dyn Error>> {
     let root = env::current_dir()?;
     for name in [
         "tauri.conf.json",
-        "tauri.macos.conf.json",
         "tauri.linux.conf.json",
         "tauri.windows.conf.json",
     ] {

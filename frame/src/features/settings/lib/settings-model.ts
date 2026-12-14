@@ -7,7 +7,6 @@ import {
   PaintBoardIcon,
   Add01Icon,
   Layers01Icon,
-  UserCircleIcon,
   Search01Icon,
   Shield01Icon,
   KeyboardIcon,
@@ -167,14 +166,6 @@ const allSections = [
     description: m.section_about_description,
     icon: InformationCircleIcon,
   },
-  // Reached through the identity card above the groups, and through search.
-  {
-    id: "account",
-    group: "identity",
-    title: m.section_account,
-    description: m.section_account_description,
-    icon: UserCircleIcon,
-  },
 ] as const;
 export type SettingsSection = (typeof allSections)[number]["id"];
 /** Placeholder settings, made to review a design before it works, appear
@@ -187,7 +178,6 @@ export const sections = allSections.filter(
 );
 /** Pages that leave with their feature's switch. */
 const featureSections: Partial<Record<SettingsSection, () => boolean>> = {
-  account: () => false,
   work: () => preferences.enabled("work"),
   focus: () => preferences.enabled("time"),
   ai: preferences.workEnabled,

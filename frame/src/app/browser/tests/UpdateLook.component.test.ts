@@ -1,15 +1,13 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
-import type { DownloadCall, UpdateStatus } from "$shared/ipc/bindings";
+import type { DownloadCall } from "$shared/ipc/bindings";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { runtime } from "$domain/runtime";
-import { updates } from "$domain/updates";
 import { updateNotices } from "$features/updates";
 import UpdateLook from "./UpdateLook.svelte";
 
 const native = vi.hoisted(() => ({
-  status: { state: "ready", version: "1.0.2" } as UpdateStatus,
   stored: { "notice.seen-version": "1.0.0" } as Record<string, string>,
 }));
 
@@ -18,7 +16,7 @@ const receiving = {
   id: "d1",
   revision: "1",
   created_at: "2026-10-04T10:00:00Z",
-  filename: "Zephium-1.0.2.dmg",
+  filename: "Example.zip",
   source: "https://example.com",
   state: "receiving" as const,
   received: "48000000",
@@ -30,8 +28,7 @@ const receiving = {
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
-    updateStatus: async () => native.status,
-    aboutInfo: async () => ({ version: "1.0.1", os: "macOS 26.1.0", arch: "aarch64" }),
+    aboutInfo: async () => ({ version: "1.0.1", os: "Windows 11", arch: "x86_64" }),
     settingGet: async (key: string) => native.stored[key] ?? null,
     settingSet: async () => ({ accepted: true, operation_id: null }),
     downloadCall: async (_profile: string, call: DownloadCall) =>
@@ -40,35 +37,25 @@ vi.mock("$shared/ipc/bindings", async () => {
         : { kind: "page" as const, entries: [receiving], next: null, supported: true, cleanup },
     runCommand: async () => ({ accepted: true, operation_id: null }),
     toolsMenuPopup: async () => true,
-    updateHighlights: async () => ({
-      version: "1.0.1",
-      items: [
-        "Links to Zoom, Teams and Slack open in their apps",
-        "Page dialogs show instead of answering for you",
-        "Private windows close from one place",
-      ],
-    }),
   });
 });
 
 afterEach(() => {
   updateNotices.dispose();
-  updates.dispose();
   runtime.dispose();
 });
 
 async function start(advisory: boolean) {
   await runtime.init();
   emitNativeEvent("runtimeStatusChanged", {
-    restart_required: false,
-    restart_reason: null,
-    session_set_aside: false,
+    restart_required: !advisory,
+    restart_reason: advisory ? null : "runtime_update",
+    session_set_aside: !advisory,
     user_content_degraded_scope_count: 0,
     security_advisories: advisory
       ? [{ kind: "update_recommended", update_target: "operating_system" }]
       : [],
   });
-  await updates.init();
   await updateNotices.init();
 }
 
@@ -88,12 +75,7 @@ test("the card and the pill sit between a download and the dock", async () => {
   await start(false);
   await page.viewport(420, 520);
   const screen = await render(UpdateLook, { props: { download: true } });
-  await expect.element(screen.getByText("Zephium updated to 1.0.1")).toBeVisible();
-  await expect
-    .element(screen.getByText("Page dialogs show instead of answering for you"))
-    .toBeVisible();
-  await expect.element(screen.getByText("Something broke? Tell us")).toBeVisible();
-  await expect.element(screen.getByText("Zephium-1.0.2.dmg")).toBeVisible();
+  await expect.element(screen.getByText("Example.zip")).toBeVisible();
   const stack = screen.container.querySelector<HTMLElement>(".update-stack")!;
   const card = stack.querySelector("[data-variant='card']")!;
   const pill = stack.querySelector("[data-variant='pill']")!;
@@ -124,7 +106,7 @@ test("one glyph at rail width", async () => {
   await start(false);
   await page.viewport(420, 520);
   const screen = await render(UpdateLook, { props: { compact: true } });
-  const plate = screen.getByRole("button", { name: "Relaunch to update" });
+  const plate = screen.getByRole("button", { name: "Restart to finish updating" });
   await expect.element(plate).toBeVisible();
   expect(plate.element().getBoundingClientRect().width).toBe(40);
   await new Promise((done) => setTimeout(done, 400));

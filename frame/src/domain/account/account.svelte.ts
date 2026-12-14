@@ -14,7 +14,6 @@ import {
   type AccountSessionV1,
   type AccountV1,
 } from "$shared/ipc/bindings";
-import { events } from "$shared/ipc/native-events";
 import { observe } from "$shared/lib/observe";
 
 const TIMEOUT = 15_000;
@@ -63,7 +62,6 @@ let moved = $state<string | null>(null);
 // Only the settled form stage survives navigation, never the emailed code.
 let deletionCodeSent = $state(false);
 let users = 0;
-let stop: (() => void) | null = null;
 let generation = 0;
 let reads = 0;
 let identityEpoch = 0;
@@ -120,13 +118,6 @@ export async function retain() {
     if (!current) await read();
     return;
   }
-  const started = ++generation;
-  const unlisten = await events.accountChanged.listen(() => void read());
-  if (started !== generation || users === 0) {
-    unlisten();
-    return;
-  }
-  stop = unlisten;
   await read();
 }
 
@@ -134,8 +125,6 @@ export function release() {
   users = Math.max(0, users - 1);
   if (users > 0) return;
   generation += 1;
-  stop?.();
-  stop = null;
   busy = null;
   lastFault = null;
   moved = null;

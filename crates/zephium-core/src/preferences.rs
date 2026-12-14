@@ -54,7 +54,6 @@ pub const KEYS: &[&str] = &[
     "performance.memory",
     "performance.custom",
     "performance.exceptions",
-    "updates.auto-check",
     "notice.seen-version",
     "notice.security-dismissed",
     "ui.theme",
@@ -374,7 +373,6 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "tabs.automatic-pip"
         | "time.track"
         | "performance.sleep"
-        | "updates.auto-check"
         | "privacy.smartscreen"
         | "focus.breaks" => {
             matches!(value, "true" | "false")
@@ -567,7 +565,7 @@ mod tests {
 
     #[test]
     fn update_preferences_hold_a_switch_and_bounded_versions() {
-        assert!(value_allowed("updates.auto-check", "false"));
+        assert!(!value_allowed("updates.auto-check", "false"));
         assert!(!value_allowed("updates.auto-check", "off"));
         for key in ["notice.seen-version", "notice.security-dismissed"] {
             assert!(KEYS.contains(&key));

@@ -56,10 +56,7 @@ export class VoiceSettings {
     };
     let stops: (() => void)[];
     try {
-      stops = await listenAll([
-        events.workModelsChanged.listen(refresh),
-        events.accountChanged.listen(refresh),
-      ]);
+      stops = await listenAll([events.workModelsChanged.listen(refresh)]);
     } catch {
       if (generation === this.generation) {
         this.active = false;
