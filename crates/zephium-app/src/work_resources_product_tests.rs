@@ -142,6 +142,7 @@ fn prepared_until_isolated<S: AgentWorkJournalPort + AgentAuditPort + 'static>(
         ContextKind::Owned,
     );
     let form_action = native.form_actions.load(Ordering::Acquire);
+    let refused_action = native.reject_action.load(Ordering::Acquire);
     let effects = if form_action {
         vec![SemanticEffectClass::Read, SemanticEffectClass::LocalWrite]
     } else {
@@ -172,7 +173,17 @@ fn prepared_until_isolated<S: AgentWorkJournalPort + AgentAuditPort + 'static>(
             if waiting.is_some() {
                 return Err(AgentWorkFailure::Contract);
             }
-            let responses = if form_action {
+            let responses = if form_action && refused_action {
+                // A step refused before it ran goes back to the model once
+                // (7eec6f823); it then tries to extract an unverified goal.
+                vec![
+                    action_tests::act_stream("fixture value"),
+                    response_stream(1)
+                        .replace("resp_1", "resp_2")
+                        .replace("fc_1", "fc_2")
+                        .replace("call_1", "call_2"),
+                ]
+            } else if form_action {
                 vec![action_tests::act_stream("fixture value")]
             } else {
                 vec![response_stream(1), response_stream(2)]
@@ -401,13 +412,10 @@ fn synchronous_action_rejection_persists_failed_terminal_and_shell_shuts_down_cl
     let snapshot = view.snapshot();
     assert_eq!(snapshot.phase, RetainedWorkPhase::Terminal);
     assert_eq!(snapshot.persistence_failure, None);
-    assert_eq!(
-        snapshot.failure,
-        Some(AgentWorkFailure::Browser(
-            AgentBrowserProviderError::Action(AgentBrowserActionError::Failed(
-                SemanticActionFailure::BackendRefused
-            ),)
-        ))
+    assert!(
+        matches!(snapshot.failure, Some(AgentWorkFailure::TaskPhase { .. })),
+        "{:?}",
+        snapshot.failure
     );
     let record = snapshot.record.unwrap();
     assert_eq!(record.disposition(), AgentWorkDisposition::Failed);
@@ -436,11 +444,12 @@ fn synchronous_action_rejection_persists_failed_terminal_and_shell_shuts_down_cl
     );
     assert_eq!(factories.load(Ordering::Acquire), 1);
     assert_eq!(native.actions.load(Ordering::Acquire), 1);
-    assert_eq!(native.reads.load(Ordering::Acquire), 1);
+    // The refusal is answered with one fresh look; the step is not resent.
+    assert_eq!(native.reads.load(Ordering::Acquire), 2);
     assert!(!native.form_applied.load(Ordering::Acquire));
     native.join();
     for server in servers.lock().unwrap().drain(..) {
-        assert_eq!(server.join().unwrap(), 1);
+        assert_eq!(server.join().unwrap(), 2);
     }
     let shutdown = owner.shutdown_with_deadline(Instant::now() + Duration::from_secs(5));
     while let Some(command) = queue.try_recv() {

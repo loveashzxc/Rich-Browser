@@ -14,7 +14,12 @@ mod durable_tests;
 #[path = "work_resources_application_tests.rs"]
 mod application_tests;
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(
+    target_os = "macos",
+    target_os = "linux",
+    // The temporary-directory Store admits Work storage only with this gate.
+    all(windows, feature = "windows-namespace-validation")
+))]
 #[path = "work_resources_product_tests.rs"]
 mod product_tests;
 

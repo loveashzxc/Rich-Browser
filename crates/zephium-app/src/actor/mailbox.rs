@@ -378,7 +378,11 @@ impl CommandQueue {
     #[cfg(all(
         test,
         feature = "work-execution-probe",
-        any(target_os = "macos", target_os = "linux")
+        any(
+            target_os = "macos",
+            target_os = "linux",
+            all(windows, feature = "windows-namespace-validation")
+        )
     ))]
     pub(crate) fn work_deadline(&self) -> Option<std::time::Instant> {
         self.inner
