@@ -1,8 +1,4 @@
-//! Whether a site may save files. A site the person has not answered for
-//! waits on a card under the address field of the tab that shows it; one
-//! that is allowed still asks about a download nobody clicked; one that is
-//! blocked is refused before anything is recorded. Downloads the person
-//! starts from browser menus and extensions never come here.
+//! Check network sources independently of the document that owns the prompt.
 
 use std::cell::Cell;
 
@@ -36,6 +32,7 @@ pub(in crate::host) struct SiteAsk {
 /// A transfer that may not choose its destination until the person answers.
 pub(super) struct SiteHold {
     ask: SiteAsk,
+    file_origin: PageOrigin,
     site: PageOrigin,
     allowed: bool,
     clicked: bool,
@@ -97,7 +94,32 @@ pub(super) enum SiteAdmission {
     Refuse,
 }
 
+fn site_answer(document: Option<bool>, file: Option<bool>) -> Option<bool> {
+    if file == Some(false) {
+        Some(false)
+    } else {
+        document
+    }
+}
+
 impl Downloads {
+    #[cfg(target_os = "windows")]
+    pub(in crate::host) fn permits_save(&self, profile: ProfileId, origin: &PageOrigin) -> bool {
+        let answer = self
+            .sites
+            .borrow()
+            .get(&profile)
+            .and_then(|sites| sites.get(origin).copied());
+        matches!(
+            windows_download_gate(
+                answer,
+                self.sites_loaded.borrow().contains(&profile),
+                DownloadSource::ExplicitCommand
+            ),
+            DownloadGate::Open
+        )
+    }
+
     /// Replaces what `profile` keeps per site. Reaching this with a list —
     /// empty or not — is the proof its decisions were read; a profile that
     /// never gets here has unavailable decisions, not an empty list.
@@ -118,6 +140,10 @@ impl Downloads {
         fallback: &PageOrigin,
         gate: SiteGate,
     ) -> SiteAdmission {
+        #[cfg(target_os = "windows")]
+        if !self.permits_save(profile, fallback) {
+            return SiteAdmission::Refuse;
+        }
         let Some(ask) = ask else {
             return SiteAdmission::Open;
         };
@@ -146,6 +172,7 @@ impl Downloads {
             DownloadGate::Ask => SiteAdmission::Hold(SiteHold {
                 ask,
                 site,
+                file_origin: fallback.clone(),
                 allowed: remembered == Some(true),
                 clicked,
                 preferences: None,
@@ -281,7 +308,12 @@ impl Downloads {
                     .sites
                     .borrow()
                     .get(&transfer.partition.profile())
-                    .and_then(|sites| sites.get(&hold.site).copied());
+                    .and_then(|sites| {
+                        site_answer(
+                            sites.get(&hold.site).copied(),
+                            sites.get(&hold.file_origin).copied(),
+                        )
+                    });
                 let expired = transfer.deadline.expired(Instant::now());
                 if !download_answer_allows(allow, remembered, expired) {
                     None
@@ -423,6 +455,19 @@ mod tests {
 
     #[test]
     fn windows_admits_single_downloads_and_keeps_every_refusal() {
+        for document in [None, Some(true), Some(false)] {
+            for file in [None, Some(true), Some(false)] {
+                let answer = super::site_answer(document, file);
+                assert_eq!(
+                    answer == Some(false),
+                    document == Some(false) || file == Some(false)
+                );
+                assert_eq!(
+                    answer == Some(true),
+                    document == Some(true) && file != Some(false)
+                );
+            }
+        }
         let gate = |remembered, loaded, explicit, initial, clicked| {
             windows_download_gate(
                 remembered,

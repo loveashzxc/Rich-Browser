@@ -187,6 +187,24 @@ impl EngineHost {
         #[cfg(target_os = "windows")]
         if let Err(error) = {
             use wry::WebViewExtWindows;
+            let Ok(url) = view.url() else { return };
+            let Ok(url) = url::Url::parse(&url) else {
+                return;
+            };
+            if matches!(url.scheme(), "http" | "https" | "blob") {
+                let Ok(origin) = zephium_core::permissions::PageOrigin::parse_exact(
+                    &url.origin().ascii_serialization(),
+                ) else {
+                    return;
+                };
+                let (Some(manager), Some(partition)) = (&self.downloads, self.partitions.get(&id))
+                else {
+                    return;
+                };
+                if !manager.permits_save(partition.profile(), &origin) {
+                    return;
+                }
+            }
             view.show_save_as()
         } {
             eprintln!("engine: Save As is unavailable: {error}");

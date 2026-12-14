@@ -69,7 +69,6 @@ pub const fn windows_download_gate(
     source: DownloadSource,
 ) -> DownloadGate {
     match source {
-        DownloadSource::ExplicitCommand => DownloadGate::Open,
         _ if !sites_loaded => DownloadGate::Refuse,
         _ if matches!(remembered, Some(false)) => DownloadGate::Refuse,
         DownloadSource::PopupUninitiated => DownloadGate::Ask,
@@ -142,7 +141,11 @@ mod tests {
         );
         assert_eq!(
             windows_download_gate(Some(false), true, ExplicitCommand),
-            DownloadGate::Open
+            DownloadGate::Refuse
+        );
+        assert_eq!(
+            windows_download_gate(None, false, ExplicitCommand),
+            DownloadGate::Refuse
         );
         // A popup nobody initiated still asks about this one download,
         // on a new site and on an allowed one alike.

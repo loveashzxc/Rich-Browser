@@ -467,6 +467,14 @@ impl Downloads {
         // The origin graded here is the download's own source origin
         // (final URI, blob inner origin, or the document origin for data
         // URLs), never merely the tab's displayed URL.
+        // A resource menu has no prompt owner. Check the known top document
+        // without claiming it was the initiating frame.
+        if ask.is_none()
+            && current_origin(controller)
+                .is_some_and(|document| !self.permits_save(partition.profile(), &document))
+        {
+            return;
+        }
         let source_kind = super::site::windows_source(
             ask.is_none(),
             initial_open,
