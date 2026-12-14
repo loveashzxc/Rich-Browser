@@ -2639,7 +2639,12 @@
         {writeup}
         onwaitingpage={(card: string) => {
           panel = null;
-          void revealCard(pageEntries.get(card)?.part ?? card);
+          // A waiting page names its page card; a question names its part, as the board matched it.
+          const part =
+            pageEntries.get(card)?.part ??
+            items.find((item) => [item.part?.id, item.part?.key, item.part?.host].includes(card))
+              ?.id;
+          void revealCard(part ?? card);
         }}
         onfocusagent={(id) => void revealCard(id)}
         prepareDraft={async () => {
