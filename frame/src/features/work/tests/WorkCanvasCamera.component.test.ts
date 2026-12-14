@@ -85,21 +85,29 @@ test("going to a card keeps the person's zoom and moves only as far as it takes 
   await still();
   const before = view();
 
+  const chosen = () =>
+    [...screen.container.querySelectorAll(".svelte-flow__node.selected")].map((node) =>
+      node.getAttribute("data-id"),
+    );
   focusCard!("near");
   await still();
   expect(view()).toEqual(before);
   const focused = document.activeElement;
   expect(focused?.getAttribute("data-id")).toBe("near");
+  expect(chosen()).toEqual(["near"]);
 
   // A card that is gone takes neither the camera nor the keyboard elsewhere.
   focusCard!("gone");
   await still();
   expect(view()).toEqual(before);
   expect(document.activeElement).toBe(focused);
+  expect(chosen()).toEqual(["near"]);
 
   focusCard!("far");
   await still();
   expect(view().zoom).toBeCloseTo(0.4);
+  // The card gone to is the one selected; what was selected before is not.
+  expect(chosen()).toEqual(["far"]);
   expect(card("far").right).toBeLessThanOrEqual(host().right);
   expect(card("far").bottom).toBeLessThanOrEqual(host().bottom - 160);
   // The least move: the card ends by the edge it came from, not in the middle.
@@ -112,5 +120,32 @@ test("going to a card keeps the person's zoom and moves only as far as it takes 
   expect(card("tall").top).toBeGreaterThanOrEqual(host().top + 56);
   expect(card("tall").top).toBeLessThan(host().top + 56 + 100);
   document.documentElement.dataset.reduceMotion = "false";
+  await screen.unmount();
+});
+
+test("the card's way to its record takes a press of 24 pixels and adds no height", async () => {
+  await page.viewport(1200, 800);
+  const screen = await render(WorkCanvas, {
+    items: [{ ...request("first", "Plan my trip"), when: "14:02" }],
+    links: [],
+    authoritative: new Set<string>(),
+    initialView: { positions: { first: { x: 200, y: 200 } }, viewport: { x: 24, y: 24, zoom: 1 } },
+    oninspect: vi.fn(),
+  });
+  screen.container.style.width = "1200px";
+  screen.container.style.height = "800px";
+  await expect.element(screen.getByText("Plan my trip", { exact: true })).toBeVisible();
+  const button = screen.container.querySelector<HTMLElement>("button[data-show-record]")!;
+  const box = button.getBoundingClientRect();
+  expect(box.width).toBeGreaterThanOrEqual(24);
+  expect(box.height).toBeGreaterThanOrEqual(24);
+  expect(button.querySelector("svg")!.getBoundingClientRect().width).toBe(13);
+  expect(button.closest("p")!.getBoundingClientRect().height).toBe(16);
+  // The whole of it takes the press, corners included.
+  for (const [x, y] of [
+    [box.left + 1, box.top + 1],
+    [box.right - 1, box.bottom - 1],
+  ])
+    expect(button.contains(document.elementFromPoint(x!, y!))).toBe(true);
   await screen.unmount();
 });

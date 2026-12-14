@@ -614,13 +614,16 @@
     );
   }
   /**
-   * Puts the keyboard on a card, panning only as far as it takes to see it;
-   * the zoom is the person's. The node itself is the stop.
+   * Selects a card and puts the keyboard on it, panning only as far as it
+   * takes to see it; the zoom is the person's. The node itself is the stop.
    */
   async function focusCard(id: string) {
     const node = nodeFor(id);
     if (!node) return;
     homed = false;
+    nodes = nodes.map((each) =>
+      !!each.selected === (each.id === id) ? each : { ...each, selected: each.id === id },
+    );
     const position = absolutePosition(node, nodes);
     const next = revealMove(viewport, cameraRoom(), {
       left: position.x,

@@ -1093,6 +1093,7 @@
       return;
     }
     showCanvas();
+    inspected = null;
     await tick();
     canvasRef?.focusCard(id);
   }

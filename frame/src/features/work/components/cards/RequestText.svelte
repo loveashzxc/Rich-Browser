@@ -235,8 +235,15 @@
     color: var(--color-text);
   }
 
+  /* A 24 px press around the mark; the margins give the line its own height. */
   .show {
+    position: relative;
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 24px;
+    block-size: 24px;
+    margin: -4px -5.5px;
     padding: 0;
     border: 0;
     background: transparent;

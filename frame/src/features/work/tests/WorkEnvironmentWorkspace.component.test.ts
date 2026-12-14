@@ -1,5 +1,5 @@
 import "$styles/global.css";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import { WorkEnvironmentSession } from "$domain/work-environment";
@@ -529,6 +529,11 @@ test("prompt submission keeps work on canvas and clarification choices above the
   expect(screen.container.querySelector(".detail")).toBeNull();
   // The card carries the answer; its citations live in the lift, named by kind, never numbered.
   expect(screen.container.querySelector(".work-canvas .chip")).toBeNull();
+  // The bundled Chromium's browser process dies on a view transition of this
+  // page (installed Edge, the engine WebView2 ships, does not), so the lift
+  // opens by its path for engines without them. Everything it shows is the same.
+  Object.defineProperty(document, "startViewTransition", { configurable: true, value: undefined });
+  onTestFinished(() => void Reflect.deleteProperty(document, "startViewTransition"));
   // A reviewed plan's result opens in the lift, where it can be reviewed.
   await screen.getByText("Reviewed findings", { exact: true }).dblClick();
   // The lift names its sources in one collapsed rail, not chips under the text.
