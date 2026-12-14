@@ -306,8 +306,7 @@ fn load_windows_credential<P: AgentCredentialBinding>(
 /// Loads the native OpenAI key for the release-excluded probe.
 #[cfg(feature = "probe-harness")]
 pub fn load_probe_openai_credential() -> Result<AgentProviderCredential, AgentProviderVaultError> {
-    let loaded = load_development_openai_credential();
-    loaded
+    load_development_openai_credential()
 }
 
 /// One Keychain call at a time across the process: concurrent reads of the
