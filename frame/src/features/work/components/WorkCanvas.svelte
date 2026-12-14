@@ -42,7 +42,6 @@
     type CameraView,
   } from "../lib/camera-follow";
   import { duration, easing, reducedMotion } from "$shared/lib/motion";
-  import { IS_MAC } from "$shared/platform";
   import CanvasControls from "./CanvasControls.svelte";
   import SelectionBar from "./SelectionBar.svelte";
   import {
@@ -930,7 +929,7 @@
       panOnDrag={pointerTool === "hand"}
       selectionOnDrag={pointerTool === "select"}
       selectionKey="Shift"
-      multiSelectionKey={[IS_MAC ? "Meta" : "Control", "Shift"]}
+      multiSelectionKey={["Control", "Shift"]}
       panActivationKey=" "
       selectionMode={SelectionMode.Partial}
       onselectionstart={() => (marquee = true)}

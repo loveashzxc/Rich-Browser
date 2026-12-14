@@ -50,7 +50,7 @@ test("distinguishes the global launcher shortcut from the current page-address s
       }),
     )
     .toBeVisible();
-  await expect.element(screen.getByText("For a page’s address in Zephium.")).toBeVisible();
+  await expect.element(screen.getByText("For a page’s address in Rich Browser.")).toBeVisible();
   await expect
     .element(
       screen.getByLabelText(acceleratorKeys("CmdOrCtrl+L", IS_MAC).join(" "), { exact: true }),
@@ -75,7 +75,7 @@ test("does not advertise an unbound page shortcut", async () => {
   const screen = await render(Launcher);
   await expect.element(screen.getByText("Try it now, from any app.")).toBeVisible();
   await expect
-    .element(screen.getByText("For a page’s address in Zephium."))
+    .element(screen.getByText("For a page’s address in Rich Browser."))
     .not.toBeInTheDocument();
 });
 

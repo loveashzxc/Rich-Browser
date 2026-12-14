@@ -163,7 +163,7 @@ test("a Mac with Dictation off says so and opens Keyboard settings, not a retry"
   await screen.unmount();
 });
 
-test("a hosted take refused for its plan opens the account, not a retry", async () => {
+test("a hosted take refused for its plan opens model settings, not a retry", async () => {
   await page.viewport(1000, 600);
   const screen = await render(VoiceStage);
   await listening("zephium");
@@ -171,11 +171,9 @@ test("a hosted take refused for its plan opens the account, not a retry", async 
     "voiceChanged",
     change(7, { phase: "failed", engine: "zephium", fault: "plan_required" }),
   );
-  await expect
-    .element(page.getByRole("alert"))
-    .toHaveTextContent("Dictation needs a different Zephium plan.");
-  await page.getByRole("button", { name: "See plans" }).click();
-  expect(native.run).toHaveBeenCalledWith("settings.account");
+  await expect.element(page.getByRole("alert")).toHaveTextContent("Choose a different provider");
+  await page.getByRole("button", { name: "Settings" }).click();
+  expect(native.run).toHaveBeenCalledWith("settings.ai");
   await screen.unmount();
 });
 

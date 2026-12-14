@@ -19,24 +19,29 @@
   const NONE = "none";
   const status = $derived(settings.status);
   const locale = () => document.documentElement.lang || "en";
-  const engines = $derived(status?.engines ?? []);
+  const engines = $derived(status?.engines.filter((engine) => engine !== "zephium") ?? []);
+  const retired = $derived(status?.chosen === "zephium");
   const engineLabel = (engine: VoiceEngineV1) =>
     engine === "open_ai" || engine === "groq"
       ? m.voice_engine_key({ provider: engineName(engine) })
       : engineName(engine);
   const engineOptions = $derived(
     engines.length
-      ? engines.map((engine) => ({ value: engine, label: engineLabel(engine) }))
+      ? [
+          ...(retired ? [{ value: NONE, label: m.work_model_reselect(), disabled: true }] : []),
+          ...engines.map((engine) => ({ value: engine, label: engineLabel(engine) })),
+        ]
       : [{ value: NONE, label: m.voice_engine_none() }],
   );
   /** With nothing chosen, the first engine (this device's, where it has one) is the default. */
   const engineValue = $derived(
-    status?.chosen && engines.includes(status.chosen) ? status.chosen : (engines[0] ?? NONE),
+    retired ? NONE : (engines.find((engine) => engine === status?.chosen) ?? engines[0] ?? NONE),
   );
   const spoken = $derived(status?.language ?? status?.languages[0] ?? null);
   const spokenName = $derived(spoken ? languageName(spoken, locale()) : "");
   const engineNote = $derived.by(() => {
     if (!status || !engines.length) return m.voice_engine_setup();
+    if (retired) return m.work_model_reselect();
     const effective = status.effective;
     if (effective === "on_device") return m.voice_engine_private();
     const wantsDevice = engineValue === "on_device";

@@ -5,7 +5,6 @@
   import { preferences } from "$domain/preferences";
   import { runtime } from "$domain/runtime";
   import { systemUpdateTarget } from "$domain/updates";
-  import { IS_MAC } from "$shared/platform";
   import { keymap } from "$domain/keymap";
   import * as notices from "$session/notice.svelte";
   import SettingsGroup from "$shared/ui/SettingsGroup";
@@ -121,7 +120,7 @@
     <p class="meta">
       <span class="version">{about ? m.about_version({ version: about.version }) : ""}</span>
     </p>
-    <p class="platform">{platform} · {m.folio_engine()} {IS_MAC ? "WebKit" : "WebView2"}</p>
+    <p class="platform">{platform} · {m.folio_engine()} WebView2</p>
     <small>{m.folio_license()} · EasyList CC BY-SA 3.0 · uAssets GPL-3.0</small>
   </div>
 </header>
@@ -146,9 +145,7 @@
     <SettingsRow
       title={security === "browser_runtime"
         ? m.update_webview_title()
-        : IS_MAC
-          ? m.update_security_mac_title()
-          : m.update_security_system_title()}
+        : m.update_security_system_title()}
       description={security === "browser_runtime"
         ? m.update_webview_detail()
         : m.update_security_detail()}

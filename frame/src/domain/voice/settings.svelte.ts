@@ -11,7 +11,7 @@ export function engineName(engine: VoiceEngineV1): string {
     case "on_device":
       return m.voice_engine_device();
     case "zephium":
-      return m.voice_engine_zephium();
+      return m.voice_engine_none();
     case "open_ai":
       return m.voice_engine_openai();
     case "groq":

@@ -4,7 +4,6 @@
   import { keymap } from "$domain/keymap";
   import { uiCommands } from "$domain/ui-commands";
   import { acceleratorKeys } from "$shared/lib/accelerator";
-  import { IS_MAC } from "$shared/platform";
   import { ArrowUp02Icon, Mic01Icon } from "../../lib/icons";
   import * as m from "$shared/i18n/messages";
 
@@ -157,8 +156,8 @@
 
   const dictateHint = $derived.by(() => {
     const accelerator = keymap.all().find((entry) => entry.id === "work.dictate")?.accelerator;
-    const keys = accelerator ? acceleratorKeys(accelerator, IS_MAC) : [];
-    return keys.length ? `${m.voice_start()} (${keys.join(IS_MAC ? "" : "+")})` : m.voice_start();
+    const keys = accelerator ? acceleratorKeys(accelerator, false) : [];
+    return keys.length ? `${m.voice_start()} (${keys.join("+")})` : m.voice_start();
   });
   function keydown(event: KeyboardEvent) {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {

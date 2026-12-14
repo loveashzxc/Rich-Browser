@@ -505,7 +505,7 @@ test("every run that ended early says why in Rust's words, or calmly that it sto
   };
   const interrupted = await render(AgentLine, { session: left });
   await expect
-    .element(interrupted.getByText("Zephium closed during this run", { exact: true }))
+    .element(interrupted.getByText("Rich Browser closed during this run", { exact: true }))
     .toBeVisible();
   await interrupted.unmount();
   left.dispose();
@@ -643,60 +643,17 @@ test("a run that ended short says what is missing and offers the one thing that 
   session.dispose();
 });
 
-test("a run stopped by spent Zephium AI usage says so and offers the fix", async () => {
-  const session = new WorkSession("profile");
-  session.selected = "objective";
-  const failed = agentRun("failed");
-  failed.steps = [
-    ...failed.steps!,
-    {
-      id: "turn-2",
-      turn: 2,
-      kind: { kind: "turn" },
-      status: "failed",
-      note: "Zephium AI's included usage is spent",
-      model_fault: "hosted_usage",
-    },
-  ];
-  session.projection = { ...structuredClone(projection), executions: [failed] };
-  const screen = await render(AgentLine, { session });
-  await expect
-    .element(screen.getByText("You’ve used your included Zephium AI usage.", { exact: true }))
-    .toBeVisible();
-  await screen.getByRole("button", { name: "Upgrade or use a key" }).click();
-  expect(native.command).toHaveBeenCalledWith("settings.account");
-  await screen.unmount();
-  session.dispose();
-});
-
 test.each([
-  ["plan_required", "This model needs a different Zephium plan.", "See plans", "settings.account"],
-  [
-    "billing_review",
-    "Your Zephium account is under billing review.",
-    "Open account",
-    "settings.account",
-  ],
-  [
-    "daily_limit",
-    "You’ve reached your daily limit. It resets at",
-    "Change limit",
-    "settings.account",
-  ],
-  [
-    "free_usage_paused",
-    "Free Zephium AI usage is paused right now. Credits and your own key still work.",
-    "See plans",
-    "settings.account",
-  ],
-  [
-    "hosted_paused",
-    "Zephium AI is paused for now. Try again later, or use your own key.",
-    "Use your own key",
-    "settings.ai",
-  ],
+  ["hosted_usage", "Choose a different provider", "Models and keys…", "settings.ai"],
+  ["plan_required", "Choose a different provider", "Models and keys…", "settings.ai"],
+  ["billing_review", "Choose a different provider", "Models and keys…", "settings.ai"],
+  ["daily_limit", "Choose a different provider", "Models and keys…", "settings.ai"],
+  ["free_usage_paused", "Choose a different provider", "Models and keys…", "settings.ai"],
+  ["hosted_busy", "Choose a different provider", "Models and keys…", "settings.ai"],
+  ["hosted_paused", "Choose a different provider", "Models and keys…", "settings.ai"],
+  ["signed_out", "Choose a different provider", "Models and keys…", "settings.ai"],
 ] as const)(
-  "a hosted %s refusal says so and offers its one fix",
+  "a legacy %s refusal only offers provider settings",
   async (fault, line, label, command) => {
     const session = new WorkSession("profile");
     session.selected = "objective";
@@ -714,30 +671,6 @@ test.each([
     session.dispose();
   },
 );
-
-test("zephium still confirming earlier requests asks for a moment and offers a plain retry", async () => {
-  const session = new WorkSession("profile");
-  session.selected = "objective";
-  const failed = agentRun("failed");
-  failed.steps = [
-    ...failed.steps!,
-    { id: "turn-2", turn: 2, kind: { kind: "turn" }, status: "failed", model_fault: "hosted_busy" },
-  ];
-  session.projection = { ...structuredClone(projection), executions: [failed] };
-  const screen = await render(AgentLine, { session });
-  await expect
-    .element(
-      screen.getByText(
-        "Zephium AI is still confirming your earlier requests. Try again in a moment.",
-      ),
-    )
-    .toBeVisible();
-  await expect
-    .element(screen.getByRole("button", { name: "Try again", exact: true }))
-    .toBeVisible();
-  await screen.unmount();
-  session.dispose();
-});
 
 test("a refused request says so for a moment, then the finished run's own sentence returns", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

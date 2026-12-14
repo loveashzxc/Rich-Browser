@@ -5,7 +5,6 @@
   import type { WorkHumanReasonV1, WorkModelFaultV1 } from "$shared/ipc/bindings";
   import { currentActivity } from "$domain/work";
   import { agentLine, endingFault, endingNote, isLive } from "../lib/agent-steps";
-  import { dailyResetTime } from "../lib/daily-reset";
   import { cardCountdown } from "../lib/work-human";
   import type { WorkHumanSession } from "$domain/work-human";
   import RunAsks from "./asks/RunAsks.svelte";
@@ -303,14 +302,14 @@
   /** A model refusal the person can fix says so in their words, with the fix. */
   const fault = $derived(execution && !live ? endingFault(execution) : null);
   const faultLines: Partial<Record<WorkModelFaultV1, () => string>> = {
-    hosted_usage: m.work_fault_hosted_usage,
-    plan_required: m.work_fault_plan_required,
-    billing_review: m.work_fault_billing_review,
-    daily_limit: () => m.work_fault_daily_limit({ time: dailyResetTime() }),
-    free_usage_paused: m.work_fault_free_usage_paused,
-    hosted_busy: m.work_fault_hosted_busy,
-    hosted_paused: m.work_fault_hosted_paused,
-    signed_out: m.work_fault_signed_out,
+    hosted_usage: m.work_model_reselect,
+    plan_required: m.work_model_reselect,
+    billing_review: m.work_model_reselect,
+    daily_limit: m.work_model_reselect,
+    free_usage_paused: m.work_model_reselect,
+    hosted_busy: m.work_model_reselect,
+    hosted_paused: m.work_model_reselect,
+    signed_out: m.work_model_reselect,
     missing_key: m.work_fault_missing_key,
     key_refused: m.work_fault_key_refused,
     provider_credit: m.work_fault_provider_credit,
@@ -320,11 +319,11 @@
     switch (fault) {
       case "hosted_usage":
       case "plan_required":
-      case "free_usage_paused":
       case "billing_review":
       case "daily_limit":
+      case "free_usage_paused":
+      case "hosted_busy":
       case "hosted_paused":
-        return { label: m.work_fault_fix_key(), command: "settings.ai" };
       case "signed_out":
       case "missing_key":
       case "key_refused":

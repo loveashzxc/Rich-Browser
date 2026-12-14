@@ -90,7 +90,7 @@ test("with no engine on Windows the row says how to set one up", async () => {
   );
   const screen = await render(VoiceRowStage);
   await expect
-    .element(page.getByText("Sign in to Zephium AI or add an OpenAI or Groq key to dictate."))
+    .element(page.getByText("Add an OpenAI or Groq key to dictate."))
     .toBeVisible();
   await expect.element(page.getByRole("button", { name: "Dictation" })).toBeDisabled();
   await shoot("none");
