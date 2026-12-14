@@ -133,39 +133,36 @@ it.each([
     "runtime_update",
     "A newer WebView2 is installed. Rich Browser starts using it after a restart.",
   ],
-] as const)(
-  "About localizes the restart reason (%s)",
-  async (reason, message) => {
+] as const)("About localizes the restart reason (%s)", async (reason, message) => {
+  vi.resetModules();
+  vi.doMock("$domain/runtime", () => ({
+    runtime: {
+      status: () => ({
+        restart_required: true,
+        restart_reason: reason,
+        session_set_aside: false,
+        user_content_degraded_scope_count: 0,
+        security_advisories: [],
+      }),
+      pendingRelaunch: () => false,
+      relaunch: async () => false,
+    },
+  }));
+  vi.doMock("$domain/updates", () => ({
+    systemUpdateTarget: () => null,
+  }));
+  try {
+    const { render } = await import("svelte/server");
+    const { default: AboutPage } = await import("../components/sections/AboutPage.svelte");
+    const html = render(AboutPage).body;
+    expect(html).toContain("Restart needed");
+    expect(html).toContain(message);
+  } finally {
+    vi.doUnmock("$domain/runtime");
+    vi.doUnmock("$domain/updates");
     vi.resetModules();
-    vi.doMock("$domain/runtime", () => ({
-      runtime: {
-        status: () => ({
-          restart_required: true,
-          restart_reason: reason,
-          session_set_aside: false,
-          user_content_degraded_scope_count: 0,
-          security_advisories: [],
-        }),
-        pendingRelaunch: () => false,
-        relaunch: async () => false,
-      },
-    }));
-    vi.doMock("$domain/updates", () => ({
-      systemUpdateTarget: () => null,
-    }));
-    try {
-      const { render } = await import("svelte/server");
-      const { default: AboutPage } = await import("../components/sections/AboutPage.svelte");
-      const html = render(AboutPage).body;
-      expect(html).toContain("Restart needed");
-      expect(html).toContain(message);
-    } finally {
-      vi.doUnmock("$domain/runtime");
-      vi.doUnmock("$domain/updates");
-      vi.resetModules();
-    }
-  },
-);
+  }
+});
 
 // The retired updater's "updates.auto-check" setting was removed from the
 // catalog with the updater; there is no install-timing text left to check.
