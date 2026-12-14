@@ -52,6 +52,12 @@ pub(super) fn act_stream(value: &str) -> String {
             &arguments,
         )
 }
+fn numbered(stream: String, turn: usize) -> String {
+    stream
+        .replace("resp_1", &format!("resp_{turn}"))
+        .replace("fc_1", &format!("fc_{turn}"))
+        .replace("call_1", &format!("call_{turn}"))
+}
 fn prepare(
     browser: RetainedBrowser,
     responses: Vec<String>,
@@ -130,17 +136,41 @@ fn prepare_with_audit(
     (controller, handle, scope, server)
 }
 
+/// What the model does once a step refused before it ran is handed back.
+#[derive(Clone, Copy, Debug)]
+enum AfterRefusal {
+    ExtractUnverified,
+    UnapprovedValue,
+    SameActionUntilLimit,
+}
+
 #[test]
 fn synchronous_rejected_action_closes_exact_failed_receipt_without_retry() {
     let _serial = crate::WORK_RUNTIME_TEST_SERIAL
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    for lose_audit in [false, true] {
+    for (after, lose_audit) in [
+        (AfterRefusal::ExtractUnverified, false),
+        (AfterRefusal::ExtractUnverified, true),
+        (AfterRefusal::UnapprovedValue, false),
+        (AfterRefusal::SameActionUntilLimit, false),
+    ] {
         let (owner, native, resource, browser) = setup();
         native.form_actions.store(true, Ordering::Release);
         native.reject_action.store(true, Ordering::Release);
+        let mut responses = vec![act_stream("fixture value")];
+        match after {
+            AfterRefusal::ExtractUnverified => responses.push(numbered(response_stream(1), 2)),
+            AfterRefusal::UnapprovedValue => responses.push(numbered(act_stream("other value"), 2)),
+            // The fixture serves exactly this many turns, so one more model
+            // call or one fewer fails the assertions below.
+            AfterRefusal::SameActionUntilLimit => {
+                responses.extend((2..=7).map(|turn| numbered(act_stream("fixture value"), turn)))
+            }
+        }
+        let turns = responses.len();
         let (controller, mut result, scope, server) =
-            prepare_with_audit(browser, vec![act_stream("fixture value")], true, lose_audit);
+            prepare_with_audit(browser, responses, true, lose_audit);
         let (_, lifecycle) = start(controller, scope);
         let mut outcome = None;
         let mut events = Vec::new();
@@ -160,16 +190,22 @@ fn synchronous_rejected_action_closes_exact_failed_receipt_without_retry() {
             assert!(matches!(drained, AgentRuntimeScopedDrain::Unproven));
         } else {
             let Some(AgentWorkRetainedOutcome::ClosedUnsuccessfully(closed)) = outcome else {
-                panic!("proved non-admission must close as failed");
+                panic!("a refused step without a verified goal must close as failed: {after:?}");
             };
-            assert_eq!(
-                closed.failure(),
-                AgentWorkFailure::Browser(AgentBrowserProviderError::Action(
-                    AgentBrowserActionError::Failed(SemanticActionFailure::BackendRefused)
-                ))
+            let failure = closed.failure();
+            assert!(
+                match after {
+                    AfterRefusal::ExtractUnverified =>
+                        matches!(failure, AgentWorkFailure::TaskPhase { .. }),
+                    AfterRefusal::UnapprovedValue => failure == AgentWorkFailure::Contract,
+                    AfterRefusal::SameActionUntilLimit => {
+                        failure == AgentWorkFailure::Browser(AgentBrowserProviderError::TurnLimit)
+                    }
+                },
+                "{after:?}: {failure:?}"
             );
             let closure = closed.policy_settlement().closure();
-            assert_eq!(closure.model_calls(), 1);
+            assert_eq!(usize::try_from(closure.model_calls()).unwrap(), turns);
             assert_eq!(closure.effects(), 1);
             assert_eq!(closure.actions(), 1);
             assert!(matches!(
@@ -194,10 +230,10 @@ fn synchronous_rejected_action_closes_exact_failed_receipt_without_retry() {
         );
         assert!(!events.contains(&AgentWorkEventKind::Verified));
         assert_eq!(native.actions.load(Ordering::Acquire), 1);
-        assert_eq!(native.reads.load(Ordering::Acquire), 1);
+        assert_eq!(native.reads.load(Ordering::Acquire), 2, "{after:?}");
         assert!(!native.form_applied.load(Ordering::Acquire));
         native.join();
-        assert_eq!(server.join().unwrap(), 1);
+        assert_eq!(server.join().unwrap(), turns);
         let mut destroy = owner.destroy(&resource).unwrap();
         assert!(destroy.poll(now()).unwrap().is_some());
         owner.seal_resources().unwrap();
@@ -296,8 +332,14 @@ fn retained_action_requires_both_plan_authority_and_exact_trusted_goal() {
         let (owner, native, resource, browser) = setup();
         native.form_actions.store(true, Ordering::Release);
         native.reject_action.store(reject, Ordering::Release);
-        let (controller, mut result, scope, server) =
-            prepare(browser, vec![act_stream(value)], approved);
+        // A step the page refused goes back to the model with a fresh look;
+        // a proposal refused by policy or goal ends without one.
+        let mut responses = vec![act_stream(value)];
+        if reject {
+            responses.push(numbered(response_stream(1), 2));
+        }
+        let turns = responses.len();
+        let (controller, mut result, scope, server) = prepare(browser, responses, approved);
         let (_, lifecycle) = start(controller, scope);
         assert!(!matches!(
             finish(&mut result),
@@ -305,10 +347,10 @@ fn retained_action_requires_both_plan_authority_and_exact_trusted_goal() {
         ));
         assert_eq!(native.actions.load(Ordering::Acquire), dispatches);
         assert!(!native.form_applied.load(Ordering::Acquire));
-        assert_eq!(native.reads.load(Ordering::Acquire), 1);
+        assert_eq!(native.reads.load(Ordering::Acquire), turns);
         let _ = lifecycle.drain_until(Instant::now() + Duration::from_secs(2));
         native.join();
-        assert_eq!(server.join().unwrap(), 1);
+        assert_eq!(server.join().unwrap(), turns);
         let mut destroy = owner.destroy(&resource).unwrap();
         assert!(destroy.poll(now()).unwrap().is_some());
         owner.seal_resources().unwrap();

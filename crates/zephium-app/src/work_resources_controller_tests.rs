@@ -101,6 +101,8 @@ struct Native {
     before_publication: Mutex<Option<mpsc::Receiver<()>>>,
     final_document: Mutex<Option<ContextNavigationTarget>>,
     discovery: AtomicBool,
+    /// The discovery page shows a picture beside its short text.
+    page_picture: AtomicBool,
     /// Reads from this one on (counting the first as 1) show a bot check; 0 never.
     check_from_read: AtomicUsize,
     form_actions: AtomicBool,

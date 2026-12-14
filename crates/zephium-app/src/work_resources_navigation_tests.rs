@@ -28,6 +28,11 @@ pub(super) fn read_result(
         invocation.invocation().get(),
         invocation.snapshot_generation().get()
     );
+    let wire = if native.page_picture.load(Ordering::Acquire) {
+        wire.replacen("]}", r#",{"k":6,"r":"image","n":"Product photo"}]}"#, 1)
+    } else {
+        wire
+    };
     let wire = if expanded {
         if invocation.scope() == SemanticRuntimeScopeClass::SurroundingText {
             format!(
@@ -181,9 +186,10 @@ fn retained_observations_carry_only_the_frozen_discovery_url_capability() {
     let _serial = crate::WORK_RUNTIME_TEST_SERIAL
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    for production in [false, true] {
+    for (production, picture) in [(false, false), (false, true), (true, false), (true, true)] {
         let (owner, native, resource, browser) = setup();
         native.discovery.store(true, Ordering::Release);
+        native.page_picture.store(picture, Ordering::Release);
         let mut responses = vec![navigation_stream(1, FIRST), navigation_stream(2, SECOND)];
         responses.extend(final_streams());
         let (controller, mut result, scope, server, requests) = prepare_with_profile(
@@ -197,11 +203,14 @@ fn retained_observations_carry_only_the_frozen_discovery_url_capability() {
             finish(&mut result),
             AgentWorkRetainedOutcome::Accepted { .. }
         ));
-        // Only production discovery maps a sparse look beside one viewport
-        // image, where the platform can take one (c509850a).
+        // A sparse look is mapped beside one viewport image only for the
+        // person's chosen model with vision (884dc52c5). This fixture uses the
+        // fixed probe adapter, so no look takes one, with a picture or without.
+        // The picture rule itself (a94dc1688) is covered in semantic_read.
         assert_eq!(
             native.screenshots.load(Ordering::Acquire),
-            usize::from(production && cfg!(target_os = "windows"))
+            0,
+            "production={production} picture={picture}"
         );
         let budgets = native.observation_budgets.lock().unwrap();
         assert_eq!(budgets.len(), 3);
@@ -795,9 +804,10 @@ fn retained_region_initial_oscillation_preserves_progress_not_old_authority() {
     };
     assert_eq!(settlement.closure().model_calls(), 7);
     assert_eq!(settlement.closure().navigations(), 1);
-    // The second whole look is refused unrun: this page already holds one
-    // (be61ff2a, 1aea564b). The refusal still answers the model.
-    assert_eq!(native.reads.load(Ordering::Acquire), 5);
+    // Two looks in a row with nothing done between them withhold `snapshot`:
+    // a third or fourth call is refused unrun (66ad10970, 6385b38f4). The
+    // reads are the first look, two captures and the page after navigating.
+    assert_eq!(native.reads.load(Ordering::Acquire), 4);
     assert_eq!(native.acquisitions.load(Ordering::Acquire), 1);
     assert!(matches!(
         lifecycle.drain_until(Instant::now() + Duration::from_secs(2)),
@@ -809,19 +819,32 @@ fn retained_region_initial_oscillation_preserves_progress_not_old_authority() {
     assert!(!requests[0].contains("ZEPHIUM_HOST_INSPECTION_PROGRESS_V1"));
     for (index, request) in requests.iter().enumerate().take(5).skip(1) {
         assert!(request.contains("ZEPHIUM_HOST_INSPECTION_PROGRESS_V1"));
-        let completed = index.min(3);
+        let completed = index.min(2);
         assert!(request.contains(&format!(r#"\"completed_inspections\":{completed}"#)));
-        assert_eq!(request.contains("page_unchanged"), index >= 4);
+        assert_eq!(request.contains("snapshot_unavailable"), index >= 3);
         assert!(request.contains(r#"\"current_target\":\"@a1\""#));
         assert!(request.contains(r#"\"incomplete\":true"#));
         assert!(!request.contains("fc_1") && !request.contains("call_1"));
     }
     assert!(
-        requests[2].contains("document_marker_0") && !requests[2].contains("new_scoped_evidence")
+        requests[1].contains("new_scoped_evidence") && !requests[1].contains("document_marker_0")
     );
-    assert!(
-        requests[3].contains("new_scoped_evidence") && !requests[3].contains("document_marker_0")
-    );
+    // A refused look leaves the last real one as the current page.
+    for request in &requests[2..5] {
+        assert!(request.contains("document_marker_0") && !request.contains("new_scoped_evidence"));
+    }
+    let offers_snapshot = |request: &str| {
+        let body: serde_json::Value =
+            serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
+        body["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["name"] == "snapshot")
+    };
+    for (index, request) in requests.iter().enumerate().take(5) {
+        assert_eq!(offers_snapshot(request), index < 2, "request {index}");
+    }
     assert!(!requests[5].contains("ZEPHIUM_HOST_INSPECTION_PROGRESS_V1"));
     let mut destroy = owner.destroy(&resource).unwrap();
     assert!(destroy.poll(now()).unwrap().is_some());
