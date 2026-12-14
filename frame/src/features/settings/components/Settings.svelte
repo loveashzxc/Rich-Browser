@@ -200,7 +200,7 @@
   }
 
   .settings-page :global(.ui-settings-group) {
-    border-radius: var(--radius-card);
+    border-radius: var(--radius-settings-rows);
     background: var(--color-surface);
     box-shadow: inset 0 0 0 1px var(--color-border);
   }

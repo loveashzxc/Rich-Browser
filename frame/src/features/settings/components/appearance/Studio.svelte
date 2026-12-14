@@ -454,7 +454,7 @@
   .rows {
     background: var(--color-surface);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
+    border-radius: var(--radius-settings-rows);
     padding: 0 14px;
     margin-bottom: 24px;
   }
@@ -627,7 +627,7 @@
     height: clamp(146px, 26vh, 215px);
     /* stylelint-disable-next-line declaration-property-value-disallowed-list -- fixed preview backdrop, theme-independent by job. */
     background: linear-gradient(120deg, #c8c0c5, #ead6cc 48%, #c9b9af);
-    border-radius: var(--radius-card);
+    border-radius: var(--radius-settings-live);
     display: grid;
     place-items: end center;
     overflow: hidden;

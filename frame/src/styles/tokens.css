@@ -360,6 +360,8 @@
   --radius-aside: 18px; /* a floating tool panel hanging from the band */
   --radius-file: 12px; /* a download row */
   --radius-card: 18px; /* a group of rows */
+  --radius-settings-rows: 15px; /* a group of rows in Settings and Studio */
+  --radius-settings-live: 14px; /* Studio's live preview */
   --radius-panel: 22px; /* a floating sheet */
   --radius-capsule: 999px; /* only what is genuinely a pill, a disc or a hairline cap */
 
