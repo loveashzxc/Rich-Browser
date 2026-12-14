@@ -22,10 +22,10 @@ describe("session-only settings drafts", () => {
   });
   it("resets only the selected preview section", async () => {
     const preview = await import("../lib/preview.svelte");
-    preview.set("ntp.clock", false);
+    preview.set("ntp.dim", false);
     preview.set("languages.interface", "pl");
     preview.resetPrefixes(["ntp."]);
-    expect(preview.get("ntp.clock", true)).toBe(true);
+    expect(preview.get("ntp.dim", true)).toBe(true);
     expect(preview.get("languages.interface", "")).toBe("pl");
   });
 });

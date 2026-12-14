@@ -9,12 +9,15 @@ import { emitNativeEvent } from "$shared/testing/native-events";
 import { resourceTestServer } from "$shared/testing/resources/server";
 import type { MediaImportV1_Deserialize } from "$shared/ipc/bindings";
 import { loadNewTab } from "$features/newtab";
-import { loadSettings, handleNativeSection } from "$features/settings";
+import { loadSettings, handleNativeSection, SettingsNavigation } from "$features/settings";
 
 async function settingsScreen() {
   const { default: Settings } = await loadSettings();
   handleNativeSection("settings.section.newtab");
-  return render(Settings);
+  const screen = await render(Settings);
+  // Settings fills the box it is given; without one its rows cannot be pressed.
+  screen.container.style.cssText = "inline-size:1200px;block-size:700px";
+  return screen;
 }
 
 const native = vi.hoisted(() => ({
@@ -23,8 +26,6 @@ const native = vi.hoisted(() => ({
   profile: "00000000000000000000000901",
   import: vi.fn(),
   media: vi.fn(),
-  blocked: vi.fn(),
-  time: vi.fn(),
 }));
 
 // The new tab is drawn here as on macOS; NewTabMaterial covers Windows' caption band.
@@ -47,8 +48,6 @@ vi.mock("$shared/ipc/bindings", async () => {
       return { accepted: true, operation_id: null };
     },
     mediaImport: native.import,
-    blockerStats: native.blocked,
-    timeCall: native.time,
     resourceCall: (...args) => resourceTestServer(native.profile).call(...args),
   });
 });
@@ -93,10 +92,6 @@ beforeEach(async () => {
   native.profile = "00000000000000000000000901";
   native.import.mockReset().mockResolvedValue({ status: "ok", data: imported() });
   native.media.mockReset().mockReturnValue("/src/shared/sky/assets/sky-day.avif");
-  native.blocked
-    .mockReset()
-    .mockResolvedValue({ status: "ok", data: { today: 0, last7Days: 0, days: [] } });
-  native.time.mockReset().mockResolvedValue({ kind: "focus_days", days: [] });
   retryImage();
   await page.viewport(1280, 1000);
 });
@@ -120,38 +115,62 @@ async function chooseImage(screen: Awaited<ReturnType<typeof settingsScreen>>) {
   await page.getByRole("option", { name: "Your own image", exact: true }).click();
 }
 
-test("defaults do no image work, and every figure and wordmark updates live and resets", async () => {
+const settled = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+/** Rows the new tab no longer has, by the words their switches carried. */
+const GONE = [
+  "Wordmark",
+  "Ads & trackers blocked",
+  "Focused",
+  "Show greeting",
+  "Use my name in the greeting",
+  "Show the time",
+  "Clock format",
+  "Show what's due on Tasks",
+];
+
+test("New Tab's settings offer what the page draws and nothing else, in the page and in search", async () => {
+  await preferences.init();
+  const settings = await settingsScreen();
+  for (const name of ["Background", "Search position"])
+    await expect.element(settings.getByRole("button", { name, exact: true })).toBeVisible();
+  await expect.element(settings.getByRole("textbox", { name: "New tab URL" })).toBeVisible();
+  const words = () => settings.container.textContent ?? "";
+  for (const name of [...GONE, "Content", "Figures"]) expect(words()).not.toContain(name);
+  // The search field stands in the window's sidebar, beside the page.
+  const navigation = await render(SettingsNavigation);
+  const search = navigation.getByRole("searchbox", { name: "Search settings" });
+  /** The new tab's rows among the search's results. */
+  const found = () =>
+    [...settings.container.querySelectorAll(".settings-results button")]
+      .filter((row) => row.querySelector(".settings-result-section")?.textContent === "New Tab")
+      .map((row) => row.querySelector("strong")?.textContent);
+  // The search does find what stayed, so an empty answer means something.
+  await search.fill("Dim");
+  await expect.poll(found).toContain("Dim");
+  for (const name of GONE) {
+    await search.fill(name);
+    await settled();
+    expect(found(), name).toEqual([]);
+  }
+  await search.fill("");
+});
+
+test("defaults do no image work, and reset restores the page without touching the search engine", async () => {
+  native.settings = { "ui.newtab-search-position": "center", "ui.newtab-wordmark": "false" };
   await preferences.init();
   const ntp = await tab();
   const settings = await settingsScreen();
-  await expect.poll(() => ntp.container.querySelectorAll(".figure").length).toBe(3);
-  expect(ntp.container.querySelector(".mark")).not.toBeNull();
+  const newtab = () => ntp.container.querySelector<HTMLElement>(".newtab")!;
+  await expect.poll(() => newtab().dataset.upper).toBe("false");
   expect(native.media).not.toHaveBeenCalled();
   expect(ntp.container.querySelector("img")).toBeNull();
-  const settingsSwitch = (name: string) => settings.getByRole("switch", { name, exact: true });
-  await settingsSwitch("Wordmark").click();
-  await expect.poll(() => ntp.container.querySelector(".mark")).toBeNull();
-  for (const [index, label] of [
-    "Ads & trackers blocked",
-    "Focused",
-    "Show what's due on Tasks",
-  ].entries()) {
-    await settingsSwitch(label).click();
-    await expect.poll(() => ntp.container.querySelectorAll(".figure").length).toBe(2 - index);
-  }
-  await expect.poll(() => ntp.container.querySelector(".figures")).toBeNull();
-  await preferences.set("ui.newtab-greeting", "true");
-  await preferences.set("ui.newtab-name", "true");
-  await preferences.set("ui.newtab-clock-format", "24h");
-  await preferences.set("ui.newtab-clock", "false");
+  // A choice an older profile kept is read, and nothing on the page depends on it.
+  expect(preferences.value("ui.newtab-wordmark")).toBe("false");
+  expect(newtab().textContent).toContain("Rich Browser");
   await preferences.set("search.engine", "google");
   await settings.getByRole("button", { name: "Reset to default", exact: true }).click();
-  await expect.poll(() => ntp.container.querySelectorAll(".figure").length).toBe(3);
-  expect(ntp.container.querySelector(".mark")).not.toBeNull();
-  expect(preferences.value("ui.newtab-greeting")).toBe("false");
-  expect(preferences.value("ui.newtab-name")).toBe("false");
-  expect(preferences.value("ui.newtab-clock")).toBe("true");
-  expect(preferences.value("ui.newtab-clock-format")).toBe("system");
+  await expect.poll(() => newtab().dataset.upper).toBe("true");
+  expect(preferences.value("ui.newtab-wordmark")).toBe("true");
   expect(preferences.value("search.engine")).toBe("google");
 });
 
@@ -173,8 +192,6 @@ test("a custom background uses one sized local image, makes and loads no sky, an
   await preferences.init();
   const ntp = await tab();
   const settings = await settingsScreen();
-  // Settings fills the box it is given; without one its rows cannot be pressed.
-  settings.container.style.cssText = "inline-size:1200px;block-size:700px";
   await expect.poll(() => ntp.container.querySelector("img")?.naturalWidth ?? 0).toBeGreaterThan(0);
   expect(native.media).toHaveBeenCalledTimes(1);
   expect(native.media.mock.calls[0]).toEqual([native.profile, digest, 2400]);
@@ -201,117 +218,7 @@ test("a custom background uses one sized local image, makes and loads no sky, an
   expect(preferences.value("ui.newtab-dim")).toBe("false");
 });
 
-test.each(["light", "dark"])(
-  "custom-image figures follow the native material in %s",
-  async (theme) => {
-    native.settings = { "ui.newtab-background": "image", "ui.newtab-image": digest };
-    document.documentElement.dataset.theme = theme;
-    await preferences.init();
-    const ntp = await tab();
-    await expect
-      .poll(() => ntp.container.querySelector("img")?.naturalWidth ?? 0)
-      .toBeGreaterThan(0);
-    const figures = [...ntp.container.querySelectorAll<HTMLElement>(".figure")];
-    expect(figures).toHaveLength(3);
-    const paint = document.createElement("canvas").getContext("2d")!;
-    for (const material of [
-      null,
-      "none",
-      "vibrancy",
-      "liquid_glass",
-      "acrylic",
-      "mica",
-      "mica_alt",
-    ]) {
-      if (material === null) delete document.documentElement.dataset.material;
-      else document.documentElement.dataset.material = material;
-      const translucent = material !== null && material !== "none";
-      for (const figure of figures) {
-        const style = getComputedStyle(figure);
-        expect(style.backdropFilter, material ?? "bootstrap").toBe("none");
-        const alpha = () => {
-          paint.clearRect(0, 0, 1, 1);
-          paint.fillStyle = getComputedStyle(figure).backgroundColor;
-          paint.fillRect(0, 0, 1, 1);
-          return paint.getImageData(0, 0, 1, 1).data[3]!;
-        };
-        if (translucent) {
-          await expect.poll(alpha).toBeLessThan(255);
-          expect(alpha()).toBeGreaterThan(0);
-        } else await expect.poll(alpha).toBe(255);
-        expect(style.transitionProperty).not.toContain("backdrop-filter");
-      }
-    }
-    document.documentElement.dataset.material = "liquid_glass";
-    const button = ntp.container.querySelector<HTMLButtonElement>("button.figure")!;
-    // WebKit's Tab skips buttons by default, so focus it as the keyboard would.
-    button.focus({ focusVisible: true } as FocusOptions);
-    expect(document.activeElement).toBe(button);
-    expect(button.matches(":focus-visible")).toBe(true);
-    expect(getComputedStyle(button).outlineStyle).toBe("solid");
-    await page.elementLocator(ntp.container).screenshot({
-      path: `../../../../../target/newtab/custom-figures-${theme}.png`,
-    });
-    await preferences.set("ui.newtab-background", "sky");
-    await expect.poll(() => ntp.container.querySelector(".sky")).not.toBeNull();
-    for (const figure of figures) expect(getComputedStyle(figure).backdropFilter).toBe("none");
-  },
-);
-
-test.each(["light", "dark"])(
-  "custom-image figures stay readable on extreme wallpaper in %s",
-  async (theme) => {
-    native.settings = { "ui.newtab-background": "image", "ui.newtab-image": digest };
-    const wallpaper = theme === "dark" ? [255, 255, 255] : [0, 0, 0];
-    native.media.mockReturnValue(
-      `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="${theme === "dark" ? "white" : "black"}"/></svg>`)}`,
-    );
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.dataset.material = "liquid_glass";
-    await preferences.init();
-    const ntp = await tab();
-    await expect
-      .poll(() => ntp.container.querySelector("img")?.naturalWidth ?? 0)
-      .toBeGreaterThan(0);
-    const paint = document.createElement("canvas").getContext("2d")!;
-    const rgba = (color: string) => {
-      paint.clearRect(0, 0, 1, 1);
-      paint.fillStyle = color;
-      paint.fillRect(0, 0, 1, 1);
-      return [...paint.getImageData(0, 0, 1, 1).data];
-    };
-    const over = (front: number[], back: number[]) => {
-      const alpha = front[3]! / 255;
-      return front
-        .slice(0, 3)
-        .map((channel, index) => channel * alpha + back[index]! * (1 - alpha));
-    };
-    const luminance = (rgb: number[]) => {
-      const linear = rgb.map((channel) => {
-        const value = channel / 255;
-        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-      });
-      return linear[0]! * 0.2126 + linear[1]! * 0.7152 + linear[2]! * 0.0722;
-    };
-    const figures = [...ntp.container.querySelectorAll<HTMLElement>(".figure")];
-    expect(figures).toHaveLength(3);
-    for (const figure of figures) {
-      for (const text of figure.querySelectorAll<HTMLElement>(".name, .value, .foot")) {
-        await expect
-          .poll(() => {
-            const background = over(rgba(getComputedStyle(figure).backgroundColor), wallpaper);
-            const foreground = over(rgba(getComputedStyle(text).color), background);
-            const first = luminance(background);
-            const second = luminance(foreground);
-            return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-          })
-          .toBeGreaterThanOrEqual(4.5);
-      }
-    }
-  },
-);
-
-test("native image import commits only the admitted digest, and cancellation keeps the sky", async () => {
+test("native image import commits only the admitted digest, and cancellation keeps the background", async () => {
   await preferences.init();
   const settings = await settingsScreen();
   native.import.mockResolvedValueOnce({ status: "ok", data: { kind: "cancelled" } });
@@ -379,16 +286,19 @@ test("non-images and failed imports keep the choice, and switching profile durin
   expect(preferences.value("ui.newtab-image")).toBe("");
 });
 
-test("a missing or broken image silently restores the sky, including its material eligibility", async () => {
+test("a missing or broken image silently restores the page's own ground", async () => {
   native.settings = { "ui.newtab-background": "image", "ui.newtab-image": digest };
   native.media.mockReturnValue("/missing-newtab-image.png");
   await preferences.init();
   const ntp = await tab();
-  await expect.poll(() => ntp.container.querySelector(".sky")).not.toBeNull();
-  expect(newTabImage()).toBeNull();
+  await expect.poll(() => native.media.mock.calls.length).toBe(1);
+  await expect.poll(() => newTabImage()).toBeNull();
+  await expect.poll(() => ntp.container.querySelector(".newtab.wall")).toBeNull();
   expect(ntp.container.querySelector("[role=alert]")).toBeNull();
   expect(ntp.container.querySelector("img")).toBeNull();
-  await expect.poll(() => ntp.container.querySelector(".sky canvas")).not.toBeNull();
+  expect(ntp.container.querySelector(".veil")).toBeNull();
+  // The choice is kept: only this display of it failed.
+  expect(preferences.value("ui.newtab-background")).toBe("image");
 });
 
 test("settings follow the existing dark and light surfaces", async () => {
@@ -403,17 +313,4 @@ test("settings follow the existing dark and light surfaces", async () => {
       .elementLocator(settings.container)
       .screenshot({ path: `../../../../../target/newtab/customization-${theme}.png` });
   }
-});
-
-test("a later new tab shows its printed sky as it first appears", async () => {
-  await preferences.init();
-  const first = await tab();
-  await expect
-    .poll(() => first.container.querySelector<HTMLElement>(".newtab")!.dataset.ready)
-    .toBe("true");
-  first.unmount();
-
-  const next = await tab();
-  expect(next.container.querySelector<HTMLElement>(".newtab")!.dataset.ready).toBe("true");
-  await expect.poll(() => next.container.querySelector(".sky canvas")).not.toBeNull();
 });

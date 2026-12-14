@@ -13,9 +13,6 @@
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
 
-  let greeting = $derived(preferences.value("ui.newtab-greeting") === "true");
-  let clock = $derived(preferences.value("ui.newtab-clock") === "true");
-
   let importing = $state(false);
   let resetting = $state(false);
   let destinationReset = $state(0);
@@ -135,110 +132,6 @@
       />
     </SettingsRow>
   {/if}
-</SettingsGroup>
-
-<SettingsGroup title={m.settings_newtab_content()}>
-  <SettingsRow
-    settingId="ntp.wordmark"
-    title={m.ntp_wordmark()}
-    description={m.ntp_wordmark_help()}
-  >
-    <Switch
-      label={m.ntp_wordmark()}
-      labelHidden
-      checked={preferences.value("ui.newtab-wordmark") !== "false"}
-      disabled={busy}
-      onchange={(v) => set("ui.newtab-wordmark", String(v))}
-    />
-  </SettingsRow>
-  <SettingsRow
-    settingId="ntp.greeting"
-    title={m.pref_ntp_greeting()}
-    description={m.pref_ntp_greeting_help()}
-    ><Switch
-      label={m.pref_ntp_greeting()}
-      labelHidden
-      checked={greeting}
-      disabled={busy}
-      onchange={(v) => set("ui.newtab-greeting", String(v))}
-    /></SettingsRow
-  >
-  <SettingsRow
-    settingId="ntp.personalize"
-    title={m.pref_ntp_personalize()}
-    description={m.pref_ntp_personalize_help()}
-    ><Switch
-      label={m.pref_ntp_personalize()}
-      labelHidden
-      checked={preferences.value("ui.newtab-name") === "true"}
-      disabled={busy || !greeting}
-      onchange={(v) => set("ui.newtab-name", String(v))}
-    /></SettingsRow
-  >
-  <SettingsRow
-    settingId="ntp.clock"
-    title={m.pref_ntp_clock()}
-    description={m.pref_ntp_clock_help()}
-    ><Switch
-      label={m.pref_ntp_clock()}
-      labelHidden
-      checked={clock}
-      disabled={busy}
-      onchange={(v) => set("ui.newtab-clock", String(v))}
-    /></SettingsRow
-  >
-  <SettingsRow
-    settingId="ntp.clock-format"
-    title={m.pref_ntp_clock_format()}
-    description={m.pref_ntp_clock_format_help()}
-    ><Select
-      label={m.pref_ntp_clock_format()}
-      labelHidden
-      value={preferences.value("ui.newtab-clock-format")}
-      disabled={busy || !clock}
-      options={[
-        { value: "system", label: m.pref_ntp_clock_format_option_0() },
-        { value: "12h", label: m.pref_ntp_clock_format_option_1() },
-        { value: "24h", label: m.pref_ntp_clock_format_option_2() },
-      ]}
-      onchange={(v) => set("ui.newtab-clock-format", v)}
-    /></SettingsRow
-  >
-</SettingsGroup>
-
-<SettingsGroup title={m.ntp_figures()}>
-  <SettingsRow settingId="ntp.trackers" title={m.ntp_trackers_blocked()}>
-    <Switch
-      label={m.ntp_trackers_blocked()}
-      labelHidden
-      checked={preferences.value("ui.newtab-trackers") !== "false"}
-      disabled={busy}
-      onchange={(v) => set("ui.newtab-trackers", String(v))}
-    />
-  </SettingsRow>
-  {#if preferences.enabled("time")}
-    <SettingsRow settingId="ntp.focus" title={m.ntp_focused()}>
-      <Switch
-        label={m.ntp_focused()}
-        labelHidden
-        checked={preferences.value("ui.newtab-focus") !== "false"}
-        disabled={busy}
-        onchange={(v) => set("ui.newtab-focus", String(v))}
-      />
-    </SettingsRow>
-  {/if}
-  {#if preferences.enabled("tasks")}<SettingsRow
-      settingId="ntp.tasks"
-      title={m.pref_ntp_tasks()}
-      description={m.pref_ntp_tasks_help()}
-      ><Switch
-        label={m.pref_ntp_tasks()}
-        labelHidden
-        checked={preferences.value("ui.newtab-tasks") === "true"}
-        disabled={busy}
-        onchange={(v) => set("ui.newtab-tasks", String(v))}
-      /></SettingsRow
-    >{/if}
 </SettingsGroup>
 
 <SettingsGroup title={m.ntp_reset()}>

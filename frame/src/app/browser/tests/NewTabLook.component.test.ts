@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
@@ -6,7 +6,6 @@ import { emitNativeEvent } from "$shared/testing/native-events";
 import { resourceTestServer } from "$shared/testing/resources/server";
 import type { SearchResult, SearchShortcut } from "$shared/ipc/bindings";
 import { preferences } from "$domain/preferences";
-import { taskSession } from "$domain/resources";
 import { loadNewTab } from "$features/newtab";
 import { loadNewTabSearch } from "$features/search";
 import NewTabLook from "./NewTabLook.svelte";
@@ -65,57 +64,32 @@ vi.mock("$shared/ipc/bindings", async () => {
     newtabSearch: native.search,
     newtabRun: async () => ({ accepted: true, operation_id: null }),
     newtabCancel: async () => true,
-    timeCall: async () => ({
-      kind: "focus_days" as const,
-      days: [{ day: 0, seconds: 134 * 60, sessions: 3, completed: 2 }],
-    }),
-    blockerStats: async () => ({
-      status: "ok" as const,
-      data: { today: 1284, last7Days: 9120, days: [1100, 1250, 1400, 1310, 1380, 1396, 1284] },
-    }),
   });
 });
 vi.mock("$domain/tabs", () => ({
   tabs: { profile: () => ({ id: native.profile, name: "Alex Rivera", kind: "default" }) },
 }));
-const ontasks = vi.fn();
 
-// Resolve the public lazy modules with fixture preparation, so sky readiness
-// measures image decoding and rendering after cold dev-server transforms.
+// Resolve the public lazy modules with fixture preparation, so waiting for the
+// page does not measure cold dev-server transforms.
 await Promise.all([loadNewTab(), loadNewTabSearch()]);
 
-// Mid-afternoon on a Monday.
-const NOW = new Date(2026, 8, 28, 14, 32);
-const day = (offset: number) => {
-  const at = new Date(NOW);
-  at.setDate(at.getDate() + offset);
-  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
-};
-
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(NOW);
-});
 afterEach(() => {
   themed("zephium");
-  vi.useRealTimers();
   preferences.dispose();
   delete document.documentElement.dataset.theme;
   delete document.documentElement.dataset.material;
 });
 
-async function setup(settings: Record<string, string> = {}, due = 3) {
+async function setup(settings: Record<string, string> = {}) {
   native.profile = String(BigInt(native.profile) + 1n).padStart(26, "0");
   native.settings = settings;
   native.call.mockImplementation(resourceTestServer(native.profile).call);
   await preferences.init();
-  const tasks = taskSession(native.profile, "seed");
-  for (let index = 0; index < due; index++)
-    await tasks.create({ title: `Task ${index}`, dueDate: day(index === 0 ? -1 : 0) });
-  await tasks.create({ title: "Later", dueDate: day(3) });
   await page.viewport(1320, 860);
-  const screen = await render(NewTabLook, { ontasks });
+  const screen = await render(NewTabLook);
   screen.container.style.cssText = "inline-size:1200px;block-size:780px;padding:6px";
+  await expect.poll(() => screen.container.querySelector(".newtab .ui-search")).not.toBeNull();
   return screen;
 }
 
@@ -127,28 +101,23 @@ const settled = () =>
     document.getAnimations().map((animation) => animation.finished.catch(() => undefined)),
   );
 
-/** The sky this theme asks for is decoded and showing. */
-async function skied(screen: Screen) {
-  const scene = document.documentElement.dataset.theme === "light" ? "day" : "night";
-  await expect
-    .poll(
-      () => screen.container.querySelector(`.newtab[data-scene="${scene}"][data-ready="true"]`),
-      { timeout: 8000 },
-    )
-    .toBeTruthy();
-  await settled();
-}
-
 async function capture(screen: Screen, name: string) {
   await settled();
   for (const theme of ["dark", "light"]) {
     document.documentElement.dataset.theme = theme;
     screen.container.style.background = "var(--color-canvas)";
-    await skied(screen);
+    await settled();
     await page
       .elementLocator(screen.container)
       .screenshot({ path: `../../../../../target/newtab/${name}-${theme}.png` });
   }
+}
+
+/** The page's parts as they stand: the pane, the search field and the name. */
+function parts(screen: Screen) {
+  const box = (selector: string) =>
+    screen.container.querySelector(selector)!.getBoundingClientRect();
+  return { pane: box(".newtab"), field: box(".ui-search"), name: box(".identity") };
 }
 
 const result = (title: string, kind: SearchResult["kind"] = "tab"): SearchResult => ({
@@ -159,49 +128,44 @@ const result = (title: string, kind: SearchResult["kind"] = "tab"): SearchResult
   action: { type: "OpenUrl", url: `https://rust-lang.org/${encodeURIComponent(title)}` },
 });
 
-test("the field hangs from the top, and the name and the day stand in the sky", async () => {
-  const screen = await setup({ "ui.newtab-clock-format": "12h", "focus.goal": "240" });
-  await skied(screen);
-  await expect.element(screen.getByRole("img", { name: "Zephium" })).toBeVisible();
-  expect(screen.container.querySelector(".time")!.textContent).toBe("2:32 PM");
-  await expect.element(screen.getByText("Monday, September 28")).toBeVisible();
+test("the field hangs from the top, and the name stands alone in the page", async () => {
+  const screen = await setup();
+  await expect.element(screen.getByText("Rich Browser", { exact: true })).toBeVisible();
   await expect.element(screen.getByRole("combobox")).toHaveFocus();
-
-  const pane = screen.container.querySelector(".newtab")!.getBoundingClientRect();
-  const field = screen.container.querySelector(".ui-search")!.getBoundingClientRect();
+  const { pane, field, name } = parts(screen);
   expect(field.top - pane.top).toBeLessThan(12);
-  // The page is the sky less the notch the field hangs in.
-  const ground = screen.container.querySelector<HTMLElement>(".page")!;
-  expect(ground.style.clipPath).toMatch(/A ?18 18 0 0 0/u);
-  const print = screen.container.querySelector<HTMLCanvasElement>(".sky canvas")!;
-  expect(print.width).toBeGreaterThan(0);
-  expect(getComputedStyle(print).imageRendering).toBe("pixelated");
-
-  // The figures: what the blocker stopped today, focus time against the
-  // day's goal, and what is due, read from Tasks with the overdue one.
-  await expect.element(screen.getByText("1,284")).toBeVisible();
-  await expect.element(screen.getByText("2h 14m")).toBeVisible();
-  await expect.element(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "134");
-  const due = screen.getByRole("button", { name: /Due today 3 1 overdue/u });
-  await expect.element(due).toBeVisible();
-  expect(pane.bottom - due.element().getBoundingClientRect().bottom).toBe(24);
-  await due.click();
-  expect(ontasks).toHaveBeenCalledOnce();
+  expect(Math.abs(name.left + name.width / 2 - (pane.left + pane.width / 2))).toBeLessThan(1);
+  expect(name.top).toBeGreaterThan(field.bottom);
+  // The page is its own ground: no picture, no clock and no figures on it.
+  expect(screen.container.querySelector(".newtab")!.querySelector("img, canvas, time")).toBeNull();
   await expect.element(screen.getByRole("button", { name: "Customize New Tab" })).toBeVisible();
   await capture(screen, "rest");
 
-  // Over a material the pane is still the sky; only the window around it
-  // shows the desktop.
+  // Over a material the pane still paints its ground.
   document.documentElement.dataset.material = "liquid_glass";
   for (const theme of ["dark", "light"]) {
     document.documentElement.dataset.theme = theme;
     screen.container.style.background =
       "linear-gradient(115deg, #2b1c3a, #c2553f 38%, #e9a26b 52%, #2f6b5e 70%, #10222a)";
-    await skied(screen);
+    await settled();
+    expect(getComputedStyle(screen.container.querySelector(".newtab")!).backgroundColor).not.toBe(
+      "rgba(0, 0, 0, 0)",
+    );
     await page
       .elementLocator(screen.container)
       .screenshot({ path: `../../../../../target/newtab/rest-glass-${theme}.png` });
   }
+});
+
+test("the centred field stands in the middle with the name above it", async () => {
+  const screen = await setup({ "ui.newtab-search-position": "center" });
+  await settled();
+  const { pane, field, name } = parts(screen);
+  const middle = field.top + field.height / 2 - pane.top;
+  expect(middle / pane.height).toBeGreaterThan(0.4);
+  expect(middle / pane.height).toBeLessThan(0.55);
+  expect(name.bottom).toBeLessThan(field.top);
+  await capture(screen, "centred");
 });
 
 test("typing turns the page over to results dropping from the field", async () => {
@@ -227,8 +191,10 @@ test("the field's mark opens the engines and shortcuts", async () => {
   for (const theme of ["dark", "light"]) {
     document.documentElement.dataset.theme = theme;
     screen.container.style.background = "var(--color-canvas)";
-    await skied(screen);
-    await screen.getByRole("button", { name: "Search engine and shortcuts" }).click();
+    await settled();
+    await screen.getByRole("button", { name: "Search", exact: true }).click();
+    // One menu holds where to search and, under it, the engine.
+    await expect.element(page.getByRole("menuitemcheckbox", { name: "Google" })).toBeVisible();
     await expect.element(page.getByRole("menu")).toBeVisible();
     await settled();
     await page.screenshot({ path: `../../../../../target/newtab/engines-${theme}.png` });
@@ -237,30 +203,29 @@ test("the field's mark opens the engines and shortcuts", async () => {
 });
 
 test("a narrow pane keeps the field inside the page", async () => {
-  const screen = await setup({}, 0);
+  const screen = await setup();
   screen.container.style.inlineSize = "660px";
   await expect.element(screen.getByRole("combobox")).toBeVisible();
   const pane = screen.container.querySelector(".newtab")!.getBoundingClientRect();
-  const dock = screen.container.querySelector(".field")!.getBoundingClientRect();
+  const dock = screen.container.querySelector(".bar")!.getBoundingClientRect();
   expect(dock.left).toBeGreaterThan(pane.left);
   expect(dock.right).toBeLessThan(pane.right);
-  // Nothing due, and nothing late.
-  await expect
-    .element(screen.getByRole("button", { name: /Due today 0 Nothing overdue/u }))
-    .toBeVisible();
   await capture(screen, "narrow");
 });
 
 test.each(["zephium", "paper", "nord", "dracula", "catppuccin"])(
   "the new tab in both modes with %s",
   async (id) => {
-    const screen = await setup({ "ui.newtab-clock-format": "12h" });
-    await skied(screen);
+    const screen = await setup();
     themed(id);
     for (const theme of ["dark", "light"]) {
       document.documentElement.dataset.theme = theme;
       screen.container.style.background = "var(--color-canvas)";
-      await skied(screen);
+      await settled();
+      await expect.element(screen.getByText("Rich Browser", { exact: true })).toBeVisible();
+      const { pane, field } = parts(screen);
+      expect(field.left).toBeGreaterThan(pane.left);
+      expect(field.right).toBeLessThan(pane.right);
       await page
         .elementLocator(screen.container)
         .screenshot({ path: `../../../../../target/look/themes/${id}-${theme}-newtab-page.png` });
