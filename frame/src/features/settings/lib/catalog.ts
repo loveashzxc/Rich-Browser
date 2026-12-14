@@ -649,19 +649,6 @@ export const fields = {
     description: m.feature_time_on,
     initial: true,
   },
-  "about.updates": {
-    section: "about",
-    label: m.pref_about_updates,
-    description: m.pref_about_updates_help,
-    initial: "",
-  },
-  "updates.auto-check": {
-    section: "about",
-    label: m.pref_updates_auto,
-    description: (os?: string) =>
-      os?.startsWith("macOS") ? m.pref_updates_auto_help_mac() : m.pref_updates_auto_help(),
-    initial: true,
-  },
   "about.diagnostics": {
     section: "about",
     label: m.pref_about_diagnostics,

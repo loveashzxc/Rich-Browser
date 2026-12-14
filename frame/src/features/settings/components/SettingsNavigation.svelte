@@ -11,7 +11,6 @@
   import { IS_MAC } from "$shared/platform";
   import { fullscreen } from "$shared/lib/fullscreen.svelte";
 
-  // The account mirror stays out of the browser's startup graph.
   const first: string[] = [
     "appearance",
     "newtab",
@@ -22,7 +21,6 @@
     "language",
   ];
   const primary = $derived(first.flatMap((id) => shownSections().filter((item) => item.id === id)));
-  const identity = import("./SettingsIdentity.svelte");
 
   // The current page's plate travels to the next one, as a tab's does.
   let nav = $state<HTMLElement>();
@@ -85,7 +83,6 @@
             ><Icon icon={item.icon} size={16} /><span>{item.title()}</span></button
           >{/each}
       </div>{/each}
-    {#await identity then { default: SettingsIdentity }}<SettingsIdentity />{/await}
   </div>
 </nav>
 

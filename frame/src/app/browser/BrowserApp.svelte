@@ -2,11 +2,11 @@
   import { folio } from "$domain/appearance";
   import { installCloseService } from "$shared/lib/close";
   import "$styles/global.css";
+  import { updateNotices } from "$features/updates";
   import { onMount, untrack } from "svelte";
   import { WebExtensionAccessPrompt, WebExtensionReview } from "$features/webext";
   import { webext } from "$domain/webext";
   import { PagePermissionPrompt } from "$features/permissions";
-  import { updateNotices } from "$features/updates";
   import * as sidebar from "$session/sidebar-mode.svelte";
   import * as tabLayout from "$session/tab-layout.svelte";
   import { Dividers } from "$features/split";
@@ -20,7 +20,6 @@
   import { pagePermissions } from "$domain/permissions";
   import { runtime } from "$domain/runtime";
   import { mediaPlayer } from "$domain/media-player";
-  import { updates } from "$domain/updates";
   import { focus } from "$domain/time";
   import { tabs } from "$domain/tabs";
   import { theme } from "$domain/appearance";
@@ -175,11 +174,10 @@
     const browserPageReady = browserPage.init();
     const preferencesReady = preferences.init();
     const runtimeReady = runtime.init();
+    void updateNotices.init();
     // Native offers the player with the same bootstrap that supplies tabs.
     void mediaPlayer.init();
     void focus.init();
-    void updates.init();
-    void updateNotices.init();
     const extensionsReady = extensions.init();
     void webext.refresh();
     const stopAccess = webext.listenForAccess();
@@ -247,10 +245,9 @@
       preferences.dispose();
       operations.dispose();
       blocker.dispose();
+      updateNotices.dispose();
       runtime.dispose();
       mediaPlayer.dispose();
-      updates.dispose();
-      updateNotices.dispose();
       focus.dispose();
       extensions.dispose();
       pagePermissions.dispose();

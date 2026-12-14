@@ -66,23 +66,13 @@ export async function init(): Promise<void> {
   if (started) return;
   started = true;
   const at = ++generation;
-  const [about, storedSeen, storedSecurity, shipped] = await Promise.all([
+  const [about, storedSecurity] = await Promise.all([
     commands.aboutInfo().catch(() => null),
-    read(SEEN),
     read(SECURITY),
-    commands.updateHighlights().catch(() => null),
   ]);
   if (at !== generation || !about) return;
   version = about.version;
-  releaseHighlights = shipped;
   securityDismissed = storedSecurity;
-  // A first run has nothing to announce; it only marks where it started.
-  if (storedSeen === "") {
-    seen = about.version;
-    remember(SEEN, about.version);
-  } else {
-    seen = storedSeen;
-  }
 }
 
 export function dispose() {

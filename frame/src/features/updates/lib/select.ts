@@ -67,8 +67,6 @@ export function selectNotices(facts: NoticeFacts): Notices {
   const restart: UpdatePill | null = facts.restart
     ? { kind: "restart", reason: facts.restart, pending: facts.restarting }
     : null;
-  // A build that cannot update (development, unsupported) shows none of the rest.
-  if (facts.status.state === "unavailable") return { pill: restart, card: first };
   // A waiting update's relaunch restarts the runtime too, so it comes first.
   const pill = pillFor(facts.status, facts.relaunching) ?? restart;
   if (first) return { pill, card: first };
@@ -77,7 +75,7 @@ export function selectNotices(facts: NoticeFacts): Notices {
   const target = systemUpdateTarget(facts.advisories);
   if (target !== null && securityDismissed !== null && securityDue(securityDismissed, version))
     return { pill, card: { kind: "security", target } };
-  if (seen !== null && seen !== "" && seen !== version)
+  if (facts.status.state !== "unavailable" && seen !== null && seen !== "" && seen !== version)
     return { pill, card: { kind: "updated", version } };
   return { pill, card: null };
 }

@@ -46,7 +46,6 @@ const PAGES = [
   "features",
   "shortcuts",
   "about",
-  "account",
 ] as const satisfies readonly SettingsSection[];
 
 export function handleNativeSection(id: string) {

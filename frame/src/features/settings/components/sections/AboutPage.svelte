@@ -4,7 +4,7 @@
   import { commands, type AboutInfo } from "$shared/ipc/bindings";
   import { preferences } from "$domain/preferences";
   import { runtime } from "$domain/runtime";
-  import { releaseNotesUrl, systemUpdateTarget, updates } from "$domain/updates";
+  import { systemUpdateTarget } from "$domain/updates";
   import { IS_MAC } from "$shared/platform";
   import { keymap } from "$domain/keymap";
   import * as notices from "$session/notice.svelte";
@@ -12,10 +12,6 @@
   import SettingsRow from "$shared/ui/SettingsRow";
   import Button from "$shared/ui/Button";
 
-  import AboutLinks from "../about/AboutLinks.svelte";
-  import { WEBSITE } from "../../lib/links";
-  import { fields } from "../../lib/catalog";
-  import PreferenceSwitch from "../PreferenceSwitch.svelte";
 
   let about = $state<AboutInfo | null>(null);
   let confirming = $state(false);
@@ -28,7 +24,6 @@
 
   onMount(() => {
     let live = true;
-    void updates.refresh();
     void commands
       .aboutInfo()
       .then((info) => {
@@ -42,41 +37,10 @@
 
   let platform = $derived(about ? m.about_platform({ os: about.os, arch: about.arch }) : "");
 
-  let update = $derived(updates.status());
-  let updatable = $derived(update.state !== "unavailable");
-  let updateLine = $derived.by(() => {
-    switch (update.state) {
-      case "unavailable":
-        return m.update_status_unavailable();
-      case "idle":
-        return m.pref_about_updates_help();
-      case "checking":
-        return m.update_status_checking();
-      case "upToDate":
-        return m.update_status_current();
-      case "downloading":
-        return m.update_status_downloading();
-      case "ready":
-        if (update.retry_reason === "previousInstallIncomplete")
-          return m.update_retry_previous_install_incomplete();
-        if (update.retry_reason === "workNotSaved") return m.update_retry_work_not_saved();
-        if (update.retry_reason === "activityCheckFailed")
-          return m.update_retry_activity_check_failed();
-        return m.update_status_ready({ version: update.version });
-      case "manualInstall":
-        return m.update_status_manual({ version: update.version });
-      case "installing":
-        return m.update_installing();
-      case "failed":
-        return m.update_status_failed();
-    }
-  });
   let restart = $derived(
     runtime.status().restart_required ? (runtime.status().restart_reason ?? null) : null,
   );
-  let security = $derived(
-    updatable ? systemUpdateTarget(runtime.status().security_advisories) : null,
-  );
+  let security = $derived(systemUpdateTarget(runtime.status().security_advisories));
 
   const readReport = () => commands.diagnosticsReport().catch(() => null);
 
@@ -157,53 +121,12 @@
     <strong>Rich Browser</strong><span class="platform">{m.folio_publish()} · Rich</span>
     <p class="meta">
       <span class="version">{about ? m.about_version({ version: about.version }) : ""}</span>
-      {#if updatable && about}<Button
-          size="compact"
-          variant="ghost"
-          onclick={() =>
-            void commands.browserOpenUrl(releaseNotesUrl(about!.version), true).catch(() => {})}
-          >{m.update_release_notes()}</Button
-        >{/if}
     </p>
     <p class="platform">{platform} · {m.folio_engine()} {IS_MAC ? "WebKit" : "WebView2"}</p>
     <small>{m.folio_license()} · EasyList CC BY-SA 3.0 · uAssets GPL-3.0</small>
   </div>
-  <AboutLinks />
 </header>
 <SettingsGroup title={m.about_group_software()}>
-  <SettingsRow settingId="about.updates" title={m.pref_about_updates()} description={updateLine}>
-    {#if update.state === "ready" || update.state === "installing"}
-      <Button
-        size="compact"
-        variant="primary"
-        pending={update.state === "installing" || updates.pendingRelaunch()}
-        onclick={() => void updates.relaunch()}>{m.update_relaunch()}</Button
-      >
-    {:else if update.state === "manualInstall"}
-      <Button
-        size="compact"
-        onclick={() => {
-          if (update.state === "manualInstall")
-            void commands.browserOpenUrl(releaseNotesUrl(update.version), true).catch(() => {});
-        }}>{m.update_install_manual()}</Button
-      >
-    {:else if update.state === "failed"}
-      <div class="actions">
-        <Button size="compact" onclick={() => void updates.check()}>{m.update_check_now()}</Button>
-        <Button
-          size="compact"
-          onclick={() => void commands.browserOpenUrl(WEBSITE, true).catch(() => {})}
-          >{m.update_download_latest()}</Button
-        >
-      </div>
-    {:else if updatable}
-      <Button
-        size="compact"
-        pending={update.state === "checking" || update.state === "downloading"}
-        onclick={() => void updates.check()}>{m.update_check_now()}</Button
-      >
-    {/if}
-  </SettingsRow>
   {#if restart}
     <SettingsRow
       title={m.update_restart_title()}
@@ -220,11 +143,6 @@
       >
     </SettingsRow>
   {/if}
-  {#if updatable}<PreferenceSwitch
-      id="updates.auto-check"
-      preference="updates.auto-check"
-      description={fields["updates.auto-check"].description(about?.os)}
-    />{/if}
   {#if security}
     <SettingsRow
       title={security === "browser_runtime"
@@ -235,13 +153,7 @@
       description={security === "browser_runtime"
         ? m.update_webview_detail()
         : m.update_security_detail()}
-    >
-      {#if security === "operating_system" && IS_MAC}<Button
-          size="compact"
-          onclick={() => void commands.openSoftwareUpdate().catch(() => {})}
-          >{m.update_security_open()}</Button
-        >{/if}
-    </SettingsRow>
+    />
   {/if}
   <SettingsRow
     settingId="about.diagnostics"

@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack, type Snippet } from "svelte";
-  import { accountFoot, accountSession } from "$domain/account";
+  import { untrack, type Snippet } from "svelte";
   import { FilterHorizontalIcon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import { newTabImage, imageFailed } from "$session/newtab-background.svelte";
@@ -9,19 +8,15 @@
   import { folio } from "$domain/appearance";
   import { preferences } from "$domain/preferences";
   import { tintBrand } from "../lib/tint-brand";
-  import NewTabAccount from "./NewTabAccount.svelte";
 
   let {
     search,
     oncustomize,
-    onaccount,
   }: {
     /** The search portal, hung from the page's top edge or centred. */
     search: Snippet;
     /** Opens this page's settings (the tune at the page's foot). */
     oncustomize?: () => void;
-    /** Opens the account in Settings, or straight onto buying credits. */
-    onaccount?: (intent: "account" | "credits") => void;
     ontasks?: () => void;
     ontime?: () => void;
   } = $props();
@@ -29,8 +24,6 @@
   let width = $state(0);
   let height = $state(0);
   let incognito = $derived(tabs.profile()?.kind === "incognito");
-  const account = accountFoot({ private: () => incognito });
-  let showAccount = $derived(!!onaccount && account.available && account.signedIn);
 
   let picture = $derived(newTabImage());
   let background = $derived.by(() => {
@@ -66,10 +59,6 @@
     tintBrand({ light, upper, ...folio.current(preferences.value("ui.folio-colors")) }),
   );
 
-  onMount(() => {
-    void accountSession.retain();
-    return () => accountSession.release();
-  });
 </script>
 
 <!--
@@ -128,11 +117,6 @@
     ><span>Rich Browser</span>
   </div>
 
-  {#if showAccount && onaccount}
-    <div class="account">
-      <NewTabAccount {account} {onaccount} />
-    </div>
-  {/if}
 
   {#if oncustomize}
     <button type="button" class="tune" onclick={oncustomize}>
@@ -292,13 +276,6 @@
     line-height: 1.4;
     color: var(--newtab-caption);
     transition: color 0.18s ease;
-  }
-
-  .account {
-    position: absolute;
-    z-index: 3;
-    inset-block-start: 14px;
-    inset-inline-end: 16px;
   }
 
   .tune {
