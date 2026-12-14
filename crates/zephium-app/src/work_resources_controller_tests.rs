@@ -6,11 +6,19 @@ use std::time::{Duration, Instant};
 use zephium_agent_controller::*;
 use zephium_agent_runtime::*;
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(
+    target_os = "macos",
+    target_os = "linux",
+    all(windows, feature = "windows-namespace-validation")
+))]
 #[path = "work_resources_durable_tests.rs"]
 mod durable_tests;
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(
+    target_os = "macos",
+    target_os = "linux",
+    all(windows, feature = "windows-namespace-validation")
+))]
 #[path = "work_resources_application_tests.rs"]
 mod application_tests;
 
