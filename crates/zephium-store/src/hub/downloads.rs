@@ -449,6 +449,101 @@ mod tests {
         value.state = DownloadState::Completed;
         assert!(decode_record(&serde_json::to_string(&value).unwrap()).is_err());
     }
+    #[test]
+    fn warning_choice_updates_partially_and_stays_per_profile() {
+        let (mut hub, profile) = registered_hub();
+        let other = ProfileId::from(2);
+        hub.registry.insert(other);
+        let prefs = |hub: &mut Hub, owner: ProfileId| match hub
+            .download_call(owner, DownloadStoreCall::Preferences)
+        {
+            DownloadStoreReply::Preferences(value) => value,
+            reply => panic!("expected preferences, got {reply:?}"),
+        };
+        let set = |hub: &mut Hub, owner: ProfileId, change: DownloadPreferenceChange| match hub
+            .download_call(owner, DownloadStoreCall::SetPreferences(change))
+        {
+            DownloadStoreReply::Preferences(value) => value,
+            reply => panic!("expected saved preferences, got {reply:?}"),
+        };
+        // Defaults: warning on, ask off, no directory.
+        assert_eq!(prefs(&mut hub, profile), DownloadPreferences::default());
+        // Each field updates alone and the others survive, in any order.
+        let saved = set(
+            &mut hub,
+            profile,
+            DownloadPreferenceChange::AskDestination(true),
+        );
+        assert!(saved.ask_destination && saved.warn_dangerous_types);
+        let saved = set(
+            &mut hub,
+            profile,
+            DownloadPreferenceChange::WarnDangerousTypes(false),
+        );
+        assert!(saved.ask_destination && !saved.warn_dangerous_types);
+        assert!(saved.directory.is_none());
+        let saved = set(
+            &mut hub,
+            profile,
+            DownloadPreferenceChange::AskDestination(false),
+        );
+        assert!(!saved.ask_destination && !saved.warn_dangerous_types);
+        // The second profile is unaffected until it chooses for itself.
+        assert_eq!(prefs(&mut hub, other), DownloadPreferences::default());
+        let saved = set(
+            &mut hub,
+            other,
+            DownloadPreferenceChange::WarnDangerousTypes(false),
+        );
+        assert!(!saved.warn_dangerous_types);
+        set(
+            &mut hub,
+            profile,
+            DownloadPreferenceChange::WarnDangerousTypes(true),
+        );
+        assert!(prefs(&mut hub, profile).warn_dangerous_types);
+        assert!(!prefs(&mut hub, other).warn_dangerous_types);
+    }
+
+    #[test]
+    fn base_payload_stays_readable_without_the_warning_field() {
+        // Rollback story: the base payload a pre-field binary reads must
+        // not gain the new key, and a corrupt warning row degrades to
+        // warning rather than failing the whole preference read.
+        let mut value = DownloadPreferences::default();
+        value.warn_dangerous_types = false;
+        let payload = base_preferences_payload(&value);
+        assert!(!payload.contains("warn_dangerous_types"), "{payload}");
+        let parsed: DownloadPreferences = serde_json::from_str(&payload).unwrap();
+        assert!(parsed.warn_dangerous_types);
+
+        let (mut hub, profile) = registered_hub();
+        set_warn_row(&mut hub, profile, r#"{"warn_dangerous_types":"off"}"#);
+        match hub.download_call(profile, DownloadStoreCall::Preferences) {
+            DownloadStoreReply::Preferences(saved) => {
+                assert!(saved.warn_dangerous_types, "corrupt row warns")
+            }
+            reply => panic!("expected preferences, got {reply:?}"),
+        }
+        set_warn_row(&mut hub, profile, r#"{"something_else":true}"#);
+        match hub.download_call(profile, DownloadStoreCall::Preferences) {
+            DownloadStoreReply::Preferences(saved) => {
+                assert!(saved.warn_dangerous_types, "unreadable row warns")
+            }
+            reply => panic!("expected preferences, got {reply:?}"),
+        }
+    }
+
+    fn set_warn_row(hub: &mut Hub, profile: ProfileId, payload: &str) {
+        let conn = hub.profile_conn(profile).unwrap();
+        conn.execute(
+            "INSERT INTO download_warning_preferences(id,payload) VALUES(1,?1) \
+             ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
+            [payload],
+        )
+        .unwrap();
+    }
+
     fn registered_hub() -> (Hub, ProfileId) {
         let mut hub = Hub::in_memory().unwrap();
         let profile = ProfileId::from(1);

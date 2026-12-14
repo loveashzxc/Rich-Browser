@@ -1081,6 +1081,35 @@ mod tests {
         }
     }
     #[test]
+    fn preferences_default_to_warning_and_old_records_read_as_warning() {
+        assert!(DownloadPreferences::default().warn_dangerous_types);
+        assert!(!DownloadPreferences::default().ask_destination);
+        // A record written before the field existed keeps every stored
+        // choice and reads the missing warning choice as on.
+        let old =
+            r#"{"ask_destination":true,"directory":"C:\\Downloads","directory_identity":null}"#;
+        let parsed: DownloadPreferences = serde_json::from_str(old).unwrap();
+        assert!(parsed.ask_destination);
+        assert_eq!(parsed.directory.as_deref(), Some(r"C:\Downloads"));
+        assert!(parsed.directory_identity.is_none());
+        assert!(parsed.warn_dangerous_types);
+        // An explicit false survives a round trip, and unknown fields are
+        // still refused rather than silently dropped.
+        let off = DownloadPreferences {
+            warn_dangerous_types: false,
+            ..DownloadPreferences::default()
+        };
+        let text = serde_json::to_string(&off).unwrap();
+        assert_eq!(
+            serde_json::from_str::<DownloadPreferences>(&text).unwrap(),
+            off
+        );
+        assert!(serde_json::from_str::<DownloadPreferences>(
+            r#"{"ask_destination":false,"directory":null,"warn_dangerous_types":false,"extra":1}"#
+        )
+        .is_err());
+    }
+    #[test]
     fn the_extension_lists_hold_lowercase_names_once() {
         let mut seen = std::collections::HashSet::new();
         for extension in DANGEROUS_EXTENSIONS.iter().chain(WINDOWS_ONLY_EXTENSIONS) {

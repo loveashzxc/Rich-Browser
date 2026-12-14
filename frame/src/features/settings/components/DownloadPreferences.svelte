@@ -45,25 +45,29 @@
     title={m.pref_downloads_ask()}
     description={m.pref_downloads_ask_help()}
   >
-    <Switch
-      label={m.pref_downloads_ask()}
-      labelHidden
-      checked={session.preferences?.ask_destination ?? false}
-      disabled={session.busy || !session.preferences || !session.supported}
-      onchange={(enabled) => void session.perform({ kind: "set_ask_destination", enabled })}
-    />
+    {#key session.preferences}
+      <Switch
+        label={m.pref_downloads_ask()}
+        labelHidden
+        checked={session.preferences?.ask_destination ?? false}
+        disabled={session.busy || !session.preferences || !session.supported}
+        onchange={(enabled) => void session.perform({ kind: "set_ask_destination", enabled })}
+      />
+    {/key}
   </SettingsRow>
   <SettingsRow
     settingId="downloads.warn"
     title={m.pref_downloads_warn()}
     description={m.pref_downloads_warn_help()}
   >
-    <Switch
-      label={m.pref_downloads_warn()}
-      labelHidden
-      checked={session.preferences?.warn_dangerous_types ?? true}
-      disabled={session.busy || !session.preferences || !session.supported}
-      onchange={(enabled) => void session.perform({ kind: "set_warn_dangerous_types", enabled })}
-    />
+    {#key session.preferences}
+      <Switch
+        label={m.pref_downloads_warn()}
+        labelHidden
+        checked={session.preferences?.warn_dangerous_types ?? true}
+        disabled={session.busy || !session.preferences || !session.supported}
+        onchange={(enabled) => void session.perform({ kind: "set_warn_dangerous_types", enabled })}
+      />
+    {/key}
   </SettingsRow>
 </SettingsGroup>

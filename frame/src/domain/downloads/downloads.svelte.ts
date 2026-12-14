@@ -293,6 +293,22 @@ export class DownloadSession {
     void commands.downloadOpenAccessSettings().catch(() => undefined);
   }
 
+  /** Re-reads confirmed preferences after a refused write. */
+  private async reloadPreferences(generation: number) {
+    try {
+      const fresh = await commands.downloadCall(this.profile, { kind: "preferences" });
+      if (generation !== this.generation) return;
+      if (fresh.kind === "preferences") {
+        this.preferences = fresh.preferences;
+        this.siteDownloadsRequireConfirmation = fresh.site_downloads_require_confirmation;
+        this.supported = fresh.supported;
+      }
+    } catch {
+      // The confirmed state already held is the fallback; the original
+      // write error stays reported.
+    }
+  }
+
   async perform(call: DownloadCall): Promise<DownloadResponse | null> {
     if (this.busy) return null;
     const generation = this.generation;
@@ -304,6 +320,11 @@ export class DownloadSession {
       if (response.kind === "error") {
         if (response.error !== "cancelled") this.requestError = response.error;
         if (call.kind === "pause" || call.kind === "resume") await this.refresh();
+        if (call.kind === "set_ask_destination" || call.kind === "set_warn_dangerous_types") {
+          // A refused switch write must not linger as shown state: read
+          // the confirmed preferences back so controls settle on them.
+          await this.reloadPreferences(generation);
+        }
       } else if (response.kind === "deleted_unsaved") {
         this.deletedUnsaved = true;
         await this.reload();
@@ -329,7 +350,12 @@ export class DownloadSession {
       }
       return response;
     } catch {
-      if (generation === this.generation) this.requestError = "unavailable";
+      if (generation === this.generation) {
+        this.requestError = "unavailable";
+        if (call.kind === "set_ask_destination" || call.kind === "set_warn_dangerous_types") {
+          await this.reloadPreferences(generation);
+        }
+      }
       return null;
     } finally {
       if (generation === this.generation) this.busy = false;
