@@ -16,6 +16,7 @@
     disabled = false,
     busy = false,
     holding = false,
+    docked = false,
     model = null,
     tools,
     attach,
@@ -32,6 +33,7 @@
     busy?: boolean;
     /** Something the field opened is still in use, so it stays open. */
     holding?: boolean;
+    docked?: boolean;
     /** The model the runs here use, when a run has said. */
     model?: string | null;
     tools?: Snippet;
@@ -180,7 +182,7 @@
   onpointercancel={() => (pressing = false)}
 />
 
-<div class="work-bar" data-mode={mode} data-engaged={engaged} bind:this={ref}>
+<div class="work-bar" class:docked data-mode={mode} data-engaged={engaged} bind:this={ref}>
   {#if above}<div class="above">{@render above()}</div>{/if}
   <div
     class="surface"
@@ -605,5 +607,59 @@
     .line {
       stroke: ButtonText;
     }
+  }
+
+  /* The dialogue has its own surface. Keep model selection and tools out of
+     the writing line so even the narrow column can hold a long model name. */
+  .work-bar.docked {
+    inline-size: min(690px, calc(100% - 20px));
+    transition: none;
+  }
+
+  .docked .surface {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "field" "tools";
+    padding: 10px;
+    background: var(--color-raised);
+    border-radius: var(--radius-panel);
+    box-shadow:
+      inset 0 0 0 1px var(--color-border),
+      var(--shadow-sheet);
+    transition: none;
+  }
+
+  .docked .edge,
+  .docked .rule,
+  .docked[data-mode="focus"] .tools {
+    display: none;
+  }
+
+  .docked .field {
+    padding: 0;
+  }
+
+  .docked .tools-inner {
+    flex-wrap: wrap;
+  }
+
+  .docked[data-engaged="true"] .row:not([hidden]) {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .docked[data-engaged="true"] textarea {
+    order: -1;
+    flex: 1 0 100%;
+    max-block-size: min(22vh, 170px);
+  }
+
+  .docked .context {
+    flex-wrap: wrap;
+    max-inline-size: 100%;
+  }
+
+  .docked .trail {
+    margin-inline-start: auto;
+    max-inline-size: 100%;
   }
 </style>

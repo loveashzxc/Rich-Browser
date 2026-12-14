@@ -670,6 +670,24 @@
       interpolate: "linear",
     });
   }
+  // Keep the same world point at the centre when the dialogue changes the
+  // free canvas bounds. Do not fit, reset zoom or replace the active scene.
+  let previousRoom: { width: number; height: number } | undefined;
+  $effect(() => {
+    const width = canvasWidth;
+    const height = canvasHeight - fitBottomInset + fitTopInset;
+    if (!width || !canvasHeight) return;
+    const previous = previousRoom;
+    previousRoom = { width, height };
+    if (!previous || homed || !fitted || aim || previous.width === width) return;
+    untrack(() => {
+      viewport = {
+        ...viewport,
+        x: viewport.x + (width - previous.width) / 2,
+        y: viewport.y + (height - previous.height) / 2,
+      };
+    });
+  });
   let fitted = false;
   let requestsSeen = false;
   let stands: Record<string, string> = {};
@@ -858,6 +876,7 @@
   });
   /** V and H pick the tool, Escape clears the selection, while the canvas holds the keyboard. */
   function canvasKeys(event: KeyboardEvent) {
+    if (host?.closest("[inert]")) return;
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const active = document.activeElement;
     const inside = !!active && !!host?.contains(active);

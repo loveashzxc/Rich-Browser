@@ -788,7 +788,7 @@
     min-inline-size: 0;
     border-radius: var(--radius-panel);
     background: color-mix(in srgb, var(--color-float) var(--wash-raised), var(--color-canvas));
-    box-shadow: var(--shadow-menu);
+    box-shadow: var(--shadow-sheet);
   }
 
   /* Grows on the arrival curve, folds on the exit curve; the rows fade with it. */
@@ -1084,7 +1084,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    max-block-size: 220px;
+    max-block-size: min(30vh, 260px);
     margin: 0;
     padding: 6px;
     overflow: auto;

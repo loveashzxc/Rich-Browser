@@ -2,6 +2,7 @@ import "$styles/global.css";
 import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
+import WorkThread from "../components/WorkThread.svelte";
 import WorkCanvas from "../components/WorkCanvas.svelte";
 import { environmentItems } from "../lib/project-environment";
 import { environmentRequests } from "../lib/project-environment-thread";
@@ -71,4 +72,27 @@ test("three messages stand as three request cards, and one bad card never blanks
   for (const [index, card] of cards.slice(1).entries())
     expect(card.top).toBeGreaterThan(cards[index]!.bottom);
   await screen.unmount();
+});
+
+test("the conversation reveals older requests without changing the execution target", async () => {
+  const state = structuredClone(projection);
+  const first = state.executions[0]!;
+  state.executions = Array.from({ length: 28 }, (_, index) => {
+    const next = structuredClone(first);
+    next.id = "message-" + index;
+    next.spec.request = "Request " + index;
+    return next;
+  });
+  const scene = { ...snapshot, elements: snapshot.elements.slice(0, 1) };
+  const stages = environmentStages(scene, new Map([["objective", state]]));
+  expect(stages).toHaveLength(28);
+  const reveal = vi.fn();
+  const screen = await render(WorkThread, { stages, active: true, askedAt: new Map(), reveal });
+  expect(screen.container.querySelectorAll("article")).toHaveLength(24);
+  await screen.getByRole("button", { name: "Earlier messages" }).click();
+  expect(screen.container.querySelectorAll("article")).toHaveLength(28);
+  await screen.getByText("Request 0", { exact: true }).click();
+  expect(reveal).not.toHaveBeenCalled();
+  await screen.getByRole("button", { name: "Work canvas" }).first().click();
+  expect(reveal).toHaveBeenCalledWith(stages[0]!.card);
 });

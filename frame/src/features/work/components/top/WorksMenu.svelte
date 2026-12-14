@@ -237,7 +237,11 @@
 {/snippet}
 
 <Popover.Root {open} onOpenChange={(next) => void opened(next)}>
-  <Popover.Trigger class="works-trigger" aria-label={m.work_menu_label()}>
+  <Popover.Trigger
+    class="works-trigger"
+    title={heading || m.work_untitled()}
+    aria-label={m.work_menu_label()}
+  >
     {#if live}<span class="live" aria-hidden="true"></span>{/if}
     <span class="title" class:untitled={!heading}>{heading || m.work_untitled()}</span>
     <Icon icon={ArrowDown01Icon} size={13} strokeWidth={2} />
@@ -332,7 +336,7 @@
     overflow: hidden;
     color: var(--color-muted);
     transition: color var(--motion-fast) var(--ease-out);
-    font-size: 14px;
+    font-size: var(--text-body);
     font-weight: 600;
     letter-spacing: -0.006em;
     text-overflow: ellipsis;

@@ -811,7 +811,7 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    max-inline-size: 300px;
+    max-inline-size: min(300px, calc(100% - 38px));
     block-size: 32px;
     margin-block: 1px;
     padding-inline: 12px 14px;
@@ -873,7 +873,7 @@
   :global(.ui-menu.model-menu) {
     display: flex;
     flex-direction: row;
-    inline-size: 380px;
+    inline-size: min(380px, calc(100vw - 24px), var(--bits-floating-available-width, 380px));
     block-size: min(var(--sheet, 400px), var(--bits-floating-available-height, 520px));
     max-block-size: none;
     padding: 0;

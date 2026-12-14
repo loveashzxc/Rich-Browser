@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack, onMount, setContext } from "svelte";
+  import { tick, untrack, onMount, setContext } from "svelte";
   import { provideLeadLook } from "$shared/ui/presence/shapes";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import { WorkEnvironmentContext, type WorkEnvironmentSession } from "$domain/work-environment";
@@ -30,6 +30,8 @@
   import Button from "$shared/ui/Button";
   import LazyView from "$shared/ui/LazyView";
   import {
+    Message01Icon,
+    LayoutGridIcon,
     ComputerTerminal01Icon,
     File01Icon,
     FolderAddIcon,
@@ -42,6 +44,8 @@
     HandIcon,
     CheckListIcon,
   } from "../lib/icons";
+  import WorkThread from "./WorkThread.svelte";
+  import Icon from "$shared/ui/Icon";
   import WorkBar from "./bar/WorkBar.svelte";
   import { composerEdge, composerHole } from "../lib/composer-hole";
   import { centreSize, picksSheet } from "./objects/centre";
@@ -315,6 +319,7 @@
    * person opens its takeover; any other opens as itself.
    */
   function openStep(step: string) {
+    showCanvas();
     for (const [id, entry] of pageEntries)
       if (id.endsWith(`:${step}`)) {
         if (
@@ -829,7 +834,7 @@
   $effect(() => {
     const card = cardHost;
     const sheet = composerSurface;
-    if (!card || !sheet) return;
+    if (!card || !sheet || reading) return;
     const root = document.documentElement;
     // The hole follows the bar on every frame of its width change. On a card that paints with the
     // canvas, each new clip repaints the whole card, which at a large window is the animation's
@@ -1067,6 +1072,31 @@
         })
       : [],
   );
+  // Width belongs to the free workspace, after the browser rail and tabs.
+  let room = $state(0);
+  let collapsed = $state(false);
+  let narrowCanvas = $state(false);
+  const narrow = $derived(room <= 850);
+  const conversation = $derived(!!aiEnabled && stages.length > 0);
+  const reading = $derived(conversation && !(narrow ? narrowCanvas : collapsed));
+  const split = $derived(reading && !narrow);
+  const covered = $derived(reading && narrow && !pane && !takeover && !lifted);
+
+  function showCanvas() {
+    if (narrow) narrowCanvas = true;
+  }
+
+  async function revealCard(id: string) {
+    showCanvas();
+    await tick();
+    canvasRef?.focusCard(id);
+  }
+
+  function switchView(dialog: boolean) {
+    if (narrow) narrowCanvas = !dialog;
+    else collapsed = !dialog;
+  }
+
   const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
   /** When each band's request was asked: its first run carries the time in its id. */
   const askedAt = $derived(
@@ -2152,6 +2182,7 @@
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target?.closest("input, textarea, select, [contenteditable], [role='dialog']")) return;
     if (!snapshot || pane || lifted || takeover) return;
+    if (covered && ["v", "h"].includes(event.key.toLowerCase())) return;
     const key = event.key.toLowerCase();
     if (key === "v" || key === "h") setPointerTool(key === "v" ? "select" : "hand");
     else if (key === "n" && preferences.enabled("notes")) {
@@ -2588,9 +2619,9 @@
         {writeup}
         onwaitingpage={(card: string) => {
           panel = null;
-          canvasRef?.focusCard(pageEntries.get(card)?.part ?? card);
+          void revealCard(pageEntries.get(card)?.part ?? card);
         }}
-        onfocusagent={(id) => canvasRef?.center(id)}
+        onfocusagent={(id) => void revealCard(id)}
         prepareDraft={async () => {
           const submitted = await session.prepareComposer();
           return submitted
@@ -2612,8 +2643,33 @@
   {/if}
 {/snippet}
 <svelte:window onbeforeunload={abandonTakeover} onkeydown={toolKeys} />
-<div class="environment">
-  <div class="canvas-card" bind:this={cardHost}>
+<div
+  class="environment"
+  bind:clientWidth={room}
+  class:conversation
+  class:reading
+  class:split
+  class:narrow={conversation && narrow}
+  class:mid={room <= 1080}
+  class:tight={room <= 720 || (room > 850 && room <= 1280)}
+>
+  {#if conversation && snapshot}
+    <div
+      class="thread"
+      hidden={!reading || (narrow && !covered)}
+      style:padding-block-end="{dockHeight + 14}px"
+    >
+      {#key snapshot.id}
+        <WorkThread
+          active={reading && (!narrow || covered)}
+          {stages}
+          {askedAt}
+          reveal={(id) => void revealCard(id)}
+        />
+      {/key}
+    </div>
+  {/if}
+  <div class="canvas-card" class:covered inert={covered} bind:this={cardHost}>
     {#if snapshot}{#key snapshot.id}
         <LazyView
           loader={loadCanvas}
@@ -2640,8 +2696,8 @@
               placeDrop={dropPlace}
               onprobe={(origin: string) =>
                 void commands.faviconProbe(session.profile, [origin]).catch(() => false)}
-              fitBottomInset={composerHeight}
-              fitTopInset={56}
+              fitBottomInset={reading ? 0 : composerHeight}
+              fitTopInset={conversation ? 0 : 56}
               {home}
               still={!!lifted || !!pane || !!takeover}
               oninspect={(id: string) => (inspected = id)}
@@ -2746,35 +2802,57 @@
          top and bottom, and costs nothing while nothing moves. -->
     <div class="edge-scrim top" aria-hidden="true"></div>
     <div class="edge-scrim bottom" style:--dock="{dockHeight}px" aria-hidden="true"></div>
-    <div class="canvas-top">
-      <WorksMenu {session} untitled={m.work_env_default_title()} live={!!runStatus} />
-      <span class="canvas-top-gap"></span>
-      <div class="island" class:gone={!(runningObjective && objectiveSession)}>
-        {#if runningObjective && objectiveSession}{@render agentLine()}{/if}
+  </div>
+  <div class="canvas-top">
+    <WorksMenu {session} untitled={m.work_env_default_title()} live={!!runStatus} />
+    <span class="canvas-top-gap"></span>
+    {#if conversation}
+      <div class="views" role="group" aria-label={m.work_env_toolbar()}>
+        <button
+          type="button"
+          aria-pressed={reading}
+          aria-label={m.rich_work_dialog()}
+          title={m.rich_work_dialog()}
+          onclick={() => switchView(true)}
+        >
+          <Icon icon={Message01Icon} size={16} /><span>{m.rich_work_dialog()}</span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={!reading}
+          aria-label={m.rich_work_map()}
+          title={m.rich_work_map()}
+          onclick={() => switchView(false)}
+        >
+          <Icon icon={LayoutGridIcon} size={16} /><span>{m.rich_work_map()}</span>
+        </button>
       </div>
-      {#if putClear && !troubled}<div class="status" role="status">
-          <span>{m.work_env_put_clear()}</span>
-        </div>{/if}
-      {#if troubled}<div class="status" role="status">
-          <span
-            >{session.failure
-              ? m.work_request_failed()
-              : placing.folderRefused
-                ? m.work_env_folder_refused()
-                : m.work_env_view_unsaved()}</span
-          >{#if session.delivery === "unknown"}<Button
-              size="compact"
-              onclick={() => void session.retry()}>{m.work_reconcile()}</Button
-            >{:else if session.delivery === "conflict" && session.viewDraft}<Button
-              size="compact"
-              onclick={() => void session.discardView()}>{m.work_env_discard_view()}</Button
-            >{:else if session.failure}<Button size="compact" onclick={() => void session.refresh()}
-              >{m.work_env_reload()}</Button
-            >{/if}
-        </div>{/if}
-      <!-- The zoom level reads in the top-right corner, a quiet counterpart to the work's name. -->
-      <div class="zoom-slot" data-work-zoom-slot></div>
+    {/if}
+    <div class="island" class:gone={!(runningObjective && objectiveSession)}>
+      {#if runningObjective && objectiveSession}{@render agentLine()}{/if}
     </div>
+    {#if putClear && !troubled}<div class="status" role="status">
+        <span>{m.work_env_put_clear()}</span>
+      </div>{/if}
+    {#if troubled}<div class="status" role="status">
+        <span
+          >{session.failure
+            ? m.work_request_failed()
+            : placing.folderRefused
+              ? m.work_env_folder_refused()
+              : m.work_env_view_unsaved()}</span
+        >{#if session.delivery === "unknown"}<Button
+            size="compact"
+            onclick={() => void session.retry()}>{m.work_reconcile()}</Button
+          >{:else if session.delivery === "conflict" && session.viewDraft}<Button
+            size="compact"
+            onclick={() => void session.discardView()}>{m.work_env_discard_view()}</Button
+          >{:else if session.failure}<Button size="compact" onclick={() => void session.refresh()}
+            >{m.work_env_reload()}</Button
+          >{/if}
+      </div>{/if}
+    <!-- The zoom level reads in the top-right corner, a quiet counterpart to the work's name. -->
+    <div class="zoom-slot" hidden={covered} data-work-zoom-slot></div>
   </div>
   {#if lifted && cardBounds}
     <Lift
@@ -3101,6 +3179,7 @@
       </div>
     {/if}
     {#if aiEnabled}<WorkBar
+        docked={reading}
         bind:ref={composerElement}
         bind:surface={composerSurface}
         bind:value={session.composer}
@@ -3129,6 +3208,8 @@
 
 <style>
   .environment {
+    --dialog-width: clamp(360px, 31%, 510px);
+    --work-top: 56px;
     position: relative;
     inline-size: 100%;
     block-size: 100%;
@@ -3244,6 +3325,10 @@
     }
   }
 
+  .zoom-slot[hidden] {
+    display: none;
+  }
+
   .zoom-slot {
     display: flex;
     flex: none;
@@ -3321,5 +3406,144 @@
   .lift-plain p {
     margin: 0;
     color: var(--color-muted);
+  }
+
+  .environment.mid {
+    --dialog-width: 340px;
+  }
+
+  .environment.narrow {
+    --work-top: 100px;
+  }
+
+  .environment.conversation .canvas-card {
+    inset-block-start: var(--work-top);
+  }
+
+  .environment.split .canvas-card {
+    inset-inline-start: calc(var(--dialog-width) + 10px);
+  }
+
+  .canvas-card.covered {
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .conversation .canvas-top {
+    inset: 5px 10px auto;
+    block-size: 40px;
+    gap: 6px;
+  }
+
+  .conversation :global(.works-trigger) {
+    max-inline-size: min(22%, 284px);
+  }
+
+  .conversation .status {
+    position: absolute;
+    inset-block-start: calc(var(--work-top) - 2px);
+    inset-inline-end: 4px;
+    max-inline-size: calc(100% - 8px);
+    background: var(--color-raised);
+    padding: 6px 10px;
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-sheet);
+  }
+
+  .conversation .island {
+    inset-block-start: 4px;
+    max-inline-size: min(500px, 43%);
+    z-index: 2;
+  }
+
+  .narrow .island {
+    inset-block-start: 44px;
+    max-inline-size: 100%;
+    min-inline-size: min(240px, 100%);
+  }
+
+  .narrow :global(.works-trigger) {
+    max-inline-size: 32%;
+  }
+
+  .views {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--radius-control);
+    background: var(--color-fill);
+    pointer-events: auto;
+  }
+
+  .views button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 9px;
+    border-radius: var(--radius-control);
+    color: var(--color-muted);
+    font-size: var(--text-label);
+  }
+
+  .views button:hover {
+    background: var(--color-fill-hover);
+  }
+
+  .views button[aria-pressed="true"] {
+    background: var(--color-raised);
+    color: var(--color-text);
+    box-shadow: var(--shadow-sheet);
+  }
+
+  .views button:focus-visible {
+    outline: 2px solid var(--color-ring);
+  }
+
+  .thread {
+    position: absolute;
+    inset: var(--work-top) auto 8px 0;
+    inline-size: var(--dialog-width);
+    border-radius: var(--content-radius);
+    background: var(--color-surface);
+    overflow: hidden;
+  }
+
+  .narrow .thread {
+    inline-size: 100%;
+  }
+
+  .reading .bar-dock {
+    inset-block-end: 14px;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .split .bar-dock {
+    inset-inline-end: auto;
+    inline-size: var(--dialog-width);
+  }
+
+  .bar-dock [role="alert"] {
+    pointer-events: auto;
+    padding: 8px;
+    background: var(--color-raised);
+    border-radius: var(--radius-control);
+  }
+
+  .conversation .edge-scrim.top,
+  .split .edge-scrim.bottom {
+    display: none;
+  }
+
+  .environment.tight .views span {
+    display: none;
+  }
+
+  @media (forced-colors: active) {
+    .views button[aria-pressed="true"] {
+      outline: 1px solid Highlight;
+    }
   }
 </style>

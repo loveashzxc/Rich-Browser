@@ -193,8 +193,9 @@
     inset: 0 0 var(--inset) 0;
     display: grid;
     place-items: center;
-    padding: 64px 24px 16px;
-    overflow: hidden;
+    padding: 56px 18px 12px;
+    overflow: auto;
+    align-items: safe center;
     pointer-events: none;
   }
 
@@ -202,8 +203,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 20px;
-    inline-size: min(100%, 900px);
+    gap: clamp(10px, 2vh, 18px);
+    inline-size: min(100%, 840px);
     pointer-events: auto;
     animation: arrive var(--motion-page) var(--ease-out) both;
   }
@@ -217,7 +218,7 @@
   h2 {
     margin: 0;
     color: var(--color-text);
-    font-size: var(--text-title);
+    font-size: 1.35em;
     font-weight: 600;
     letter-spacing: -0.01em;
     line-height: 1.2;
