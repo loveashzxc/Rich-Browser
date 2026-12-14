@@ -631,6 +631,7 @@ fn scrub_profile_database(path: &Path) -> rusqlite::Result<()> {
          DELETE FROM userscript_catalog;
          DELETE FROM download_cleanup;
          DELETE FROM download_preferences;
+         DELETE FROM download_warning_preferences;
          DELETE FROM downloads;
          DELETE FROM blocker_statistics;
          DELETE FROM time_spent;
@@ -911,6 +912,7 @@ mod tests {
             "download_cleanup",
             "download_preferences",
             "download_sites",
+            "download_warning_preferences",
             "downloads",
             "favicons",
             "focus",
@@ -980,6 +982,7 @@ mod tests {
             "chats",
             "download_cleanup",
             "download_preferences",
+            "download_warning_preferences",
             "downloads",
             "search_queries",
             "task_list_receipts",

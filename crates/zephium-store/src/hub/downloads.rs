@@ -255,36 +255,11 @@ impl Hub {
                 Ok(DownloadStoreReply::Saved)
             }
             DownloadStoreCall::Preferences => {
-                let payload: Option<String> = conn
-                    .query_row(
-                        "SELECT payload FROM download_preferences WHERE id=1",
-                        [],
-                        |row| row.get(0),
-                    )
-                    .optional()?;
-                let preferences: DownloadPreferences = match payload {
-                    Some(value) => serde_json::from_str(&value)
-                        .map_err(|_| invalid_data("invalid download preferences"))?,
-                    None => DownloadPreferences::default(),
-                };
-                if !preferences.validate() {
-                    return Err(invalid_data("invalid download directory"));
-                }
+                let preferences = load_download_preferences(conn)?;
                 Ok(DownloadStoreReply::Preferences(preferences))
             }
             DownloadStoreCall::SetPreferences(change) => {
-                let payload: Option<String> = conn
-                    .query_row(
-                        "SELECT payload FROM download_preferences WHERE id=1",
-                        [],
-                        |row| row.get(0),
-                    )
-                    .optional()?;
-                let mut preferences: DownloadPreferences = match payload {
-                    Some(value) => serde_json::from_str(&value)
-                        .map_err(|_| invalid_data("invalid download preferences"))?,
-                    None => DownloadPreferences::default(),
-                };
+                let mut preferences = load_download_preferences(conn)?;
                 match change {
                     DownloadPreferenceChange::AskDestination(enabled) => {
                         preferences.ask_destination = enabled
@@ -293,17 +268,83 @@ impl Hub {
                         preferences.directory = Some(path);
                         preferences.directory_identity = Some(identity);
                     }
+                    DownloadPreferenceChange::WarnDangerousTypes(enabled) => {
+                        preferences.warn_dangerous_types = enabled
+                    }
                 }
                 if !preferences.validate() {
                     return Ok(DownloadStoreReply::Error(DownloadError::Invalid));
                 }
-                let payload = serde_json::to_string(&preferences)
-                    .map_err(|_| invalid_data("invalid download preferences"))?;
-                conn.execute("INSERT INTO download_preferences(id,payload) VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload", [payload])?;
+                let payload = base_preferences_payload(&preferences);
+                let warning_payload = warning_preferences_payload(preferences.warn_dangerous_types);
+                let tx = conn.transaction()?;
+                tx.execute("INSERT INTO download_preferences(id,payload) VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload", [&payload])?;
+                tx.execute("INSERT INTO download_warning_preferences(id,payload) VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload", [&warning_payload])?;
+                tx.commit()?;
                 Ok(DownloadStoreReply::Preferences(preferences))
             }
         }
     }
+}
+
+/// The base payload deliberately excludes `warn_dangerous_types`: a binary
+/// that predates the field decodes this payload with unknown fields denied,
+/// so keeping the field here would make that binary refuse the whole
+/// record. The warning choice lives in its own table (migration 42) and
+/// rollback simply loses it, falling back to warning.
+fn base_preferences_payload(preferences: &DownloadPreferences) -> String {
+    serde_json::json!({
+        "ask_destination": preferences.ask_destination,
+        "directory": preferences.directory,
+        "directory_identity": preferences.directory_identity,
+    })
+    .to_string()
+}
+
+fn warning_preferences_payload(enabled: bool) -> String {
+    serde_json::json!({ "warn_dangerous_types": enabled }).to_string()
+}
+
+/// Reads the base preferences and overlays the warning choice. A missing
+/// warning row (older database) or a corrupt one leaves the safe value
+/// `true`; only the base payload can fail the read outright.
+fn load_download_preferences(conn: &rusqlite::Connection) -> rusqlite::Result<DownloadPreferences> {
+    let payload: Option<String> = conn
+        .query_row(
+            "SELECT payload FROM download_preferences WHERE id=1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let mut preferences: DownloadPreferences = match payload {
+        Some(value) => serde_json::from_str(&value)
+            .map_err(|_| invalid_data("invalid download preferences"))?,
+        None => DownloadPreferences::default(),
+    };
+    if !preferences.validate() {
+        return Err(invalid_data("invalid download directory"));
+    }
+    let warning: Option<String> = conn
+        .query_row(
+            "SELECT payload FROM download_warning_preferences WHERE id=1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match warning {
+        Some(value) => {
+            preferences.warn_dangerous_types = serde_json::from_str::<serde_json::Value>(&value)
+                .ok()
+                .and_then(|parsed| {
+                    parsed
+                        .get("warn_dangerous_types")
+                        .and_then(serde_json::Value::as_bool)
+                })
+                .unwrap_or(true);
+        }
+        None => preferences.warn_dangerous_types = true,
+    }
+    Ok(preferences)
 }
 
 fn decode_record(value: &str) -> rusqlite::Result<DownloadRecord> {

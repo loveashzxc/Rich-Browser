@@ -2815,6 +2815,22 @@ pub static PROFILE: &[Migration] = &[
             )
         },
     },
+    Migration {
+        version: 42,
+        up: |tx| {
+            // The dangerous-types warning switch lives apart from
+            // download_preferences so a binary that predates it keeps
+            // reading the base payload (its strict decoder would reject
+            // the new field), and rollback loses only the warning choice,
+            // never the folder or ask-destination preferences.
+            tx.execute_batch(
+                "CREATE TABLE download_warning_preferences (
+                     id INTEGER PRIMARY KEY CHECK(id=1),
+                     payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB))<=8192 AND json_valid(payload))
+                 ) STRICT;",
+            )
+        },
+    },
 ];
 
 #[cfg(test)]
@@ -2915,6 +2931,7 @@ mod tests {
         (39, 0xd1ea23938fb85e46),
         (40, 0x7ff9aa66128d00ab),
         (41, 0x98234ca2f9d7e6bb),
+        (42, 0x43e5fa2a41376ced),
     ];
 
     #[test]

@@ -1388,7 +1388,7 @@ export type DownloadCall = { kind: "updates" } | { kind: "retry_cleanup" } | { k
  *  `Deleted`. Distinct from `Forget`, which only drops the history
  *  entry and never touches the file.
  */
-{ kind: "delete_file"; id: string } | { kind: "forget"; id: string } | { kind: "clear" } | { kind: "preferences" } | { kind: "choose_directory" } | { kind: "set_ask_destination"; enabled: boolean };
+{ kind: "delete_file"; id: string } | { kind: "forget"; id: string } | { kind: "clear" } | { kind: "preferences" } | { kind: "choose_directory" } | { kind: "set_ask_destination"; enabled: boolean } | { kind: "set_warn_dangerous_types"; enabled: boolean };
 
 export type DownloadCleanup = {
 	running: boolean,
@@ -1407,6 +1407,11 @@ export type DownloadPreferences = {
 	directory: string | null,
 	/**  Read-only native directory identity; only the OS picker can mint it. */
 	directory_identity?: string | null,
+	/**
+	 *  Warn before publishing a file whose type can run or install.
+	 *  Independent of `ask_destination` and of the insecure-source hold.
+	 */
+	warn_dangerous_types?: boolean,
 };
 
 export type DownloadResponse =

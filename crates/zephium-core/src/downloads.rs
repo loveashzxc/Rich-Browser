@@ -216,9 +216,13 @@ pub struct DownloadView {
     pub insecure: bool,
 }
 
+fn default_warn_dangerous_types() -> bool {
+    true
+}
+
 /// The default saves straight to the system Downloads folder, as other
 /// browsers do; asking first is a choice people opt into.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(deny_unknown_fields)]
 pub struct DownloadPreferences {
     pub ask_destination: bool,
@@ -227,6 +231,20 @@ pub struct DownloadPreferences {
     /// Read-only native directory identity; only the OS picker can mint it.
     #[serde(default)]
     pub directory_identity: Option<String>,
+    /// Warn before publishing a file whose type can run or install.
+    /// Independent of `ask_destination` and of the insecure-source hold.
+    #[serde(default = "default_warn_dangerous_types")]
+    pub warn_dangerous_types: bool,
+}
+impl Default for DownloadPreferences {
+    fn default() -> Self {
+        Self {
+            ask_destination: false,
+            directory: None,
+            directory_identity: None,
+            warn_dangerous_types: default_warn_dangerous_types(),
+        }
+    }
 }
 impl DownloadPreferences {
     pub fn validate(&self) -> bool {
@@ -304,6 +322,9 @@ pub enum DownloadCall {
     Preferences,
     ChooseDirectory,
     SetAskDestination {
+        enabled: bool,
+    },
+    SetWarnDangerousTypes {
         enabled: bool,
     },
 }
@@ -691,6 +712,7 @@ pub enum DownloadStoreCall {
 pub enum DownloadPreferenceChange {
     AskDestination(bool),
     Directory { path: String, identity: String },
+    WarnDangerousTypes(bool),
 }
 
 #[derive(Clone, Debug)]

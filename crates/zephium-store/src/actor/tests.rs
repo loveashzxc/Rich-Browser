@@ -4551,6 +4551,7 @@ fn download_preferences_are_validated_and_persist_only_in_registered_profiles() 
                 .into_owned(),
         ),
         directory_identity: Some("0000000000000001:0000000000000002".into()),
+        warn_dangerous_types: true,
     };
     assert!(matches!(
         hub.download_call(profile, DownloadStoreCall::SetPreferences(
