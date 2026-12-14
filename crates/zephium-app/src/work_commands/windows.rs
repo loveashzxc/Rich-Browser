@@ -182,7 +182,7 @@ fn spawn(cwd: &Path, command: &str) -> Result<Process, &'static str> {
     use std::os::windows::ffi::OsStringExt;
     let system_directory = std::path::PathBuf::from(OsString::from_wide(&system[..length]));
     let shell = system_directory.join("WindowsPowerShell/v1.0/powershell.exe");
-    let script = format!("$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $OutputEncoding=[Console]::OutputEncoding; & {{\n{command}\n}}; if ($null -ne $LASTEXITCODE) {{ exit $LASTEXITCODE }}");
+    let script = format!("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $OutputEncoding=[Console]::OutputEncoding; & {{\n{command}\n}}; if ($null -ne $LASTEXITCODE) {{ exit $LASTEXITCODE }}");
     let script: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
     let encoded = base64::engine::general_purpose::STANDARD.encode(script);
     let arguments: Vec<OsString> = [
