@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import { createRawSnippet } from "svelte";
@@ -23,7 +23,6 @@ const native = vi.hoisted(() => ({
   profile: "00000000000000000000000901",
   import: vi.fn(),
   media: vi.fn(),
-  decode: vi.fn(),
   blocked: vi.fn(),
   time: vi.fn(),
 }));
@@ -54,6 +53,9 @@ vi.mock("$shared/ipc/bindings", async () => {
   });
 });
 const digest = "a".repeat(64);
+/** A picture of the person's own, unlike the sky's files by name. */
+const PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=";
+const SKY = /sky-(day|night)/;
 function imported(kind: "image" | "pdf" = "image"): MediaImportV1_Deserialize {
   return {
     kind: "imported",
@@ -91,7 +93,6 @@ beforeEach(async () => {
   native.profile = "00000000000000000000000901";
   native.import.mockReset().mockResolvedValue({ status: "ok", data: imported() });
   native.media.mockReset().mockReturnValue("/src/shared/sky/assets/sky-day.avif");
-  native.decode.mockClear();
   native.blocked
     .mockReset()
     .mockResolvedValue({ status: "ok", data: { today: 0, last7Days: 0, days: [] } });
@@ -154,19 +155,39 @@ test("defaults do no image work, and every figure and wordmark updates live and 
   expect(preferences.value("search.engine")).toBe("google");
 });
 
-test("a custom background uses one sized local image, no sky decode or frost, and dims live", async () => {
+test("a custom background uses one sized local image, makes and loads no sky, and dims live", async () => {
+  // Every picture the page asks for, in the document or detached from it.
+  const asked: string[] = [];
+  const source = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
+  const set = vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (
+    this: HTMLImageElement,
+    value: string,
+  ) {
+    asked.push(value);
+    source.set!.call(this, value);
+  });
+  onTestFinished(() => set.mockRestore());
+  performance.clearResourceTimings();
+  native.media.mockReturnValue(PIXEL);
   native.settings = { "ui.newtab-background": "image", "ui.newtab-image": digest };
   await preferences.init();
   const ntp = await tab();
   const settings = await settingsScreen();
+  // Settings fills the box it is given; without one its rows cannot be pressed.
+  settings.container.style.cssText = "inline-size:1200px;block-size:700px";
   await expect.poll(() => ntp.container.querySelector("img")?.naturalWidth ?? 0).toBeGreaterThan(0);
-  expect(native.decode).not.toHaveBeenCalled();
   expect(native.media).toHaveBeenCalledTimes(1);
   expect(native.media.mock.calls[0]).toEqual([native.profile, digest, 2400]);
-  expect(ntp.container.querySelector(".sky")).toBeNull();
-  expect(
-    ntp.container.querySelector<HTMLElement>(".newtab")!.style.getPropertyValue("--sky-frost"),
-  ).toBe("");
+  expect([...ntp.container.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([
+    PIXEL,
+  ]);
+  const painted = [...ntp.container.querySelectorAll("*")].flatMap((element) =>
+    [null, "::before", "::after"].map(
+      (pseudo) => getComputedStyle(element, pseudo).backgroundImage,
+    ),
+  );
+  const loaded = performance.getEntriesByType("resource").map((entry) => entry.name);
+  expect([...asked, ...painted, ...loaded].filter((url) => SKY.test(url))).toEqual([]);
   const image = ntp.container.querySelector("img")!;
   expect(getComputedStyle(image).objectFit).toBe("cover");
   expect(image.decoding).toBe("async");
@@ -175,7 +196,7 @@ test("a custom background uses one sized local image, no sky decode or frost, an
   expect(ntp.container.querySelector("img")).toBe(image);
   expect(native.media).toHaveBeenCalledTimes(1);
   await settings.getByRole("button", { name: "Reset to default", exact: true }).click();
-  await expect.poll(() => ntp.container.querySelector(".sky")).not.toBeNull();
+  await expect.poll(() => ntp.container.querySelector("img")).toBeNull();
   expect(preferences.value("ui.newtab-image")).toBe("");
   expect(preferences.value("ui.newtab-dim")).toBe("false");
 });

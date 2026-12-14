@@ -1485,6 +1485,81 @@ mod tests {
     }
 
     #[test]
+    fn importing_the_same_nested_tree_again_duplicates_nothing() {
+        let (mut hub, profile) = hub();
+        let link = |title: &str| ImportNode::Link {
+            title: title.into(),
+            url: format!("https://{title}.example/"),
+        };
+        let folder = |title: &str, children| ImportNode::Folder {
+            title: title.into(),
+            children,
+        };
+        let tree = || {
+            vec![folder(
+                "Work",
+                vec![
+                    link("plan"),
+                    folder(
+                        "Specs",
+                        vec![folder("Old", vec![link("draft")]), link("api")],
+                    ),
+                    folder("Also", vec![link("plan")]),
+                ],
+            )]
+        };
+        let import = |hub: &mut Hub| {
+            hub.bookmarks(
+                profile,
+                BookmarkRequest::Import {
+                    folder: "From Chrome".into(),
+                    nodes: tree(),
+                },
+            )
+        };
+        /// Every folder and link under `parent`, with its depth.
+        fn walk(
+            hub: &mut Hub,
+            profile: ProfileId,
+            parent: Option<i64>,
+            depth: usize,
+            out: &mut Vec<(usize, String)>,
+        ) {
+            let BookmarkReply::Nodes(nodes) =
+                hub.bookmarks(profile, BookmarkRequest::Children { parent })
+            else {
+                panic!("children");
+            };
+            for node in nodes {
+                out.push((depth, node.title.clone()));
+                if node.url.is_none() {
+                    walk(hub, profile, Some(node.id), depth + 1, out);
+                }
+            }
+        }
+        let shape = |hub: &mut Hub| {
+            let mut out = Vec::new();
+            walk(hub, profile, None, 0, &mut out);
+            out
+        };
+
+        let BookmarkReply::Imported { added, partial } = import(&mut hub) else {
+            panic!("first import");
+        };
+        assert!(added > 0 && !partial);
+        let first = shape(&mut hub);
+        assert!(first.iter().any(|(depth, _)| *depth == 4), "{first:?}");
+        assert_eq!(
+            import(&mut hub),
+            BookmarkReply::Imported {
+                added: 0,
+                partial: false
+            }
+        );
+        assert_eq!(shape(&mut hub), first);
+    }
+
+    #[test]
     fn an_import_that_adds_nothing_leaves_no_folder_behind() {
         let (mut hub, profile) = hub();
         let top = |hub: &mut Hub| {
