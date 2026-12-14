@@ -11,6 +11,9 @@ import * as sidebar from "$session/sidebar-mode.svelte";
 import Shell from "../Shell.svelte";
 import { paint, settle } from "./look-bench";
 
+const native = vi.hoisted(() => ({
+  layout: vi.fn(async (_horizontal: boolean, _height: number | null, _animate: boolean) => true),
+}));
 vi.mock("../WorkWorkspace.svelte", async () => await import("./StageStub.svelte"));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -33,6 +36,7 @@ vi.mock("$shared/ipc/bindings", async () => {
       },
     }),
     tabsBootstrap: async () => {},
+    tabLayoutSet: native.layout,
     sidebarSetHidden: async () => {},
     sidebarPeek: async () => {},
     sidebarSetWidth: async () => {},
@@ -57,20 +61,7 @@ const box = (element: Element | null) => {
   return rect && { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
 };
 
-/** Where the foot's pieces stand, from the window's bottom edge: Work and Browse must agree. */
-function foot(root: ParentNode, trigger: string) {
-  const dock = root.querySelector(".dock");
-  const case_ = root.querySelector(trigger);
-  const rules = [...root.querySelectorAll(".dock-rule")].map(box);
-  return {
-    dock: box(dock),
-    trigger: box(case_),
-    rules,
-    avatar: box(case_?.querySelector(".profile-avatar, svg") ?? null),
-  };
-}
-
-test("the rail's foot stands in the same place in Browse and in Work", async () => {
+test("Work keeps the profile control in the top band and gives its rail no foot of its own", async () => {
   await page.viewport(900, 640);
   await paint();
   const screen = await render(Shell);
@@ -86,29 +77,24 @@ test("the rail's foot stands in the same place in Browse and in Work", async () 
     document.documentElement.dataset.theme = "dark";
   };
   await shoot("foot-browse");
-  const browse = foot(screen.container, ".shelf .case");
+  const profile = () => screen.container.querySelector("[data-top-chrome] .shelf .case");
+  const railTools = () => screen.container.querySelector(".dock .shelf");
+  await expect.poll(profile).not.toBeNull();
+  await expect.poll(railTools).not.toBeNull();
+  const browse = box(profile());
+  // The default column layout: native is told so, with the band's measured
+  // foot and no travel.
+  const band = screen.container.querySelector("[data-top-chrome]")!;
+  await expect
+    .poll(() => native.layout.mock.calls.at(-1))
+    .toEqual([false, Math.round(band.getBoundingClientRect().bottom) || 56, false]);
   emitNativeEvent("uiCommand", "browser.work");
-  await expect.poll(() => screen.container.querySelector(".work-case")).not.toBeNull();
+  await expect.poll(() => screen.container.querySelector(".shell.pb-0")).not.toBeNull();
+  // The rail's account foot left with the accounts; Work's rail carries no
+  // tools, and the profile control has not moved.
+  await expect.poll(railTools).toBeNull();
   await settle();
   await shoot("foot-work");
-  const work = foot(screen.container, ".work-case");
-  const stand = (side: typeof browse) => {
-    const rule = side.rules.at(-1)!;
-    return {
-      size: [side.trigger!.w, side.trigger!.h],
-      x: side.trigger!.x,
-      bottom: window.innerHeight - (side.trigger!.y + side.trigger!.h),
-      rule: [rule.x, rule.w, side.trigger!.y - (rule.y + rule.h)],
-      avatar: [side.avatar!.w, side.avatar!.y - side.trigger!.y],
-    };
-  };
-  expect(browse.trigger).not.toBeNull();
-  expect(stand(work)).toEqual(stand(browse));
-  screen.container.querySelector<HTMLElement>(".work-case")!.click();
-  await settle();
-  await expect
-    .element(page.getByRole("menuitem", { name: "Sign in to Zephium", exact: true }))
-    .not.toBeInTheDocument();
-  await expect.element(page.getByRole("menuitem", { name: /^Ada Lovelace/u })).toBeVisible();
-  await shoot("foot-work-menu");
+  expect(screen.container.querySelector(".work-case")).toBeNull();
+  expect(box(profile())).toEqual(browse);
 });

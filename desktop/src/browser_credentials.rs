@@ -99,21 +99,24 @@ mod tests {
             .split("#[cfg(test)]")
             .next()
             .expect("bounded browser passkey request");
-        for required in [
-            "CallerPolicy::Main",
-            "shutdown_started",
-            "PASSKEY_AUTHORIZATION_REQUEST_PENDING",
-            "compare_exchange(false, true",
-            "run_on_main_thread",
-            "request_macos_passkey_authorization",
-            "MAIN_LABEL",
-            "EVENT_BROWSER_CREDENTIAL_CAPABILITY",
-        ] {
+        for required in ["CallerPolicy::Main", "shutdown_started"] {
             assert!(
                 request.contains(required),
                 "browser passkey request lost invariant: {required}"
             );
         }
+        // Windows has no system passkey request to start: the command refuses
+        // every caller, and the capability never offers it.
+        let body: String = request.split_whitespace().collect();
+        assert!(body.ends_with("{returnfalse;}{false}}"));
+        assert!(!body.contains("true"));
+        let view = super::capability_view();
+        assert!(!view.system_password_autofill);
+        assert!(!view.can_request_passkey_authorization);
+        assert!(matches!(
+            view.passkey_authorization,
+            super::BrowserPasskeyAuthorizationView::Unsupported
+        ));
         assert!(!request.contains("platformCredentialsForRelyingParty"));
     }
 }

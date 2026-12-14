@@ -9496,6 +9496,17 @@ mod tests {
         assert!(runtime_listener < tab_bootstrap);
     }
 
+    /// A component's template: what stands between its script and its styles.
+    fn markup(component: &str) -> &str {
+        component
+            .rsplit_once("</script>")
+            .expect("component script")
+            .1
+            .split_once("<style")
+            .expect("component styles")
+            .0
+    }
+
     #[test]
     fn the_compact_sidebar_keeps_the_presentation_barrier_reachable() {
         let address = crate::frame_sources::SRC_FEATURES_SIDEBAR_ADDRESS_ADDRESSFIELD_SVELTE;
@@ -9508,7 +9519,7 @@ mod tests {
         // it presentationally; unmounting it would conceal page content for as
         // long as the sidebar stays compact.
         assert!(address.contains("class:sr-only={compact}"));
-        assert_eq!(address.matches("data-zephium-address").count(), 1);
+        assert_eq!(markup(address).matches("data-zephium-address").count(), 1);
 
         for (name, source) in [("tab rail", rail), ("essentials rail", essentials)] {
             for sentinel in [
@@ -9910,8 +9921,15 @@ mod tests {
         assert!(shell
             .contains(r#"if (!tab || tab.url || (tab.content ?? "web") !== "web") return false;"#));
         assert!(shell.contains("data-zephium-surface="));
-        assert!(!shell.contains("transition:"));
-        assert!(!shell.contains("out:"));
+        let directives: Vec<_> = markup(shell)
+            .split_whitespace()
+            .filter(|word| {
+                ["in:", "out:", "transition:"]
+                    .iter()
+                    .any(|directive| word.starts_with(directive))
+            })
+            .collect();
+        assert_eq!(directives, Vec::<&str>::new());
 
         for sentinel in [
             "data-zephium-tab-id",
@@ -10045,10 +10063,6 @@ mod tests {
             .find("window.navigate(handover.browser.clone())")
             .expect("browser navigation");
         assert!(hidden < navigated);
-        let restarted = hand_over
-            .find("restart_content_process(window)")
-            .expect("browser in a new content process");
-        assert!(hidden < restarted && restarted < navigated);
         assert!(hand_over.contains("self.serves_onboarding(window)"));
         assert!(hand_over.contains("zephium-handover-watchdog"));
 

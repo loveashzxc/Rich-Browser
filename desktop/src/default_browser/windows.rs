@@ -312,7 +312,7 @@ mod tests {
 
     #[test]
     fn the_settings_link_carries_the_name_as_one_uri_component() {
-        assert_eq!(uri_component("Rich Browser"), "Rich Browser");
+        assert_eq!(uri_component("Rich Browser"), "Rich%20Browser");
         assert_eq!(
             uri_component("Zephium Dev #2 & 100%"),
             "Zephium%20Dev%20%232%20%26%20100%25"
