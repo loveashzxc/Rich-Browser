@@ -169,12 +169,7 @@ fn only_tabs_a_person_reads_sign_in_or_get_certificate_exceptions() {
         .1
         .split_once("/// Why a profile's WebView2 environment could not be established.")
         .expect("construction lost build_view_inner's end");
-    for routed in [
-        ".with_http_auth_handler(",
-        ".route_basic_authentication(",
-        ".with_server_trust_exceptions(",
-        ".route_certificate_errors(",
-    ] {
+    for routed in [".route_basic_authentication(", ".route_certificate_errors("] {
         assert!(tabs.contains(routed), "tabs lost {routed}");
     }
     // Agent, extension and bootstrap views keep cancelling every challenge.

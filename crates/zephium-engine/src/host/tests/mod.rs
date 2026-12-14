@@ -73,32 +73,22 @@ fn both_successful_view_insertion_paths_reconcile_retained_layouts() {
 #[test]
 fn retained_layouts_accept_reserved_views_awaiting_native_construction() {
     let stages = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/host/stages.rs"));
-    let macos = stages
-        .split("#[cfg(target_os = \"macos\")]\n    fn apply_content(")
+    let layout = stages
+        .split("fn apply_content(")
         .nth(1)
-        .expect("macOS host layout")
-        .split("#[cfg(target_os = \"macos\")]\n    pub(crate) fn set_drop_indicator")
+        .expect("Windows host layout")
+        .split("pub(crate) fn set_drop_indicator")
         .next()
-        .expect("bounded macOS host layout");
-    let other = stages
-        .split("#[cfg(not(target_os = \"macos\"))]\n    fn apply_content(")
+        .expect("bounded Windows host layout");
+    let pending_construction = layout
+        .split("let Some(view) = self.views.get(id) else {")
         .nth(1)
-        .expect("Windows/Linux host layout")
-        .split("#[cfg(not(target_os = \"macos\"))]\n    pub(crate) fn set_drop_indicator")
+        .expect("native view lookup")
+        .split("};")
         .next()
-        .expect("bounded Windows/Linux host layout");
-
-    for layout in [macos, other] {
-        let pending_construction = layout
-            .split("let Some(view) = self.views.get(id) else {")
-            .nth(1)
-            .expect("native view lookup")
-            .split("};")
-            .next()
-            .expect("missing-view branch");
-        assert!(pending_construction.contains("continue;"));
-        assert!(!pending_construction.contains("return false;"));
-    }
+        .expect("missing-view branch");
+    assert!(pending_construction.contains("continue;"));
+    assert!(!pending_construction.contains("return false;"));
 }
 
 #[test]
@@ -288,43 +278,29 @@ fn collapsed_split_leaves_hide_without_invalid_native_bounds_and_reappear_on_res
 #[test]
 fn terminal_native_stage_failures_have_exact_retirement_and_mandatory_fatal_handoff() {
     let stages = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/host/stages.rs"));
-    let mac_failure = stages
-        .split("fn on_macos_stage_failure(")
-        .nth(1)
-        .expect("macOS terminal stage handler")
-        .split("fn ensure_stage(")
-        .next()
-        .expect("bounded macOS terminal stage handler");
-    assert!(mac_failure.contains("Retained::as_ptr(stage) as usize != failed_identity"));
-    assert!(
-        mac_failure.find("attached_items()").unwrap() < mac_failure.find("stages.remove").unwrap()
-    );
-    assert!(mac_failure.contains("self.native_terminal_failure"));
+    let failure = stages
+        .find("terminal Windows stage failure was not admitted by the engine host")
+        .expect("terminal admission handoff");
+    assert!(stages[..failure].rfind("if !admitted").is_some());
+    assert!(stages[..failure].rfind("native_terminal_failure").is_some());
 
-    let mac_stage = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/src/platform/macos/stage.rs"
-    ));
-    assert!(mac_stage.contains("pub fn attached_items(&self) -> Option<Vec<ItemId>>"));
-    let container = mac_stage
-        .split("fn sync_container_visibility(&self)")
+    // The admitted failure retires the exact generation before reporting it.
+    let lifecycle = include_str!("../lifecycle.rs");
+    let retirement = lifecycle
+        .split("fn on_stage_placement_failure(")
         .nth(1)
-        .expect("macOS container reveal")
-        .split("fn bump_layout_epoch")
+        .expect("Windows placement failure handler")
+        .split("\n    }\n")
         .next()
-        .expect("bounded macOS container reveal");
-    let reveal = container.find("self.setHidden(false)").unwrap();
-    assert!(container[..reveal].contains("stage_retry_terminal"));
-    assert!(container[reveal..].contains("stage_retry_terminal"));
-
-    for reason in [
-        "terminal Windows stage failure was not admitted by the engine host",
-        "terminal macOS stage failure was not admitted by the engine host",
-    ] {
-        let failure = stages.find(reason).expect("terminal admission handoff");
-        assert!(stages[..failure].rfind("if !admitted").is_some());
-        assert!(stages[..failure].rfind("native_terminal_failure").is_some());
-    }
+        .expect("bounded placement failure handler");
+    let exact = retirement
+        .find(".matches_token(generation)")
+        .expect("exact generation");
+    let closed = retirement.find("self.close(id);").expect("retirement");
+    let reported = retirement
+        .find("EngineEvent::ViewCreationFailed")
+        .expect("failure report");
+    assert!(exact < closed && closed < reported);
 }
 
 #[test]
@@ -467,7 +443,7 @@ fn every_identity_bearing_commit_rearms_presentation_but_history_observation_doe
         .split("builder = builder.with_navigation_event_handler")
         .nth(1)
         .expect("raw navigation identity handler")
-        .split("#[cfg(target_os = \"windows\")]")
+        .split("install_navigation_observer")
         .next()
         .expect("bounded raw navigation identity handler");
     let committed = native_handler
@@ -698,29 +674,61 @@ fn every_native_stage_revalidates_the_generation_permit_around_reveal() {
         .find("content_update_epoch.get() != epoch")
         .is_some());
 
-    let mac_host_layout = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/host/stages.rs"))
-        .split("#[cfg(target_os = \"macos\")]\n    fn apply_content(")
-        .nth(1)
-        .expect("macOS host layout")
-        .split("#[cfg(target_os = \"macos\")]\n    pub(crate) fn set_drop_indicator")
-        .next()
-        .expect("bounded macOS host layout");
-    assert!(
-        mac_host_layout.find("begin_content_update").unwrap()
-            < mac_host_layout.find("stage_set_frame").unwrap()
-    );
-    assert!(mac_host_layout.contains("content_update_is_current"));
-    assert!(mac_host_layout.contains("finish_content_update"));
-    assert!(!mac_host_layout.contains("stage.setHidden(false)"));
-
     let stages = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/host/stages.rs"));
-    assert!(
-        stages
-            .matches("view.presentation_permit.load(Ordering::Acquire)")
-            .count()
-            >= 5
+    let navigation = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/src/host/navigation.rs"
+    ));
+    let function = |source: &'static str, from: &str, to: &str| {
+        source
+            .split_once(from)
+            .unwrap_or_else(|| panic!("{from}"))
+            .1
+            .split_once(to)
+            .unwrap_or_else(|| panic!("{to}"))
+            .0
+    };
+
+    // A view built after its layout: ready only while both facts hold.
+    let reconcile = function(
+        stages,
+        "#[cfg(target_os = \"windows\")]\n    fn reconcile_new_view_with_stages(",
+        "#[cfg(all(unix, not(target_os = \"macos\")))]",
     );
-    assert!(stages.matches("view.presentable").count() >= 5);
+    assert!(reconcile.contains(
+        "let presentable = view.presentable && view.presentation_permit.load(Ordering::Acquire);"
+    ));
+    assert!(reconcile.contains("let presentation_permit = view.presentation_permit.clone();"));
+    assert!(reconcile.contains("if presentable && !stage.set_ready(id)"));
+    assert_eq!(reconcile.matches("set_ready(").count(), 1);
+
+    // A layout: the stage keeps the live permit and reads it when seeding.
+    let layout = function(
+        stages,
+        "fn apply_content(",
+        "pub(crate) fn set_drop_indicator",
+    );
+    assert!(layout
+        .contains("stage.insert_view(*id, view, generation, view.presentation_permit.clone())"));
+    let seed = layout
+        .find("if should_seed_stage_readiness(")
+        .expect("readiness seed");
+    let ready = layout
+        .find("stage.set_ready(*id)")
+        .expect("seeded readiness");
+    assert!(layout[seed..ready].contains("view.presentable,"));
+    assert!(layout[seed..ready].contains("view.presentation_permit.load(Ordering::Acquire),"));
+    assert_eq!(layout.matches("set_ready(").count(), 1);
+
+    // A navigation: stages prepare while the permit is false, then publish.
+    let publish = function(navigation, "let mut prepared = true;", "if !applied {");
+    let prepare = publish.find("stage.set_ready(id)").expect("preparation");
+    let permit = publish
+        .find("view.presentation_permit.store(true, Ordering::Release);")
+        .expect("permit publication");
+    let reveal = publish.rfind("stage.set_ready(id)").expect("publication");
+    assert!(prepare < permit && permit < reveal);
+    assert!(publish[prepare..permit].contains("navigation_is_attributed("));
 }
 
 #[test]
@@ -817,8 +825,21 @@ fn raw_native_media_surfaces_are_deny_only_or_exactly_brokered_per_view() {
     assert!(raw_policy.contains("with_permission_handler(move |kind|"));
     assert!(raw_policy.contains("permission_presentation.load(Ordering::Acquire)"));
     assert!(raw_policy.contains("permission_window_is_foreground(permission_window)"));
-    assert!(source.contains("with_permission_request_handler(move |request|"));
-    assert!(source.contains("page_permissions::admit_native_request("));
+    // A hidden or background page is refused before the kind is considered.
+    let handler = raw_policy
+        .split_once("with_permission_handler(move |kind|")
+        .expect("raw permission handler")
+        .1;
+    let gate = handler
+        .find("!permission_presentation.load(Ordering::Acquire)")
+        .expect("visibility gate");
+    let refused = handler
+        .find("return wry::PermissionResponse::Deny;")
+        .expect("refusal");
+    let admitted = handler
+        .find("raw_content_permission(kind)")
+        .expect("kind policy");
+    assert!(gate < refused && refused < admitted);
 
     use super::construction::{raw_content_permission, raw_content_permission_on};
     use wry::{PermissionKind, PermissionResponse};
@@ -1244,26 +1265,6 @@ fn a_returning_page_is_covered_only_by_its_own_last_frame_held_in_memory() {
 }
 
 #[test]
-fn window_lookups_for_a_concealed_page_follow_it_out_of_the_window() {
-    for (source, lookup) in [
-        (
-            include_str!("../downloads/platform_macos.rs"),
-            "crate::platform::imp::home_window(&view)",
-        ),
-        (
-            include_str!("../page_open.rs"),
-            "crate::platform::imp::home_window(&observed)",
-        ),
-        (
-            include_str!("../construction.rs"),
-            "crate::platform::imp::home_window(&opener.webview)",
-        ),
-    ] {
-        assert!(source.contains(lookup), "{lookup}");
-    }
-}
-
-#[test]
 fn a_return_frame_never_outlives_its_document() {
     let stage = include_str!("../../platform/macos/stage.rs")
         .split_once("#[cfg(test)]")
@@ -1412,22 +1413,16 @@ fn a_closed_fullscreen_page_is_handed_back_before_teardown() {
         .find("let removed = self.views.remove(&id);")
         .expect("removal");
     assert!(forget < removed);
-    assert!(close.contains("self.retire_fullscreen_view(view)"));
     let fullscreen = include_str!("../fullscreen.rs");
-    assert!(fullscreen.contains("fullscreen::close_presentations(&view.view, finish)"));
-    assert!(fullscreen.contains("schedule_presentation_timeout(RETIRE_DEADLINE"));
-    // Picture in picture survives a tab switch: only closing uses the API
-    // that also ends it.
-    let platform = include_str!("../../platform/macos/fullscreen.rs");
-    let exit = platform
-        .split_once("pub(crate) fn exit(")
-        .expect("exit")
+    let forgotten = fullscreen
+        .split_once("pub(super) fn forget_fullscreen(")
+        .expect("ledger forget")
         .1
-        .split_once("pub(crate) fn close_presentations(")
-        .expect("exit body")
+        .split_once("\n    }\n")
+        .expect("ledger forget body")
         .0;
-    assert!(exit.contains("WKContentWorld::defaultClientWorld"));
-    assert!(!exit.contains("closeAllMediaPresentations"));
+    assert!(forgotten.contains("self.fullscreen.forget(id);"));
+    assert!(forgotten.contains("self.sync_stage_fullscreen();"));
 }
 
 #[test]

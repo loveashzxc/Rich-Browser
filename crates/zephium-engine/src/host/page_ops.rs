@@ -276,92 +276,39 @@ mod tests {
 
     #[test]
     fn autofill_reaches_only_a_tabs_own_view() {
-        let source = include_str!("page_ops.rs");
-        let body = source
-            .split_once("pub(crate) fn autofill_password(")
-            .unwrap()
-            .1
-            .split_once("\n    }\n")
-            .unwrap()
-            .0;
-        assert!(body.contains("self.views.get(&id)"));
-        for agent in ["agent", "work_resources", "Work"] {
-            assert!(!body.contains(agent), "{agent}");
+        // Windows fills from WebView2 itself: the browser enables it for a
+        // non-private tab while building it and nowhere else.
+        let construction = include_str!("construction.rs");
+        let (before, tab) = construction
+            .split_once("fn build_view_inner(")
+            .expect("tab construction");
+        let (tab, after) = tab
+            .split_once("/// Why a profile's WebView2 environment could not be established.")
+            .expect("tab construction end");
+        for enable in [
+            "SetIsPasswordAutosaveEnabled(true)",
+            "SetIsGeneralAutofillEnabled(true)",
+        ] {
+            assert_eq!(tab.matches(enable).count(), 1, "{enable}");
+            for other in [
+                before,
+                after,
+                include_str!("webext_windows.rs"),
+                include_str!("../platform/windows/agent_context.rs"),
+                include_str!("../platform/windows/mod.rs"),
+            ] {
+                assert!(!other.contains(enable), "{enable}");
+            }
         }
+        let gate = tab
+            .find("!matches!(partition, Partition::Ephemeral(_))\n                && unsafe { view.webview().Settings() }")
+            .expect("private tabs stay without AutoFill");
+        assert!(gate < tab.find("SetIsPasswordAutosaveEnabled(true)").unwrap());
     }
 
     #[test]
     fn zoom_settlement_keeps_the_last_proven_native_scale_on_failure() {
         assert_eq!(settled_zoom_scale(1.0, 1.25, true), 1.25);
         assert_eq!(settled_zoom_scale(1.25, 1.5, false), 1.25);
-    }
-}
-
-/// An approved AutoFill warning fills only while the document it was shown
-/// for is still the one on screen.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn fills_the_page_asked_about(
-    asked: Option<crate::navigation_epoch::NavigationEpoch>,
-    navigation: &crate::navigation_epoch::NavigationEpochTracker,
-) -> bool {
-    asked.is_some()
-        && navigation
-            .resident_document_snapshot()
-            .map(|(epoch, _)| epoch)
-            == asked
-}
-
-/// Whether the page at `url` crosses the network unencrypted; an address
-/// that can't be read is treated as if it did.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn resident_unencrypted(url: &str) -> bool {
-    url::Url::parse(url).map_or(true, |url| {
-        zephium_core::certificates::crosses_network_unencrypted(&url)
-    })
-}
-
-#[cfg(test)]
-mod autofill_tests {
-    use super::resident_unencrypted;
-
-    #[test]
-    fn an_approval_fills_only_the_document_it_was_asked_about() {
-        use crate::navigation_epoch::NavigationEpochTracker;
-        use wry::{NavigationEvent, NavigationEventPhase, NavigationId};
-        let event = |id: u64, phase, url: &str| NavigationEvent {
-            id: NavigationId::from_raw(id),
-            phase,
-            url: url.to_owned(),
-        };
-        let navigation = NavigationEpochTracker::new();
-        navigation.begin("http://shop.example/login").unwrap();
-        for phase in [
-            NavigationEventPhase::Started,
-            NavigationEventPhase::Committed,
-        ] {
-            navigation.observe_navigation(&event(1, phase, "http://shop.example/login"));
-        }
-        let asked = navigation
-            .resident_document_snapshot()
-            .map(|(epoch, _)| epoch);
-        assert!(super::fills_the_page_asked_about(asked, &navigation));
-        assert!(!super::fills_the_page_asked_about(None, &navigation));
-        // Another page commits before the approval lands.
-        navigation.begin("http://other.example/").unwrap();
-        for phase in [
-            NavigationEventPhase::Started,
-            NavigationEventPhase::Committed,
-        ] {
-            navigation.observe_navigation(&event(2, phase, "http://other.example/"));
-        }
-        assert!(!super::fills_the_page_asked_about(asked, &navigation));
-    }
-
-    #[test]
-    fn autofill_asks_first_on_plain_http_and_on_an_address_it_cannot_read() {
-        assert!(resident_unencrypted("http://shop.example/login"));
-        assert!(resident_unencrypted("not a url"));
-        assert!(!resident_unencrypted("https://shop.example/login"));
-        assert!(!resident_unencrypted("http://router.lan/"));
     }
 }

@@ -12,6 +12,6 @@ fn unchanged_layout_does_not_reseed_retained_stage_readiness() {
         source
             .matches("should_seed_stage_readiness(\n                inserted,")
             .count()
-            >= 2
+            == 1
     );
 }
