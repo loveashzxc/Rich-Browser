@@ -2,13 +2,14 @@ use super::*;
 
 #[test]
 fn application_selection_is_closed_and_sessions_do_not_alias_product() {
+    assert!(WindowsWorkStorage::for_application("app.zephium", None).is_err());
     for identifier in [
-        "app.zephium",
-        "app.zephium.dev",
+        "app.richbrowser",
+        "app.richbrowser.dev",
         "app.zephium.review-qa",
         "app.zephium.webext-qa",
         "app.zephium.files-integration-qa",
-        "app.zephium.performance",
+        "app.richbrowser.performance",
         "app.zephium.protection-qa",
         "app.zephium.work-integration",
         "app.zephium.work-navigation-probe",
@@ -29,7 +30,7 @@ fn application_selection_is_closed_and_sessions_do_not_alias_product() {
 #[test]
 fn installation_is_lazy_and_legacy_purge_has_no_protected_side_effect() {
     let ordinary = tempfile::tempdir().unwrap();
-    let selector = WindowsWorkStorage::for_application("app.zephium", None).unwrap();
+    let selector = WindowsWorkStorage::for_application("app.richbrowser", None).unwrap();
     let hub = Hub::open_with_windows_work_storage(ordinary.path().into(), selector).unwrap();
     assert!(hub.windows_work_database.is_none());
     assert!(hub.work.is_none());

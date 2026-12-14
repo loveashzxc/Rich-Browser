@@ -1461,8 +1461,8 @@ fn offer_startup_recovery(
     #[cfg(target_os = "windows")] environments: Arc<AtomicU8>,
 ) {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-    app.dialog().message("Zephium did not finish starting on recent attempts. You can open it without restoring tabs. Your saved session will be preserved in a recovery file, and unsent Work drafts will remain available.")
-        .title("Recover Zephium startup")
+    app.dialog().message("Rich Browser did not finish starting on recent attempts. You can open it without restoring tabs. Your saved session will be preserved in a recovery file, and unsent Work drafts will remain available.")
+        .title("Recover Rich Browser startup")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom("Open without restored tabs".into(), "Close".into()))
         .show(move |accepted| {
@@ -1548,7 +1548,7 @@ fn request_classified_startup_failure(
     detail: &str,
 ) {
     write_diagnostic(format_args!(
-        "startup: failed to initialize Zephium: {cause}"
+        "startup: failed to initialize Rich Browser: {cause}"
     ));
     startup_alert::show_then(app, problem, detail, request_orderly_terminal_failure);
 }
@@ -1653,7 +1653,7 @@ fn request_pre_shell_startup_failure_with_store(
     store: Arc<SqliteStore>,
 ) {
     write_diagnostic(format_args!(
-        "startup: failed to initialize Zephium: {error}"
+        "startup: failed to initialize Rich Browser: {error}"
     ));
     let store_owner = app
         .try_state::<StartupStore>()
@@ -1681,7 +1681,7 @@ fn request_pre_shell_startup_failure_with_blocker(
     blocker: Arc<ManagedBlocker>,
 ) {
     write_diagnostic(format_args!(
-        "startup: failed to initialize Zephium: {error}"
+        "startup: failed to initialize Rich Browser: {error}"
     ));
     let engine_owner = app
         .try_state::<StartupEngine>()
@@ -8379,7 +8379,7 @@ fn finish_browser_setup(
                     .map_err(|error| std::io::Error::other(error.to_string()))?,
             ),
         )
-        .title("Zephium")
+        .title("Rich Browser")
         .incognito(true)
         .devtools(cfg!(debug_assertions))
         .general_autofill_enabled(false)
@@ -8615,7 +8615,7 @@ pub fn run() {
             .config()
             .product_name
             .as_deref()
-            .unwrap_or("Zephium"),
+            .unwrap_or("Rich Browser"),
     );
     // A launch that stops before setup has nowhere else to say why.
     #[cfg(all(target_os = "windows", not(feature = "webext-qa")))]
@@ -8926,7 +8926,7 @@ pub fn run() {
         })
         .build(context)
         .unwrap_or_else(|error| {
-            diagnostic!("startup: failed to build Zephium: {error}");
+            diagnostic!("startup: failed to build Rich Browser: {error}");
             #[cfg(not(target_os = "linux"))]
             {
                 let error = error.to_string();

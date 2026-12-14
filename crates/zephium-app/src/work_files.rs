@@ -687,6 +687,7 @@ pub(crate) fn protected_path(path: &Path) -> bool {
                 | "auth.json" | "tokens.json" | "keychains" | "appdata"
                 | "id_rsa" | "id_dsa" | "id_ecdsa" | "id_ed25519"
                 | "cookies" | "login data" | "web data" | "key4.db" | "logins.json")
+            || name.starts_with("app.richbrowser")
             || name.starts_with("app.zephium")
             || [".pem", ".key", ".p12", ".pfx", ".kdbx", ".keychain", ".keychain-db"]
                 .iter().any(|extension| name.ends_with(extension))

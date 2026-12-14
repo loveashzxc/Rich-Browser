@@ -85,7 +85,15 @@ mod tests {
             name,
             terminated("app.zephium-build/7161/app.zephium.account|https://api.zephium.app")
         );
-        for identity in ["QA", "qa-other", "zephium", "app.zephium.work-integration"] {
+        for identity in [
+            "app.richbrowser",
+            "app.richbrowser.dev",
+            "app.richbrowser.performance",
+            "QA",
+            "qa-other",
+            "zephium",
+            "app.zephium.work-integration",
+        ] {
             let other = TargetNamespace::new(identity).unwrap();
             let other_name = other.wide(target, false).unwrap();
             assert_ne!(other_name, name);

@@ -33,7 +33,7 @@ impl Registration {
             .filter(|c| *c != '\\' && !c.is_control())
             .collect();
         let client = match client.trim() {
-            "" => "Zephium".to_owned(),
+            "" => "Rich Browser".to_owned(),
             name => name.to_owned(),
         };
         // A ProgID holds letters, digits and dots, at most 39 of them. A name
@@ -41,7 +41,9 @@ impl Registration {
         // and told apart by a hash of the full name, so "Zephium Dev" and
         // "ZephiumDev" never share a class.
         let plain = client.len() <= 36 && client.chars().all(|c| c.is_ascii_alphanumeric());
-        let prog_id = if plain {
+        let prog_id = if client == "Rich Browser" {
+            "RichBrowserURL".to_owned()
+        } else if plain {
             format!("{client}URL")
         } else {
             let stem: String = client
@@ -73,7 +75,7 @@ pub(crate) fn claim(product: &str) {
 }
 
 fn registration() -> &'static Registration {
-    REGISTRATION.get_or_init(|| Registration::for_product("Zephium"))
+    REGISTRATION.get_or_init(|| Registration::for_product("Rich Browser"))
 }
 
 /// Whether the person's own choice for both web schemes is Zephium.
@@ -98,7 +100,7 @@ pub(crate) fn register() -> bool {
     let icon = format!("\"{exe}\",0");
     let Registration { client, prog_id } = registration();
     let (client_key, capabilities) = (registration().client_key(), registration().capabilities());
-    let entries: [(String, &str, String); 14] = [
+    let entries: [(String, &str, String); 16] = [
         (
             format!(r"Software\Classes\{prog_id}"),
             "",
@@ -137,6 +139,16 @@ pub(crate) fn register() -> bool {
             format!(r"{capabilities}\StartMenu"),
             "StartMenuInternet",
             client.clone(),
+        ),
+        (
+            format!(r"{capabilities}\FileAssociations"),
+            ".html",
+            prog_id.clone(),
+        ),
+        (
+            format!(r"{capabilities}\FileAssociations"),
+            ".htm",
+            prog_id.clone(),
         ),
         (
             format!(r"{capabilities}\URLAssociations"),
@@ -266,12 +278,12 @@ mod tests {
 
     #[test]
     fn stable_keeps_its_names_and_every_other_identity_has_its_own() {
-        let stable = Registration::for_product("Zephium");
-        assert_eq!(stable.client, "Zephium");
-        assert_eq!(stable.prog_id, "ZephiumURL");
+        let stable = Registration::for_product("Rich Browser");
+        assert_eq!(stable.client, "Rich Browser");
+        assert_eq!(stable.prog_id, "RichBrowserURL");
         assert_eq!(
             stable.capabilities(),
-            r"Software\Clients\StartMenuInternet\Zephium\Capabilities"
+            r"Software\Clients\StartMenuInternet\Rich Browser\Capabilities"
         );
         let dev = Registration::for_product("Zephium Dev");
         assert_eq!(dev.client, "Zephium Dev");
@@ -288,7 +300,7 @@ mod tests {
     fn a_name_cannot_reach_outside_its_own_keys() {
         let odd = Registration::for_product("Zephium\\..\\Classes\u{7}");
         assert_eq!(odd.client, "Zephium..Classes");
-        assert_eq!(Registration::for_product("  ").client, "Zephium");
+        assert_eq!(Registration::for_product("  ").client, "Rich Browser");
         for name in ["Z".repeat(80), "Zephium Nightly ".repeat(5)] {
             let prog_id = Registration::for_product(&name).prog_id;
             assert!(prog_id.len() <= 39, "{prog_id}");
@@ -300,7 +312,7 @@ mod tests {
 
     #[test]
     fn the_settings_link_carries_the_name_as_one_uri_component() {
-        assert_eq!(uri_component("Zephium"), "Zephium");
+        assert_eq!(uri_component("Rich Browser"), "Rich Browser");
         assert_eq!(
             uri_component("Zephium Dev #2 & 100%"),
             "Zephium%20Dev%20%232%20%26%20100%25"

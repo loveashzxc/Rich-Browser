@@ -1,13 +1,15 @@
 {
-  "productName": "Zephium Performance",
-  "identifier": "app.zephium.performance",
-  "build": { "devUrl": null },
+  "productName": "Rich Browser Performance",
+  "identifier": "app.richbrowser.performance",
+  "build": {
+    "devUrl": null
+  },
   "app": {
     "windows": [
       {
         "label": "main",
         "create": false,
-        "title": "Zephium Performance",
+        "title": "Rich Browser Performance",
         "width": 1200,
         "height": 800,
         "minWidth": 680,

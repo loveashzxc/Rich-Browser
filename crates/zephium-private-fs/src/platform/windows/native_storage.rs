@@ -54,12 +54,12 @@ pub enum NativeApplication {
 impl NativeApplication {
     fn component(self) -> &'static str {
         match self {
-            Self::Product => "app.zephium",
-            Self::Development => "app.zephium.dev",
+            Self::Product => "app.richbrowser",
+            Self::Development => "app.richbrowser.dev",
             Self::ReviewQa => "app.zephium.review-qa",
             Self::ExtensionQa => "app.zephium.webext-qa",
             Self::FilesIntegrationQa => "app.zephium.files-integration-qa",
-            Self::Performance => "app.zephium.performance",
+            Self::Performance => "app.richbrowser.performance",
             Self::ProtectionQa => "app.zephium.protection-qa",
             Self::WorkIntegration => "app.zephium.work-integration",
             Self::WorkNavigationProbe => "app.zephium.work-navigation-probe",

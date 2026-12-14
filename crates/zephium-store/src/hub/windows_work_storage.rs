@@ -30,12 +30,12 @@ impl WindowsWorkStorage {
         qa_session: Option<&str>,
     ) -> Result<Self, PrivateFsError> {
         let application = match identifier {
-            "app.zephium" => NativeApplication::Product,
-            "app.zephium.dev" => NativeApplication::Development,
+            "app.richbrowser" => NativeApplication::Product,
+            "app.richbrowser.dev" => NativeApplication::Development,
             "app.zephium.review-qa" => NativeApplication::ReviewQa,
             "app.zephium.webext-qa" => NativeApplication::ExtensionQa,
             "app.zephium.files-integration-qa" => NativeApplication::FilesIntegrationQa,
-            "app.zephium.performance" => NativeApplication::Performance,
+            "app.richbrowser.performance" => NativeApplication::Performance,
             "app.zephium.protection-qa" => NativeApplication::ProtectionQa,
             "app.zephium.work-integration" => NativeApplication::WorkIntegration,
             "app.zephium.work-navigation-probe" => NativeApplication::WorkNavigationProbe,

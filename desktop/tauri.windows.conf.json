@@ -4,7 +4,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "Zephium",
+        "title": "Rich Browser",
         "width": 1200,
         "height": 800,
         "minWidth": 680,
@@ -20,16 +20,10 @@
       "allowDowngrades": false,
       "nsis": {
         "installerHooks": "windows/installer-hooks.nsh",
-        "installMode": "currentUser",
-        "headerImage": "installer/nsis-header.bmp",
-        "sidebarImage": "installer/nsis-sidebar.bmp"
-      }
-    }
-  },
-  "plugins": {
-    "updater": {
-      "windows": {
-        "installMode": "passive"
+        "installMode": "currentUser"
+      },
+      "wix": {
+        "upgradeCode": "8E590F91-C612-4AF3-81A6-22C1875159F0"
       }
     }
   }
