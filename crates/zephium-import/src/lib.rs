@@ -13,6 +13,7 @@ mod chromium;
 mod firefox;
 mod icons;
 mod mozlz4;
+mod rich_transfer;
 mod safari;
 mod snapshot;
 mod zen;
@@ -52,12 +53,13 @@ pub enum Browser {
     Floorp,
     LibreWolf,
     Waterfox,
+    Zephium,
 }
 
 impl Browser {
     /// In the order they are offered: where this audience most often comes
     /// from first.
-    pub const ALL: [Browser; 17] = [
+    pub const ALL: [Browser; 18] = [
         Browser::Arc,
         Browser::Zen,
         Browser::Chrome,
@@ -75,6 +77,7 @@ impl Browser {
         Browser::Floorp,
         Browser::LibreWolf,
         Browser::Waterfox,
+        Browser::Zephium,
     ];
 
     pub fn id(self) -> &'static str {
@@ -96,6 +99,7 @@ impl Browser {
             Browser::Floorp => "floorp",
             Browser::LibreWolf => "librewolf",
             Browser::Waterfox => "waterfox",
+            Browser::Zephium => "zephium",
         }
     }
 
@@ -122,6 +126,7 @@ impl Browser {
             Browser::Floorp => "Floorp",
             Browser::LibreWolf => "LibreWolf",
             Browser::Waterfox => "Waterfox",
+            Browser::Zephium => "Zephium",
         }
     }
 
@@ -287,6 +292,7 @@ pub fn discover(locations: &Locations) -> Vec<Source> {
 /// One browser's source, if it is on this device with something to import.
 pub fn source(locations: &Locations, browser: Browser) -> Option<Source> {
     let profiles = match browser {
+        Browser::Zephium => rich_transfer::profiles(locations),
         Browser::Safari => return safari::source(locations),
         Browser::Arc => arc::profiles(locations),
         browser if browser.is_firefox_family() => firefox::profiles(locations, browser),
@@ -324,6 +330,7 @@ pub fn bookmarks(
 ) -> Result<(Vec<ImportNode>, bool), ImportError> {
     let mut budget = MAX_NODES;
     let nodes = match browser {
+        Browser::Zephium => rich_transfer::bookmarks(locations, profile)?,
         Browser::Safari => safari::bookmarks(locations)?,
         Browser::Arc => arc::bookmarks(locations, profile)?,
         Browser::Zen => {
@@ -355,6 +362,7 @@ pub fn history(
     let since = now - HISTORY_DAYS * 24 * 3600;
     let limit = zephium_core::ports::store::MAX_IMPORTED_VISITS;
     match browser {
+        Browser::Zephium => rich_transfer::history(locations, profile, since, now, limit),
         Browser::Safari => safari::history(locations, since, limit),
         browser if browser.is_firefox_family() => {
             firefox::history(&profile_dir(locations, browser, profile)?, since, limit)
@@ -373,7 +381,7 @@ pub fn icons(
     wanted: &[String],
 ) -> Result<Vec<SourceIcon>, ImportError> {
     match browser {
-        Browser::Safari => Ok(Vec::new()),
+        Browser::Safari | Browser::Zephium => Ok(Vec::new()),
         browser if browser.is_firefox_family() => {
             icons::firefox(&profile_dir(locations, browser, profile)?, wanted)
         }
