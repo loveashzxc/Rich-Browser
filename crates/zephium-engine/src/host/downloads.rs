@@ -270,6 +270,9 @@ pub(crate) struct Downloads {
     extension_admission: Cell<bool>,
     /// What each profile keeps per site, true to allow and false to block.
     sites: RefCell<HashMap<ProfileId, HashMap<PageOrigin, bool>>>,
+    /// Profiles whose site list was successfully read at least once. A
+    /// profile absent here has unavailable decisions, not an empty list.
+    sites_loaded: RefCell<HashSet<ProfileId>>,
     prompts: RefCell<HashMap<u32, site::Prompt>>,
     next_prompt: Cell<u32>,
 }
@@ -355,6 +358,7 @@ impl Downloads {
             #[cfg(target_os = "macos")]
             extension_admission: Cell::new(false),
             sites: RefCell::new(HashMap::new()),
+            sites_loaded: RefCell::new(HashSet::new()),
             prompts: RefCell::new(HashMap::new()),
             next_prompt: Cell::new(1),
         });

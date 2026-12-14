@@ -491,7 +491,12 @@ impl Downloads {
             unsafe { native.cancel(None) };
             return None;
         }
-        let site = match self.site_admission(partition.profile(), ask, &origin, clicked) {
+        let site = match self.site_admission(
+            partition.profile(),
+            ask,
+            &origin,
+            super::site::SiteGate::Clicked(clicked),
+        ) {
             super::site::SiteAdmission::Refuse => {
                 unsafe { native.cancel(None) };
                 return None;

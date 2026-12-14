@@ -461,13 +461,23 @@ impl Downloads {
         };
         // DownloadStarting says neither who clicked nor which frame asked.
         // The first download of a popup that a click opened carries that
-        // trusted signal from the opener; every other download keeps the
-        // site decision as its guard (see `windows_clicked`).
-        let clicked = super::site::windows_clicked(
+        // trusted signal from the opener; an ordinary download in an
+        // existing document is classified honestly as unknown-gesture and
+        // admitted by the single-download policy (see `windows_source`).
+        // The origin graded here is the download's own source origin
+        // (final URI, blob inner origin, or the document origin for data
+        // URLs), never merely the tab's displayed URL.
+        let source_kind = super::site::windows_source(
+            ask.is_none(),
             initial_open,
             ask.as_ref().is_some_and(|ask| ask.opened_by_click),
         );
-        let site = match self.site_admission(partition.profile(), ask, &origin, clicked) {
+        let site = match self.site_admission(
+            partition.profile(),
+            ask,
+            &origin,
+            super::site::SiteGate::Windows(source_kind),
+        ) {
             super::site::SiteAdmission::Refuse => return,
             super::site::SiteAdmission::Open => None,
             super::site::SiteAdmission::Hold(hold) => Some(hold),

@@ -8,8 +8,8 @@ use std::cell::Cell;
 
 use zephium_core::ids::ItemId;
 use zephium_core::permissions::{
-    download_answer_allows, download_gate, DownloadGate, DownloadPermissionPrompt,
-    MAX_DOWNLOAD_SITES,
+    download_answer_allows, download_gate, windows_download_gate, DownloadGate,
+    DownloadPermissionPrompt, DownloadSource, MAX_DOWNLOAD_SITES,
 };
 use zephium_core::ports::engine::EngineEvent;
 
@@ -52,18 +52,36 @@ pub(super) struct Prompt {
     transfers: Vec<DownloadId>,
 }
 
-/// Whether a Windows download counts as clicked for the site gate.
-/// `DownloadStarting` reports neither the click nor the frame, so the one
-/// trusted signal is a native popup's first download: WebView2's
-/// `UserInitiated` for the new window, carried on the opener's ask and
-/// consumed once by the initial-download flag. A popup an allowed site
-/// opened by itself is not a click and asks per download. Every later
-/// download keeps the documented Windows approximation — the site
-/// permission is the guard — so an allowed site still opens while a new
-/// site asks and a blocked one refuses, exactly as `download_gate` says;
-/// no click is claimed where the engine cannot see one.
-pub(in crate::host) const fn windows_clicked(initial_open: bool, opened_by_click: bool) -> bool {
-    !initial_open || opened_by_click
+/// How the site gate is decided for one download. Platforms that report
+/// the initiating gesture decide by click; Windows classifies the source
+/// instead, because `DownloadStarting` reports neither the click nor the
+/// frame.
+pub(super) enum SiteGate {
+    Clicked(bool),
+    Windows(DownloadSource),
+}
+
+/// Classifies a Windows download by the evidence actually available.
+/// `DownloadStarting` says neither who clicked nor which frame asked, so
+/// the one trusted click signal is a native popup's first download:
+/// WebView2's `UserInitiated` for the new window, carried on the
+/// opener's ask and consumed once by the initial-download flag. An
+/// ordinary download in an existing document is honestly unknown — it is
+/// never rewritten as a confirmed click.
+pub(in crate::host) const fn windows_source(
+    explicit_command: bool,
+    initial_open: bool,
+    opened_by_click: bool,
+) -> DownloadSource {
+    if explicit_command {
+        DownloadSource::ExplicitCommand
+    } else if initial_open && opened_by_click {
+        DownloadSource::PopupUserInitiated
+    } else if initial_open {
+        DownloadSource::PopupUninitiated
+    } else {
+        DownloadSource::UnknownGesture
+    }
 }
 
 /// What admission does with a page's download.
@@ -74,12 +92,15 @@ pub(super) enum SiteAdmission {
 }
 
 impl Downloads {
-    /// Replaces what `profile` keeps per site.
+    /// Replaces what `profile` keeps per site. Reaching this with a list —
+    /// empty or not — is the proof its decisions were read; a profile that
+    /// never gets here has unavailable decisions, not an empty list.
     pub(in crate::host) fn set_sites(&self, profile: ProfileId, sites: Vec<(PageOrigin, bool)>) {
         self.sites.borrow_mut().insert(
             profile,
             sites.into_iter().take(MAX_DOWNLOAD_SITES).collect(),
         );
+        self.sites_loaded.borrow_mut().insert(profile);
     }
 
     /// `ask` is None for a download the person started from the browser
@@ -89,7 +110,7 @@ impl Downloads {
         profile: ProfileId,
         ask: Option<SiteAsk>,
         fallback: &PageOrigin,
-        clicked: bool,
+        gate: SiteGate,
     ) -> SiteAdmission {
         let Some(ask) = ask else {
             return SiteAdmission::Open;
@@ -100,7 +121,18 @@ impl Downloads {
             .borrow()
             .get(&profile)
             .and_then(|sites| sites.get(&site).copied());
-        match download_gate(remembered, clicked) {
+        let (decided, clicked) = match gate {
+            SiteGate::Clicked(clicked) => (download_gate(remembered, clicked), clicked),
+            SiteGate::Windows(source) => {
+                let loaded = self.sites_loaded.borrow().contains(&profile);
+                let clicked = matches!(
+                    source,
+                    DownloadSource::ExplicitCommand | DownloadSource::PopupUserInitiated
+                );
+                (windows_download_gate(remembered, loaded, source), clicked)
+            }
+        };
+        match decided {
             DownloadGate::Open => SiteAdmission::Open,
             DownloadGate::Refuse => SiteAdmission::Refuse,
             DownloadGate::Ask => SiteAdmission::Hold(SiteHold {
@@ -340,54 +372,85 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_first_download_of_a_clicked_popup_counts_as_clicked() {
-        // The trusted one-shot signal: a click opened the popup tab.
-        assert!(windows_clicked(true, true));
+    fn windows_classifies_the_source_without_inventing_a_click() {
+        // An explicit browser command never reaches the site gate as a
+        // page download, whatever the popup flags say.
         assert_eq!(
-            download_gate(Some(true), windows_clicked(true, true)),
-            DownloadGate::Open
-        );
-        // An allowed site that opened the popup by itself: no click, so
-        // the allowed site is asked about this one download instead of
-        // opening silently, as on macOS.
-        assert!(!windows_clicked(true, false));
-        assert_eq!(
-            download_gate(Some(true), windows_clicked(true, false)),
-            DownloadGate::Ask
-        );
-        // A new site asks either way and a blocked site always refuses:
-        // the popup signal never opens or admits by itself.
-        assert_eq!(
-            download_gate(None, windows_clicked(true, true)),
-            DownloadGate::Ask
+            windows_source(true, true, true),
+            DownloadSource::ExplicitCommand
         );
         assert_eq!(
-            download_gate(Some(false), windows_clicked(true, true)),
-            DownloadGate::Refuse
+            windows_source(true, false, false),
+            DownloadSource::ExplicitCommand
+        );
+        // The one trusted signal: a click opened this popup tab, and this
+        // is its first download (the opener's flag is consumed once).
+        assert_eq!(
+            windows_source(false, true, true),
+            DownloadSource::PopupUserInitiated
+        );
+        // A popup opened by itself is not a click.
+        assert_eq!(
+            windows_source(false, true, false),
+            DownloadSource::PopupUninitiated
+        );
+        // An ordinary download in an existing document stays unknown even
+        // when a stale opener flag is still around: the flag describes
+        // only the popup's first download, never a later one.
+        assert_eq!(
+            windows_source(false, false, true),
+            DownloadSource::UnknownGesture
         );
         assert_eq!(
-            download_gate(Some(false), windows_clicked(true, false)),
-            DownloadGate::Refuse
+            windows_source(false, false, false),
+            DownloadSource::UnknownGesture
         );
     }
 
     #[test]
-    fn later_downloads_keep_the_site_permission_guard_on_windows() {
-        // DownloadStarting cannot see a click, so downloads after the
-        // first keep the existing approximation: the remembered site
-        // decision decides, never the click claim.
-        assert!(windows_clicked(false, false));
+    fn windows_admits_single_downloads_and_keeps_every_refusal() {
+        let gate = |remembered, loaded, explicit, initial, clicked| {
+            windows_download_gate(
+                remembered,
+                loaded,
+                windows_source(explicit, initial, clicked),
+            )
+        };
+        // Product policy: a first single download from a new site opens
+        // without the site card — in an existing tab (gesture unknown)
+        // and in a click-opened popup alike.
+        assert_eq!(gate(None, true, false, false, false), DownloadGate::Open);
+        assert_eq!(gate(None, true, false, true, true), DownloadGate::Open);
         assert_eq!(
-            download_gate(Some(true), windows_clicked(false, false)),
+            gate(Some(true), true, false, false, false),
             DownloadGate::Open
         );
+        // A popup opened by itself still asks about this one download.
+        assert_eq!(gate(None, true, false, true, false), DownloadGate::Ask);
         assert_eq!(
-            download_gate(None, windows_clicked(false, false)),
+            gate(Some(true), true, false, true, false),
             DownloadGate::Ask
         );
+        // An explicit block refuses every source.
         assert_eq!(
-            download_gate(Some(false), windows_clicked(false, false)),
+            gate(Some(false), true, false, false, false),
             DownloadGate::Refuse
         );
+        assert_eq!(
+            gate(Some(false), true, false, true, true),
+            DownloadGate::Refuse
+        );
+        assert_eq!(
+            gate(Some(false), true, false, true, false),
+            DownloadGate::Refuse
+        );
+        // Decisions that could not be loaded refuse instead of posing as
+        // an empty list; a successfully loaded empty list admits.
+        assert_eq!(gate(None, false, false, false, false), DownloadGate::Refuse);
+        assert_eq!(
+            gate(Some(true), false, false, false, false),
+            DownloadGate::Refuse
+        );
+        assert_eq!(gate(None, true, false, false, false), DownloadGate::Open);
     }
 }
