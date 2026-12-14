@@ -176,6 +176,11 @@ struct Transfer {
     persisting_terminal: bool,
     /// The person was shown this file's type and chose to keep it.
     kept: bool,
+    /// The confirmed dangerous-type warning choice, snapshotted when this
+    /// transfer was admitted. Defaults to warning until a confirmed
+    /// preference replaces it, so a recovered transfer can never skip a
+    /// required check on missing policy.
+    warn_dangerous_types: bool,
     /// A pause the person asked for is in flight; the native stop that
     /// follows is theirs, not a failure.
     user_pausing: bool,
@@ -495,6 +500,7 @@ impl Downloads {
                 transfer.kept,
                 &transfer.record.filename,
                 transfer.record.insecure,
+                transfer.warn_dangerous_types,
             ) {
                 // Received in full, but not placed among the person's files
                 // until they have been asked.
@@ -1111,9 +1117,16 @@ fn refused_download_record(
 }
 
 /// A finished download waits to be confirmed unless the person already kept
-/// it: a type that can run, or a file that came over plain http.
-fn needs_confirmation(kept: bool, filename: &str, insecure: bool) -> bool {
-    !kept && (insecure || is_dangerous_file(filename))
+/// it: a file that came over plain http always waits, and a type that can
+/// run waits only while the profile's dangerous-type warning is on.
+/// Turning the warning off never disables the insecure-source hold.
+fn needs_confirmation(
+    kept: bool,
+    filename: &str,
+    insecure: bool,
+    warn_dangerous_types: bool,
+) -> bool {
+    !kept && (insecure || (warn_dangerous_types && is_dangerous_file(filename)))
 }
 
 /// Only a transfer that is receiving, still has its staging folder, and is
@@ -1370,13 +1383,27 @@ mod state_tests {
 
     #[test]
     fn a_dangerous_type_is_held_until_kept_and_then_published_like_any_other() {
-        assert!(needs_confirmation(false, "setup.exe", false));
-        assert!(needs_confirmation(false, "disk.dmg", false));
-        assert!(!needs_confirmation(true, "setup.exe", false));
-        assert!(!needs_confirmation(false, "report.pdf", false));
-        // A file that came over plain http waits whatever its type, until kept.
-        assert!(needs_confirmation(false, "report.pdf", true));
-        assert!(!needs_confirmation(true, "report.pdf", true));
+        // Warning on: dangerous types wait, safe types publish directly.
+        assert!(needs_confirmation(false, "setup.exe", false, true));
+        assert!(needs_confirmation(false, "disk.dmg", false, true));
+        assert!(!needs_confirmation(false, "report.pdf", false, true));
+        assert!(!needs_confirmation(false, "report.txt", false, true));
+        // Warning off: a dangerous type from a safe source publishes like
+        // any other file; the type alone no longer holds it.
+        assert!(!needs_confirmation(false, "setup.exe", false, false));
+        assert!(!needs_confirmation(false, "disk.dmg", false, false));
+        assert!(!needs_confirmation(false, "report.pdf", false, false));
+        // Already kept by the person: nothing waits, whatever the switches.
+        for warn in [true, false] {
+            assert!(!needs_confirmation(true, "setup.exe", false, warn));
+            assert!(!needs_confirmation(true, "setup.exe", true, warn));
+            assert!(!needs_confirmation(true, "report.pdf", true, warn));
+        }
+        // A file that came over plain http waits at either switch
+        // position, whatever its type, until kept.
+        assert!(needs_confirmation(false, "report.pdf", true, true));
+        assert!(needs_confirmation(false, "report.pdf", true, false));
+        assert!(needs_confirmation(false, "setup.exe", true, false));
         // Only the file that is waiting can be kept or deleted, once.
         assert!(may_decide_held(DownloadState::Held, false, false));
         for state in [

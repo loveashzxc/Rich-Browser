@@ -552,6 +552,7 @@ impl Downloads {
                 cancelling: false,
                 persisting_terminal: false,
                 kept: false,
+                warn_dangerous_types: true,
                 user_pausing: false,
                 name: None,
                 resume: None,

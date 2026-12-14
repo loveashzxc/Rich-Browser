@@ -147,7 +147,13 @@ impl Downloads {
     }
 
     /// Chooses the destination, unless the transfer waits for the person.
+    /// The confirmed warning choice is snapshotted here, at admission:
+    /// flipping the switch during the transfer does not change what this
+    /// file will be held for.
     pub(super) fn decide(self: &Rc<Self>, id: DownloadId, preferences: DownloadPreferences) {
+        if let Some(transfer) = self.active.borrow_mut().get_mut(&id) {
+            transfer.warn_dangerous_types = preferences.warn_dangerous_types;
+        }
         if !self.hold_for_site(id, preferences.clone()) {
             self.choose_destination(id, preferences);
         }
