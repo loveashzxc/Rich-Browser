@@ -362,6 +362,11 @@
   --radius-card: 18px; /* a group of rows */
   --radius-settings-rows: 15px; /* a group of rows in Settings and Studio */
   --radius-settings-live: 14px; /* Studio's live preview */
+  --radius-studio-segment: 10px; /* Settings' segmented track, the panel's select, the preview's field */
+  --radius-studio-segment-panel-thumb: 9px; /* a segment in the Studio panel, and Settings' select */
+  --radius-studio-window: 11px; /* the preview's window */
+  --radius-studio-glass: 7px; /* the glass panes drawn inside a preview */
+  --radius-studio-chip: 6px; /* a tab or label drawn inside a preview */
   --radius-panel: 22px; /* a floating sheet */
   --radius-capsule: 999px; /* only what is genuinely a pill, a disc or a hairline cap */
 
@@ -374,6 +379,12 @@
      live page occupy the same shape. Changing one requires changing both. */
   --content-radius: 15px;
   --content-radius-windows: 15px; /* how Windows rounds a page, and so a card cut over it */
+
+  /* Studio's own lifts, one recipe in both themes. The shared thumb shadows
+     belong to Slider, Switch and ColorPicker. */
+  --shadow-studio-dot: 0 2px 6px rgb(0 0 0 / 0.33);
+  --shadow-studio-segment: 0 1px 4px rgb(0 0 0 / 0.13), inset 0 0 0 1px var(--color-border);
+  --shadow-studio-segment-panel: 0 2px 6px rgb(0 0 0 / 0.07);
 
   --titlebar-height: 32px;
 

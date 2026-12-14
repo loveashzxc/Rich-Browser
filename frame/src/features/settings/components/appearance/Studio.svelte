@@ -488,9 +488,13 @@
   }
 
   select {
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-studio-segment-panel-thumb);
     background: var(--color-fill);
     padding: 7px 12px;
+  }
+
+  .panel select {
+    border-radius: var(--radius-studio-segment);
   }
 
   button:focus-visible,
@@ -525,9 +529,7 @@
   }
 
   .seg {
-    --shadow-thumb: var(--shadow-segment-thumb);
-
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-studio-segment);
     background: var(--color-fill);
     padding: 3px;
     gap: 0;
@@ -543,13 +545,21 @@
   }
 
   .panel .seg {
-    --shadow-thumb: var(--shadow-segment-thumb-card);
+    border-radius: var(--radius-control);
+  }
+
+  .panel .seg button {
+    border-radius: var(--radius-studio-segment-panel-thumb);
   }
 
   .seg button[aria-pressed="true"] {
     background: var(--color-raised);
     color: var(--color-accent);
-    box-shadow: var(--shadow-thumb);
+    box-shadow: var(--shadow-studio-segment);
+  }
+
+  .panel .seg button[aria-pressed="true"] {
+    box-shadow: var(--shadow-studio-segment-panel);
   }
 
   option {
@@ -588,7 +598,7 @@
     inset: 23% 4% 6%;
     /* stylelint-disable-next-line declaration-property-value-disallowed-list -- fixed preview glass, theme-independent by job. */
     background: #ffffff38;
-    border-radius: var(--radius-inset);
+    border-radius: var(--radius-studio-glass);
     pointer-events: none;
   }
 
@@ -598,6 +608,7 @@
     height: 10%;
     /* stylelint-disable-next-line declaration-property-value-disallowed-list -- fixed preview glass, theme-independent by job. */
     background: #ffffff65;
+    border-radius: var(--radius-studio-chip);
   }
 
   .mini .dot {
@@ -607,7 +618,7 @@
     height: 23px;
     border: 3px solid white;
     padding: 0;
-    box-shadow: var(--shadow-thumb-grab);
+    box-shadow: var(--shadow-studio-dot);
     border-radius: 50%;
     cursor: grab;
     touch-action: none;
@@ -638,7 +649,7 @@
     width: 72%;
     height: 88%;
     background: var(--color-chrome);
-    border-radius: var(--content-radius) var(--content-radius) 0 0;
+    border-radius: var(--radius-studio-window) var(--radius-studio-window) 0 0;
     padding: 6px;
     box-shadow: var(--shadow-raised);
     position: relative;
@@ -664,7 +675,7 @@
   .bar i {
     width: 14%;
     height: 100%;
-    border-radius: 5px;
+    border-radius: var(--radius-studio-chip);
     background: var(--color-fill-hover);
     box-shadow: none;
   }
@@ -675,7 +686,7 @@
   }
 
   .address {
-    border-radius: 5px;
+    border-radius: var(--radius-studio-glass);
     margin: 6px auto;
     height: calc(var(--u) * 0.44);
     background: var(--color-fill-hover);
@@ -695,7 +706,7 @@
   .mock {
     width: 56%;
     margin: auto;
-    border-radius: var(--radius-control-compact);
+    border-radius: var(--radius-studio-segment);
     display: flex;
     justify-content: space-between;
     background: var(--color-surface);
