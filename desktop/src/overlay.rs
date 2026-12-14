@@ -130,7 +130,7 @@ impl Overlay {
                 ));
             }
         }
-        let this = Self {
+        Self {
             window,
             #[cfg(target_os = "windows")]
             recovery_document: pending_document.clone(),
@@ -149,9 +149,7 @@ impl Overlay {
                 #[cfg(target_os = "windows")]
                 material_restored: false,
             })),
-        };
-
-        this
+        }
     }
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
@@ -668,7 +666,6 @@ impl Overlay {
 
     /// Places the launcher on the display under the pointer, where the user is
     /// looking, at the same height every time.
-
     fn place(&self) {
         let monitor = self
             .window

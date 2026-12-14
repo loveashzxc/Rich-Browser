@@ -703,14 +703,6 @@ pub(crate) fn key_refused(provider: WorkModelProvider) {
     record_failure(provider, generation(provider), Some(WorkKeyFault::WrongKey));
 }
 
-#[cfg(test)]
-fn client(
-    state: &State,
-    entry: &WorkModelEntry,
-) -> Result<Arc<dyn WorkModelClient>, WorkModelError> {
-    client_for(state, entry, None)
-}
-
 fn client_for(
     state: &State,
     entry: &WorkModelEntry,
