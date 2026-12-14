@@ -20,7 +20,6 @@
   import Icon from "$shared/ui/Icon";
   import FavIcon from "$shared/ui/FavIcon";
   import { favicons } from "$domain/favicons";
-  import { IS_MAC } from "$shared/platform";
   import { acceleratorKeys } from "$shared/lib/accelerator";
   import { matchRange, resultDetail } from "../lib/search-model";
   import type { Calculation } from "../lib/calculator";
@@ -126,7 +125,7 @@
     }
   });
   let shortcut = $derived(
-    keys.length ? keys : result?.kind === "command" ? acceleratorKeys(result.detail, IS_MAC) : [],
+    keys.length ? keys : result?.kind === "command" ? acceleratorKeys(result.detail, false) : [],
   );
   // The search row already names its engine inline; everything else says what
   // it is, so a mixed list needs no section headings.

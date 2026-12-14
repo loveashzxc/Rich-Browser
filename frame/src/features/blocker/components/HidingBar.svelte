@@ -3,9 +3,8 @@
   import { tabs } from "$domain/tabs";
   import * as m from "$shared/i18n/messages";
   import { acceleratorKeys } from "$shared/lib/accelerator";
-  import { IS_MAC } from "$shared/platform";
 
-  const undoHint = acceleratorKeys("CmdOrCtrl+Z", IS_MAC).join(IS_MAC ? "" : "+");
+  const undoHint = acceleratorKeys("CmdOrCtrl+Z", false).join("+");
 
   let added = $derived(hiding.added());
   let last = $derived(added.at(-1));

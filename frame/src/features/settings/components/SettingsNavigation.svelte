@@ -8,8 +8,6 @@
   import { Cancel01Icon, Search01Icon } from "@hugeicons/core-free-icons";
   import { untrack } from "svelte";
   import { captureFrom, playTo, type Origin } from "$shared/lib/plate-glide";
-  import { IS_MAC } from "$shared/platform";
-  import { fullscreen } from "$shared/lib/fullscreen.svelte";
 
   const first: string[] = [
     "appearance",
@@ -50,9 +48,7 @@
   data-glide-host
   aria-label={m.settings_title()}
 >
-  <!-- Its name and the way out share the window's own row, beside the lights
-       where the system draws them. -->
-  <header class="settings-panel-header" data-lights={(IS_MAC && !fullscreen()) || undefined}>
+  <header class="settings-panel-header">
     <h2>{m.settings_title()}</h2>
     <IconButton
       icon={Cancel01Icon}

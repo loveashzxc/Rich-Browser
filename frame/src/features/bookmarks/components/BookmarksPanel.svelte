@@ -16,7 +16,6 @@
   import { keymap } from "$domain/keymap";
   import { uiCommands } from "$domain/ui-commands";
   import * as notices from "$session/notice.svelte";
-  import { IS_MAC } from "$shared/platform";
   import { acceleratorKeys } from "$shared/lib/accelerator";
   import { createPointerDrag } from "$shared/lib/pointer-drag.svelte";
   import Button from "$shared/ui/Button";
@@ -173,7 +172,7 @@
   let addKeys = $derived.by(() => {
     const accelerator = keymap.all().find((entry) => entry.id === "bookmark.add")?.accelerator;
     if (!accelerator) return null;
-    return acceleratorKeys(accelerator, IS_MAC).join(IS_MAC ? "" : "+");
+    return acceleratorKeys(accelerator, false).join("+");
   });
 
   function hostOf(url: string) {

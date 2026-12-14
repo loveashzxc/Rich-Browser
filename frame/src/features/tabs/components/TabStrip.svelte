@@ -11,8 +11,6 @@
   import * as tabDrag from "$session/tab-drag.svelte";
   import { RowDrag } from "$session/row-drag.svelte";
   import { ListMotion } from "$shared/lib/list-motion";
-  import { IS_MAC, IS_WINDOWS } from "$shared/platform";
-  import { fullscreen } from "$shared/lib/fullscreen.svelte";
   import Icon from "$shared/ui/Icon";
   import DragMark from "$shared/ui/DragMark";
   import { untrack, type Snippet } from "svelte";
@@ -53,9 +51,6 @@
 
   // The rail's spaces, in the strip's head: a short stack under the mark.
   const space = $derived(tabs.profile()?.kind === "incognito" ? undefined : tabs.activeSpace());
-  // macOS keeps AppKit's traffic lights through the overlay title bar, so the
-  // leading inset of the strip belongs to the system, except in fullscreen.
-  let lights = $derived(IS_MAC && !fullscreen());
   const backgroundClick = openOnBackgroundMiddleClick(tabs.open);
 
   // Making or editing a space from a menu opens the column in place for it,
@@ -207,7 +202,6 @@
 -->
 <nav
   class="tab-strip"
-  class:strip-lights={lights}
   aria-label={m.open_tabs()}
   data-close-buttons={preferences.value("tabs.close-button")}
   {...backgroundClick}
@@ -320,7 +314,7 @@
     aria-hidden="true"
   ></div>
   <div class="strip-trailing">{@render trailing?.()}</div>
-  {#if IS_WINDOWS}<span class="strip-caption" aria-hidden="true"></span>{/if}
+  <span class="strip-caption" aria-hidden="true"></span>
 </nav>
 
 {#if todayDrag.ghost !== null}{@const held = tabs
@@ -351,10 +345,6 @@
     min-width: 0;
     gap: 3px;
     padding: 2px;
-  }
-
-  .tab-strip.strip-lights {
-    padding-inline-start: calc(var(--traffic-light-inset) + 2px);
   }
 
   .strip-leading {

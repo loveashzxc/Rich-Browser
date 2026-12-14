@@ -19,7 +19,6 @@
   import { RowDrag } from "$session/row-drag.svelte";
   import { favicons } from "$domain/favicons";
   import DragMark from "$shared/ui/DragMark";
-  import { IS_MAC } from "$shared/platform";
   import type { TabSelection } from "../lib/tab-selection.svelte";
   import { isSelectionModifier } from "../lib/tab-selection";
 
@@ -102,7 +101,7 @@
     }
   }
 
-  const modified = (event: MouseEvent) => selectable && isSelectionModifier(event, IS_MAC);
+  const modified = (event: MouseEvent) => selectable && isSelectionModifier(event, false);
 
   const drag = new RowDrag({
     list: () => list,

@@ -3,7 +3,7 @@ import type { SearchShortcut } from "$shared/ipc/bindings";
 import { commands } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
 import { settle } from "$domain/operations";
-import { IS_MAC, IS_WINDOWS } from "$shared/platform";
+import { IS_WINDOWS } from "$shared/platform";
 
 const defaults = {
   appearance: "system",
@@ -178,7 +178,7 @@ async function initialize(generation: number, signal: AbortSignal) {
       }
     }
   }
-  const workers = IS_MAC || IS_WINDOWS ? reads.length : WEBKITGTK_STARTUP_CONCURRENCY;
+  const workers = IS_WINDOWS ? reads.length : WEBKITGTK_STARTUP_CONCURRENCY;
   await Promise.all(Array.from({ length: workers }, read));
   if (generation === epoch) initialized = true;
 }

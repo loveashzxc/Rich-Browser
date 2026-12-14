@@ -4,7 +4,6 @@
   import { noteSession } from "$domain/notes";
   import { surface as browser } from "$domain/surface";
   import { tabs } from "$domain/tabs";
-  import { IS_MAC, IS_WINDOWS } from "$shared/platform";
   import LazyView from "$shared/ui/LazyView";
   import Icon from "$shared/ui/Icon";
   import { Delete02Icon, FullScreenIcon, Globe02Icon, PinIcon } from "@hugeicons/core-free-icons";
@@ -43,11 +42,7 @@
   });
 
   let note = $derived(session?.note ?? null);
-  const reveal = IS_MAC
-    ? m.note_reveal()
-    : IS_WINDOWS
-      ? m.note_reveal_explorer()
-      : m.note_reveal_folder_generic();
+  const reveal = m.note_reveal_explorer();
 
   // A note can start from the page being read: its title, and a link back.
   let page = $derived(tabs.activeTab());

@@ -7,7 +7,6 @@ import type {
   DownloadResponse,
   DownloadView,
 } from "$shared/ipc/bindings";
-import { IS_MAC } from "$shared/platform";
 import DownloadsList from "../components/DownloadsList.svelte";
 
 const native = vi.hoisted(() => ({
@@ -587,8 +586,7 @@ test("a completed download's actions copy the verified path and forget separatel
   for (const name of ["Open", "Show in folder", "Copy path", "Remove from list"])
     await expect.element(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
   const erase = page.getByRole("menuitem", { name: "Delete file from disk…", exact: true });
-  if (IS_MAC) await expect.element(erase).not.toBeInTheDocument();
-  else await expect.element(erase).toBeVisible();
+  await expect.element(erase).toBeVisible();
 
   await page.getByRole("menuitem", { name: "Copy path", exact: true }).click();
   expect(native.call).toHaveBeenCalledWith(profile, { kind: "copy_path", id: base.id });
@@ -598,49 +596,46 @@ test("a completed download's actions copy the verified path and forget separatel
   await screen.unmount();
 });
 
-test.skipIf(IS_MAC)(
-  "deleting the file from disk asks first, and forgetting stays a separate act",
-  async () => {
-    const profile = "00000000000000000000000001";
-    serving({ ...base, state: "completed", received: "100" }, (call) =>
-      call.kind === "delete_file"
-        ? { ...base, revision: "00000002", state: "deleted" as const, received: "100" }
-        : call.kind === "forget"
-          ? null
-          : null,
-    );
-    const screen = await render(DownloadsList, { profile });
-    await page.getByRole("button", { name: "Actions", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }).click();
-    await expect
-      .element(page.getByText("Delete setup.exe from disk?", { exact: true }))
-      .toBeVisible();
-    // Backing out deletes nothing and focuses the safe choice first.
-    await expect.poll(() => document.activeElement?.textContent?.trim()).toBe("Cancel");
-    await page.getByRole("button", { name: "Cancel", exact: true }).click();
-    expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "delete_file", id: base.id });
+test("deleting the file from disk asks first, and forgetting stays a separate act", async () => {
+  const profile = "00000000000000000000000001";
+  serving({ ...base, state: "completed", received: "100" }, (call) =>
+    call.kind === "delete_file"
+      ? { ...base, revision: "00000002", state: "deleted" as const, received: "100" }
+      : call.kind === "forget"
+        ? null
+        : null,
+  );
+  const screen = await render(DownloadsList, { profile });
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }).click();
+  await expect
+    .element(page.getByText("Delete setup.exe from disk?", { exact: true }))
+    .toBeVisible();
+  // Backing out deletes nothing and focuses the safe choice first.
+  await expect.poll(() => document.activeElement?.textContent?.trim()).toBe("Cancel");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "delete_file", id: base.id });
 
-    await page.getByRole("button", { name: "Actions", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }).click();
-    await page.getByRole("button", { name: "Delete file from disk…", exact: true }).click();
-    expect(native.call).toHaveBeenCalledWith(profile, { kind: "delete_file", id: base.id });
-    expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "forget", id: base.id });
-    await expect.element(page.getByText(/File deleted/u)).toBeVisible();
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }).click();
+  await page.getByRole("button", { name: "Delete file from disk…", exact: true }).click();
+  expect(native.call).toHaveBeenCalledWith(profile, { kind: "delete_file", id: base.id });
+  expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "forget", id: base.id });
+  await expect.element(page.getByText(/File deleted/u)).toBeVisible();
 
-    // The deleted row offers only forgetting the entry.
-    await page.getByRole("button", { name: "Actions", exact: true }).click();
-    await expect
-      .element(page.getByRole("menuitem", { name: "Remove from list", exact: true }))
-      .toBeVisible();
-    await expect
-      .element(page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }))
-      .not.toBeInTheDocument();
-    await expect
-      .element(page.getByRole("menuitem", { name: "Open", exact: true }))
-      .not.toBeInTheDocument();
-    await screen.unmount();
-  },
-);
+  // The deleted row offers only forgetting the entry.
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await expect
+    .element(page.getByRole("menuitem", { name: "Remove from list", exact: true }))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("menuitem", { name: "Delete file from disk…", exact: true }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("menuitem", { name: "Open", exact: true }))
+    .not.toBeInTheDocument();
+  await screen.unmount();
+});
 
 test("a terminal failure cannot be replayed, so its menu offers only forgetting", async () => {
   const profile = "00000000000000000000000001";

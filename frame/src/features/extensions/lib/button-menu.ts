@@ -5,9 +5,7 @@ import {
   type ExtensionButtonMenuEntry,
   type WebExtensionView,
 } from "$shared/ipc/bindings";
-import { extensions } from "$domain/extensions";
 import { webext } from "$domain/webext";
-import { IS_MAC } from "$shared/platform";
 import * as m from "$shared/i18n/messages";
 
 /** How native names a choice made in the menu, followed by `<choice>:<install>`. */
@@ -58,19 +56,14 @@ function buttonMenuEntries(
 
 /** A right click on an extension's toolbar button, pinned or in the tray. */
 export function openButtonMenu(
-  profileId: string,
+  _profileId: string,
   action: ExtensionActionView,
   anchor: DOMRect,
 ): void {
   const install = action.runtime.install_id;
   const extension = webext.byInstall(install);
-  if (!extension && !IS_MAC) return;
+  if (!extension) return;
   const entries = buttonMenuEntries(extension, webext.pinnedCount() < webext.MAX_PINNED);
-  // WebKit adds the extension's own `contexts: ["action"]` items.
-  if (IS_MAC) {
-    extensions.menu(profileId, action, anchor, entries);
-    return;
-  }
   void commands
     .extensionButtonMenuPopup(install, entries, anchor.left, anchor.bottom)
     .catch(() => {});

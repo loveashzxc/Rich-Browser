@@ -11,7 +11,7 @@
   import Icon from "$shared/ui/Icon";
   import FavIcon from "$shared/ui/FavIcon";
   import { favicons } from "$domain/favicons";
-  import { IS_MAC, IS_WINDOWS } from "$shared/platform";
+  import { IS_WINDOWS } from "$shared/platform";
   import ResultList from "./ResultList.svelte";
   import LauncherActions, { ACTIONS_ID, type LauncherAction } from "./LauncherActions.svelte";
   import { launcherDestinations } from "../lib/destinations";
@@ -41,12 +41,12 @@
     destinations?: Destination[];
   } = $props();
 
-  const MOD = IS_MAC ? "⌘" : "Ctrl";
+  const MOD = "Ctrl";
   const keys = {
     open: ["↵"],
     background: [MOD, "↵"],
-    copy: IS_MAC ? ["⇧", "⌘", "C"] : ["Ctrl", "Shift", "C"],
-    capture: IS_MAC ? ["⌥", "↵"] : ["Alt", "↵"],
+    copy: ["Ctrl", "Shift", "C"],
+    capture: ["Alt", "↵"],
   };
 
   const surface = createSearchSurface({
@@ -278,7 +278,7 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    commandHeld = IS_MAC ? event.metaKey : event.ctrlKey;
+    commandHeld = event.ctrlKey;
     // WebKit ends a composition before the keydown that committed it, with
     // isComposing already false; that key still reports the IME's 229.
     if (event.defaultPrevented || surface.composing || event.isComposing || event.keyCode === 229)
@@ -287,7 +287,7 @@
       event.preventDefault();
       return;
     }
-    const mod = IS_MAC ? event.metaKey : event.ctrlKey;
+    const mod = event.ctrlKey;
     const key = event.key.toLowerCase();
     if (mod && key === "k") {
       event.preventDefault();
@@ -319,8 +319,8 @@
       onTool(destinations[numbered - 1]!.kind);
       return;
     }
-    const down = event.key === "ArrowDown" || (IS_MAC && event.ctrlKey && key === "n");
-    const up = event.key === "ArrowUp" || (IS_MAC && event.ctrlKey && key === "p");
+    const down = event.key === "ArrowDown";
+    const up = event.key === "ArrowUp";
     if (down || up) {
       event.preventDefault();
       void surface.move(down ? 1 : -1);
@@ -366,7 +366,7 @@
   bind:innerHeight={windowHeight}
   onresize={() => (workHeight = screen.availHeight)}
   onkeydown={keydown}
-  onkeyup={(event) => (commandHeld = IS_MAC ? event.metaKey : event.ctrlKey)}
+  onkeyup={(event) => (commandHeld = event.ctrlKey)}
 />
 
 <!-- The margin around the shapes is empty window. A click there is a click

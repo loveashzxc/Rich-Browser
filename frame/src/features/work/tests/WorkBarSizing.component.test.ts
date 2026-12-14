@@ -2,7 +2,6 @@ import "$styles/global.css";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
-import { IS_MAC } from "$shared/platform";
 import WorkBar from "../components/bar/WorkBar.svelte";
 
 vi.mock("$shared/ipc/bindings", async () => {
@@ -78,7 +77,7 @@ test.each([false, true])(
     const draft = "A short line\n".repeat(12) + "Last line";
     await screen.rerender({ value: draft });
     await expect.poll(() => input.clientHeight).toBe(132);
-    await userEvent.keyboard(IS_MAC ? "{Meta>}{ArrowDown}{/Meta}" : "{Control>}{End}{/Control}");
+    await userEvent.keyboard("{Control>}{End}{/Control}");
     expect(input.selectionStart).toBe(draft.length);
     input.scrollTop = input.scrollHeight;
     const tall = geometry(input);

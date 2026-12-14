@@ -7,7 +7,6 @@
     beginSidebarResize,
     finishSidebarResize,
     cancelSidebarResize,
-    previewDragWidth,
     sidebarResizeActive,
     resolveDragWidth,
     compactWidth,
@@ -15,7 +14,6 @@
     MIN_EXPANDED_WIDTH,
   } from "$session/sidebar-mode.svelte";
   import { commands } from "$shared/ipc/bindings";
-  import { IS_MAC } from "$shared/platform";
   import { onDestroy } from "svelte";
 
   let { width, disabled = false }: { width: number; disabled?: boolean } = $props();
@@ -25,7 +23,6 @@
   let guide = $state<number | null>(null);
   let startX = 0;
   let startWidth = $state(0);
-  let liveColumn = $state(false);
   let frame = 0;
   let pending = 0;
   let generation = 0;
@@ -94,23 +91,18 @@
     resizing = true;
     startX = event.clientX;
     startWidth = width;
-    liveColumn = IS_MAC && !isHidden() && width >= MIN_EXPANDED_WIDTH;
     pending = width;
     target.focus();
     target.setPointerCapture(event.pointerId);
     // Held for the whole drag, over tab rows and pages alike.
     previousCursor = document.body.style.cursor;
     document.body.style.cursor = "col-resize";
-    beginSidebarResize(liveColumn);
+    beginSidebarResize(false);
     updateGuide(width);
   }
   function updateGuide(value: number) {
     if (isHidden()) {
       pending = Math.max(MIN_EXPANDED_WIDTH, Math.min(MAX_EXPANDED_WIDTH, value));
-      if (IS_MAC) {
-        applyDragWidth(pending);
-        return;
-      }
       // On Windows the card keeps its width while the guide moves; release
       // resizes it once, as the column does, and never snaps it to the rail.
     } else {
@@ -118,7 +110,6 @@
       // Preview where release lands, including the snap to the rail.
       const landing = resolveDragWidth(pending);
       pending = landing.mode === "hidden" ? compactWidth() : landing.expanded;
-      if (liveColumn) previewDragWidth(value);
     }
     guide = pending;
     if (frame !== 0) return;
@@ -143,8 +134,7 @@
     const target = event.currentTarget;
     if (target instanceof HTMLElement && target.hasPointerCapture(event.pointerId))
       target.releasePointerCapture(event.pointerId);
-    const requested = startWidth + event.clientX - startX;
-    const landing = liveColumn && Number.isFinite(requested) ? requested : pending;
+    const landing = pending;
     clearGuide();
     finishSidebarResize(landing);
   }
@@ -193,8 +183,7 @@
 <svelte:window
   onblur={() => cancelPointerResize()}
   onresize={() => {
-    // Following the column changes the chrome WebView's own viewport.
-    if (!liveColumn) cancelPointerResize();
+    cancelPointerResize();
   }}
 />
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -240,6 +229,6 @@
   <span
     aria-hidden="true"
     class="pointer-events-none absolute inset-y-0 z-20 w-0.5 bg-accent"
-    style:left={`${(liveColumn ? guide : Math.min(startWidth, guide)) - 2}px`}
+    style:left={`${Math.min(startWidth, guide) - 2}px`}
   ></span>
 {/if}

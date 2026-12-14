@@ -9,7 +9,6 @@
   import type { ToolHostProps } from "$session/tool-drafts.svelte";
   import { commands } from "$shared/ipc/bindings";
   import { keymap } from "$domain/keymap";
-  import { IS_MAC } from "$shared/platform";
   import { acceleratorKeys } from "$shared/lib/accelerator";
   import Disclosure from "$shared/ui/Disclosure";
   import LazyView from "$shared/ui/LazyView";
@@ -21,7 +20,7 @@
 
   const keys = $derived.by(() => {
     const accelerator = keymap.all().find((entry) => entry.id === "bookmark.add")?.accelerator;
-    return accelerator ? acceleratorKeys(accelerator, IS_MAC).join(IS_MAC ? "" : "+") : null;
+    return accelerator ? acceleratorKeys(accelerator, false).join("+") : null;
   });
 </script>
 

@@ -3,7 +3,6 @@
   import * as m from "$shared/i18n/messages";
   import { commands } from "$shared/ipc/bindings";
   import type { DoubleTap, LauncherTrigger, Rejection } from "$shared/ipc/bindings";
-  import { IS_MAC } from "$shared/platform";
   import { acceleratorFrom, acceleratorKeys, heldModifiers } from "$shared/lib/accelerator";
   import { isComposing } from "$shared/lib/keyboard";
   import SettingsGroup from "$shared/ui/SettingsGroup";
@@ -20,15 +19,13 @@
   let rejection = $state<Rejection | null>(null);
   let failed = $state(false);
 
-  let keys = $derived(trigger ? acceleratorKeys(trigger.shortcut, IS_MAC) : []);
+  let keys = $derived(trigger ? acceleratorKeys(trigger.shortcut, false) : []);
   let custom = $derived(!!trigger && trigger.shortcut !== trigger.default_shortcut);
   let waiting = $derived(!!trigger && trigger.double_tap !== "off" && !trigger.accessibility);
 
   const reasons: Record<Rejection, () => string> = {
     invalid: m.launcher_shortcut_invalid,
-    needs_modifier: IS_MAC
-      ? m.launcher_shortcut_needs_modifier
-      : m.launcher_shortcut_needs_modifier_windows,
+    needs_modifier: m.launcher_shortcut_needs_modifier_windows,
     system: m.launcher_shortcut_system,
     app_command: m.launcher_shortcut_app_command,
     unavailable: m.launcher_shortcut_unavailable,
@@ -111,15 +108,15 @@
       return;
     }
     if (applying) return;
-    const accelerator = acceleratorFrom(event, IS_MAC);
+    const accelerator = acceleratorFrom(event, false);
     if (accelerator) {
       rejection = null;
       void apply(accelerator);
-    } else held = heldModifiers(event, IS_MAC);
+    } else held = heldModifiers(event, false);
   }
 
   function keyup(event: KeyboardEvent) {
-    if (recording && !applying) held = heldModifiers(event, IS_MAC);
+    if (recording && !applying) held = heldModifiers(event, false);
   }
 
   async function setDoubleTap(mode: DoubleTap) {

@@ -2,7 +2,6 @@
   import * as m from "$shared/i18n/messages";
   import { keymap, type KeymapEntry, type KeymapOutcome } from "$domain/keymap";
   import { preferences } from "$domain/preferences";
-  import { IS_MAC } from "$shared/platform";
   import { acceleratorFrom, acceleratorKeys, heldModifiers } from "$shared/lib/accelerator";
   import { isComposing } from "$shared/lib/keyboard";
   import SettingsGroup from "$shared/ui/SettingsGroup";
@@ -36,7 +35,7 @@
           replace: accelerator ?? undefined,
         };
       case "unbindable":
-        return { text: IS_MAC ? m.keymap_unbindable_mac() : m.keymap_unbindable() };
+        return { text: m.keymap_unbindable() };
       case "reserved":
         return { text: m.keymap_reserved() };
       case "invalid":
@@ -89,9 +88,9 @@
       void bind(id, null);
       return;
     }
-    const accelerator = acceleratorFrom(event, IS_MAC);
+    const accelerator = acceleratorFrom(event, false);
     if (accelerator === null) {
-      held = heldModifiers(event, IS_MAC);
+      held = heldModifiers(event, false);
       return;
     }
     end();
@@ -99,7 +98,7 @@
   }
 
   function keyup(event: KeyboardEvent) {
-    if (recordingId !== null) held = heldModifiers(event, IS_MAC);
+    if (recordingId !== null) held = heldModifiers(event, false);
   }
 
   $effect(() => {
@@ -143,7 +142,7 @@
               onclick={() => void reset(entry.id)}>{m.keymap_reset()}</Button
             >{/if}
           <ShortcutField
-            keys={entry.accelerator ? acceleratorKeys(entry.accelerator, IS_MAC) : []}
+            keys={entry.accelerator ? acceleratorKeys(entry.accelerator, false) : []}
             {held}
             {recording}
             prompt={m.keymap_press()}

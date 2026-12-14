@@ -1,5 +1,3 @@
-import { IS_MAC } from "$shared/platform";
-
 const IDLE_MS = 4000;
 
 /**
@@ -80,7 +78,7 @@ export function parkCaret(
     const altGraph = event.getModifierState("AltGraph");
     // The physical key too, so paste still wakes it on a non-Latin layout.
     const v = event.key.toLowerCase() === "v" || event.code === "KeyV";
-    const paste = v && !event.altKey && (event.metaKey || (!IS_MAC && event.ctrlKey));
+    const paste = v && !event.altKey && (event.metaKey || event.ctrlKey);
     if (event.ctrlKey && !altGraph && !paste) return;
     if (event.metaKey && !paste) return;
     if (MODIFIERS.has(event.key)) return;

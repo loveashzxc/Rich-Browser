@@ -1,10 +1,7 @@
 import type { ProfileEntryView } from "$shared/ipc/bindings";
-import { IS_MAC } from "$shared/platform";
 
 const ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
-const base = IS_MAC
-  ? "zephium-media://localhost/avatar/"
-  : "http://zephium-media.localhost/avatar/";
+const base = "http://zephium-media.localhost/avatar/";
 
 /** A saved photo, by revision so a new picture is never served from cache. */
 const photoUrl = (profile: string, revision: number) =>

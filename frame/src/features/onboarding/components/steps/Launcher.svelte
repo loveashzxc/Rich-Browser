@@ -4,7 +4,6 @@
   import { commands, type LauncherTrigger } from "$shared/ipc/bindings";
   import { events } from "$shared/ipc/native-events";
   import { acceleratorKeys } from "$shared/lib/accelerator";
-  import { IS_MAC } from "$shared/platform";
   import { heldFrom, heldParts, NOTHING_HELD, type Held } from "../../lib/keys";
   import LauncherScene from "../LauncherScene.svelte";
 
@@ -15,10 +14,10 @@
   let typing = $state(false);
   /** The real launcher is up, answering the real shortcut. */
   let real = $state(false);
-  let keys = $derived(trigger ? acceleratorKeys(trigger.shortcut, IS_MAC) : []);
-  let down = $derived(trigger ? heldParts(trigger.shortcut, held, IS_MAC) : []);
-  let locationKeys = $derived(location ? acceleratorKeys(location, IS_MAC) : []);
-  let locationDown = $derived(location ? heldParts(location, held, IS_MAC) : []);
+  let keys = $derived(trigger ? acceleratorKeys(trigger.shortcut, false) : []);
+  let down = $derived(trigger ? heldParts(trigger.shortcut, held, false) : []);
+  let locationKeys = $derived(location ? acceleratorKeys(location, false) : []);
+  let locationDown = $derived(location ? heldParts(location, held, false) : []);
 
   onMount(() => {
     let live = true;

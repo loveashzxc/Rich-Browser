@@ -1,6 +1,5 @@
 import { CheckListIcon, Download01Icon, HistoryIcon, Note01Icon } from "@hugeicons/core-free-icons";
 import * as m from "$shared/i18n/messages";
-import { IS_MAC } from "$shared/platform";
 import type { Destination } from "./search-surface.svelte";
 
 /** Places the launcher hands to the browser, which already has their views
@@ -19,5 +18,5 @@ export const launcherDestinations = (
     .filter((destination) => offered(destination.kind))
     .map((destination, index) => ({
       ...destination,
-      keys: [IS_MAC ? "⌘" : "Ctrl", String(index + 1)],
+      keys: ["Ctrl", String(index + 1)],
     }));

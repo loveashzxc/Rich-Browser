@@ -2,7 +2,6 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import { acceleratorKeys } from "$shared/lib/accelerator";
-import { IS_MAC } from "$shared/platform";
 import Launcher from "../components/steps/Launcher.svelte";
 
 const native = vi.hoisted(() => ({
@@ -45,7 +44,7 @@ test("distinguishes the global launcher shortcut from the current page-address s
   await expect.element(screen.getByText("Try it now, from any app.")).toBeVisible();
   await expect
     .element(
-      screen.getByLabelText(acceleratorKeys("CmdOrCtrl+Shift+Space", IS_MAC).join(" "), {
+      screen.getByLabelText(acceleratorKeys("CmdOrCtrl+Shift+Space", false).join(" "), {
         exact: true,
       }),
     )
@@ -53,7 +52,7 @@ test("distinguishes the global launcher shortcut from the current page-address s
   await expect.element(screen.getByText("For a page’s address in Rich Browser.")).toBeVisible();
   await expect
     .element(
-      screen.getByLabelText(acceleratorKeys("CmdOrCtrl+L", IS_MAC).join(" "), { exact: true }),
+      screen.getByLabelText(acceleratorKeys("CmdOrCtrl+L", false).join(" "), { exact: true }),
     )
     .toBeVisible();
 });
@@ -64,7 +63,7 @@ test("shows a remapped page shortcut even when the global shortcut is unavailabl
   const screen = await render(Launcher);
   await expect
     .element(
-      screen.getByLabelText(acceleratorKeys(native.location, IS_MAC).join(" "), { exact: true }),
+      screen.getByLabelText(acceleratorKeys(native.location, false).join(" "), { exact: true }),
     )
     .toBeVisible();
   await expect.element(screen.getByText("Try it now, from any app.")).not.toBeInTheDocument();
@@ -82,23 +81,23 @@ test("does not advertise an unbound page shortcut", async () => {
 test("highlights the pressed page-address keys in their displayed order", async () => {
   native.location = "CmdOrCtrl+Alt+L";
   const screen = await render(Launcher);
-  const keys = screen.getByLabelText(acceleratorKeys(native.location, IS_MAC).join(" "), {
+  const keys = screen.getByLabelText(acceleratorKeys(native.location, false).join(" "), {
     exact: true,
   });
   await expect.element(keys).toBeVisible();
   window.dispatchEvent(
     new KeyboardEvent("keydown", {
       code: "KeyL",
-      metaKey: IS_MAC,
-      ctrlKey: !IS_MAC,
+      metaKey: false,
+      ctrlKey: true,
     }),
   );
   await expect.element(keys.getByText("L", { exact: true })).toHaveAttribute("data-down", "true");
   await expect
-    .element(keys.getByText(IS_MAC ? "⌘" : "Ctrl", { exact: true }))
+    .element(keys.getByText("Ctrl", { exact: true }))
     .toHaveAttribute("data-down", "true");
   await expect
-    .element(keys.getByText(IS_MAC ? "⌥" : "Alt", { exact: true }))
+    .element(keys.getByText("Alt", { exact: true }))
     .toHaveAttribute("data-down", "false");
   window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyL" }));
   await expect.element(keys.getByText("L", { exact: true })).toHaveAttribute("data-down", "false");

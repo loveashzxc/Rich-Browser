@@ -20,7 +20,6 @@
     formatDownloadBytes,
   } from "$domain/downloads";
   import type { DownloadError, DownloadState, DownloadView } from "$shared/ipc/bindings";
-  import { IS_MAC } from "$shared/platform";
   import Button from "$shared/ui/Button";
   import EmptyState from "$shared/ui/EmptyState";
   import Icon from "$shared/ui/Icon";
@@ -269,12 +268,7 @@
                     ></i></span
                   >{/if}
                 {#if problem && folderProblem(entry.error)}<span class="fixes">
-                    {#if entry.error === "permission" && IS_MAC}<Button
-                        size="compact"
-                        variant="secondary"
-                        onclick={() => session.openAccessSettings()}
-                        >{m.download_allow_access()}</Button
-                      >{/if}<Button
+                    <Button
                       size="compact"
                       variant="ghost"
                       disabled={session.busy}
@@ -413,7 +407,7 @@
                     void session.perform({ kind: "forget", id: entry.id });
                   }}><Icon icon={Clock01Icon} size={16} /><span>{m.download_forget()}</span></button
                 >{/if}
-              {#if entry.state === "completed" && !IS_MAC}<button
+              {#if entry.state === "completed"}<button
                   type="button"
                   role="menuitem"
                   class="option danger"

@@ -29,7 +29,6 @@
   import NoticePip from "./NoticePip.svelte";
   import { keymap } from "$domain/keymap";
   import { acceleratorKeys } from "$shared/lib/accelerator";
-  import { IS_MAC } from "$shared/platform";
 
   let {
     compact = false,
@@ -128,7 +127,7 @@
   // Each row says its key, so the menu teaches the way past itself.
   function keysFor(command: string) {
     const accelerator = keymap.all().find((entry) => entry.id === command)?.accelerator;
-    return accelerator ? acceleratorKeys(accelerator, IS_MAC).join(IS_MAC ? "" : "+") : null;
+    return accelerator ? acceleratorKeys(accelerator, false).join("+") : null;
   }
   const named = (label: string, keys: string | null) => (keys ? `${label}  ${keys}` : label);
   const run = (id: string) => void commands.runCommand(id).catch(() => {});
