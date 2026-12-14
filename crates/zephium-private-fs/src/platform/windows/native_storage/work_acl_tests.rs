@@ -112,3 +112,16 @@ fn untrusted_top_mutation_and_private_root_readonly_refuse() {
         profile.finish();
     }
 }
+
+#[test]
+fn foreign_modify_on_the_anchor_is_unsafe() {
+    let profile = Profile::new();
+    let session = NativeSession::new("foreign-modify").unwrap();
+    drop(prepare(profile.path(), &session).unwrap());
+    grant(&profile.path().join(ANCHOR), "M");
+    assert!(matches!(
+        prepare(profile.path(), &session),
+        Err(PrivateFsError::Unsafe)
+    ));
+    profile.finish();
+}

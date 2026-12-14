@@ -126,6 +126,33 @@ mod validation {
     }
 
     #[test]
+    fn anchor_is_separate_from_an_existing_zephium_anchor() {
+        let fixture = fixture();
+        let foreign = fixture.path().join(".zephium-native-v1");
+        std::fs::create_dir(&foreign).unwrap();
+        std::fs::write(foreign.join("preserved"), b"zephium bytes").unwrap();
+        let product =
+            NativeStorageAnchor::prepare_under(fixture.path(), NativeApplication::Product, None)
+                .unwrap();
+        assert_eq!(
+            product.directory(),
+            fixture
+                .path()
+                .join(".richbrowser-native-v1")
+                .join("app.richbrowser")
+        );
+        assert_eq!(
+            std::fs::read_dir(&foreign).unwrap().count(),
+            1,
+            "the Zephium anchor is neither adopted nor written"
+        );
+        assert_eq!(
+            std::fs::read(foreign.join("preserved")).unwrap(),
+            b"zephium bytes"
+        );
+    }
+
+    #[test]
     fn existing_wrong_acl_is_refused_without_repair_or_payload_loss() {
         let fixture = fixture();
         let parent = super::super::super::absolute_directory(fixture.path(), false).unwrap();

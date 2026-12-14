@@ -16,7 +16,7 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::UI::Shell::{FOLDERID_Profile, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
 
-const ANCHOR: &str = ".zephium-native-v1";
+const ANCHOR: &str = ".richbrowser-native-v1";
 const LEASE: &str = ".zephium-native-anchor-lock-v1";
 
 mod work;

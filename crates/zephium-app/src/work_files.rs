@@ -1040,6 +1040,7 @@ fn protected_folders(home: Option<&Path>) -> Vec<PathBuf> {
         if let Some(home) = home {
             folders.push(home.join("AppData"));
             folders.push(home.join(".zephium-native-v1"));
+            folders.push(home.join(".richbrowser-native-v1"));
         }
         #[cfg(test)]
         let native = !has_test_grant_home();
@@ -2110,6 +2111,8 @@ mod tests {
             "AppData/Roaming/app.zephium",
             ".zephium-native-v1",
             ".ZEPHIUM-NATIVE-V1/app.zephium.webext-qa/session",
+            ".richbrowser-native-v1",
+            ".RICHBROWSER-NATIVE-V1/app.richbrowser/session",
         ] {
             let folder = home.path().join(protected);
             std::fs::create_dir_all(&folder).unwrap();
