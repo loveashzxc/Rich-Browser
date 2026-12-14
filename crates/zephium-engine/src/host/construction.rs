@@ -9,10 +9,7 @@ use super::permits::{
 use super::profiles::bind_profile_persistence_class;
 #[cfg(target_os = "windows")]
 use super::profiles::MAX_NATIVE_PROFILE_PROCESS_GROUPS;
-#[cfg(target_os = "macos")]
-use super::profiles::{
-    profile_scoped_value, profile_value_is_isolated, MAX_PROFILE_PERSISTENCE_BINDINGS,
-};
+
 use super::resources::{NativeResourceAdmissionError, NativeResourceClass};
 #[cfg(not(all(unix, not(target_os = "macos"))))]
 use super::Spare;
@@ -35,8 +32,6 @@ use zephium_core::ids::ItemId;
 use zephium_core::ports::engine::NavigationFailureReason;
 use zephium_core::ports::engine::{EngineEvent, Partition, RunAt, UserScript, World};
 
-#[cfg(target_os = "macos")]
-use objc2::rc::Retained;
 #[cfg(target_os = "windows")]
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment;
 
@@ -227,15 +222,7 @@ impl EngineHost {
                     .emit_for(event_token, EngineEvent::ViewCreationFailed { id });
                 return;
             }
-            #[cfg(target_os = "macos")]
-            super::webext::bind_auth_flow_view(partition.profile(), id, &event_token, url);
-            #[cfg(target_os = "macos")]
-            super::webext::bind_auth_cleanup_fence(
-                partition.profile(),
-                id,
-                &spare.view.event_permit,
-                &spare.view.navigation,
-            );
+
             let Some(epoch) = spare.view.navigation.begin(url) else {
                 eprintln!("engine: could not establish adopted-view navigation epoch");
                 self.sink
@@ -267,39 +254,11 @@ impl EngineHost {
                     return;
                 }
             }
-            #[cfg(target_os = "macos")]
-            {
-                // Prepare the real viewport while still hidden, before the first
-                // navigation can lay out a document in the spare's zero-sized frame.
-                if let Err(error) = spare.view.set_bounds(to_wry(bounds)) {
-                    spare.view.navigation.fail_synchronous(epoch);
-                    eprintln!("engine: spare viewport preparation failed: {error}");
-                    self.sink
-                        .emit_for(event_token, EngineEvent::ViewCreationFailed { id });
-                    return;
-                }
-                crate::platform::imp::set_warm_spare_layout(&spare.view, false);
-                if !spare.view.event_permit.matches_token(&event_token) {
-                    return;
-                }
-            }
-            #[cfg(target_os = "macos")]
-            let restored = self.restore_discarded_state(
-                id,
-                partition,
-                url,
-                &spare.view.view,
-                &spare.view.event_permit,
-                &spare.view.navigation,
-            );
-            #[cfg(not(target_os = "macos"))]
+
             let restored: Option<bool> = None;
             if let Err(error) = match restored {
                 Some(true) => Ok(()),
-                #[cfg(target_os = "macos")]
-                Some(false) => Err(wry::Error::NativeObjectUnavailable(
-                    "native session restoration",
-                )),
+
                 _ => spare.view.load_url(url),
             } {
                 spare.view.navigation.fail_synchronous(epoch);
@@ -333,8 +292,7 @@ impl EngineHost {
             return;
         }
         let cell = Rc::new(Cell::new(id));
-        #[cfg(target_os = "macos")]
-        super::webext::bind_auth_flow_view(partition.profile(), id, &event_token, url);
+
         if let Some(view) = self.build_view(
             cell,
             partition,
@@ -395,8 +353,6 @@ impl EngineHost {
             EventPermit::inactive(),
             NativeViewPurpose::WarmSpare,
         ) {
-            #[cfg(target_os = "macos")]
-            crate::platform::imp::set_warm_spare_layout(&view, true);
             self.spare = Some(Spare {
                 partition,
                 view,
@@ -648,10 +604,7 @@ impl EngineHost {
         #[cfg(target_os = "windows")]
         let initial_download_deadline =
             std::time::Instant::now() + std::time::Duration::from_secs(30);
-        #[cfg(target_os = "macos")]
-        let initial_download_window = popup_opener
-            .as_ref()
-            .and_then(|opener| crate::platform::imp::home_window(&opener.webview));
+
         // A download a new tab starts before showing anything is asked about
         // on the tab that opened it.
         #[cfg(target_os = "windows")]
@@ -754,30 +707,14 @@ impl EngineHost {
         #[cfg(target_os = "windows")]
         let navigation_site_scope = site_scope.clone();
         let navigation = NavigationEpochTracker::new();
-        #[cfg(target_os = "macos")]
-        super::webext::bind_auth_cleanup_fence(
-            partition.profile(),
-            id.get(),
-            &event_permit,
-            &navigation,
-        );
+
         let title_navigation = navigation.clone();
         let on_load = self.sink.clone();
         let load_permit = event_permit.clone();
         let load_navigation = navigation.clone();
-        #[cfg(target_os = "macos")]
-        let page_permission_pending = self.page_permissions.pending_presence();
-        #[cfg(target_os = "macos")]
-        let load_page_permission_pending = page_permission_pending.clone();
+
         let presentation_permit = Arc::new(AtomicBool::new(false));
-        #[cfg(target_os = "macos")]
-        let file_uploads = super::file_uploads::FileUploadBroker::new(
-            event_permit.clone(),
-            navigation.clone(),
-            presentation_permit.clone(),
-        );
-        #[cfg(target_os = "macos")]
-        let load_file_uploads = Rc::downgrade(&file_uploads);
+
         #[cfg(target_os = "windows")]
         let http_auth = super::http_auth::HttpAuthBroker::new(
             id.clone(),
@@ -800,8 +737,7 @@ impl EngineHost {
         let crash_id = id.clone();
         let navigation_permit = event_permit.clone();
         let policy_navigation = navigation.clone();
-        #[cfg(target_os = "macos")]
-        let (frame_permit, frame_navigation) = (event_permit.clone(), navigation.clone());
+
         // A page's link for another application never loads; it becomes a
         // request the person answers in chrome. One per second per view, so
         // a page cannot flood it.
@@ -1059,120 +995,10 @@ impl EngineHost {
             );
             (builder, path)
         };
-        #[cfg(target_os = "macos")]
-        let (builder, expected_ephemeral_data_store) = {
-            let builder = WebViewBuilder::new();
-            match partition {
-                Partition::Ephemeral(profile) => {
-                    if self.macos_ephemeral_data_stores.len() >= MAX_PROFILE_PERSISTENCE_BINDINGS
-                        && !self.macos_ephemeral_data_stores.contains_key(&profile)
-                    {
-                        eprintln!("privacy: macOS private data-store capacity exceeded");
-                        if report_failure {
-                            event_permit
-                                .emit(&self.sink, EngineEvent::ViewCreationFailed { id: id.get() });
-                        }
-                        return None;
-                    }
-                    let store = match profile_scoped_value(
-                        &mut self.macos_ephemeral_data_stores,
-                        profile,
-                        crate::platform::imp::new_ephemeral_data_store,
-                    ) {
-                        Ok(store) => store,
-                        Err(error) => {
-                            eprintln!(
-                                "privacy: cannot allocate private WKWebsiteDataStore: {error}"
-                            );
-                            if report_failure {
-                                event_permit.emit(
-                                    &self.sink,
-                                    EngineEvent::ViewCreationFailed { id: id.get() },
-                                );
-                            }
-                            return None;
-                        }
-                    };
-                    if !profile_value_is_isolated(
-                        &self.macos_ephemeral_data_stores,
-                        profile,
-                        &store,
-                        |left, right| Retained::as_ptr(left) == Retained::as_ptr(right),
-                    ) {
-                        // Do not permit an unexpected framework singleton to
-                        // collapse two private profiles into one cookie jar.
-                        // The other profile still owns the shared native
-                        // handle, so removing this duplicate map entry loses no
-                        // erasure obligation.
-                        self.macos_ephemeral_data_stores.remove(&profile);
-                        eprintln!("privacy: WKWebsiteDataStore crossed private profiles");
-                        if report_failure {
-                            event_permit
-                                .emit(&self.sink, EngineEvent::ViewCreationFailed { id: id.get() });
-                        }
-                        return None;
-                    }
-                    let configuration =
-                        match crate::platform::imp::new_configuration_with_data_store(&store) {
-                            Ok(configuration) => configuration,
-                            Err(error) => {
-                                // Keep the newly-created store in the host map.
-                                // It is now a native privacy obligation even
-                                // though no view was successfully constructed.
-                                eprintln!("privacy: cannot configure private WKWebView: {error}");
-                                if report_failure {
-                                    event_permit.emit(
-                                        &self.sink,
-                                        EngineEvent::ViewCreationFailed { id: id.get() },
-                                    );
-                                }
-                                return None;
-                            }
-                        };
-                    self.scriptlets.attach_private(profile, &configuration);
-                    self.refresh_profile_scriptlets(profile);
-                    use wry::WebViewBuilderExtMacos;
-                    (
-                        builder.with_webview_configuration(configuration),
-                        Some(store),
-                    )
-                }
-                Partition::Default(profile) | Partition::Persistent(profile) => {
-                    use wry::WebViewBuilderExtMacos;
-                    let configuration = self.webext.configuration(profile, &self.sink);
-                    self.refresh_profile_scriptlets(profile);
-                    if crate::platform::imp::proxy::apply(
-                        &configuration,
-                        crate::network::current().as_ref(),
-                    )
-                    .is_err()
-                    {
-                        eprintln!("network: the proxy could not be applied; no view was made");
-                        if report_failure {
-                            event_permit
-                                .emit(&self.sink, EngineEvent::ViewCreationFailed { id: id.get() });
-                        }
-                        return None;
-                    }
-                    (builder.with_webview_configuration(configuration), None)
-                }
-            }
-        };
 
         // Website backgrounds remain native. Exact URL acknowledgement gates
         // reveal; macOS briefly covers the attributed page until its first frame.
-        #[cfg(target_os = "macos")]
-        let builder = if let Some(opener) = popup_opener.as_ref() {
-            use wry::WebViewBuilderExtMacos;
-            let config = opener.target_configuration.clone();
-            let mtm = objc2_foundation::MainThreadMarker::new()?;
-            unsafe {
-                config.setUserContentController(&objc2_web_kit::WKUserContentController::new(mtm));
-            }
-            builder.with_webview_configuration(config)
-        } else {
-            builder
-        };
+
         #[cfg(target_os = "windows")]
         let builder = if let Some(opener) = popup_opener.as_ref() {
             use wry::WebViewBuilderExtWindows;
@@ -1349,79 +1175,7 @@ impl EngineHost {
 
         // WebKit consults this in place of the plain handler above and says
         // which frame is loading, so focus shuts only top-level documents.
-        #[cfg(target_os = "macos")]
-        {
-            let replay = replay_safety.clone();
-            let auth_tab = id.clone();
-            let action_app_link = app_link.clone();
-            let action_refused = navigation_refused.clone();
-            builder = builder.with_apple_navigation_action_handler(move |target, action| {
-                // Wry calls only this handler when it is set, for every frame.
-                zephium_core::blocker::PageActivity::shared().note_navigation();
-                // A page's own srcdoc, data: and blob: frames (challenge and
-                // payment widgets, editors) load under WebKit's origin rules;
-                // browser policy governs what a tab itself may show.
-                if action.target_is_main_frame == Some(false)
-                    && zephium_core::navigation::is_subframe_document(&target)
-                {
-                    return frame_permit.allows_navigation("about:blank")
-                        && frame_navigation.admits_target("about:blank");
-                }
-                let admitted = frame_permit.allows_navigation(&target)
-                    && frame_navigation.admits_target(&target);
-                let gesture = matches!(
-                    action.navigation_type,
-                    wry::AppleNavigationType::LinkActivated
-                );
-                if !admitted {
-                    let handled = match apple_app_link_source(action.source.as_ref()) {
-                        Some(initiator) => action_app_link(&target, gesture, initiator),
-                        // A frame whose site cannot be named never opens an
-                        // application, so no site's answer stands in for it.
-                        None => zephium_core::navigation::external_app_link(&target).is_some(),
-                    };
-                    if handled {
-                        return false;
-                    }
-                }
-                if admitted
-                    && super::webext::intercept_auth_redirect(
-                        partition.profile(),
-                        auth_tab.get(),
-                        &frame_permit,
-                        &frame_navigation,
-                        action.target_is_main_frame,
-                        &target,
-                    )
-                {
-                    return false;
-                }
-                if admitted {
-                    super::webext::note_auth_native_navigation(&frame_navigation, action.clone());
-                }
-                if admitted && action.target_is_main_frame == Some(true) && focus_shuts(&target) {
-                    return false;
-                }
-                // A new-window action (no target frame) is judged by the tab it
-                // opens, which shows the explanation; the opener stays as it is.
-                if admitted
-                    && action.target_is_main_frame.is_some()
-                    && action_refused(&target, action.target_is_main_frame == Some(false))
-                {
-                    return false;
-                }
-                if admitted {
-                    replay.observe(&target, action.clone());
-                    if action.navigation_type == wry::AppleNavigationType::BackForward
-                        && action.target_is_main_frame == Some(true)
-                        && frame_navigation.current_committed().is_some()
-                    {
-                        crate::haptic(crate::Haptic::Level);
-                    }
-                }
-                admitted
-            });
-        }
+
         #[cfg(all(unix, not(target_os = "macos")))]
         let _ = focus_shuts;
 
@@ -1534,13 +1288,7 @@ impl EngineHost {
         // `scripts_for` prepends the protected host-owned registrations. Keep
         // that exact ordering so their captured intrinsics and observers are
         // installed before any caller-owned page content.
-        #[cfg(target_os = "macos")]
-        {
-            let scope = site_scope.clone();
-            builder = builder.with_main_frame_navigation_attempt_handler(move |target| {
-                scope.navigating(&target);
-            });
-        }
+
         for script in wry_document_start_scripts(&scripts) {
             builder = builder.with_initialization_script_for_main_only(
                 script.source.as_ref(),
@@ -1550,10 +1298,6 @@ impl EngineHost {
         #[cfg(all(feature = "blocker-bench", target_os = "windows"))]
         for source in super::blocker_bench::preloads() {
             builder = builder.with_initialization_script_for_main_only(source, true);
-        }
-        #[cfg(target_os = "macos")]
-        {
-            builder = builder.with_user_agent(crate::platform::imp::safari_user_agent());
         }
 
         #[cfg(target_os = "windows")]
@@ -1692,200 +1436,14 @@ impl EngineHost {
             }
         }
 
-        #[cfg(target_os = "macos")]
-        {
-            use wry::{WebViewBuilderExtDarwin, WebViewBuilderExtMacos};
-            let permit = crash_permit.clone();
-            let upload_broker = Rc::downgrade(&file_uploads);
-            let auth_broker = Rc::downgrade(&http_auth);
-            let refused_watch = Rc::downgrade(&certificates);
-            let covers_exceptions = certificate_exceptions.clone();
-            let allows_exceptions = certificate_exceptions.clone();
-            let crash_upload_broker = Rc::downgrade(&file_uploads);
-            let drop_permit = event_permit.clone();
-            let drop_navigation = navigation.clone();
-            let drop_presentation = presentation_permit.clone();
-            let drop_epoch = std::cell::Cell::new(None);
-            let page_permission_item = id.clone();
-            let autofill_item = id.clone();
-            let page_permission_permit = event_permit.clone();
-            let page_permission_navigation = navigation.clone();
-            let page_permission_presence = page_permission_pending.clone();
-            let media_item = id.clone();
-            let media_permit = event_permit.clone();
-            let media_sink = self.sink.clone();
-            let profile = partition.profile();
-            builder = builder
-                // Link preview is a native WebKit UI/network surface outside
-                // the popup broker. Keep it disabled until chrome can label
-                // the origin and verify the initiating gesture.
-                .with_allow_link_preview(false)
-                // Every top-level http page is tried over https first and
-                // loads over http only when that fails.
-                .with_https_upgrade(wry::AppleHttpsUpgrade::AutomaticFallback)
-                .with_drag_drop_handler(move |event| {
-                    let permitted = drop_permit.active_token().is_some()
-                        && drop_presentation.load(Ordering::Acquire);
-                    match event {
-                        wry::DragDropEvent::Enter { .. } => {
-                            let epoch = drop_navigation
-                                .current_committed()
-                                .filter(|epoch| permitted && drop_navigation.is_current(*epoch));
-                            drop_epoch.set(epoch);
-                            epoch.is_none()
-                        }
-                        wry::DragDropEvent::Drop { .. } => !drop_epoch
-                            .take()
-                            .is_some_and(|epoch| permitted && drop_navigation.is_current(epoch)),
-                        wry::DragDropEvent::Over { .. } => !drop_epoch
-                            .get()
-                            .is_some_and(|epoch| permitted && drop_navigation.is_current(epoch)),
-                        wry::DragDropEvent::Leave => {
-                            drop_epoch.set(None);
-                            false
-                        }
-                        _ => true,
-                    }
-                })
-                .with_file_upload_handler(move |view, request, responder| {
-                    if let Some(broker) = upload_broker.upgrade() {
-                        broker.present(view, request, responder);
-                    }
-                })
-                .with_certificate_failure_handler(move |refused| {
-                    if let Some(watch) = refused_watch.upgrade() {
-                        watch.refused(&refused.url, refused.leaf_sha256);
-                    }
-                })
-                .with_server_trust_exceptions(
-                    move |scheme, host, port| {
-                        covers_exceptions
-                            .try_borrow()
-                            .is_ok_and(|exceptions| exceptions.covers(scheme, host, port))
-                    },
-                    move |scheme, host, port, leaf| {
-                        allows_exceptions
-                            .try_borrow()
-                            .is_ok_and(|exceptions| exceptions.allows(scheme, host, port, leaf))
-                    },
-                )
-                .with_http_auth_handler(move |request, responder| {
-                    if let (Some(broker), Some(challenge)) = (
-                        auth_broker.upgrade(),
-                        super::http_auth::native_challenge(&request),
-                    ) {
-                        broker.challenge(challenge, request.main_frame_url.as_deref(), responder);
-                    }
-                })
-                // Only views in `views` answer: agent pages never do.
-                .with_autofill_button_handler(move || {
-                    let id = autofill_item.get();
-                    let _ = super::try_with(move |host| host.autofill_password(id));
-                })
-                .with_permission_request_handler(move |request| {
-                    super::page_permissions::admit_native_request(
-                        profile,
-                        page_permission_item.clone(),
-                        page_permission_permit.clone(),
-                        page_permission_navigation.clone(),
-                        page_permission_presence.clone(),
-                        request,
-                    )
-                })
-                .with_media_return_handler(move || {
-                    media_permit.emit(
-                        &media_sink,
-                        EngineEvent::MediaReturnRequested {
-                            id: media_item.get(),
-                        },
-                    )
-                })
-                .with_on_web_content_process_terminate_handler(move || {
-                    if let Some(broker) = crash_upload_broker.upgrade() {
-                        broker.cancel();
-                    }
-                    let id = crash_id.get();
-                    let queued_permit = permit.clone();
-                    with_renderer_exit(id, move |host| {
-                        host.on_renderer_process_exit(id, &queued_permit)
-                    });
-                });
-            if let Some(downloads) = &self.downloads {
-                let downloads = Rc::downgrade(downloads);
-                let download_permit = event_permit.clone();
-                let download_intent = download_surface_intent.clone();
-                let download_navigation = navigation.clone();
-                let initial_download = initial_download.clone();
-                let download_item = id.clone();
-                let download_sink = self.sink.clone();
-                builder = builder
-                    .with_download_policy(DownloadPolicy::UseHandlers)
-                    .with_native_download_handler(move |native| {
-                        if let Some(downloads) = downloads.upgrade() {
-                            let initial = initial_download.replace(false)
-                                && std::time::Instant::now() <= initial_download_deadline;
-                            let started = initial.then(|| {
-                                let item = download_item.get();
-                                let permit = download_permit.clone();
-                                let sink = download_sink.clone();
-                                Box::new(move || {
-                                    permit.emit(
-                                        &sink,
-                                        EngineEvent::LinkedDownloadStarted { id: item },
-                                    )
-                                }) as Box<dyn FnOnce()>
-                            });
-                            // The person chose WebKit's own menu item.
-                            let ask = (!wry::context_menu_download_in_progress()).then(|| {
-                                download_ask(
-                                    initial,
-                                    &opener_download_ask,
-                                    &download_item,
-                                    &download_permit,
-                                    &download_sink,
-                                    &download_navigation,
-                                )
-                            });
-                            downloads.admit(
-                                partition,
-                                download_permit.clone(),
-                                download_intent.clone(),
-                                download_navigation.clone(),
-                                (native, ask),
-                                started.and_then(|on_started| {
-                                    initial_download_window.clone().map(|window| {
-                                        super::downloads::InitialDownload {
-                                            window,
-                                            on_started: Some(on_started),
-                                        }
-                                    })
-                                }),
-                            );
-                        } else {
-                            unsafe { native.cancel(None) };
-                        }
-                    });
-            }
-        }
-
         builder = match partition {
             Partition::Default(profile) | Partition::Persistent(profile) => {
-                #[cfg(target_os = "macos")]
-                {
-                    use wry::WebViewBuilderExtDarwin;
-                    builder.with_data_store_identifier(profile.bytes())
-                }
-                #[cfg(not(target_os = "macos"))]
-                {
-                    let _ = profile;
-                    builder
-                }
+                let _ = profile;
+                builder
             }
             Partition::Ephemeral(_) => builder.with_incognito(true),
         };
 
-        #[cfg(target_os = "macos")]
-        let load_replay = replay_safety.clone();
         // The engine says why a navigation failed just before its Failed
         // event; chrome uses it to explain a failed address the person asked
         // for, in place of WebKit's blank or WebView2's own error page.
@@ -1973,10 +1531,6 @@ impl EngineHost {
             };
             match transition {
                 NavigationTransition::Started(epoch) => {
-                    #[cfg(target_os = "macos")]
-                    if let Some(broker) = load_file_uploads.upgrade() {
-                        broker.cancel();
-                    }
                     #[cfg(target_os = "windows")]
                     if let Some(broker) = load_http_auth.upgrade() {
                         broker.navigation_started(&event.url);
@@ -1985,13 +1539,7 @@ impl EngineHost {
                     if let Some(watch) = load_certificates.upgrade() {
                         watch.navigating(&event.url);
                     }
-                    #[cfg(target_os = "macos")]
-                    super::page_permissions::queue_navigation_revocation(
-                        id,
-                        &load_permit,
-                        &load_navigation,
-                        &load_page_permission_pending,
-                    );
+
                     if load_navigation.is_current(epoch) {
                         page_load.set(Some(
                             zephium_core::blocker::PageActivity::shared().begin_load(),
@@ -2012,8 +1560,6 @@ impl EngineHost {
                     }
                 }
                 NavigationTransition::Committed(epoch) => {
-                    #[cfg(target_os = "macos")]
-                    load_replay.commit();
                     #[cfg(target_os = "windows")]
                     if let Some(broker) = load_http_auth.upgrade() {
                         broker.navigation_committed(&event.url);
@@ -2048,8 +1594,6 @@ impl EngineHost {
                     restored,
                     request,
                 } => {
-                    #[cfg(target_os = "macos")]
-                    load_replay.abandon();
                     #[cfg(target_os = "windows")]
                     if let Some(broker) = load_http_auth.upgrade() {
                         broker.navigation_failed();
@@ -2191,10 +1735,7 @@ impl EngineHost {
         popup_policy.bind(&view);
         // Lets Safari's Web Inspector reach tab pages and the content scripts
         // running in them while diagnosing extensions.
-        #[cfg(target_os = "macos")]
-        if zephium_webext_macos::tracing() {
-            unsafe { crate::platform::imp::native_webview(&view).setInspectable(true) };
-        }
+
         #[cfg(all(unix, not(target_os = "macos")))]
         {
             // Capture before every fallible post-build step. In particular,
@@ -2428,41 +1969,9 @@ impl EngineHost {
             }
             debug_assert!(!self.construction_unproven.contains(&partition.profile()));
         }
-        #[cfg(target_os = "macos")]
-        if let Err(error) = crate::platform::imp::configure(
-            &view,
-            15.0,
-            partition,
-            expected_ephemeral_data_store.as_ref(),
-        ) {
-            eprintln!("security: content WKWebView storage attestation failed: {error}");
-            if report_failure {
-                event_permit.emit(&self.sink, EngineEvent::ViewCreationFailed { id: id.get() });
-            }
-            return None;
-        }
-        #[cfg(target_os = "macos")]
-        crate::platform::macos::autofill::show_key_in_sign_in_fields(
-            &crate::platform::imp::native_webview(&view),
-            partition.profile(),
-        );
+
         // Private windows run no extensions, so their pages carry no button.
-        #[cfg(target_os = "macos")]
-        let store_button = if matches!(partition, Partition::Ephemeral(_)) {
-            super::store_button::StoreButtonSlot::default()
-        } else {
-            let tab = id.clone();
-            super::store_button::StoreButtonSlot::native(
-                crate::platform::macos::store_button::StoreButton::install(
-                    &crate::platform::imp::native_webview(&view),
-                    move |message| {
-                        let tab = tab.get();
-                        let _ =
-                            super::try_with(move |host| host.store_button_message(tab, message));
-                    },
-                ),
-            )
-        };
+
         #[cfg(target_os = "windows")]
         let request_witness = crate::platform::imp::RequestWitness::install(
             wry::WebViewExtWindows::webview(&view),
@@ -2636,25 +2145,7 @@ impl EngineHost {
         }
 
         let observation_id = id.clone();
-        #[cfg(target_os = "macos")]
-        let capture_observer = {
-            let capture_id = id.clone();
-            let capture_permit = event_permit.clone();
-            let capture_navigation = navigation.clone();
-            let capture_sink = self.sink.clone();
-            crate::platform::macos::capture::CaptureObserver::install(&view, move |state| {
-                if let Some(epoch) = capture_navigation.resident_media_epoch() {
-                    capture_permit.emit(
-                        &capture_sink,
-                        EngineEvent::MediaCaptureChanged {
-                            id: capture_id.get(),
-                            navigation: epoch.presentation_id(),
-                            state,
-                        },
-                    );
-                }
-            })
-        };
+
         #[cfg(target_os = "windows")]
         let fullscreen_observer = {
             let fullscreen_id = id.clone();
@@ -2669,10 +2160,7 @@ impl EngineHost {
                     host.native_fullscreen_changed(id, &queued_permit);
                 });
             };
-            #[cfg(target_os = "macos")]
-            {
-                crate::platform::macos::fullscreen::FullscreenObserver::install(&view, changed)
-            }
+
             #[cfg(target_os = "windows")]
             match crate::platform::imp::install_fullscreen_observer(&view, changed) {
                 Ok(observer) => observer,
@@ -2725,10 +2213,7 @@ impl EngineHost {
                     );
                 }
             };
-            #[cfg(target_os = "macos")]
-            {
-                crate::platform::macos::audio::AudioObserver::install(&view, changed)
-            }
+
             #[cfg(target_os = "windows")]
             {
                 crate::platform::imp::install_audio_observer(&view, changed)
@@ -2736,23 +2221,20 @@ impl EngineHost {
         };
         let observation_permit = event_permit.clone();
         let observation_navigation = navigation.clone();
-        let observer = match crate::platform::imp::install_navigation_observer(
-            &view,
-            move |#[cfg(target_os = "macos")] _| {
-                if observation_permit.active_token().is_none() {
-                    return;
-                }
-                let Some(epoch) = observation_navigation.current() else {
-                    return;
-                };
-                let id = observation_id.get();
-                let queued_permit = observation_permit.clone();
-                let queued_navigation = observation_navigation.clone();
-                with_source_observation(id, move |host| {
-                    host.emit_navigation_observation(id, &queued_permit, &queued_navigation, epoch);
-                });
-            },
-        ) {
+        let observer = match crate::platform::imp::install_navigation_observer(&view, move || {
+            if observation_permit.active_token().is_none() {
+                return;
+            }
+            let Some(epoch) = observation_navigation.current() else {
+                return;
+            };
+            let id = observation_id.get();
+            let queued_permit = observation_permit.clone();
+            let queued_navigation = observation_navigation.clone();
+            with_source_observation(id, move |host| {
+                host.emit_navigation_observation(id, &queued_permit, &queued_navigation, epoch);
+            });
+        }) {
             Ok(observer) => observer,
             Err(error) => {
                 eprintln!("engine: required native navigation observer failed: {error}");
@@ -2789,26 +2271,14 @@ impl EngineHost {
             }
             return None;
         };
-        #[cfg(target_os = "macos")]
-        let restored = self.restore_discarded_state(
-            id.get(),
-            partition,
-            url,
-            &view,
-            &event_permit,
-            &navigation,
-        );
-        #[cfg(not(target_os = "macos"))]
+
         let restored: Option<bool> = None;
         if let Err(error) = if native_popup {
             Ok(())
         } else {
             match restored {
                 Some(true) => Ok(()),
-                #[cfg(target_os = "macos")]
-                Some(false) => Err(wry::Error::NativeObjectUnavailable(
-                    "native session restoration",
-                )),
+
                 _ => view.load_url(url),
             }
         } {
@@ -2830,23 +2300,18 @@ impl EngineHost {
             #[cfg(target_os = "windows")]
             automatic_pip_after_fullscreen: std::cell::RefCell::new(None),
             favicon_watch: Cell::new(0),
-            #[cfg(target_os = "macos")]
-            insecure_autofill: Cell::new(None),
+
             media_watch: Cell::new((0, false)),
             #[cfg(target_os = "windows")]
             _favicon_observer: favicon_observer,
-            #[cfg(target_os = "macos")]
-            _capture_observer: capture_observer,
-            #[cfg(target_os = "macos")]
-            _audio_observer: audio_observer,
+
             #[cfg(target_os = "windows")]
             audio_observer,
             #[cfg(target_os = "windows")]
             _fullscreen_observer: fullscreen_observer,
             replay_safety,
             discard_probe_lease: std::cell::RefCell::new(None),
-            #[cfg(target_os = "macos")]
-            final_discard: None,
+
             #[cfg(target_os = "windows")]
             discard_settle_timer: std::cell::RefCell::new(None),
             #[cfg(target_os = "windows")]
@@ -2864,11 +2329,9 @@ impl EngineHost {
             #[cfg(target_os = "windows")]
             suspend_attempt: None,
             site_scope,
-            #[cfg(target_os = "macos")]
-            popup_policy,
+
             content_styles: Arc::new(super::content_styles::DocumentStyleState::default()),
-            #[cfg(target_os = "macos")]
-            file_uploads,
+
             #[cfg(target_os = "windows")]
             http_auth,
             #[cfg(target_os = "windows")]
@@ -2902,8 +2365,7 @@ impl EngineHost {
             #[cfg(target_os = "windows")]
             native_terminal_failure: self.native_terminal_failure.clone(),
             find: None,
-            #[cfg(target_os = "macos")]
-            store_button,
+
             #[cfg(target_os = "windows")]
             store_button: Default::default(),
             view,
@@ -3321,27 +2783,6 @@ fn heard_app_link_source(
         AppLinkSource::Frame(origin) if committed == Some(&origin) => Some(AppLinkSource::Page),
         AppLinkSource::Frame(_) if !user_gesture => None,
         source => Some(source),
-    }
-}
-
-/// Who asked, from WebKit's source frame. None for a frame other than the
-/// main one whose site cannot be named.
-#[cfg(target_os = "macos")]
-fn apple_app_link_source(
-    source: Option<&wry::AppleNavigationSource>,
-) -> Option<zephium_core::navigation::AppLinkSource> {
-    use zephium_core::navigation::AppLinkSource;
-    let Some(source) = source else {
-        return Some(AppLinkSource::Unknown);
-    };
-    match zephium_core::permissions::PageOrigin::from_native_components(
-        &source.scheme,
-        &source.host,
-        (source.port != 0).then_some(source.port),
-    ) {
-        Ok(origin) => Some(AppLinkSource::Frame(origin)),
-        Err(_) if source.is_main_frame => Some(AppLinkSource::Page),
-        Err(_) => None,
     }
 }
 

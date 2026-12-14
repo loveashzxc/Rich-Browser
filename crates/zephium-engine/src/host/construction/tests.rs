@@ -195,10 +195,6 @@ fn only_tabs_a_person_reads_sign_in_or_get_certificate_exceptions() {
             )),
         ),
         (
-            "macOS extension",
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/host/webext.rs")),
-        ),
-        (
             "Windows extension",
             include_str!(concat!(
                 env!("CARGO_MANIFEST_DIR"),

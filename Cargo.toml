@@ -2,7 +2,6 @@
 resolver = "2"
 members = ["crates/*", "desktop", "xtask"]
 exclude = [
-    "crates/zephium-account",
     "crates/zephium-webext-macos",
     "vendor/adblock",
     "vendor/tao",
