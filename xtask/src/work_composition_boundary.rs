@@ -278,7 +278,7 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
         &[
             "#[cfg(feature = \"native-work\")] mod native;",
             "#[cfg(feature = \"native-work\")] pub use native::{NativeWorkComposition, TrustedWorkRequest};",
-            "#[cfg(all(feature = \"native-work\", not(any(target_os = \"macos\", target_os = \"windows\"))))] compile_error!",
+            "#[cfg(all(feature = \"native-work\", not(target_os = \"windows\")))] compile_error!",
             "#[cfg(feature = \"public-qualification\")] mod qualification;",
             "#[cfg(all(feature = \"navigation-qualification\", not(debug_assertions)))] compile_error!",
             "#[cfg(feature = \"navigation-qualification\")] #[doc(hidden)] pub mod navigation_qualification;",

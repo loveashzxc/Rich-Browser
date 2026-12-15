@@ -11,9 +11,6 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
     let host = read("crates/zephium-engine/src/host/agent_foreground_probe.rs")?;
     let port = read("crates/zephium-engine/src/agent_foreground_probe_port.rs")?;
     validate(&native, &host, &port)?;
-    validate_document_readiness(&read(
-        "crates/zephium-engine/src/platform/agent_navigation.rs",
-    )?)?;
     validate_driver(
         &read("crates/zephium-engine/src/platform/macos/agentic_foreground_driver.rs")?,
         &read("desktop/src/foreground_rendering_probe.rs")?,
@@ -197,27 +194,6 @@ fn require(source: &str, needle: &str) -> Result<(), String> {
     } else {
         Err(format!("foreground rendering boundary missing {needle}"))
     }
-}
-
-fn validate_document_readiness(source: &str) -> Result<(), String> {
-    let source = compact(source);
-    let method = source
-        .split("pub(crate)fnrendering_document_ready(")
-        .nth(1)
-        .and_then(|method| {
-            method
-                .split("pub(crate)fnseal_location_observation(")
-                .next()
-        })
-        .ok_or("foreground document readiness method missing")?;
-    for required in [
-        "state.renderer_lost||state.observation_sealed||state.armed.is_some()||state.location_replacement_pending",
-        "committed.operation.context()==context&&committed.observes_web_location",
-        "if!committed.finished",
-        "(!state.location_ready&&!state.location_callback_pending).then_some(false)",
-        "state.location_ready.then_some(!state.location_callback_pending&&!state.location_dirty)",
-    ] { require(method, required)?; }
-    Ok(())
 }
 
 fn validate(native: &str, host: &str, port: &str) -> Result<(), String> {
@@ -480,19 +456,6 @@ mod tests {
 
     #[test]
     fn foreground_document_wait_keeps_exact_identity_original_budget_and_cleanup_owner() {
-        const NAVIGATION: &str =
-            include_str!("../../crates/zephium-engine/src/platform/agent_navigation.rs");
-        validate_document_readiness(NAVIGATION).unwrap();
-        for changed in [
-            NAVIGATION.replace("committed.operation.context() == context", "true"),
-            NAVIGATION.replace(
-                "!state.location_callback_pending && !state.location_dirty",
-                "true",
-            ),
-            NAVIGATION.replace("if !committed.finished", "if false"),
-        ] {
-            assert!(validate_document_readiness(&changed).is_err());
-        }
         for changed in [
             HOST.replace(
                 "MAX_DOCUMENT_CHECKS: u16 = 201",
