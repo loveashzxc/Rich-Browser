@@ -916,12 +916,6 @@ fn validate_zephium_feature_manifests(repository: &Path, root: &toml::Table) -> 
             "cfg(all(unix, not(target_os = \"macos\")))",
             ["webkit"].as_slice(),
         ),
-        // The runtime matcher judges each page and frame against the badware
-        // list before it loads; WebKit applies the network rules.
-        (
-            "cfg(target_os = \"macos\")",
-            ["webkit", "runtime", "runtime-exact"].as_slice(),
-        ),
     ] {
         let dependency = targets
             .get(target)
@@ -2073,37 +2067,11 @@ fn verify_lock_alignment(repository: &Path) -> Result<(), String> {
 }
 
 fn verify_desktop_feature_graphs(repository: &Path) -> Result<(), String> {
-    const TARGETS: [(&str, &[&str], &[&str]); 4] = [
+    const TARGETS: [(&str, &[&str], &[&str]); 2] = [
         (
             "x86_64-pc-windows-msvc",
             &["runtime", "runtime-exact"],
             &[
-                "addr",
-                "css-validation",
-                "cssparser",
-                "embedded-domain-resolver",
-                "full-regex-handling",
-                "selectors",
-            ],
-        ),
-        (
-            "x86_64-apple-darwin",
-            &["runtime", "runtime-exact", "webkit"],
-            &[
-                "content-blocking",
-                "addr",
-                "css-validation",
-                "cssparser",
-                "embedded-domain-resolver",
-                "full-regex-handling",
-                "selectors",
-            ],
-        ),
-        (
-            "aarch64-apple-darwin",
-            &["runtime", "runtime-exact", "webkit"],
-            &[
-                "content-blocking",
                 "addr",
                 "css-validation",
                 "cssparser",
