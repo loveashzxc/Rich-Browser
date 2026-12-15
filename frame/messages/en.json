@@ -1146,6 +1146,7 @@
   "open_tabs": "Open tabs",
   "dock_tools": "Tools",
   "utilities": "Utilities",
+  "address_extension_page": "Extension page — enter an address to open a new tab",
   "address_insecure": "Connection is not encrypted",
   "address_certificate_exception": "Certificate not trusted. You chose to continue to this site.",
   "task_back_list": "Back to tasks",

@@ -1,13 +1,13 @@
 {
   "onboarding": {
     "onboarding": {
-      "js": 257705,
+      "js": 257243,
       "css": 106643
     }
   },
   "browser-panel": {
     "browser": {
-      "js": 545089,
+      "js": 544901,
       "css": 177484
     },
     "lazy:app/browser/WorkWorkspace.svelte": {
@@ -99,7 +99,7 @@
       "css": 10224
     },
     "lazy:features/settings/components/appearance/AppearanceEditor.svelte": {
-      "js": 14383,
+      "js": 14384,
       "css": 6120
     },
     "lazy:features/settings/components/appearance/ColorPicker.svelte": {
@@ -119,7 +119,7 @@
       "css": 3537
     },
     "lazy:features/settings/components/sections/AppearancePage.svelte": {
-      "js": 38611,
+      "js": 38612,
       "css": 17457
     },
     "lazy:features/settings/components/sections/ConnectionsPage.svelte": {
@@ -139,7 +139,7 @@
       "css": 52
     },
     "lazy:features/settings/components/sections/GeneralPage.svelte": {
-      "js": 57612,
+      "js": 56931,
       "css": 6180
     },
     "lazy:features/settings/components/sections/KeyboardPage.svelte": {
@@ -187,7 +187,7 @@
       "css": 3496
     },
     "lazy:features/settings/components/Settings.svelte": {
-      "js": 145891,
+      "js": 145894,
       "css": 15157
     },
     "lazy:features/source/components/SourcePage.svelte": {
@@ -235,11 +235,11 @@
       "css": 2053
     },
     "lazy:features/time/components/TimePage.svelte": {
-      "js": 155252,
+      "js": 155250,
       "css": 23312
     },
     "lazy:features/time/components/TimePanel.svelte": {
-      "js": 146870,
+      "js": 146868,
       "css": 21400
     },
     "lazy:features/tools/components/panels/ExtensionsPanel.svelte": {
@@ -443,7 +443,7 @@
       "css": 2750
     },
     "panel": {
-      "js": 137943,
+      "js": 137876,
       "css": 57153
     }
   }

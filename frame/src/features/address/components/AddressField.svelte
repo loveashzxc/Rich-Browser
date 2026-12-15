@@ -160,9 +160,7 @@
     if (webext.error() !== null && webext.review() === null) attention.pulse(4000);
   });
   let placeholder = $derived(
-    activeContent === "extension_owned"
-      ? "Extension page — enter an address to open a new tab"
-      : m.launcher_kind_address(),
+    activeContent === "extension_owned" ? m.address_extension_page() : m.launcher_kind_address(),
   );
   let zoom = $derived(tabs.activeTab()?.zoom ?? null);
   let standardZoom = $derived(Number(preferences.value("zoom.default")));
