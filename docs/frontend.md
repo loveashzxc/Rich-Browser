@@ -66,13 +66,38 @@ not settle asynchronous commands: handle their failures and retries explicitly.
 
 ## Native surfaces and presentation
 
-The chrome WebView cannot paint across its native rectangle. Page-overlapping
-menus and context menus are native; DOM popovers stay inside their owning chrome
-surface. The exception is a panel that `session/tab-layout` publishes: native
-raises chrome over the page for that one rectangle. The page's own right-click
-menu is drawn there by `features/page-menu`, from a list native filters and
-answers by request and row number only; until it reports ready, and over a
-fullscreen page, WebView2 shows its own. Preserve CSP, caller scope and the native chrome/page separation.
+The chrome WebView cannot paint across its native rectangle. DOM popovers stay
+inside their owning chrome surface. The exceptions are rectangles that
+`session/tab-layout` (a panel) and `session/menu-overlay` (an open menu) publish:
+native raises chrome over the page there, each with its own cut, so a menu can
+open beside the panel it came from.
+
+`features/menus` draws every context menu of the main window in one style, one
+at a time, and loads lazily:
+
+- The page menu comes from a list WebView2 gives and native filters. Until the
+  frame reports ready, and over a fullscreen page, WebView2 shows its own.
+- The interface menus (tabs, bookmarks, history, sidebar, tools, extensions) are
+  still composed in Rust, which owns their rows, labels, marks and shortcuts.
+  `desktop/src/chrome_menu.rs` keeps the list it showed; the frame answers with
+  the request and row number only. Native accepts one enabled row of the current
+  request, once, and hands its ID to the handler the system menu used. Without a
+  ready frame the system menu opens instead.
+- Text fields get their menu from the frame itself. Their edits go through the
+  engine so undo survives; `clipboard_text` is read only after a paste row is
+  chosen, for the main window, within a size bound.
+
+Opening a menu must not move the keyboard out of what it was opened on:
+`shared/lib/borrow-focus` holds back the focus events until the menu closes.
+Tray, caption and system menus remain native.
+
+The window buttons are native and stand in the row marked `data-caption-row`.
+`session/tab-layout` measures the middle of that row and native centres painting,
+hit areas and clipping on it. The room the row keeps for them is
+`--caption-room` in `styles/tokens.css`; a native test holds `--caption-width`
+to what native draws.
+
+Preserve CSP, caller scope and the native chrome/page separation.
 Production `script-src` remains exactly `'self'`; do not add inline scripts,
 `unsafe-eval`, `data:` or `blob:` script sources.
 
