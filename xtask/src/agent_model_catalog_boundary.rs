@@ -320,9 +320,7 @@ fn validate_source(path: &Path, source: &str) -> Result<(), String> {
 // Luna entries unchanged; no other model and no endpoint or transport.
 fn validate_public_search(path: &Path, source: &str) -> Result<(), String> {
     validate_source(path, source)?;
-    let production = source
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(source, |(production, _)| production);
+    let production = crate::without_test_module(source);
     let compact = compact(production);
     for required in [
         "ifmax_output_tokens==0||max_output_tokens>8192{returnErr(E::OutputTokens);}",

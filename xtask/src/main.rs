@@ -46,6 +46,15 @@ const BLOCKER_FEATURE_SETS: [&str; 5] = [
 ];
 static CI_RESOURCE_PROFILE: AtomicBool = AtomicBool::new(false);
 
+/// The source above its test module, whichever line endings it was checked out
+/// with: a slice that misses the marker would hold test code to production rules.
+fn without_test_module(source: &str) -> &str {
+    ["\n#[cfg(test)]\nmod tests", "\n#[cfg(test)]\r\nmod tests"]
+        .iter()
+        .find_map(|marker| source.split_once(marker))
+        .map_or(source, |(production, _)| production)
+}
+
 fn main() {
     let arguments = std::env::args().skip(1).collect::<Vec<_>>();
     match arguments.first().map(String::as_str) {

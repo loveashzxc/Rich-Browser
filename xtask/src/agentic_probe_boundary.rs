@@ -101,14 +101,6 @@ const ENGINE_MACOS_SEMANTIC_ACTION: &str =
     "crates/zephium-engine/src/platform/macos/semantic_action.rs";
 const ENGINE_MACOS_SEMANTIC_SCREENSHOT: &str =
     "crates/zephium-engine/src/platform/macos/semantic_screenshot.rs";
-const ENGINE_MACOS_SEMANTIC_PROBE: &str =
-    "crates/zephium-engine/src/platform/macos/agentic_semantic_probe.rs";
-const ENGINE_MACOS_RENDERING_PROBE: &str =
-    "crates/zephium-engine/src/platform/macos/agentic_rendering_probe.rs";
-const ENGINE_MACOS_RENDERING_OPPORTUNITY_PROBE: &str =
-    "crates/zephium-engine/src/platform/macos/agentic_rendering_opportunity_probe.rs";
-const ENGINE_MACOS_RENDERING_PRESENTED_PROBE: &str =
-    "crates/zephium-engine/src/platform/macos/agentic_rendering_presented_probe.rs";
 const ENGINE_WINDOWS_MODULE: &str = "crates/zephium-engine/src/platform/windows/mod.rs";
 const ENGINE_WINDOWS_AGENT_CONTEXT: &str =
     "crates/zephium-engine/src/platform/windows/agent_context.rs";
@@ -176,10 +168,6 @@ const ENGINE_WINDOWS_PAGE_MEMORY: &str =
     "crates/zephium-engine/src/platform/windows/page_memory.rs";
 const ENGINE_WINDOWS_SEMANTIC_PROBE_MODULE: &str =
     "crates/zephium-engine/src/platform/windows/agentic_semantic_probe.rs";
-const ENGINE_MACOS_PROBE_BINARY: &str =
-    "crates/zephium-engine/src/bin/macos_agentic_input_probe.rs";
-const ENGINE_MACOS_SEMANTIC_PROBE_BINARY: &str =
-    "crates/zephium-engine/src/bin/macos_agentic_semantic_probe.rs";
 const ENGINE_WINDOWS_PROBE_BINARY: &str =
     "crates/zephium-engine/src/bin/windows_agentic_input_probe.rs";
 const ENGINE_WINDOWS_SEMANTIC_PROBE_BINARY: &str =
@@ -504,28 +492,7 @@ pub(crate) fn check(repository: &Path) -> Result<(), String> {
     )?)?;
     let macos_module = read(repository.join(ENGINE_MACOS_MODULE))?;
     validate_engine_platform_module(&macos_module, "macOS")?;
-    validate_macos_semantic_probe(
-        &macos_module,
-        &read(repository.join(ENGINE_MACOS_SEMANTIC_PROBE))?,
-        &read(repository.join(ENGINE_MACOS_SEMANTIC_PROBE_BINARY))?,
-        &read(repository.join(AGENTIC_FIXTURE_SERVER))?,
-    )?;
-    validate_macos_rendering_probe(
-        &read(repository.join(ENGINE_MACOS_RENDERING_PROBE))?,
-        &read(repository.join(ENGINE_MACOS_SEMANTIC_PROBE))?,
-        &read(repository.join(ENGINE_MACOS_SEMANTIC_PROBE_BINARY))?,
-        &read(repository.join(AGENTIC_FIXTURE_SERVER))?,
-    )?;
-    validate_macos_rendering_opportunity_probe(
-        &read(repository.join(ENGINE_MACOS_RENDERING_OPPORTUNITY_PROBE))?,
-        &read(repository.join(ENGINE_MACOS_SEMANTIC_PROBE))?,
-        &read(repository.join(ENGINE_MACOS_SEMANTIC_PROBE_BINARY))?,
-    )?;
-    validate_macos_rendering_presented_probe(
-        &read(repository.join(ENGINE_MACOS_RENDERING_PRESENTED_PROBE))?,
-        &read(repository.join(ENGINE_MACOS_SEMANTIC_PROBE))?,
-        &read(repository.join(ENGINE_MACOS_SEMANTIC_PROBE_BINARY))?,
-    )?;
+    validate_probe_fixture_server(&read(repository.join(AGENTIC_FIXTURE_SERVER))?)?;
     let windows_module = read(repository.join(ENGINE_WINDOWS_MODULE))?;
     validate_engine_platform_module(&windows_module, "Windows")?;
     validate_windows_probe_resource_sampler(
@@ -588,7 +555,6 @@ pub(crate) fn check(repository: &Path) -> Result<(), String> {
         &read(repository.join(ENGINE_MACOS_AGENT_CONTEXT))?,
         &read(repository.join(ENGINE_WINDOWS_AGENT_CONTEXT))?,
     )?;
-    let _ = read(repository.join(ENGINE_MACOS_PROBE_BINARY))?;
     validate_macos_probe_source(&read(repository.join(ENGINE_MACOS_PROBE_MODULE))?)?;
     validate_windows_probe_binary(
         &read(repository.join(ENGINE_WINDOWS_PROBE_BINARY))?,
@@ -889,18 +855,12 @@ fn validate_engine_manifest(source: &str) -> Result<(), String> {
         .get("bin")
         .and_then(toml::Value::as_array)
         .ok_or_else(|| "engine agentic probe binaries are missing".to_owned())?;
-    for (name, path, platform) in [
-        (
-            "macos-agentic-input-probe",
-            "src/bin/macos_agentic_input_probe.rs",
-            "macOS",
-        ),
-        (
+    {
+        let (name, path, platform) = (
             "windows-agentic-input-probe",
             "src/bin/windows_agentic_input_probe.rs",
             "Windows",
-        ),
-    ] {
+        );
         let binary = binaries
             .iter()
             .find(|binary| binary.get("name").and_then(toml::Value::as_str) == Some(name))
@@ -920,11 +880,6 @@ fn validate_engine_manifest(source: &str) -> Result<(), String> {
         }
     }
     for (name, path, platform) in [
-        (
-            "macos-agentic-semantic-probe",
-            "src/bin/macos_agentic_semantic_probe.rs",
-            "macOS",
-        ),
         (
             "windows-agentic-semantic-probe",
             "src/bin/windows_agentic_semantic_probe.rs",
@@ -966,13 +921,6 @@ fn validate_engine_root(source: &str) -> Result<(), String> {
         return Err("engine must retain its optimized semantic-probe compile refusal".to_owned());
     }
     for required in [
-        "#[cfg(all(target_os=\"macos\",feature=\"native-agentic-semantic-probe\"))]",
-        "pubfnrun_macos_agentic_semantic_probe()->Result<(),&'staticstr>",
-        "platform::macos::run_agentic_semantic_probe()",
-        "pubfnrun_macos_agentic_semantic_model_public_fill_probe(",
-        "platform::macos::run_agentic_semantic_model_public_fill_probe(prepare)",
-        "pubfnrun_macos_agentic_semantic_model_two_action_probe(",
-        "platform::macos::run_agentic_semantic_model_two_action_probe(",
         "#[cfg(all(target_os=\"windows\",feature=\"native-agentic-semantic-probe\"))]",
         "pubfnrun_windows_agentic_semantic_probe(",
         "mode:zephium_agentic::WindowsSemanticProbeMode",
@@ -1084,6 +1032,8 @@ fn validate_engine_agent_context_boundary(
         "catch_unwind",
         "fnemit_renderer_lost",
         "ContextDispatch::Unsupported",
+        // No semantic invocation reaches this port's host on Windows.
+        "fnsupports_semantic_invocation(invocation:&SemanticRuntimeInvocation)->bool{{let_=invocation;false}}",
     ] {
         if !port.contains(required) {
             return Err(format!(
@@ -1095,21 +1045,15 @@ fn validate_engine_agent_context_boundary(
     let host = compact(host);
     for required in [
         "profile_lease:ContextProfileLease",
-        "install_content_policy_on_view(view.view(),&content_policy)",
+        // rustfmt may break the call and add a trailing comma.
+        "install_content_policy_on_view(view.view(),&content_policy",
         "NativeResourceClass::AgentContext",
-        "ContextConstructionProof::MacOsOwnedSelectedProfileExtensionFree",
         "pending_navigation:Option<AgentPendingNavigation>",
         "pending_recovery:Option<AgentPendingRecovery>",
-        "pending_screenshot:Option<AgentPendingScreenshot>",
         "pending_captures,",
         "renderer_loss_rejoin_pending:bool",
         "binding.view.attest(",
         "binding.view.prepare_semantic_document_load()",
-        "fnstart_owned_agent_semantic_invocation",
-        "fnstart_owned_agent_screenshot",
-        "binding.semantic_snapshot_generation!=Some(snapshot_generation)",
-        "binding.view.dispatch_screenshot(",
-        "SemanticRuntimeSettlement::try_new",
         "double_full_successor(binding.join,requested)",
         "binding.view.view().reload()",
         "binding.view.view().load_url(\"about:blank\")",
@@ -1213,11 +1157,17 @@ fn validate_engine_agent_context_panic_boundary(source: &str) -> Result<(), Stri
     if source
         .matches("letaccepted=contain_agent_port_panic")
         .count()
-        != 3
+        != 1
         || source
             .matches("let_=contain_agent_port_panic(&callback_admission")
             .count()
-            != 3
+            != 1
+        // Windows runs no screenshot or action port of its own here: each
+        // refuses, so a new dispatch cannot arrive without its containment.
+        || source
+            .matches("{let_=(request,completion);ContextDispatch::Unsupported}")
+            .count()
+            != 2
         || source
             .matches("matchstd::panic::catch_unwind(std::panic::AssertUnwindSafe(operation))")
             .count()
@@ -1228,7 +1178,7 @@ fn validate_engine_agent_context_panic_boundary(source: &str) -> Result<(), Stri
             != 3
     {
         return Err(
-            "production agent-context dispatch must contain context, screenshot, and action panic boundaries exactly once"
+            "production agent-context dispatch must contain the context panic boundary exactly once and refuse screenshot and action"
                 .to_owned(),
         );
     }
@@ -1315,15 +1265,14 @@ fn validate_engine_agent_redirect_contract(
     if host
         .matches("letredirect_policy=request.redirect_policy().cloned();")
         .count()
-        != 2
+        != 1
         || host
             .matches("pending.accepts_committed_target(&committed)")
             .count()
-            != 2
+            != 1
     {
         return Err(
-            "agent navigation redirect contract must remain symmetric on macOS and Windows"
-                .to_owned(),
+            "agent navigation redirect contract must settle through one host path".to_owned(),
         );
     }
 
@@ -1378,12 +1327,10 @@ fn validate_engine_agent_location_observation(
         "ContextNavigationTarget::parse(&url)",
         "navigation_targets_share_origin(previous,&current)",
         "finish_location_check(true)",
-        "pending.complete(Err(SemanticScreenshotNativeFailure::Stale))",
         "emitter.emit_navigation_replaced(prior,target)",
         "fnreplacement_rejoin_matches",
         "AgentReplacementAdvance::Navigation=>double_navigation_successor(prior,current)",
         "AgentReplacementAdvance::Full=>replacement_then_full_successor(prior,current)",
-        "result_navigation.location_stable_for_result()",
     ] {
         if !host.contains(required) {
             return Err(format!(
@@ -2036,7 +1983,8 @@ fn validate_engine_windows_agent_context_boundary(
     for required in [
         "ensure_windows_profile_environment_at_path",
         "browser_process(view.view())",
-        "install_content_policy_on_view(view.view(),&content_policy)",
+        // rustfmt may break the call and add a trailing comma.
+        "install_content_policy_on_view(view.view(),&content_policy",
         "resource.reclassify(NativeResourceClass::AgentContext)",
         "OwnedWindowsCleanupDebt::new",
         "binding.retire(ContextPortFailure::Shutdown)",
@@ -2421,9 +2369,7 @@ fn validate_engine_windows_semantic_protocol(module: &str, source: &str) -> Resu
         );
     }
 
-    let production = source
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(source, |(production, _)| production);
+    let production = crate::without_test_module(source);
     let production = compact(production);
     let source = compact(source);
     for required in [
@@ -2657,12 +2603,12 @@ fn validate_owned_context_viewport_contract(
     }
 
     let host = compact(host);
-    if host.matches("request.owned_viewport()").count() != 2
-        || host.matches("ContextOwnedViewport::STANDARD").count() != 2
-        || host.matches("build_owned_agent_view(").count() < 2
+    if host.matches("request.owned_viewport()").count() != 1
+        || host.matches("ContextOwnedViewport::STANDARD").count() != 1
+        || host.matches("build_owned_agent_view(").count() < 1
     {
         return Err(
-            "both production platform owners must derive and pass the closed viewport".to_owned(),
+            "the production platform owner must derive and pass the closed viewport".to_owned(),
         );
     }
 
@@ -2826,591 +2772,6 @@ fn validate_engine_platform_module(source: &str, platform: &str) -> Result<(), S
         if !source.contains(required) {
             return Err(format!(
                 "{platform} agentic probe module escaped or drifted from its feature gate"
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn validate_macos_rendering_presented_probe(
-    source: &str,
-    parent: &str,
-    binary: &str,
-) -> Result<(), String> {
-    let source = compact(source);
-    for required in [
-        "constPRESENTED_TIMEOUT:Duration=Duration::from_secs(5);",
-        "constMAX_APPKIT_EVENTS:usize=32;",
-        "actual==expected&&!active&&windows==0",
-        "app.activationPolicy()!=NSApplicationActivationPolicy::Prohibited&&!app.setActivationPolicy(NSApplicationActivationPolicy::Prohibited)",
-        "app.activationPolicy()!=NSApplicationActivationPolicy::Accessory&&!app.setActivationPolicy(NSApplicationActivationPolicy::Accessory)",
-        "app.setActivationPolicy(NSApplicationActivationPolicy::Prohibited)",
-        "app.finishLaunching();",
-        "app.setActivationPolicy(NSApplicationActivationPolicy::Accessory)",
-        "self.app.activationPolicy()==NSApplicationActivationPolicy::Accessory",
-        "event_type==NSEventType::AppKitDefined&&dispatched<MAX_APPKIT_EVENTS",
-        "NSEventMask::AppKitDefined,None,objc2_foundation::ns_string!(\"NSDefaultRunLoopMode\"),true,",
-        "!appkit_event_permitted(event.r#type(),self.appkit_events_dispatched.get())",
-        "self.app.sendEvent(&event);self.sample();",
-        "operation.context()!=context",
-        "document_finished_for_audit(operation)",
-        "original.window.canBecomeKeyWindow()",
-        "original.window.canBecomeMainWindow()",
-        "!self.app.isActive()",
-        "!self.window.isKeyWindow()&&!self.window.canBecomeKeyWindow()",
-        "!self.window.isMainWindow()&&!self.window.canBecomeMainWindow()",
-        "self.window.ignoresMouseEvents()",
-        "self.first_responder",
-        "responder_is_owned(responder_identity,self.first_responder,exact_page,)",
-        "exact_page!=0&&(actual==original||actual==Some(exact_page))",
-        "Some(\"presented_responder_changed\")=>Some(self.responder_refusal(responder))",
-        "view.isDescendantOf(self.page)",
-        "!self.page.isHiddenOrHasHiddenAncestor()",
-        "self.window.alphaValue()==1.0",
-        "self.page.alphaValue()==1.0",
-        "std::ptr::eq(&*window,self.window)",
-        "Some(\"presented_surface_geometry\")=>geometry_failure",
-        "self.window.frame()!=self.expected_window_frame",
-        "admit_actual_frame(scope.window.frame(),visible_screen)?",
-        "actual.size!=NSSize::new(1280.0,800.0)",
-        "right>max_x||top>max_y",
-        "expected_window_frame:presented_frame",
-        "self.page.frame()!=viewport_frame()",
-        "scope.page.setFrame(viewport_frame())",
-        "self.page.setFrame(self.original_page_frame)",
-        "self.page.frame()!=self.original_page_frame",
-        "NSWindowOcclusionState::Visible",
-        "self.page.visibleRect()==viewport_frame()",
-        "visible.size.width<1280.0||visible.size.height<800.0",
-        "Instant::now()<self.deadline",
-        "scope.window.setIgnoresMouseEvents(true)",
-        "scope.window.setOpaque(true)",
-        "scope.window.orderFrontRegardless()",
-        "guard.require_visible_pixels.set(true)",
-        "rendering::measure(view,context,operation,url,&presented_runtime)",
-        "letrestore=scope.hide();",
-        "restore.err().or_else(||runtime.failure_stage())",
-        "MacosAgenticPresentedRenderingFailure::supersede(stage,Some(outcome),)",
-        "self.page.setHidden(true)",
-        "self.window.orderOut(None)",
-        "implDropforPresentedScope",
-    ] {
-        if !source.contains(required) {
-            return Err(format!(
-                "presented rendering lost isolated lease contract {required}"
-            ));
-        }
-    }
-    // The release-excluded module owns two fixed presentation cohorts: the
-    // rendering witness and the AX-only witness. Each may present once; event
-    // dispatch remains owned solely by the rendering witness.
-    if source.matches(".orderFrontRegardless()").count() != 2
-        || source.matches(".setHidden(false)").count() != 2
-        || source
-            .matches(".nextEventMatchingMask_untilDate_inMode_dequeue(")
-            .count()
-            != 1
-        || source.matches(".sendEvent(").count() != 1
-    {
-        return Err("presented rendering acquired repeated presentation or event dispatch".into());
-    }
-    for forbidden in [
-        "makeKey",
-        "activateIgnoringOtherApps",
-        "activateWithOptions",
-        "setAlphaValue",
-        "setInactiveSchedulingPolicy",
-        "setValue_forKey",
-        "evaluateJavaScript",
-        "evaluate_script",
-        "dispatch_semantic_action",
-        "CGEvent",
-        "NSEvent::",
-        "NSEventMask::Any",
-        "NSEventMask::Key",
-        "NSEventMask::Left",
-        "NSEventMask::Right",
-        "NSEventMask::System",
-        "NSEventMask::Application",
-        "postEvent",
-        "AXUIElement",
-        "std::env",
-        "std::net",
-        "reqwest",
-        "Keychain",
-        "AgentBrowserSession",
-        "std::thread",
-        "setLevel",
-    ] {
-        if source.contains(forbidden) {
-            return Err(format!(
-                "presented rendering acquired forbidden authority {forbidden}"
-            ));
-        }
-    }
-    let parent = compact(parent);
-    for required in [
-        "#[path=\"agentic_rendering_presented_probe.rs\"]modrendering_presented;",
-        "begin(ProbeMode::RenderingPresented(&mutreport))",
-        "matchfinish(pending)",
-        "Err(stage)=>Err(MacosAgenticPresentedRenderingFailure::supersede(stage,report,))",
-        "**report=Some(outcome);returnrefusal.map_or(Ok(None),Err);",
-        "letnative_guard=ProbeNativeState::Hidden(NativeStateGuard{",
-        "Self::Hidden(guard)=>guard.sample()",
-        "ifletProbeNativeState::Presented(guard)=self.native_guard{guard.pump_appkit_event();}",
-        "ifmatches!(&mode,ProbeMode::RenderingPresented(_))||ax_fill_probe||responder_case.is_some()||trusted_case.is_some()||surface_case.is_some(){rendering_presented::initialize_inactive(&app)?;}",
-        "Self::Presented(guard)=>guard.sample()",
-        "rendering_presented::measure(&view,context,operation,&url,&runtime,&host.view)",
-    ] {
-        if !parent.contains(required) {
-            return Err(format!(
-                "presented rendering escaped original cohort {required}"
-            ));
-        }
-    }
-    if !compact(binary).contains("arguments.as_slice()==[\"--ci-presented-rendering-readiness\"]")
-        || !binary.contains("provisional_measurement_is_not_qualification=true")
-    {
-        return Err("presented rendering lost closed CLI".into());
-    }
-    Ok(())
-}
-
-fn validate_macos_rendering_opportunity_probe(
-    source: &str,
-    parent: &str,
-    binary: &str,
-) -> Result<(), String> {
-    let source = compact(source);
-    for required in [
-        "constSNAPSHOT_OPPORTUNITY_TIMEOUT:Duration=Duration::from_secs(1);",
-        "original!=WKInactiveSchedulingPolicy::Throttle",
-        "scope.policy()?!=WKInactiveSchedulingPolicy::None",
-        "self.policy()?!=WKInactiveSchedulingPolicy::Throttle",
-        "implDropforSchedulingScope",
-        "scope.restore()?",
-        "snapshot.attest()?",
-        "NSSize::new(1.0,1.0)",
-        "setSnapshotWidth(Some(&NSNumber::new_f64(1.0)))",
-        "setAfterScreenUpdates(true)",
-        "Instant::now()>=deadline",
-        "operation.context()!=context",
-        "document_finished_for_audit(operation)",
-        "rendering::measure(view,context,operation,url,runtime)",
-        "runtime.native_guard.sample()",
-    ] {
-        if !source.contains(required) {
-            return Err(format!(
-                "rendering opportunity lost closed contract {required}"
-            ));
-        }
-    }
-    if source.matches(".setInactiveSchedulingPolicy(").count() != 2
-        || source
-            .matches(".takeSnapshotWithConfiguration_completionHandler(")
-            .count()
-            != 1
-    {
-        return Err("rendering opportunity acquired extra native dispatch".into());
-    }
-    for forbidden in [
-        "setHidden",
-        "setVisible",
-        "setAlphaValue",
-        "orderFront",
-        "orderWindow",
-        "setIgnoresMouseEvents",
-        "evaluateJavaScript",
-        "evaluate_script",
-        "setValue_forKey",
-        "dispatch_semantic_action",
-        "setBackgroundThrottling",
-        "std::env",
-        "std::net",
-        "reqwest",
-        "Keychain",
-        "AgentBrowserSession",
-        "std::thread",
-        "png",
-        "CGImage",
-    ] {
-        if source.contains(forbidden) {
-            return Err(format!(
-                "rendering opportunity acquired forbidden authority {forbidden}"
-            ));
-        }
-    }
-    let parent = compact(parent);
-    for required in [
-        "#[path=\"agentic_rendering_opportunity_probe.rs\"]modrendering_opportunity;",
-        "begin(ProbeMode::RenderingOpportunity{opportunity,report:&mutreport,})",
-        "iffinish(pending)?.is_some()",
-        "report.ok_or(\"rendering_opportunity_report_missing\")",
-        "rendering_opportunity::measure(&view,context,operation,&url,&runtime,*opportunity,)",
-    ] {
-        if !parent.contains(required) {
-            return Err(format!(
-                "rendering opportunity escaped original ownership {required}"
-            ));
-        }
-    }
-    let binary = compact(binary);
-    for required in [
-        "arguments.as_slice()==[\"--ci-hidden-rendering-unthrottled\"]",
-        "arguments.as_slice()==[\"--ci-hidden-rendering-snapshot\"]",
-        "run_macos_agentic_rendering_opportunity_probe(opportunity)",
-    ] {
-        if !binary.contains(required) {
-            return Err("rendering opportunity lost closed CLI".into());
-        }
-    }
-    Ok(())
-}
-
-fn validate_macos_rendering_probe(
-    source: &str,
-    parent: &str,
-    binary: &str,
-    fixture: &str,
-) -> Result<(), String> {
-    let source = compact(source);
-    for required in [
-        "constSAMPLE_OFFSETS_MS:[u64;8]=[0,50,100,200,400,800,1_600,3_200];",
-        "constMEASUREMENT_TIMEOUT:Duration=Duration::from_secs(5);",
-        "operation.context()!=context",
-        "document_finished_for_audit(operation)",
-        "dispatch_invocation(view,invocation,runtime,deadline)",
-        "snapshot.frame().context()!=context",
-        "snapshot.frame().origin()!=origin",
-        "snapshot.completeness()!=SemanticCompleteness::Complete",
-        "SemanticRuntimeFault::DocumentLoading",
-        "AnimationFrameNotObservedWithinWindow",
-        "ControlsIncomplete",
-        "sample.elapsed_ms>=SAMPLE_OFFSETS_MS[7]",
-    ] {
-        if !source.contains(required) {
-            return Err(format!(
-                "rendering diagnostic lost bounded evidence contract {required}"
-            ));
-        }
-    }
-    for forbidden in [
-        "unsafe{",
-        "evaluate_script",
-        "evaluateJavaScript",
-        "dispatch_semantic_action",
-        "setHidden",
-        "setVisible",
-        "setInactiveSchedulingPolicy",
-        "BackgroundThrottlingPolicy",
-        "std::env",
-        "std::net",
-        "reqwest",
-        "Keychain",
-        "AgentBrowserSession",
-        "std::thread::spawn",
-        "setInterval",
-    ] {
-        if source.contains(forbidden) {
-            return Err(format!(
-                "rendering diagnostic acquired forbidden authority {forbidden}"
-            ));
-        }
-    }
-    let parent = compact(parent);
-    for required in [
-        "#[path=\"agentic_rendering_probe.rs\"]modrendering;",
-        "begin(ProbeMode::Rendering(&mutreport))",
-        "iffinish(pending)?.is_some()",
-        "report.ok_or(\"rendering_report_missing\")",
-        "ifrendering_probe{&[ContextCapability::Observe,ContextCapability::Navigate]}",
-        "server.url(FixtureRoute::SemanticRendering)",
-        "rendering::measure(&view,context,operation,&url,&runtime,)",
-    ] {
-        if !parent.contains(required) {
-            return Err(format!(
-                "rendering diagnostic escaped original ownership {required}"
-            ));
-        }
-    }
-    let binary = compact(binary);
-    if !binary.contains("arguments.as_slice()==[\"--ci-hidden-rendering-readiness\"]")
-        || !binary.contains("run_macos_agentic_rendering_probe()")
-    {
-        return Err("rendering diagnostic lost its closed provider-free CLI".into());
-    }
-    let fixture = fixture
-        .split("const SEMANTIC_RENDERING_HTML:")
-        .nth(1)
-        .and_then(|source| source.split("const SEMANTIC_RUNTIME_HTML:").next())
-        .ok_or("rendering fixture boundary missing")?;
-    let fixture = fixture.replace("\r\n", "\n");
-    // This exact, finite opt-in is the only interval admitted in the shared
-    // fixture. Preserve the default rendering qualifier's interval-free page.
-    const RETAINED_PROGRESS_BRANCH: &str = r#"  if (window.location.hash === '#windows-retained-progress') {
-    const progress = document.createElement('h3');
-    let ticks = 0;
-    progress.textContent = 'Retained native progress 0';
-    document.body.append(progress);
-    const timer = setInterval(() => {
-      ticks += 1;
-      progress.textContent = 'Retained native progress ' + ticks;
-      if (ticks === 4096) clearInterval(timer);
-    }, 500);
-  }
-"#;
-    if fixture.matches(RETAINED_PROGRESS_BRANCH).count() != 1 {
-        return Err("rendering fixture lost its exact bounded retained-progress opt-in".into());
-    }
-    let (before_progress, after_progress) = fixture
-        .split_once(RETAINED_PROGRESS_BRANCH)
-        .ok_or("rendering fixture retained-progress boundary missing")?;
-    let default_rendering = format!("{before_progress}{after_progress}");
-    for forbidden in [
-        "setInterval(",
-        "clearInterval(",
-        "Retained native progress",
-        "windows-retained-progress",
-        "window.location.hash",
-    ] {
-        if default_rendering.contains(forbidden) {
-            return Err(format!(
-                "rendering fixture escaped its bounded progress opt-in {forbidden}"
-            ));
-        }
-    }
-    for required in [
-        "Promise.resolve().then(",
-        "setTimeout(",
-        "requestAnimationFrame(",
-        "window.addEventListener('load'",
-        "document.addEventListener('readystatechange'",
-        "id=\"animation\" hidden",
-    ] {
-        if !default_rendering.contains(required) {
-            return Err(format!(
-                "rendering diagnostic lost independent fixture control {required}"
-            ));
-        }
-    }
-    for forbidden in ["fetch(", "src=", "https://", "messageHandlers", "focus("] {
-        if fixture.contains(forbidden) {
-            return Err(format!(
-                "rendering fixture acquired external work {forbidden}"
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn validate_macos_semantic_probe(
-    module: &str,
-    source: &str,
-    binary: &str,
-    fixture: &str,
-) -> Result<(), String> {
-    let module = compact(module);
-    for required in [
-        "#[cfg(feature=\"native-agentic-semantic-probe\")]modagentic_semantic_probe;",
-        "#[cfg(feature=\"native-agentic-semantic-probe\")]pub(crate)useagentic_semantic_probe::runasrun_agentic_semantic_probe;",
-        "pub(crate)useagentic_semantic_probe::run_model_public_fillasrun_agentic_semantic_model_public_fill_probe;",
-        "pub(crate)useagentic_semantic_probe::run_model_two_actionasrun_agentic_semantic_model_two_action_probe;",
-        "#[cfg(feature=\"native-agentic-semantic-probe\")]pub(crate)useagentic_semantic_probe::run_model_workflowasrun_agentic_semantic_model_workflow_probe;",
-    ] {
-        if !module.contains(required) {
-            return Err(format!(
-                "macOS semantic probe escaped or drifted from required gate {required}"
-            ));
-        }
-    }
-
-    let source = compact(source);
-    for required in [
-        "FixtureRoute::SemanticRuntime",
-        "FixtureRoute::SemanticRuntimeMutation",
-        "FixtureRoute::SemanticRuntimeReplacement",
-        "FixtureServer::start()",
-        "new_ephemeral_data_store()",
-        "ContextProfileStorageClass::Ephemeral",
-        "ContextOwnedViewport::STANDARD",
-        "build_owned_agent_view(",
-        "NativeContentPolicy::AllowAll",
-        "NSApplicationActivationPolicy::Accessory",
-        "NSWindowStyleMask::Borderless",
-        "window.orderOut(None)",
-        "!self.page.isHidden()",
-        "self.app.isActive()",
-        "returnErr(\"focus_baseline\")",
-        "view.prepare_semantic_document_load()",
-        "view.dispatch_semantic(",
-        "ContextCapability::Act",
-        "verify_primary_click_execution(",
-        "verify_hostile_fill_refusal(",
-        "SemanticActionNativeFailure::AppliedUnverified",
-        ".settle_and_verify(pending.settlement,snapshot,observed_at)",
-        "SemanticObservationAssembler::new(",
-        "SemanticFrameUnsupported::PlatformIsolationUnavailable",
-        "SemanticRuntimeFault::AnchorMissing",
-        "wait_for_mutation_gate(",
-        "server.release_semantic_mutation()",
-        "wait_for_mutation_application(",
-        "verify_mutation_before(",
-        "verify_mutation_after(",
-        "server.semantic_mutation_completed()",
-        "structNativeStateGuard",
-        "pump_once(self.run_loop,Some(self.native_guard))",
-        "view.attest(",
-        "SemanticRuntimeFault::DocumentLoading",
-        "MAX_DOCUMENT_LOADING_RETRIES",
-        "view.retire_semantic_runtime()",
-        "Weak::from_retained(&page)",
-        "server.shutdown()",
-        "constPUBLIC_DISCOVERY_PROBE_URL:&str=\"https://www.wikipedia.org/\";",
-        "ProbeMode::ModelPublicFill",
-        "MacosAgenticSemanticTwoActionScenario::PublicFillSelect",
-        "SemanticActionKind::Select",
-        "url==PUBLIC_DISCOVERY_PROBE_URL",
-        "allow_hidden_responder_change:public_fill_probe",
-        "ProbeMode::ModelWorkflow{initial,next}",
-        "for_in0..8{",
-        ".acknowledge_observation(identity.id(),first)",
-        "generation=capture.snapshot.generation()",
-        "None=>returnOk(None)",
-        "letexecution=execution.and_then(|terminal|",
-    ] {
-        if !source.contains(required) {
-            return Err(format!(
-                "macOS semantic probe lost required production-path mechanism {required}"
-            ));
-        }
-    }
-    // Admits one evaluation (d006e649): the history witness arms and reads a
-    // pageshow counter through two fixed scripts; no page script is chosen at runtime.
-    const HISTORY_EVALUATION: &str =
-        "unsafe{page.evaluateJavaScript_completionHandler(&source,Some(&completion))};";
-    let scanned = if source.matches("evaluate_history_probe(").count() == 3
-        && source
-            .matches("evaluate_history_probe(page,\"(()=>{")
-            .count()
-            == 2
-        && source.matches(HISTORY_EVALUATION).count() == 1
-    {
-        source.replacen(HISTORY_EVALUATION, "", 1)
-    } else {
-        source.clone()
-    };
-    // Admits one activation (fd2d43d4): the Work qualifier host brings its own
-    // window forward only when it runs the shipping foreground presentation.
-    const FOREGROUND_HOST: &str = "app.activate();#[allow(deprecated)]app.activateIgnoringOtherApps(true);window.makeKeyAndOrderFront(None);window.makeMainWindow();";
-    let scanned = match scanned.split_once("fnrun_work_host(") {
-        Some((head, host))
-            if host.contains("letwindow=ifforeground{")
-                && scanned.matches(FOREGROUND_HOST).count() == 1 =>
-        {
-            format!(
-                "{head}fnrun_work_host({}",
-                host.replacen(FOREGROUND_HOST, "", 1)
-            )
-        }
-        _ => scanned,
-    };
-    for forbidden in [
-        "evaluateJavaScript",
-        "callAsyncJavaScript",
-        "evaluate_script",
-        "with_ipc_handler",
-        "CGEvent",
-        "AXUIElement",
-        "accessibilityPerformPress",
-        "NSEvent::",
-        "orderFront",
-        "makeKeyAndOrderFront",
-        "activateIgnoringOtherApps",
-        "activateWithOptions",
-    ] {
-        if scanned.contains(forbidden) {
-            return Err(format!(
-                "macOS semantic probe acquired forbidden authority {forbidden}"
-            ));
-        }
-    }
-
-    let binary = compact(binary);
-    for required in [
-        "arguments.as_slice()!=[\"--ci-hidden-fixed-dom\"]",
-        "run_macos_agentic_semantic_probe()",
-        "profile=ephemeral",
-        "viewport=1280x800-logical",
-        "fixture=loopback-only",
-        "snapshots=18",
-        "snapshots=22",
-        "world_epochs=4",
-        "fixed_click=verified",
-        "click_postcondition=expanded",
-        "isolated_fixed_fill=verified",
-        "controls=text-input,search-input,textarea,contenteditable,nested-leaf",
-        "nested_delegated_model=retained",
-        "nested_context_attacks=6-refused-nonretryable",
-        "fill_postcondition=exact-value",
-        "event_trust=untrusted",
-        "user_activation=0",
-        "popup_admitted=0",
-        "mutation_gate=host-released",
-        "stale_anchor=refused",
-        "mutation_recovery=verified",
-        "epoch_rotation_fill=verified",
-        "focus_theft=0",
-        "retained_views=0",
-        "hostile_terminal_spoof=ignored",
-        "hostile_cross_node_terminal=refused",
-        "hostile_reparent_type_repurpose=applied-unverified",
-        "hostile_reparent_recovery=verified",
-        "hostile_credential_relabel=applied-unverified",
-        "hostile_credential_recovery=verified",
-    ] {
-        if !binary.contains(required) {
-            return Err(format!(
-                "macOS semantic probe binary lost required closed output {required}"
-            ));
-        }
-    }
-
-    let fixture = compact(fixture);
-    for required in [
-        "TcpListener::bind((Ipv4Addr::LOCALHOST,0))",
-        "if!address.ip().is_loopback()",
-        "format!(\"http://127.0.0.1:{}{}\"",
-        "Self::SemanticRuntime=>\"/semantic-runtime-v1.html\"",
-        "Self::SemanticRuntimeRelayHostile=>\"/semantic-runtime-relay-hostile-v1.html\"",
-        "Self::SemanticRuntimeMutation=>\"/semantic-runtime-mutation-v1.html\"",
-        "Self::SemanticRuntimeReplacement=>\"/semantic-runtime-replacement-v1.html\"",
-        "constSEMANTIC_MUTATION_GATE_TIMEOUT:Duration=Duration::from_secs(15);",
-        "constSEMANTIC_MUTATION_TRIGGER_PATH:&str=\"/semantic-runtime-mutation-trigger-v1.js\";",
-        "structSemanticGate",
-        "wake:Condvar",
-        "ifstate.waiting||state.released||state.completed",
-        "if!state.waiting||state.released||state.completed",
-        "semantic_mutation.wait_for_release(stop,SEMANTIC_MUTATION_GATE_TIMEOUT)",
-        "semantic_mutation.mark_completed()",
-        "application/javascript;charset=utf-8",
-        "<scriptdefersrc=\"/semantic-runtime-mutation-trigger-v1.js\"></script>",
-        "FixtureScriptPolicy::SameOrigin",
-        "connect-src'none'",
-        "form-action'none'",
-        "frame-src'self'",
-        // 697c56d0: the primary action is a native disclosure, expanded by the page.
-        "<details><summaryid=\"primary-semantic-action\"><span>Primarysemanticaction</span></summary><p>Nativedisclosurecontent</p></details>",
-        "Semantichostilefill",
-        "Semantichostilerecovery",
-        "Semantichostilecredentialfill",
-        "semantic-hostile-credential-label",
-        "credential.setAttribute('aria-labelledby','semantic-hostile-credential-label')",
-        "credential.removeAttribute('aria-labelledby')",
-        "main.insertBefore(hostile,hostileNextSibling)",
-    ] {
-        if !fixture.contains(required) {
-            return Err(format!(
-                "macOS semantic probe fixture lost loopback confinement {required}"
             ));
         }
     }
@@ -4092,6 +3453,113 @@ fn validate_windows_probe_source(source: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The loopback fixture server is shared with the Windows probes: it stays on
+/// loopback, reaches nothing outside, and its only interval is the bounded
+/// Windows retained-progress opt-in.
+fn validate_probe_fixture_server(fixture: &str) -> Result<(), String> {
+    let served = compact(fixture);
+    for required in [
+        "TcpListener::bind((Ipv4Addr::LOCALHOST,0))",
+        "if!address.ip().is_loopback()",
+        "format!(\"http://127.0.0.1:{}{}\"",
+        "Self::SemanticRuntime=>\"/semantic-runtime-v1.html\"",
+        "Self::SemanticRuntimeRelayHostile=>\"/semantic-runtime-relay-hostile-v1.html\"",
+        "Self::SemanticRuntimeMutation=>\"/semantic-runtime-mutation-v1.html\"",
+        "Self::SemanticRuntimeReplacement=>\"/semantic-runtime-replacement-v1.html\"",
+        "constSEMANTIC_MUTATION_GATE_TIMEOUT:Duration=Duration::from_secs(15);",
+        "constSEMANTIC_MUTATION_TRIGGER_PATH:&str=\"/semantic-runtime-mutation-trigger-v1.js\";",
+        "structSemanticGate",
+        "wake:Condvar",
+        "ifstate.waiting||state.released||state.completed",
+        "if!state.waiting||state.released||state.completed",
+        "semantic_mutation.wait_for_release(stop,SEMANTIC_MUTATION_GATE_TIMEOUT)",
+        "semantic_mutation.mark_completed()",
+        "application/javascript;charset=utf-8",
+        "<scriptdefersrc=\"/semantic-runtime-mutation-trigger-v1.js\"></script>",
+        "FixtureScriptPolicy::SameOrigin",
+        "connect-src'none'",
+        "form-action'none'",
+        "frame-src'self'",
+        // 697c56d0: the primary action is a native disclosure, expanded by the page.
+        "<details><summaryid=\"primary-semantic-action\"><span>Primarysemanticaction</span></summary><p>Nativedisclosurecontent</p></details>",
+        "Semantichostilefill",
+        "Semantichostilerecovery",
+        "Semantichostilecredentialfill",
+        "semantic-hostile-credential-label",
+        "credential.setAttribute('aria-labelledby','semantic-hostile-credential-label')",
+        "credential.removeAttribute('aria-labelledby')",
+        "main.insertBefore(hostile,hostileNextSibling)",
+    ] {
+        if !served.contains(required) {
+            return Err(format!(
+                "semantic probe fixture lost loopback confinement {required}"
+            ));
+        }
+    }
+    let fixture = fixture
+        .split("const SEMANTIC_RENDERING_HTML:")
+        .nth(1)
+        .and_then(|source| source.split("const SEMANTIC_RUNTIME_HTML:").next())
+        .ok_or("rendering fixture boundary missing")?;
+    let fixture = fixture.replace("\r\n", "\n");
+    // This exact, finite opt-in is the only interval admitted in the shared
+    // fixture. Preserve the default rendering qualifier's interval-free page.
+    const RETAINED_PROGRESS_BRANCH: &str = r#"  if (window.location.hash === '#windows-retained-progress') {
+    const progress = document.createElement('h3');
+    let ticks = 0;
+    progress.textContent = 'Retained native progress 0';
+    document.body.append(progress);
+    const timer = setInterval(() => {
+      ticks += 1;
+      progress.textContent = 'Retained native progress ' + ticks;
+      if (ticks === 4096) clearInterval(timer);
+    }, 500);
+  }
+"#;
+    if fixture.matches(RETAINED_PROGRESS_BRANCH).count() != 1 {
+        return Err("rendering fixture lost its exact bounded retained-progress opt-in".into());
+    }
+    let (before_progress, after_progress) = fixture
+        .split_once(RETAINED_PROGRESS_BRANCH)
+        .ok_or("rendering fixture retained-progress boundary missing")?;
+    let default_rendering = format!("{before_progress}{after_progress}");
+    for forbidden in [
+        "setInterval(",
+        "clearInterval(",
+        "Retained native progress",
+        "windows-retained-progress",
+        "window.location.hash",
+    ] {
+        if default_rendering.contains(forbidden) {
+            return Err(format!(
+                "rendering fixture escaped its bounded progress opt-in {forbidden}"
+            ));
+        }
+    }
+    for required in [
+        "Promise.resolve().then(",
+        "setTimeout(",
+        "requestAnimationFrame(",
+        "window.addEventListener('load'",
+        "document.addEventListener('readystatechange'",
+        "id=\"animation\" hidden",
+    ] {
+        if !default_rendering.contains(required) {
+            return Err(format!(
+                "rendering diagnostic lost independent fixture control {required}"
+            ));
+        }
+    }
+    for forbidden in ["fetch(", "src=", "https://", "messageHandlers", "focus("] {
+        if fixture.contains(forbidden) {
+            return Err(format!(
+                "rendering fixture acquired external work {forbidden}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn validate_windows_semantic_probe(
     module: &str,
     source: &str,
@@ -4413,13 +3881,10 @@ fn validate_manifest(source: &str) -> Result<(), String> {
         .filter_map(toml::Value::as_str)
         .collect::<BTreeSet<_>>();
     let expected_provider_transport = [
-        "dep:dirs",
         "dep:futures-util",
         "dep:httpdate",
         "dep:reqwest",
         "dep:rig-core",
-        "dep:security-framework",
-        "dep:security-framework-sys",
         "dep:tokio",
         "dep:zeroize",
         "dep:zephium-decision",
@@ -5119,9 +4584,7 @@ fn validate_agent_progress_metrics_contract(
 }
 
 fn validate_agent_supervisor_cancellation_finalization(source: &str) -> Result<(), String> {
-    let production = source
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(source, |(production, _)| production);
+    let production = crate::without_test_module(source);
     let production = compact(production);
     for required in [
         "self.nodes.iter().enumerate().find_map(|(index,row)|",
@@ -5179,9 +4642,7 @@ fn validate_agentic_default_core_panic_boundary(
         return Err("semantic wire operation validation regained an invariant abort".to_owned());
     }
 
-    let continuation = continuation
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(continuation, |(production, _)| production);
+    let continuation = crate::without_test_module(continuation);
     let continuation = compact(continuation);
     for required in [
         "pub(super)structAgentProviderBoundTranscript{prior:AgentProviderTranscript,latest:AgentProviderTranscriptTurn,retained_bytes:usize,}",
@@ -5226,11 +4687,7 @@ fn validate_agentic_default_core_panic_boundary(
     }
 
     // Counted in production only; e351769d added a test encoder with the same signature.
-    let request = compact(
-        request
-            .split_once("\n#[cfg(test)]\nmod tests")
-            .map_or(request, |(production, _)| production),
-    );
+    let request = compact(crate::without_test_module(request));
     if request
         .matches("transcript:&AgentProviderBoundTranscript")
         .count()
@@ -5613,28 +5070,6 @@ fn validate_provider_transport_manifest(source: &str) -> Result<(), String> {
     if tokio.get("optional").and_then(toml::Value::as_bool) != Some(true) {
         return Err("agent provider transport Tokio dependency must remain optional".to_owned());
     }
-    let macos_dependencies = manifest
-        .get("target")
-        .and_then(|targets| targets.get("cfg(target_os = \"macos\")"))
-        .and_then(|target| target.get("dependencies"))
-        .and_then(toml::Value::as_table)
-        .ok_or_else(|| "agent provider transport macOS dependency table is missing".to_owned())?;
-    for (name, version) in [
-        ("security-framework", "=3.7.0"),
-        ("security-framework-sys", "=2.17.0"),
-    ] {
-        let dependency = macos_dependencies
-            .get(name)
-            .and_then(toml::Value::as_table)
-            .ok_or_else(|| format!("agent provider transport dependency {name} is missing"))?;
-        if dependency.get("version").and_then(toml::Value::as_str) != Some(version)
-            || dependency.get("optional").and_then(toml::Value::as_bool) != Some(true)
-        {
-            return Err(format!(
-                "agent provider transport dependency {name} must remain pinned and optional"
-            ));
-        }
-    }
     Ok(())
 }
 
@@ -5928,9 +5363,7 @@ fn validate_provider_transport_root(source: &str) -> Result<(), String> {
 }
 
 fn validate_provider_transport_commit_boundary(source: &str) -> Result<(), String> {
-    let production = source
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(source, |(production, _)| production);
+    let production = crate::without_test_module(source);
     let source = compact(
         &production
             .lines()
@@ -5995,9 +5428,7 @@ fn validate_provider_transport_commit_boundary(source: &str) -> Result<(), Strin
 }
 
 fn validate_abortable_provider_operation_contract(source: &str) -> Result<(), String> {
-    let production = source
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(source, |(production, _)| production);
+    let production = crate::without_test_module(source);
     let source = compact(
         &production
             .lines()
@@ -6113,9 +5544,7 @@ fn validate_abortable_provider_operation_contract(source: &str) -> Result<(), St
 }
 
 fn validate_immediate_provider_settlement_recovery_contract(source: &str) -> Result<(), String> {
-    let production = source
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(source, |(production, _)| production);
+    let production = crate::without_test_module(source);
     let source = compact(
         &production
             .lines()
@@ -6179,9 +5608,7 @@ fn validate_provider_consumer_panic_boundary(
     transport: &str,
     provider_contract: &str,
 ) -> Result<(), String> {
-    let production = transport
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(transport, |(production, _)| production);
+    let production = crate::without_test_module(transport);
     let transport = compact(
         &production
             .lines()
@@ -6223,9 +5650,7 @@ fn validate_provider_consumer_panic_boundary(
 }
 
 fn validate_provider_transport_response_header_boundary(source: &str) -> Result<(), String> {
-    let production = source
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(source, |(production, _)| production);
+    let production = crate::without_test_module(source);
     let source = compact(
         &production
             .lines()
@@ -6308,9 +5733,7 @@ fn validate_provider_transport_response_header_boundary(source: &str) -> Result<
 }
 
 fn validate_provider_transport_http2_ingress_boundary(source: &str) -> Result<(), String> {
-    let production = source
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(source, |(production, _)| production);
+    let production = crate::without_test_module(source);
     let source = compact(
         &production
             .lines()
@@ -6342,31 +5765,6 @@ fn validate_provider_transport_http2_ingress_boundary(source: &str) -> Result<()
 // one unanswered OS prompt cannot queue every later load. No other thread or
 // sleep is exempted.
 const KEYCHAIN_RETRY_SLEEP: &str = "std::thread::sleep(std::time::Duration::from_millis(40));";
-const KEYCHAIN_LOGIN_LOADER: &str = r#"fn load_keychain_login_credential<P: AgentCredentialBinding>(
-    provider: P,
-    service: &'static str,
-    account: &'static str,
-) -> Result<AgentProviderCredential<P>, MacosAgentProviderCredentialError> {
-    let _turn = keychain_turn().map_err(vault_error)?;
-    match read_keychain_login_credential(provider, service, account) {
-        Err(MacosAgentProviderCredentialError::Inaccessible) => {
-            std::thread::sleep(std::time::Duration::from_millis(40));
-            read_keychain_login_credential(provider, service, account)
-        }
-        loaded => loaded,
-    }
-}"#;
-const LEAD_KEYCHAIN_LOADER: &str = r#"pub(super) fn read(service: &str) -> Result<LeadSecret, LeadKeyError> {
-        let _turn = turn()?;
-        match read_once(service) {
-            Err(LeadKeyError::Inaccessible) => {
-                std::thread::sleep(std::time::Duration::from_millis(40));
-                read_once(service)
-            }
-            read => read,
-        }
-    }"#;
-
 const WINDOWS_VAULT_RETRY_SLEEP: &str = "std::thread::sleep(Duration::from_millis(40));";
 const WINDOWS_VAULT_LOADER: &str = r#"fn load_windows_credential<P: AgentCredentialBinding>(
     provider: P,
@@ -6419,9 +5817,7 @@ fn validate_provider_transport_shutdown_contract(
     source: &str,
     lead_keys: &str,
 ) -> Result<(), String> {
-    let production = source
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(source, |(production, _)| production);
+    let production = crate::without_test_module(source);
     let proof_declaration = production
         .find("pub struct AgentProviderTransportShutdownProof")
         .ok_or_else(|| "agent provider transport shutdown proof is missing".to_owned())?;
@@ -6445,7 +5841,7 @@ fn validate_provider_transport_shutdown_contract(
     );
     for required in [
         "pubconstMAX_AGENT_PROVIDER_TRANSPORT_SHUTDOWN_PROOF_BYTES:usize=32;",
-        "#[cfg(feature=\"probe-harness\")]pubfnload_probe_openai_credential()->Result<AgentProviderCredential,AgentProviderVaultError>{#[cfg(target_os=\"macos\")]letloaded=load_macos_probe_openai_credential();#[cfg(not(target_os=\"macos\"))]letloaded=load_development_openai_credential();loaded}",
+        "#[cfg(feature=\"probe-harness\")]pubfnload_probe_openai_credential()->Result<AgentProviderCredential,AgentProviderVaultError>{load_development_openai_credential()}",
         "pubconstfnis_idle(self)->bool{self.active==0}",
         "pubconstfnis_quiescent(self)->bool{self.sealed&&self.active==0}",
         "drained:Notify,",
@@ -6481,10 +5877,8 @@ fn validate_provider_transport_shutdown_contract(
             ));
         }
     }
-    let source = without_exact_keychain_retry(&source, KEYCHAIN_LOGIN_LOADER)?;
     let source = without_exact_keychain_retry(&source, WINDOWS_VAULT_LOADER)?;
-    let lead_keys = without_exact_keychain_retry(&compact(lead_keys), LEAD_KEYCHAIN_LOADER)?;
-    let lead_keys = without_exact_keychain_retry(&lead_keys, LEAD_WINDOWS_VAULT_LOADER)?;
+    let lead_keys = without_exact_keychain_retry(&compact(lead_keys), LEAD_WINDOWS_VAULT_LOADER)?;
     for forbidden in ["std::thread", "thread::sleep("] {
         if lead_keys.contains(forbidden) {
             return Err(format!(
@@ -6643,9 +6037,7 @@ fn validate_provider_secret_diagnostic_contract(source: &str) -> Result<(), Stri
 }
 
 fn validate_provider_revocation_before_secret_materialization(source: &str) -> Result<(), String> {
-    let production = source
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(source, |(production, _)| production);
+    let production = crate::without_test_module(source);
     let source = compact(
         &production
             .lines()
@@ -6700,9 +6092,7 @@ fn validate_provider_revocation_before_secret_materialization(source: &str) -> R
 /// browser call may be asked again a fixed number of times, every ask
 /// summed into the one call's usage and held to its one reservation.
 fn validate_chosen_model_drive_contract(source: &str) -> Result<(), String> {
-    let production = source
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(source, |(production, _)| production);
+    let production = crate::without_test_module(source);
     let source = compact(
         &production
             .lines()
@@ -7577,25 +6967,17 @@ fn validate_semantic_execution_contract(
         .map(|offset| start + offset)
         .ok_or_else(|| "engine action port lost bounded method boundary".to_owned())?;
     let action_method = &engine_port[start..end];
-    for required in [
-        "#[cfg(target_os=\"macos\")]",
-        "!matches!(request.kind(),zephium_agentic::SemanticActionKind::Click|zephium_agentic::SemanticActionKind::Fill|zephium_agentic::SemanticActionKind::Select)",
-        "request.frame().frame()!=zephium_agentic::FrameId::MAIN",
-        "request.frame().trust()!=zephium_agentic::SemanticFrameTrust::SameOrigin",
-        "request.frame().context().identity().kind()!=zephium_agentic::ContextKind::Owned",
-        "self.schedule_action(request,completion)",
-        "#[cfg(not(target_os=\"macos\"))]",
-        "let_=(request,completion);ContextDispatch::Unsupported",
-    ] {
+    for required in ["let_=(request,completion);ContextDispatch::Unsupported"] {
         if !action_method.contains(required) {
             return Err(format!(
-                "engine action port lost its exact macOS closed-action boundary {required}"
+                "engine action port no longer refuses every action {required}"
             ));
         }
     }
     for forbidden in [
         "ContextDispatch::Scheduled",
         "ContextDispatch::Rejected",
+        "schedule",
         "dispatch_to_host",
         "platform::",
     ] {
@@ -8465,9 +7847,7 @@ fn validate_profile_lease_release_contract(
         }
     }
 
-    let profile_lease = profile_lease
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(profile_lease, |(production, _)| production);
+    let profile_lease = crate::without_test_module(profile_lease);
     let profile_lease = compact(profile_lease);
     for required in [
         "proof:AgentSupervisorContextRelease",
@@ -8574,9 +7954,7 @@ fn validate_profile_lease_release_contract(
 }
 
 fn validate_context_shutdown_retention_contract(source: &str) -> Result<(), String> {
-    let source = source
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(source, |(production, _)| production);
+    let source = crate::without_test_module(source);
     let source = compact(source);
 
     let seal_start = source
@@ -8652,9 +8030,7 @@ fn validate_agent_native_shutdown_coordinator(
     screenshot: &str,
 ) -> Result<(), String> {
     fn production(source: &str) -> &str {
-        source
-            .split_once("\n#[cfg(test)]\nmod tests")
-            .map_or(source, |(production, _)| production)
+        crate::without_test_module(source)
     }
 
     let root = compact(root);
@@ -8827,9 +8203,7 @@ fn validate_agent_native_shutdown_coordinator(
 }
 
 fn validate_agent_native_shutdown_driver(root: &str, driver: &str) -> Result<(), String> {
-    let production = driver
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(driver, |(production, _)| production);
+    let production = crate::without_test_module(driver);
     let root = compact(root);
     for required in [
         "modagent_native_shutdown_driver;",
@@ -9248,9 +8622,7 @@ fn validate_agent_context_shutdown_barrier_contract(
     host: &str,
 ) -> Result<(), String> {
     fn production(source: &str) -> &str {
-        source
-            .split_once("\n#[cfg(test)]\nmod tests")
-            .map_or(source, |(production, _)| production)
+        crate::without_test_module(source)
     }
     let domain = compact(production(domain));
     for required in [
@@ -10303,8 +9675,8 @@ mod tests {
         }
 
         let invalid_desktop = desktop.replace(
-            "macos-page-permission-prompts = [",
-            "agentic-browser = [\"zephium-app/agentic-browser\"]\nmacos-page-permission-prompts = [",
+            "adblock-qa = [",
+            "agentic-browser = [\"zephium-app/agentic-browser\"]\nadblock-qa = [",
         );
         assert!(
             validate_agent_app_lifecycle(manifest, root, api, actor, shell, &invalid_desktop)
@@ -11326,23 +10698,6 @@ mod tests {
                 request: SemanticActionNativeRequest,
                 completion: SemanticActionNativeCompletion,
             ) -> ContextDispatch {
-                #[cfg(target_os = "macos")]
-                {
-                    if !matches!(
-                        request.kind(),
-                        zephium_agentic::SemanticActionKind::Click
-                            | zephium_agentic::SemanticActionKind::Fill
-                            | zephium_agentic::SemanticActionKind::Select
-                    ) || request.frame().frame() != zephium_agentic::FrameId::MAIN
-                        || request.frame().trust() != zephium_agentic::SemanticFrameTrust::SameOrigin
-                        || request.frame().context().identity().kind()
-                            != zephium_agentic::ContextKind::Owned
-                    {
-                        return ContextDispatch::Unsupported;
-                    }
-                    self.schedule_action(request, completion)
-                }
-                #[cfg(not(target_os = "macos"))]
                 {
                     let _ = (request, completion);
                     ContextDispatch::Unsupported
@@ -13010,7 +12365,7 @@ mod tests {
             publish = false
             [features]
             default = []
-            provider-transport = ["dep:futures-util", "dep:reqwest", "dep:rig-core", "dep:tokio", "dep:zeroize", "dep:security-framework", "dep:security-framework-sys", "dep:dirs", "dep:zephium-decision", "dep:httpdate", "dep:zephium-credentials", "dep:zephium-public-fetch"]
+            provider-transport = ["dep:futures-util", "dep:reqwest", "dep:rig-core", "dep:tokio", "dep:zeroize", "dep:zephium-decision", "dep:httpdate", "dep:zephium-credentials", "dep:zephium-public-fetch"]
             probe-harness = ["zephium-decision?/evals"]
             [[bin]]
             name = "windows-agentic-input-evidence-review"
@@ -13041,10 +12396,6 @@ mod tests {
             zephium-public-fetch = { path = "../zephium-public-fetch", optional = true }
             [target.'cfg(target_os = "windows")'.dependencies]
             zephium-credentials = { workspace = true, optional = true }
-            [target.'cfg(target_os = "macos")'.dependencies]
-            security-framework = { version = "1", optional = true }
-            security-framework-sys = { version = "1", optional = true }
-            dirs = { version = "1", optional = true }
         "#;
         validate_manifest(manifest).expect("closed functional-core manifest");
         for (optional, eager) in [
@@ -13059,10 +12410,6 @@ mod tests {
             (
                 "httpdate = { version = \"1\", optional = true }",
                 "httpdate = \"1\"",
-            ),
-            (
-                "dirs = { version = \"1\", optional = true }",
-                "dirs = \"1\"",
             ),
             ("psl = \"=2.1.220\"", "psl = \"2\""),
             (
@@ -13596,8 +12943,6 @@ mod tests {
         let keys = include_str!("../../crates/zephium-agentic/src/provider_transport/lead/keys.rs");
         validate_provider_transport_shutdown_contract(root, keys).expect("reviewed retries");
         for (source, loader, is_lead) in [
-            (root, KEYCHAIN_LOGIN_LOADER, false),
-            (keys, LEAD_KEYCHAIN_LOADER, true),
             (root, WINDOWS_VAULT_LOADER, false),
             (keys, LEAD_WINDOWS_VAULT_LOADER, true),
         ] {
@@ -13613,7 +12958,6 @@ mod tests {
                 loader.replace("::Inaccessible)", "::Missing)"),
                 loader
                     .replace("let _turn = keychain_turn().map_err(vault_error)?;", "")
-                    .replace("let _turn = turn()?;", "")
                     .replace(
                         "let _turn = crate::provider_transport::keychain_turn().map_err(map)?;",
                         "",
@@ -13881,472 +13225,6 @@ mod tests {
         assert!(validate_engine_page_memory(&format!(
             "{source}\nfn leak(p: HANDLE) {{ ReadProcessMemory(p); }}"
         ))
-        .is_err());
-    }
-
-    #[test]
-    fn presented_rendering_rejects_input_authority_hidden_hacks_unbounded_leases_and_missing_restore(
-    ) {
-        let source = include_str!(
-            "../../crates/zephium-engine/src/platform/macos/agentic_rendering_presented_probe.rs"
-        );
-        let parent = include_str!(
-            "../../crates/zephium-engine/src/platform/macos/agentic_semantic_probe.rs"
-        );
-        let binary = include_str!("fixtures/legacy_macos_semantic_probe.rs.txt");
-        validate_macos_rendering_presented_probe(source, parent, binary).unwrap();
-        for required in [
-            "Duration::from_secs(5)",
-            "const MAX_APPKIT_EVENTS: usize = 32;",
-            "actual == expected && !active && windows == 0",
-            "app.activationPolicy() != NSApplicationActivationPolicy::Prohibited",
-            "app.activationPolicy() != NSApplicationActivationPolicy::Accessory",
-            "app.setActivationPolicy(NSApplicationActivationPolicy::Prohibited)",
-            "app.finishLaunching();",
-            "app.setActivationPolicy(NSApplicationActivationPolicy::Accessory)",
-            "event_type == NSEventType::AppKitDefined && dispatched < MAX_APPKIT_EVENTS",
-            "NSEventMask::AppKitDefined,",
-            "self.app.sendEvent(&event);",
-            "operation.context() != context",
-            "original.window.canBecomeKeyWindow()",
-            "original.window.canBecomeMainWindow()",
-            "!self.app.isActive()",
-            "self.window.ignoresMouseEvents()",
-            "self.first_responder",
-            "responder_owned: responder_is_owned(",
-            "exact_page != 0 && (actual == original || actual == Some(exact_page))",
-            "Some(\"presented_responder_changed\") => Some(self.responder_refusal(responder))",
-            "Some(\"presented_surface_geometry\") => geometry_failure",
-            "admit_actual_frame(scope.window.frame(), visible_screen)?",
-            "actual.size != NSSize::new(1280.0, 800.0)",
-            "expected_window_frame: presented_frame",
-            "self.page.frame() != viewport_frame()",
-            "scope.page.setFrame(viewport_frame())",
-            "self.page.setFrame(self.original_page_frame)",
-            "self.page.frame() != self.original_page_frame",
-            "self.page.visibleRect() == viewport_frame()",
-            "self.window.alphaValue() == 1.0",
-            "NSWindowOcclusionState::Visible",
-            "scope.window.setIgnoresMouseEvents(true)",
-            "guard.require_visible_pixels.set(true)",
-            "let restore = scope.hide();",
-            "restore.err().or_else(|| runtime.failure_stage())",
-            "self.window.orderOut(None)",
-            "impl Drop for PresentedScope",
-        ] {
-            assert!(source.contains(required));
-            assert!(validate_macos_rendering_presented_probe(
-                &source.replace(required, "removed"),
-                parent,
-                binary
-            )
-            .is_err());
-        }
-        for forbidden in [
-            "window.makeKeyWindow()",
-            "app.activateIgnoringOtherApps()",
-            "window.setAlphaValue(0.0)",
-            "preferences.setValue_forKey()",
-            "page.evaluateJavaScript()",
-            "CGEvent",
-            "NSEvent::",
-            "NSEventMask::Any",
-            "NSEventMask::KeyDown",
-            "NSEventMask::SystemDefined",
-            "app.postEvent()",
-            "window.setLevel()",
-            "window.orderFrontRegardless()",
-            "page.setHidden(false)",
-            "std::env::var(\"KEY\")",
-            "reqwest::get(url)",
-        ] {
-            assert!(validate_macos_rendering_presented_probe(
-                &format!("{source}\n{forbidden}"),
-                parent,
-                binary
-            )
-            .is_err());
-        }
-        assert!(validate_macos_rendering_presented_probe(
-            source,
-            &parent.replace("match finish(pending)", "match Ok(None)"),
-            binary
-        )
-        .is_err());
-        assert!(validate_macos_rendering_presented_probe(
-            source,
-            parent,
-            &binary.replace("--ci-presented-rendering-readiness", "--arbitrary-url")
-        )
-        .is_err());
-    }
-
-    #[test]
-    fn rendering_opportunity_rejects_policy_leaks_extra_dispatch_and_presentation_changes() {
-        let source = include_str!(
-            "../../crates/zephium-engine/src/platform/macos/agentic_rendering_opportunity_probe.rs"
-        );
-        let parent = include_str!(
-            "../../crates/zephium-engine/src/platform/macos/agentic_semantic_probe.rs"
-        );
-        let binary = include_str!("fixtures/legacy_macos_semantic_probe.rs.txt");
-        validate_macos_rendering_opportunity_probe(source, parent, binary).unwrap();
-        for required in [
-            "Duration::from_secs(1)",
-            "original != WKInactiveSchedulingPolicy::Throttle",
-            "scope.policy()? != WKInactiveSchedulingPolicy::None",
-            "self.policy()? != WKInactiveSchedulingPolicy::Throttle",
-            "scope.restore()?",
-            "snapshot.attest()?",
-            "NSSize::new(1.0, 1.0)",
-            "operation.context() != context",
-            "document_finished_for_audit(operation)",
-            "runtime.native_guard.sample()",
-        ] {
-            assert!(source.contains(required));
-            assert!(validate_macos_rendering_opportunity_probe(
-                &source.replace(required, "removed"),
-                parent,
-                binary
-            )
-            .is_err());
-        }
-        for forbidden in [
-            "page.setHidden(false)",
-            "window.orderFront(None)",
-            "preferences.setValue_forKey()",
-            "page.evaluateJavaScript()",
-            "reqwest::get(url)",
-            "std::env::var(\"KEY\")",
-            "CGImage",
-            "page.takeSnapshotWithConfiguration_completionHandler()",
-            "preferences.setInactiveSchedulingPolicy()",
-        ] {
-            assert!(validate_macos_rendering_opportunity_probe(
-                &format!("{source}\n{forbidden}"),
-                parent,
-                binary
-            )
-            .is_err());
-        }
-        assert!(validate_macos_rendering_opportunity_probe(
-            source,
-            &parent.replace("finish(pending)?", "Ok(None)?"),
-            binary
-        )
-        .is_err());
-        assert!(validate_macos_rendering_opportunity_probe(
-            source,
-            parent,
-            &binary.replace("--ci-hidden-rendering-snapshot", "--arbitrary-url")
-        )
-        .is_err());
-    }
-
-    #[test]
-    fn rendering_diagnostic_rejects_unbounded_sampling_policy_changes_and_false_evidence() {
-        let source = include_str!(
-            "../../crates/zephium-engine/src/platform/macos/agentic_rendering_probe.rs"
-        );
-        let parent = include_str!(
-            "../../crates/zephium-engine/src/platform/macos/agentic_semantic_probe.rs"
-        );
-        let binary = include_str!("fixtures/legacy_macos_semantic_probe.rs.txt");
-        let fixture = include_str!("../../crates/zephium-agentic/src/fixture_server.rs");
-        validate_macos_rendering_probe(source, parent, binary, fixture).unwrap();
-        for (required, replacement) in [
-            (
-                "if (window.location.hash === '#windows-retained-progress')",
-                "if (true)",
-            ),
-            ("let ticks = 0;", "let ticks = -1;"),
-            ("ticks += 1;", "ticks += 0;"),
-            ("if (ticks === 4096) clearInterval(timer);", ""),
-            ("}, 500);", "}, 1);"),
-            (
-                "  window.addEventListener('load',",
-                "  setInterval(() => {}, 500);\n  window.addEventListener('load',",
-            ),
-            (
-                "progress.textContent = 'Retained native progress 0';",
-                "fetch('https://example.test');",
-            ),
-        ] {
-            assert!(
-                fixture.contains(required),
-                "mutation must alter the real fixture"
-            );
-            let invalid = fixture.replacen(required, replacement, 1);
-            assert!(validate_macos_rendering_probe(source, parent, binary, &invalid).is_err());
-        }
-        for required in [
-            "Duration::from_secs(5)",
-            "document_finished_for_audit(operation)",
-            "snapshot.frame().context() != context",
-            "snapshot.frame().origin() != origin",
-            "snapshot.completeness() != SemanticCompleteness::Complete",
-            "sample.elapsed_ms >= SAMPLE_OFFSETS_MS[7]",
-        ] {
-            assert!(source.contains(required));
-            assert!(validate_macos_rendering_probe(
-                &source.replace(required, "removed"),
-                parent,
-                binary,
-                fixture
-            )
-            .is_err());
-        }
-        for forbidden in [
-            "view.setHidden(false)",
-            "view.setInactiveSchedulingPolicy(None)",
-            "evaluateJavaScript()",
-            "dispatch_semantic_action()",
-            "std::env::var(\"KEY\")",
-            "reqwest::get(url)",
-        ] {
-            assert!(validate_macos_rendering_probe(
-                &format!("{source}\n{forbidden}"),
-                parent,
-                binary,
-                fixture
-            )
-            .is_err());
-        }
-        assert!(validate_macos_rendering_probe(
-            source,
-            &parent.replace("finish(pending)?", "Ok(None)?"),
-            binary,
-            fixture
-        )
-        .is_err());
-        assert!(validate_macos_rendering_probe(
-            source,
-            parent,
-            &binary.replace("--ci-hidden-rendering-readiness", "--arbitrary-url"),
-            fixture
-        )
-        .is_err());
-        assert!(validate_macos_rendering_probe(
-            source,
-            parent,
-            binary,
-            &fixture.replace("requestAnimationFrame(() =>", "setTimeout(() =>")
-        )
-        .is_err());
-    }
-
-    #[test]
-    fn engine_source_guards_are_exact() {
-        let root = r#"
-            #[cfg(all(feature = "native-agentic-input-probe", not(debug_assertions)))]
-            compile_error!("the native agentic input probe is forbidden in optimized builds");
-            #[cfg(all(feature = "native-agentic-semantic-probe", not(debug_assertions)))]
-            compile_error!("the native agentic semantic probe is forbidden in optimized builds");
-            #[cfg(all(target_os = "macos", feature = "native-agentic-semantic-probe"))]
-            pub fn run_macos_agentic_semantic_probe() -> Result<(), &'static str> {
-                platform::macos::run_agentic_semantic_probe()
-            }
-            pub fn run_macos_agentic_semantic_model_public_fill_probe(
-                prepare: impl FnMut(),
-            ) -> Result<(), &'static str> {
-                platform::macos::run_agentic_semantic_model_public_fill_probe(prepare)
-            }
-            pub fn run_macos_agentic_semantic_model_two_action_probe(
-                scenario: MacosAgenticSemanticTwoActionScenario,
-                prepare_initial: impl FnMut(),
-                prepare_continuation: impl FnMut(),
-                verify_final: impl FnMut(),
-            ) -> Result<(), &'static str> {
-                platform::macos::run_agentic_semantic_model_two_action_probe(
-                    scenario,
-                    prepare_initial,
-                    prepare_continuation,
-                    verify_final,
-                )
-            }
-            #[cfg(all(target_os = "windows", feature = "native-agentic-semantic-probe"))]
-            pub fn run_windows_agentic_semantic_probe(
-                request_id: u64,
-                mode: zephium_agentic::WindowsSemanticProbeMode,
-            ) -> Result<
-                zephium_agentic::WindowsSemanticProbeEvidence,
-                zephium_agentic::WindowsSemanticProbeFailure,
-            > {
-                platform::windows::run_agentic_semantic_probe(request_id, mode)
-            }
-        "#;
-        validate_engine_root(root).expect("valid engine release refusal");
-        assert!(validate_engine_root("pub fn shipping() {}").is_err());
-
-        let module = r#"
-            #[cfg(feature = "native-agentic-input-probe")]
-            mod agentic_input_probe;
-            #[cfg(feature = "native-agentic-input-probe")]
-            pub(crate) use agentic_input_probe::run as run_agentic_input_matrix;
-        "#;
-        validate_engine_platform_module(module, "test").expect("valid module gates");
-        assert!(validate_engine_platform_module("mod agentic_input_probe;", "test").is_err());
-
-        let mut semantic_module = format!(
-            "{module}\n#[cfg(feature = \"native-agentic-semantic-probe\")]\nmod agentic_semantic_probe;\n#[cfg(feature = \"native-agentic-semantic-probe\")]\npub(crate) use agentic_semantic_probe::run as run_agentic_semantic_probe;\n#[cfg(feature = \"native-agentic-semantic-probe\")]\npub(crate) use agentic_semantic_probe::run_model_public_fill as run_agentic_semantic_model_public_fill_probe;\n#[cfg(feature = \"native-agentic-semantic-probe\")]\npub(crate) use agentic_semantic_probe::run_model_two_action as run_agentic_semantic_model_two_action_probe;"
-        );
-        semantic_module.push_str(
-            "\n#[cfg(feature = \"native-agentic-semantic-probe\")]\npub(crate) use agentic_semantic_probe::run_model_workflow as run_agentic_semantic_model_workflow_probe;",
-        );
-        let semantic_source = r#"
-            FixtureRoute::SemanticRuntime;
-            FixtureRoute::SemanticRuntimeMutation;
-            FixtureRoute::SemanticRuntimeReplacement;
-            FixtureServer::start();
-            new_ephemeral_data_store();
-            ContextProfileStorageClass::Ephemeral;
-            ContextOwnedViewport::STANDARD;
-            build_owned_agent_view();
-            NativeContentPolicy::AllowAll;
-            NSApplicationActivationPolicy::Accessory;
-            NSWindowStyleMask::Borderless;
-            window.orderOut(None);
-            !self.page.isHidden();
-            self.app.isActive();
-            return Err("focus_baseline");
-            view.prepare_semantic_document_load();
-            view.dispatch_semantic();
-            ContextCapability::Act;
-            verify_primary_click_execution();
-            verify_hostile_fill_refusal();
-            SemanticActionNativeFailure::AppliedUnverified;
-            execution.settle_and_verify(pending.settlement, snapshot, observed_at);
-            SemanticObservationAssembler::new();
-            SemanticFrameUnsupported::PlatformIsolationUnavailable;
-            SemanticRuntimeFault::AnchorMissing;
-            wait_for_mutation_gate();
-            server.release_semantic_mutation();
-            wait_for_mutation_application();
-            verify_mutation_before();
-            verify_mutation_after();
-            server.semantic_mutation_completed();
-            struct NativeStateGuard;
-            pump_once(self.run_loop, Some(self.native_guard));
-            view.attest();
-            SemanticRuntimeFault::DocumentLoading;
-            MAX_DOCUMENT_LOADING_RETRIES;
-            view.retire_semantic_runtime();
-            Weak::from_retained(&page);
-            server.shutdown();
-            const PUBLIC_DISCOVERY_PROBE_URL: &str = "https://www.wikipedia.org/";
-            ProbeMode::ModelPublicFill;
-            MacosAgenticSemanticTwoActionScenario::PublicFillSelect;
-            SemanticActionKind::Select;
-            url == PUBLIC_DISCOVERY_PROBE_URL;
-            allow_hidden_responder_change: public_fill_probe;
-            ProbeMode::ModelWorkflow { initial, next };
-            for _ in 0..8 {}
-            registry.acknowledge_observation(identity.id(), first);
-            generation = capture.snapshot.generation();
-            None => return Ok(None),
-            let execution = execution.and_then(|terminal| {});
-        "#;
-        let semantic_binary = r#"
-            if arguments.as_slice() != ["--ci-hidden-fixed-dom"] {}
-            run_macos_agentic_semantic_probe();
-            "profile=ephemeral viewport=1280x800-logical fixture=loopback-only snapshots=18 snapshots=22 world_epochs=4 fixed_click=verified click_postcondition=expanded isolated_fixed_fill=verified controls=text-input,search-input,textarea,contenteditable,nested-leaf nested_delegated_model=retained nested_context_attacks=6-refused-nonretryable fill_postcondition=exact-value event_trust=untrusted user_activation=0 popup_admitted=0 mutation_gate=host-released stale_anchor=refused mutation_recovery=verified epoch_rotation_fill=verified focus_theft=0 retained_views=0 hostile_terminal_spoof=ignored hostile_cross_node_terminal=refused hostile_reparent_type_repurpose=applied-unverified hostile_reparent_recovery=verified hostile_credential_relabel=applied-unverified hostile_credential_recovery=verified";
-        "#;
-        let semantic_fixture = r#"
-            TcpListener::bind((Ipv4Addr::LOCALHOST, 0));
-            if !address.ip().is_loopback() {}
-            format!("http://127.0.0.1:{}{}", port, path);
-            Self::SemanticRuntime => "/semantic-runtime-v1.html";
-            Self::SemanticRuntimeRelayHostile => "/semantic-runtime-relay-hostile-v1.html";
-            Self::SemanticRuntimeMutation => "/semantic-runtime-mutation-v1.html";
-            Self::SemanticRuntimeReplacement => "/semantic-runtime-replacement-v1.html";
-            const SEMANTIC_MUTATION_GATE_TIMEOUT: Duration = Duration::from_secs(15);
-            const SEMANTIC_MUTATION_TRIGGER_PATH: &str = "/semantic-runtime-mutation-trigger-v1.js";
-            struct SemanticGate { wake: Condvar }
-            if state.waiting || state.released || state.completed {}
-            if !state.waiting || state.released || state.completed {}
-            semantic_mutation.wait_for_release(stop, SEMANTIC_MUTATION_GATE_TIMEOUT);
-            semantic_mutation.mark_completed();
-            "application/javascript; charset=utf-8";
-            "<script defer src="/semantic-runtime-mutation-trigger-v1.js"></script>";
-            FixtureScriptPolicy::SameOrigin;
-            "connect-src 'none'; form-action 'none'; frame-src 'self'";
-            <details><summary id="primary-semantic-action"><span>Primary semantic action</span></summary><p>Native disclosure content</p></details>
-            "Semantic hostile fill";
-            "Semantic hostile recovery";
-            "Semantic hostile credential fill";
-            "semantic-hostile-credential-label";
-            credential.setAttribute('aria-labelledby', 'semantic-hostile-credential-label');
-            credential.removeAttribute('aria-labelledby');
-            main.insertBefore(hostile, hostileNextSibling);
-        "#;
-        validate_macos_semantic_probe(
-            &semantic_module,
-            semantic_source,
-            semantic_binary,
-            semantic_fixture,
-        )
-        .expect("valid semantic probe gate");
-        for boundary in [
-            "for _ in 0..8 {}",
-            "registry.acknowledge_observation(identity.id(), first);",
-            "let execution = execution.and_then(|terminal| {});",
-        ] {
-            assert!(validate_macos_semantic_probe(
-                &semantic_module,
-                &semantic_source.replace(boundary, ""),
-                semantic_binary,
-                semantic_fixture,
-            )
-            .is_err());
-        }
-        assert!(validate_macos_semantic_probe(
-            &semantic_module,
-            &format!("{semantic_source}\nevaluate_script();"),
-            semantic_binary,
-            semantic_fixture,
-        )
-        .is_err());
-        assert!(validate_macos_semantic_probe(
-            &semantic_module,
-            &semantic_source.replace("SemanticRuntimeFault::AnchorMissing;", ""),
-            semantic_binary,
-            semantic_fixture,
-        )
-        .is_err());
-        assert!(validate_macos_semantic_probe(
-            &semantic_module,
-            semantic_source,
-            &semantic_binary.replace("mutation_recovery=verified", ""),
-            semantic_fixture,
-        )
-        .is_err());
-        assert!(validate_macos_semantic_probe(
-            &semantic_module,
-            semantic_source,
-            &semantic_binary.replace("fixed_click=verified", ""),
-            semantic_fixture,
-        )
-        .is_err());
-        assert!(validate_macos_semantic_probe(
-            &semantic_module,
-            semantic_source,
-            &semantic_binary.replace("postcondition=expanded", ""),
-            semantic_fixture,
-        )
-        .is_err());
-        assert!(validate_macos_semantic_probe(
-            &semantic_module,
-            semantic_source,
-            &semantic_binary.replace("user_activation=0", ""),
-            semantic_fixture,
-        )
-        .is_err());
-        assert!(validate_macos_semantic_probe(
-            &semantic_module,
-            semantic_source,
-            semantic_binary,
-            &semantic_fixture.replace("wake: Condvar", "wake: bool"),
-        )
         .is_err());
     }
 
@@ -14810,24 +13688,23 @@ mod tests {
             catch_unwind();
             fn emit_renderer_lost() {}
             fn closed() { ContextDispatch::Unsupported; }
+            fn supports_semantic_invocation(invocation: &SemanticRuntimeInvocation) -> bool {
+                {
+                    let _ = invocation;
+                    false
+                }
+            }
         "#;
         let host = r#"
             profile_lease: ContextProfileLease,
             install_content_policy_on_view(view.view(), &content_policy);
             NativeResourceClass::AgentContext;
-            ContextConstructionProof::MacOsOwnedSelectedProfileExtensionFree;
             pending_navigation: Option<AgentPendingNavigation>,
             pending_recovery: Option<AgentPendingRecovery>,
-            pending_screenshot: Option<AgentPendingScreenshot>,
             pending_captures,
             renderer_loss_rejoin_pending: bool,
             binding.view.attest();
             binding.view.prepare_semantic_document_load();
-            fn start_owned_agent_semantic_invocation() {}
-            fn start_owned_agent_screenshot() {}
-            binding.semantic_snapshot_generation != Some(snapshot_generation);
-            binding.view.dispatch_screenshot();
-            SemanticRuntimeSettlement::try_new();
             double_full_successor(binding.join, requested);
             binding.view.view().reload();
             binding.view.view().load_url("about:blank");
@@ -16214,5 +15091,57 @@ mod tests {
             &evidence.replace("maximum_resident_bytes;", "resident_bytes;"),
         )
         .is_err());
+    }
+
+    #[test]
+    fn engine_source_guards_are_exact() {
+        let root = r#"
+            #[cfg(all(feature = "native-agentic-input-probe", not(debug_assertions)))]
+            compile_error!("the native agentic input probe is forbidden in optimized builds");
+            #[cfg(all(feature = "native-agentic-semantic-probe", not(debug_assertions)))]
+            compile_error!("the native agentic semantic probe is forbidden in optimized builds");
+            #[cfg(all(target_os = "windows", feature = "native-agentic-semantic-probe"))]
+            pub fn run_windows_agentic_semantic_probe(
+                request_id: u64,
+                mode: zephium_agentic::WindowsSemanticProbeMode,
+            ) -> Result<
+                zephium_agentic::WindowsSemanticProbeEvidence,
+                zephium_agentic::WindowsSemanticProbeFailure,
+            > {
+                platform::windows::run_agentic_semantic_probe(request_id, mode)
+            }
+        "#;
+        validate_engine_root(root).expect("valid engine release refusal");
+        assert!(validate_engine_root("pub fn shipping() {}").is_err());
+
+        let module = r#"
+            #[cfg(feature = "native-agentic-input-probe")]
+            mod agentic_input_probe;
+            #[cfg(feature = "native-agentic-input-probe")]
+            pub(crate) use agentic_input_probe::run as run_agentic_input_matrix;
+        "#;
+        validate_engine_platform_module(module, "test").expect("valid module gates");
+        assert!(validate_engine_platform_module("mod agentic_input_probe;", "test").is_err());
+    }
+
+    #[test]
+    fn probe_fixture_server_stays_loopback_closed_and_bounded() {
+        let fixture = include_str!("../../crates/zephium-agentic/src/fixture_server.rs");
+        validate_probe_fixture_server(fixture).expect("closed fixture server");
+        for (from, to) in [
+            ("Ipv4Addr::LOCALHOST", "Ipv4Addr::UNSPECIFIED"),
+            ("is_loopback()", "is_unspecified()"),
+            ("connect-src 'none'", "connect-src *"),
+            ("form-action 'none'", "form-action *"),
+            ("if (ticks === 4096) clearInterval(timer);", ""),
+            (
+                "const SEMANTIC_RUNTIME_HTML:",
+                "// fetch(\nconst SEMANTIC_RUNTIME_HTML:",
+            ),
+        ] {
+            let changed = fixture.replace(from, to);
+            assert_ne!(changed, fixture, "{from}");
+            assert!(validate_probe_fixture_server(&changed).is_err(), "{from}");
+        }
     }
 }

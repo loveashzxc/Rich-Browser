@@ -850,6 +850,15 @@ const ADAPTER_RULES: &[(&str, &[&str], &[&str])] = &[
         ],
     ),
     (
+        "crates/zephium-engine/src/host/work_windows.rs",
+        &[
+            "crate::platform::windows::build_owned_work_view(",
+            // Work data lives only on a durable profile.
+            "ifwork_data{ifself.profile_persistence_classes.get(&profile)!=Some(&super::profiles::ProfilePersistenceClass::Durable){returnErr(ContextPortFailure::ProfileUnavailable);}",
+        ],
+        &[],
+    ),
+    (
         "crates/zephium-engine/src/host/work_resource.rs",
         &[
             // 88d35dc0: one slow-page retry, clamped to the original deadline (pinned in validate).
@@ -873,21 +882,17 @@ const ADAPTER_RULES: &[(&str, &[&str], &[&str])] = &[
             "ifresource.prepare_destruction()",
             // 08219870/64d6c7b9: screenshots and native Back are owned debts too.
             "self.retire_construction();self.cancel_observation(SemanticRuntimePortFailure::Shutdown);self.cancel_action();",
-            "screenshot.cancelled.store(true,Ordering::Release);",
             "ifletSome(navigation)=self.navigation.take(){navigation.refuse(ContextPortFailure::Shutdown);}ifletSome(history)=self.history_back.take(){history.refuse(ContextPortFailure::Shutdown);}ifletSome(task)=self.revocation.take(){task.complete(Outcome::Refused);}self.retire_page();self.destruction_drained()",
             // Shared retirement still owes every physical callback. Windows
             // additionally retains native storage, frame and controller-close debt.
             "self.retirement_clean&&self.view.is_none()&&self.guard.callbacks_drained()&&!self.frame_in_flight.load(Ordering::Acquire)&&self.observation.is_none()&&self.action.is_none()&&self.navigation.is_none()&&!self.history_back_pending()",
-            "#[cfg(target_os=\"macos\")]{self.screenshot.is_none()}",
             "#[cfg(target_os=\"windows\")]if!view.cancel_work_storage()||!view.work_native_activity_drained()||self.frame_in_flight.load(Ordering::Acquire){returnfalse;}",
             "letnative_profile=view.work_native_profile().unwrap_or(self.guard.resource().identity().profile());",
             "ifletErr(debt)=view.close(){letdebt=super::OwnedWindowsCleanupDebt::new(debt,self.native_resource.take());super::queue_windows_cleanup_debt(native_profile,debt);self.retirement_clean=false;self.guard.fail();}",
             "!self.erasure_tombstones.contains(&resource.profile())",
             "native_resource.reclassify(NativeResourceClass::AgentContext)",
             "retirement_clean:false",
-            "crate::platform::imp::build_owned_work_view(",
-            "letstore=ifguard.work_website_data(){Some(self.work_data_store(profile)?)}",
-            "!=Some(&super::profiles::ProfilePersistenceClass::Durable)",
+            "self.build_windows_work_view(&guard,&mutresource.native_resource)",
             "resource_retained:true",
             "guard.lease_drained(lease)",
             "guard.callbacks_drained()",
@@ -1065,9 +1070,7 @@ fn validate_adapter(source: &str, required: &[&str], forbidden: &[&str]) -> Resu
 }
 
 fn production(source: &str) -> &str {
-    source
-        .split_once("\n#[cfg(test)]\nmod tests")
-        .map_or(source, |(production, _)| production)
+    crate::without_test_module(source)
 }
 
 fn compact(source: &str) -> String {
