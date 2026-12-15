@@ -56,6 +56,12 @@
 
   let displayUnits = $derived(sidebarDisplayUnits(section, entries, tabs.splitGroup()));
   const folded = new SvelteSet<string>();
+  // Flat pinned tabs stand as a row of tiles rather than as rows.
+  let tiled = $derived(
+    section === "pinned" &&
+      variant === "list" &&
+      displayUnits.every((unit) => unit.kind === "tab" && unit.depth === 0),
+  );
   let hiddenUnits = $derived(collapsedSidebarUnits(displayUnits, folded, tabs.activeId()));
 
   const selectable = $derived(selection !== undefined && variant === "list" && !splitting);
@@ -230,9 +236,8 @@
     style:--dock-columns={columns}
     class:flex-col={variant === "list"}
     class:tab-list-rows={variant === "list"}
-    class:pin-row={section === "pinned" &&
-      variant === "list" &&
-      displayUnits.every((unit) => unit.kind === "tab" && unit.depth === 0)}
+    class:pin-row={tiled}
+    data-tile-row={tiled || undefined}
     data-tab-list-background={variant === "list" || undefined}
     role="list"
   >

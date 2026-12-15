@@ -172,11 +172,12 @@ test("dropping a split member below the list detaches it and moves it to the end
   expect(native.setEssential).toHaveBeenCalledWith("a", false, null);
 });
 
-test("a tab carried out of its list shows a card with its title, and the far half of the last row means after it", async () => {
+test("a tab carried out of its list shows a card with its title, and the far half of the last kept tile means after it", async () => {
   const { row } = await list("pinned");
   const handle = row("a").querySelector<HTMLElement>(".tab-open")!;
   const last = row("d").getBoundingClientRect();
-  const upper = { x: last.left + 40, y: last.top + 4 };
+  // Kept tabs are tiles in a row, so the halves are left and right.
+  const upper = { x: last.left + 6, y: last.bottom - 6 };
   const { init } = drag(handle, upper);
   await frame();
   const card = document.querySelector<HTMLElement>(".drag-card");
@@ -191,7 +192,7 @@ test("a tab carried out of its list shows a card with its title, and the far hal
   await expect.poll(() => native.setEssential.mock.calls.length).toBe(1);
   expect(native.setEssential).toHaveBeenLastCalledWith("a", false, "d");
 
-  const lower = { x: last.left + 40, y: last.bottom - 4 };
+  const lower = { x: last.right - 6, y: last.top + 6 };
   drag(handle, lower);
   await frame();
   handle.dispatchEvent(

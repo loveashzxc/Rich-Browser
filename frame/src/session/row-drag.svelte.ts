@@ -43,7 +43,8 @@ function placeBefore(
   const row = over?.closest<HTMLElement>("[data-zephium-tab-id]");
   if (!row) return null;
   const rect = row.getBoundingClientRect();
-  const sideways = axis === "x" || !!over?.closest("[data-essentials-drop]");
+  // Kept sites and pinned tiles stand side by side, whatever the list's axis.
+  const sideways = axis === "x" || !!over?.closest("[data-essentials-drop], [data-tile-row]");
   const after = sideways ? x > rect.left + rect.width / 2 : y > rect.top + rect.height / 2;
   if (!after && row.dataset.zephiumTabId !== dragged) return row.dataset.zephiumTabId ?? null;
   const rows = [
