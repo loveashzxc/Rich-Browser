@@ -1020,8 +1020,12 @@ pub mod read_note {
     pub const WORK_STORAGE: &str =
         "Work storage needs attention: too many interrupted page runs are waiting for review";
     /// An earlier page's record was never confirmed saved, so no page can
-    /// open until Zephium restarts.
+    /// open until Rich Browser restarts.
     pub const STORAGE_UNCONFIRMED: &str =
+        "Work storage did not confirm an earlier page; restart Rich Browser to read more pages";
+    /// The same note as runs saved before the rename hold it. Only read,
+    /// never written: its words are stored data.
+    pub const STORAGE_UNCONFIRMED_BEFORE_RENAME: &str =
         "Work storage did not confirm an earlier page; restart Zephium to read more pages";
 
     /// A page that ended behind a bot check or waiting on the person:

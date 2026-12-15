@@ -594,6 +594,7 @@ where
                         NOT_READY
                             | zephium_core::work::runtime::read_note::WORK_STORAGE
                             | zephium_core::work::runtime::read_note::STORAGE_UNCONFIRMED
+                            | zephium_core::work::runtime::read_note::STORAGE_UNCONFIRMED_BEFORE_RENAME
                     )
                 )
         }) {

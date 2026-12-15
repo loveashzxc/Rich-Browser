@@ -2582,7 +2582,8 @@ fn note_reason(note: Option<&str>, search: bool) -> Option<WorkPartReasonV1> {
         | "The browsing profile was not available"
         | "Too many pages were already open"
         | read_note::WORK_STORAGE
-        | read_note::STORAGE_UNCONFIRMED => return None,
+        | read_note::STORAGE_UNCONFIRMED
+        | read_note::STORAGE_UNCONFIRMED_BEFORE_RENAME => return None,
         _ if read_note::is_human_check(note) => R::BlockedByCheck,
         _ if search => return None,
         _ => R::CouldntRead,
@@ -3294,6 +3295,13 @@ mod tests {
         assert_eq!(reason("The page took too long"), Some(R::NoAnswer));
         assert_eq!(reason("The browser was not ready for this page"), None);
         assert_eq!(note_reason(Some("The search could not be run"), true), None);
+        // Runs saved before the product had its name hold the old words.
+        for note in [
+            "Work storage did not confirm an earlier page; restart Zephium to read more pages",
+            zephium_core::work::runtime::read_note::STORAGE_UNCONFIRMED,
+        ] {
+            assert_eq!(reason(note), None, "{note}");
+        }
         assert_eq!(
             note_reason(Some("The search gave no usable sources"), true),
             Some(R::NotFound)
