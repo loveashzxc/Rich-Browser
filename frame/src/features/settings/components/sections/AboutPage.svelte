@@ -24,7 +24,11 @@
    *  files and headers in the source stay as they are; these are links. */
   const licenses = [
     { name: "Zephium", terms: "MPL 2.0", url: "https://www.mozilla.org/MPL/2.0/" },
-    { name: "EasyList", terms: "CC BY-SA 3.0", url: "https://creativecommons.org/licenses/by-sa/3.0/" },
+    {
+      name: "EasyList",
+      terms: "CC BY-SA 3.0",
+      url: "https://creativecommons.org/licenses/by-sa/3.0/",
+    },
     { name: "uAssets", terms: "GPL-3.0", url: "https://www.gnu.org/licenses/gpl-3.0.html" },
   ];
   const sourceUrl = "https://github.com/zephium-browser/Zephium";
@@ -298,11 +302,6 @@
     line-height: 1.2;
     letter-spacing: -0.035em;
     font-weight: 600;
-  }
-
-  .identity small {
-    color: var(--color-muted);
-    text-align: center;
   }
 
   .meta,

@@ -102,10 +102,8 @@
       notched={!!tab.audio}
     />
     {#if pinned || isNewTab(tab)}<span data-zephium-tab-label class="sr-only">{tab.title}</span
-      >{#if !pinned}<span class="tab-label" aria-hidden="true">{tabTitle(tab)}</span>{/if}{:else}<span
-        data-zephium-tab-label
-        class="tab-label">{tab.title}</span
-      >{/if}
+      >{#if !pinned}<span class="tab-label" aria-hidden="true">{tabTitle(tab)}</span
+        >{/if}{:else}<span data-zephium-tab-label class="tab-label">{tab.title}</span>{/if}
   </button>
   {#if tab.audio}
     <AudioControl

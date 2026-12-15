@@ -5,7 +5,7 @@ import type { TabContentView, TabView } from "$shared/ipc/bindings";
 
 /** The browser's own letter, as the new tab page draws it, fitted to the
  *  24-unit grid every icon shares. */
-export const BrowserMarkIcon: IconSvgElement = [
+const BrowserMarkIcon: IconSvgElement = [
   [
     "path",
     {
@@ -29,7 +29,7 @@ export const tabTitle = (tab: Pick<TabView, "title" | "url" | "failure" | "conte
   isNewTab(tab) ? m.new_tab() : tab.title;
 
 /** What a tab wears while its site supplies no icon of its own. */
-export function tabFallbackIcon(content: TabContentView | undefined) {
+function tabFallbackIcon(content: TabContentView | undefined) {
   if (content === "extensions" || content === "extension_owned") return PuzzleIcon;
   return content === "source" ? CodeIcon : Globe02Icon;
 }
