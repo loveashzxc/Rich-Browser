@@ -19,7 +19,11 @@ use winreg::RegKey;
 
 use crate::ids::ProfileId;
 
-const REGISTRY_PARENT: &str = r"Software\Zephium";
+const REGISTRY_PARENT: &str = r"Software\Rich Browser";
+// Where builds before the section of our own marked their generations, shared
+// with the original Zephium. Only ever read: its marks are volatile, so after
+// a restart of Windows there is nothing of ours left in it.
+const SHARED_REGISTRY_PARENT: &str = r"Software\Zephium";
 const LEASE_FILE: &str = ".zephium-lifecycle.lock";
 const GENERATION_MARKER: &str = ".zephium-webview2-generation-v1";
 const MARKER_PREFIX: &str = "zephium-webview2-runtime-generation-v1\n";
@@ -157,29 +161,60 @@ fn direct_directory(path: &Path) -> io::Result<PathBuf> {
     super::canonical_user_data_directory(path)
 }
 
-fn open_boot_registry(kind: RuntimeGenerationKind) -> io::Result<RegKey> {
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let (parent, _) =
-        hkcu.create_subkey_with_flags(REGISTRY_PARENT, KEY_READ | KEY_CREATE_SUB_KEY)?;
-    let (boot, _) = parent.create_subkey_with_options_flags(
-        kind.registry_boot_key(),
-        REG_OPTION_VOLATILE,
-        KEY_READ | KEY_CREATE_SUB_KEY,
-    )?;
-    Ok(boot)
+/// The generations marked since Windows started: those marked in our own
+/// section, and those an earlier build marked in the shared one.
+struct BootRegistry {
+    own: RegKey,
+    shared: String,
 }
 
-fn current_boot_contains(boot: &RegKey, generation: &str) -> io::Result<bool> {
-    match boot.open_subkey_with_flags(generation, KEY_READ) {
-        Ok(_) => Ok(true),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
+impl BootRegistry {
+    fn open(parent: &str, shared_parent: &str, kind: RuntimeGenerationKind) -> io::Result<Self> {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let (parent, _) = hkcu.create_subkey_with_flags(parent, KEY_READ | KEY_CREATE_SUB_KEY)?;
+        let (own, _) = parent.create_subkey_with_options_flags(
+            kind.registry_boot_key(),
+            REG_OPTION_VOLATILE,
+            KEY_READ | KEY_CREATE_SUB_KEY,
+        )?;
+        Ok(Self {
+            own,
+            shared: format!(r"{shared_parent}\{}", kind.registry_boot_key()),
+        })
+    }
+
+    /// `generation`'s marks, ours first. A section that cannot be read is an
+    /// error and never an absence, which would free the generation.
+    fn marks(&self, generation: &str) -> io::Result<Vec<RegKey>> {
+        let shared = RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey_with_flags(format!(r"{}\{generation}", self.shared), KEY_READ);
+        let mut marks = Vec::new();
+        for mark in [
+            self.own.open_subkey_with_flags(generation, KEY_READ),
+            shared,
+        ] {
+            match mark {
+                Ok(mark) => marks.push(mark),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(marks)
     }
 }
 
-fn mark_current_boot(boot: &RegKey, generation: &str) -> io::Result<()> {
+fn open_boot_registry(kind: RuntimeGenerationKind) -> io::Result<BootRegistry> {
+    BootRegistry::open(REGISTRY_PARENT, SHARED_REGISTRY_PARENT, kind)
+}
+
+fn current_boot_contains(boot: &BootRegistry, generation: &str) -> io::Result<bool> {
+    Ok(!boot.marks(generation)?.is_empty())
+}
+
+fn mark_current_boot(boot: &BootRegistry, generation: &str) -> io::Result<()> {
     let (_, disposition) =
-        boot.create_subkey_with_options_flags(generation, REG_OPTION_VOLATILE, KEY_READ)?;
+        boot.own
+            .create_subkey_with_options_flags(generation, REG_OPTION_VOLATILE, KEY_READ)?;
     if disposition != REG_CREATED_NEW_KEY {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
@@ -189,7 +224,7 @@ fn mark_current_boot(boot: &RegKey, generation: &str) -> io::Result<()> {
     Ok(())
 }
 
-fn ensure_current_boot(boot: &RegKey, generation: &str) -> io::Result<()> {
+fn ensure_current_boot(boot: &BootRegistry, generation: &str) -> io::Result<()> {
     if current_boot_contains(boot, generation)? {
         Ok(())
     } else {
@@ -389,7 +424,7 @@ fn reclaim_generation_with_scan(
 /// root overdue; it never stops this launch, whose own generation is new.
 fn maintain_generations(
     generations: &Path,
-    boot: &RegKey,
+    boot: &BootRegistry,
     kind: RuntimeGenerationKind,
     leftovers: &dyn LeftoverProcesses,
     report: &mut GenerationReport,
@@ -450,7 +485,7 @@ fn maintain_generations(
 fn maintain_generation(
     path: &Path,
     name: &std::ffi::OsStr,
-    boot: &RegKey,
+    boot: &BootRegistry,
     kind: RuntimeGenerationKind,
     leftovers: &dyn LeftoverProcesses,
     usage: &mut QuarantineUsage,
@@ -570,7 +605,7 @@ enum SameBootReclaim {
 /// pending-free record is kept until reboot.
 fn reclaim_same_boot(
     path: &Path,
-    boot: &RegKey,
+    boot: &BootRegistry,
     kind: RuntimeGenerationKind,
     generation: &str,
     leftovers: &dyn LeftoverProcesses,
@@ -652,8 +687,8 @@ fn note_overdue(report: &mut GenerationReport, reason: &str) {
         .get_or_insert_with(|| format!("{reason}. Rich Browser started anyway"));
 }
 
-fn forget_current_boot(boot: &RegKey, generation: &str) -> io::Result<()> {
-    match boot.delete_subkey(generation) {
+fn forget_current_boot(boot: &BootRegistry, generation: &str) -> io::Result<()> {
+    match boot.own.delete_subkey(generation) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
@@ -664,24 +699,21 @@ fn forget_current_boot(boot: &RegKey, generation: &str) -> io::Result<()> {
 const UNRECORDED: &str = "unrecorded";
 
 fn mark_unrecorded(kind: RuntimeGenerationKind, generation: &str) -> io::Result<()> {
-    let (key, _) = open_boot_registry(kind)?.create_subkey_with_options_flags(
-        generation,
-        REG_OPTION_VOLATILE,
-        KEY_SET_VALUE,
-    )?;
+    let (key, _) = open_boot_registry(kind)?
+        .own
+        .create_subkey_with_options_flags(generation, REG_OPTION_VOLATILE, KEY_SET_VALUE)?;
     key.set_value(UNRECORDED, &1_u32)
 }
 
-fn is_unrecorded(boot: &RegKey, generation: &str) -> io::Result<bool> {
-    match boot.open_subkey_with_flags(generation, KEY_READ) {
-        Ok(key) => match key.get_raw_value(UNRECORDED) {
-            Ok(_) => Ok(true),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-            Err(error) => Err(error),
-        },
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
+fn is_unrecorded(boot: &BootRegistry, generation: &str) -> io::Result<bool> {
+    for mark in boot.marks(generation)? {
+        match mark.get_raw_value(UNRECORDED) {
+            Ok(_) => return Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
     }
+    Ok(false)
 }
 
 fn create_process_record(root: &Path) -> io::Result<()> {
@@ -976,12 +1008,7 @@ impl RuntimeCleanupTicket {
     /// grow HKCU for the rest of the boot.
     pub fn cleanup_after_proven_exit(&self) -> io::Result<()> {
         reclaim_generation(&self.root, self.kind, &self.generation)?;
-        let boot = open_boot_registry(self.kind)?;
-        match boot.delete_subkey(&self.generation) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error),
-        }
+        forget_current_boot(&open_boot_registry(self.kind)?, &self.generation)
     }
 }
 
@@ -1506,6 +1533,129 @@ mod tests {
         }
     }
 
+    /// Two registry sections of a test's own, gone with it.
+    struct Sections(String);
+
+    impl Sections {
+        fn new() -> Self {
+            Self(format!(
+                r"Software\Rich Browser Tests {}",
+                ProfileId::generate()
+            ))
+        }
+
+        fn shared(&self) -> String {
+            format!(r"{}\Shared", self.0)
+        }
+
+        fn boot(&self, kind: RuntimeGenerationKind) -> BootRegistry {
+            BootRegistry::open(&format!(r"{}\Own", self.0), &self.shared(), kind).unwrap()
+        }
+
+        /// What a build before the section of our own left in the shared one.
+        fn mark_shared(&self, kind: RuntimeGenerationKind, generation: &str) -> RegKey {
+            let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+            let (parent, _) = hkcu.create_subkey(self.shared()).unwrap();
+            let (boot, _) = parent
+                .create_subkey_with_options_flags(
+                    kind.registry_boot_key(),
+                    REG_OPTION_VOLATILE,
+                    KEY_READ | KEY_CREATE_SUB_KEY,
+                )
+                .unwrap();
+            boot.create_subkey_with_options_flags(
+                generation,
+                REG_OPTION_VOLATILE,
+                KEY_READ | KEY_SET_VALUE,
+            )
+            .unwrap()
+            .0
+        }
+    }
+
+    impl Drop for Sections {
+        fn drop(&mut self) {
+            let _ = RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_generation_marked_in_the_shared_section_is_kept_until_reboot() {
+        for kind in [
+            RuntimeGenerationKind::RawPrivate,
+            RuntimeGenerationKind::Privileged,
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let generations = direct_directory(temp.path()).unwrap();
+            // Every recorded browser is gone: only the marks keep anything.
+            let gone = Running::new(&[], true);
+            let sections = Sections::new();
+            let boot = sections.boot(kind);
+            let generation = || {
+                let generation = ProfileId::generate().to_string();
+                let root = generations.join(&generation);
+                fs::create_dir(&root).unwrap();
+                fs::write(root.join("private-data"), b"private").unwrap();
+                write_generation_marker(&root, kind, &generation).unwrap();
+                (generation, root)
+            };
+            // Marked there since Windows started; marked there and invalidated
+            // with a record that reads as whole; and marked nowhere.
+            let (marked, marked_root) = generation();
+            let (invalidated, invalidated_root) = generation();
+            let (_, earlier_boot_root) = generation();
+            let mark = sections.mark_shared(kind, &marked);
+            let invalid = sections.mark_shared(kind, &invalidated);
+            invalid.set_value(UNRECORDED, &1_u32).unwrap();
+            fs::write(
+                invalidated_root.join(PROCESS_RECORD),
+                format!("pending\n{} {}\nresolved\n", BROWSER.id, BROWSER.created),
+            )
+            .unwrap();
+
+            let mut report = GenerationReport::default();
+            maintain_generations(&generations, &boot, kind, &gone, &mut report).unwrap();
+            assert!(marked_root.join("private-data").exists());
+            assert!(invalidated_root.join("private-data").exists());
+            assert!(!earlier_boot_root.exists());
+
+            // Reading left the section as it was, and put nothing in ours.
+            assert_eq!(mark.enum_values().count(), 0);
+            assert_eq!(invalid.enum_values().count(), 1);
+            assert_eq!(boot.own.enum_keys().count(), 0);
+            let shared = RegKey::predef(HKEY_CURRENT_USER)
+                .open_subkey(format!(
+                    r"{}\{}",
+                    sections.shared(),
+                    kind.registry_boot_key()
+                ))
+                .unwrap();
+            assert_eq!(shared.enum_keys().count(), 2);
+
+            // What a restart of Windows does to the volatile section.
+            drop((mark, invalid, shared));
+            RegKey::predef(HKEY_CURRENT_USER)
+                .delete_subkey_all(sections.shared())
+                .unwrap();
+            maintain_generations(&generations, &boot, kind, &gone, &mut report).unwrap();
+            assert!(!marked_root.exists());
+            assert!(!invalidated_root.exists());
+        }
+    }
+
+    #[test]
+    fn new_generations_are_marked_in_the_section_of_our_own_only() {
+        assert_ne!(REGISTRY_PARENT, SHARED_REGISTRY_PARENT);
+        let temp = tempfile::tempdir().unwrap();
+        let kind = RuntimeGenerationKind::RawPrivate;
+        let run = RuntimeGeneration::prepare(temp.path(), kind, &NoLeftovers).unwrap();
+        let boot = open_boot_registry(kind).unwrap();
+        assert!(boot.own.open_subkey(&run.generation).is_ok());
+        assert_eq!(boot.marks(&run.generation).unwrap().len(), 1);
+        run.cleanup_ticket().cleanup_after_proven_exit().unwrap();
+        assert!(boot.marks(&run.generation).unwrap().is_empty());
+    }
+
     #[test]
     fn runtime_kinds_have_non_aliasing_native_provenance() {
         let generation = ProfileId::generate().to_string();
@@ -1565,7 +1715,7 @@ mod tests {
         )
         .unwrap();
         let boot = open_boot_registry(RuntimeGenerationKind::Privileged).unwrap();
-        boot.delete_subkey(&legacy).unwrap();
+        boot.own.delete_subkey(&legacy).unwrap();
         let first_cleanup = first.cleanup_ticket();
         first_cleanup.cleanup_after_proven_exit().unwrap();
         drop(first);
