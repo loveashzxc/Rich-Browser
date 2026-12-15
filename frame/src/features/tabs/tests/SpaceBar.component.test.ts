@@ -19,6 +19,7 @@ const native = vi.hoisted(() => ({
   update: vi.fn(),
   remove: vi.fn(),
   reorder: vi.fn(),
+  select: vi.fn(),
 }));
 
 vi.mock("$shared/ipc/bindings", async () => {
@@ -72,17 +73,35 @@ function project(state: Partial<ItemsState>) {
   });
 }
 
-async function mount(empty = false) {
+async function mount(empty = false, rows = 0) {
   await page.viewport(420, 760);
   await tabs.init();
   await uiCommands.init();
-  project(empty ? { nodes: [], tabs: [], active: null } : {});
+  const many = Array.from({ length: rows }, (_, i) =>
+    tabFixture({ id: `t${i}`, title: `Row ${i}` }),
+  );
+  project(
+    empty
+      ? { nodes: [], tabs: [], active: null }
+      : rows
+        ? {
+            tabs: many,
+            active: "t0",
+            nodes: many.map((tab) => ({
+              id: tab.id,
+              parent_id: null,
+              section: "today" as const,
+              kind: { type: "tab" as const, tab_id: tab.id },
+            })),
+          }
+        : {},
+  );
   const tree = sidebarTree(tabs.sidebarNodes(), tabs.tabs());
   return render(SidebarBody, {
     pinned: tree.pinned,
     today: tree.today,
     splitting: false,
-    onSelect: () => {},
+    onSelect: native.select,
   });
 }
 
@@ -112,6 +131,43 @@ test("the space's chip shows for the keyboard only, and the list's plus opens a 
   expect(screen.container.querySelectorAll(".space-bar > button, .space-end button")).toHaveLength(
     1,
   );
+});
+
+test("the column does not move when the chip shows, and a click on a tab closes the switcher and lands", async () => {
+  // Enough rows that one lies below the panel.
+  const screen = await mount(false, 12);
+  await expect.element(screen.getByRole("button", { name: "Row 11", exact: true })).toBeVisible();
+  const top = (name: string) =>
+    screen.getByRole("button", { name, exact: true }).element().getBoundingClientRect().top;
+  const rest = top("Row 0");
+  const restLast = top("Row 11");
+  const chip = screen.getByRole("button", { name: "Spaces — Home" }).element() as HTMLElement;
+
+  chip.focus({ focusVisible: true } as FocusOptions);
+  expect(chip.getBoundingClientRect().width).toBeGreaterThan(40);
+  expect(top("Row 0")).toBe(rest);
+  // Solid, where the list's text lies beneath it.
+  expect(getComputedStyle(chip).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+
+  chip.blur();
+  await pressChip(screen);
+  expect(top("Row 0")).toBe(rest);
+  expect(top("Row 11")).toBe(restLast);
+  // The panel hangs beneath the chip and does not cover it.
+  const panel = screen.container.querySelector(".space-panel")!.getBoundingClientRect();
+  expect(panel.top).toBeGreaterThanOrEqual(chip.getBoundingClientRect().bottom - 1);
+
+  await userEvent.click(screen.getByRole("button", { name: "Row 11", exact: true }));
+  await expect
+    .poll(() => screen.container.querySelector(".space-chip")?.getAttribute("aria-expanded"))
+    .toBe("false");
+  expect(
+    screen.getByRole("button", { name: "Spaces — Home" }).element().getAttribute("aria-expanded"),
+  ).toBe("false");
+  expect(top("Row 0")).toBe(rest);
+  expect(top("Row 11")).toBe(restLast);
+  expect(native.select).toHaveBeenCalledOnce();
+  expect(native.switchTo).not.toHaveBeenCalled();
 });
 
 test("middle-click opens a tab only on the empty list background", async () => {

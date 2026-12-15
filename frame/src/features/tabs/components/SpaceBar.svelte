@@ -126,7 +126,13 @@
     padding-block: 0;
   }
 
+  /* The chip never takes room in the column: hidden it is a point, shown it
+     lies over the list where it stood, so nothing below it moves. */
   .space-chip {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: 0;
+    inset-inline-start: var(--sidebar-inset);
     display: flex;
     flex: 0 1 auto;
     align-items: center;
@@ -136,7 +142,7 @@
     padding-inline: 10px 7px;
     border: 0;
     border-radius: var(--radius-row);
-    background: transparent;
+    background: var(--color-float);
     color: var(--color-label-secondary);
     font: inherit;
     font-size: var(--sidebar-row-text);
@@ -150,7 +156,6 @@
   }
 
   .space-chip:not(:focus-visible, [aria-expanded="true"]) {
-    position: absolute;
     clip-path: inset(50%);
     width: 1px;
     height: 1px;
@@ -160,7 +165,8 @@
   .space-chip:hover,
   .space-chip:focus-visible,
   .space-chip[data-state="open"] {
-    background: var(--row-hover);
+    /* The hover tint over the solid float, so the list beneath never reads. */
+    background: linear-gradient(var(--row-hover), var(--row-hover)), var(--color-float);
     color: var(--color-text);
   }
 
@@ -198,6 +204,8 @@
   /* Opens out of the chip it hangs from. */
   .space-panel {
     inset-inline: var(--sidebar-inset);
+    /* Under the chip's 30px and the panel gap, whatever the bar holds. */
+    inset-block-start: 36px;
     min-width: 0;
     padding: 0;
     transform-origin: 44px -10px;
