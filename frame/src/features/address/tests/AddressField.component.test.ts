@@ -97,7 +97,7 @@ async function field(
 
 test("a click on a page's address edits it here, and only the shortcut opens the launcher", async () => {
   const { screen, input } = await field();
-  await screen.getByRole("textbox", { name: /address/iu }).click();
+  await screen.getByRole("combobox", { name: /address/iu }).click();
   expect(document.activeElement).toBe(input);
   await expect.poll(() => input.value).toBe("https://www.wikipedia.org/wiki/Premium");
   expect(native.edit).not.toHaveBeenCalled();
@@ -395,7 +395,7 @@ test("address shortcut activates on Space and deactivates on empty Backspace", a
   await preferences.init();
   const { screen, input } = await field();
   await userEvent.fill(input, "yt ");
-  await expect.element(screen.getByRole("textbox", { name: "Search YouTube" })).toBeVisible();
+  await expect.element(screen.getByRole("combobox", { name: "Search YouTube" })).toBeVisible();
   expect(screen.container.querySelector("[data-shortcut='youtube']")).not.toBeNull();
   await userEvent.keyboard("{Backspace}");
   await expect.poll(() => input.value).toBe("");

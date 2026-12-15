@@ -1044,7 +1044,7 @@
   "search_engine_label": "Motor de búsqueda predeterminado",
   "search_engine_description": "Se usa cuando buscas desde Nueva pestaña, el lanzador o la barra de direcciones.",
   "search_suggestions_label": "Sugerencias de búsqueda en línea",
-  "search_suggestions_description": "Envía las búsquedas parciales a tu motor para recibir sugerencias en Nueva pestaña y en el lanzador. Los filtros locales nunca envían consultas en línea.",
+  "search_suggestions_description": "Envía las búsquedas parciales a tu motor para recibir sugerencias en la barra de direcciones, en Nueva pestaña y en el lanzador. Los filtros locales nunca envían consultas en línea.",
   "search_suggestions_unavailable": "Un motor personalizado no ofrece sugerencias en línea. Puede seguir buscando en la web.",
   "search_local_description": "Busca localmente en pestañas abiertas, pestañas guardadas, historial y títulos de notas. Usa los filtros para acotar la búsqueda.",
   "search_custom": "Motor de búsqueda personalizado",

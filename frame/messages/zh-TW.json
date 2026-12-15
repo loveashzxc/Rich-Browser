@@ -1044,7 +1044,7 @@
   "search_engine_label": "預設搜尋引擎",
   "search_engine_description": "在新增分頁、快速入口或網址列中搜尋時使用。",
   "search_suggestions_label": "線上搜尋建議",
-  "search_suggestions_description": "將部分搜尋內容傳送給你的搜尋引擎，以便在新增分頁與快速入口中取得建議。本機篩選不會將查詢內容傳送到網路上。",
+  "search_suggestions_description": "將部分搜尋內容傳送給你的搜尋引擎，以便在網址列、新增分頁與快速入口中取得建議。本機篩選不會將查詢內容傳送到網路上。",
   "search_suggestions_unavailable": "自訂搜尋引擎不提供線上建議，但仍可搜尋網路。",
   "search_local_description": "在本機搜尋已開啟的分頁、已儲存的分頁、瀏覽記錄與備忘錄標題。可使用篩選器縮小搜尋範圍。",
   "search_custom": "自訂搜尋引擎",

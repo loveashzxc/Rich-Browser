@@ -1044,7 +1044,7 @@
   "search_engine_label": "Varsayılan arama motoru",
   "search_engine_description": "Yeni Sekme'den, başlatıcıdan veya adres çubuğundan arama yaptığınızda kullanılır.",
   "search_suggestions_label": "Çevrimiçi arama önerileri",
-  "search_suggestions_description": "Yeni Sekme'de ve başlatıcıda öneri almak için kısmi aramaları arama motorunuza gönderin. Yerel filtreler sorguları asla çevrimiçi göndermez.",
+  "search_suggestions_description": "Adres çubuğunda, Yeni Sekme'de ve başlatıcıda öneri almak için kısmi aramaları arama motorunuza gönderin. Yerel filtreler sorguları asla çevrimiçi göndermez.",
   "search_suggestions_unavailable": "Özel arama motoru çevrimiçi öneri sunmaz. Yine de web'de arama yapabilir.",
   "search_local_description": "Açık sekmelerde, kaydedilmiş sekmelerde, geçmişte ve not başlıklarında yerel olarak arayın. Aramanızı daraltmak için filtreleri kullanın.",
   "search_custom": "Özel arama motoru",

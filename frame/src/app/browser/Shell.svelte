@@ -58,7 +58,7 @@
   import { loadTasksPage } from "$features/tasks";
   import { loadFocusCover, loadTimePage } from "$features/time";
   import { focus } from "$domain/time";
-  import { loadNewTabSearch } from "$features/search";
+  import { loadAddressSuggestions, loadNewTabSearch } from "$features/search";
   import { loadNewTab } from "$features/newtab";
   import {
     PrivateBar,
@@ -788,7 +788,12 @@
       {#if !horizontal}{@render layoutControls()}{/if}
       <NavControls />
       <div class="address-grow">
-        <AddressField compact={false} sidebarVisible={true} bottomGap={false}>
+        <AddressField
+          compact={false}
+          sidebarVisible={true}
+          bottomGap={false}
+          loadSuggestions={loadAddressSuggestions}
+        >
           {#snippet trailing(page)}
             <UtilityTray
               label={page === null

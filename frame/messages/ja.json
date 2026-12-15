@@ -1044,7 +1044,7 @@
   "search_engine_label": "デフォルトの検索エンジン",
   "search_engine_description": "新規タブ、ランチャー、アドレスバーから検索するときに使われます。",
   "search_suggestions_label": "オンラインの検索候補",
-  "search_suggestions_description": "途中までの検索語をエンジンに送り、新規タブとランチャーに候補を表示します。ローカルの絞り込みでは、検索語がオンラインに送信されることはありません。",
+  "search_suggestions_description": "途中までの検索語をエンジンに送り、アドレスバー、新規タブ、ランチャーに候補を表示します。ローカルの絞り込みでは、検索語がオンラインに送信されることはありません。",
   "search_suggestions_unavailable": "カスタム検索エンジンではオンラインの候補は表示されません。ウェブの検索は行えます。",
   "search_local_description": "開いているタブ、保存したタブ、履歴、メモのタイトルを、ローカルで検索します。絞り込みを使うと、検索範囲を狭められます。",
   "search_custom": "カスタム検索エンジン",

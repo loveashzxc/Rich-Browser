@@ -1044,7 +1044,7 @@
   "search_engine_label": "기본 검색 엔진",
   "search_engine_description": "새 탭, 런처 또는 주소 표시줄에서 검색할 때 사용돼요.",
   "search_suggestions_label": "온라인 검색 제안",
-  "search_suggestions_description": "검색어 일부를 검색 엔진에 보내 새 탭과 런처에서 제안을 받아요. 로컬 필터는 검색어를 온라인으로 보내지 않아요.",
+  "search_suggestions_description": "검색어 일부를 검색 엔진에 보내 주소 표시줄, 새 탭, 런처에서 제안을 받아요. 로컬 필터는 검색어를 온라인으로 보내지 않아요.",
   "search_suggestions_unavailable": "사용자 지정 엔진은 온라인 제안을 제공하지 않아요. 웹 검색은 할 수 있어요.",
   "search_local_description": "열린 탭, 저장된 탭, 방문 기록, 메모 제목을 기기에서 검색해요. 필터로 검색 범위를 좁힐 수 있어요.",
   "search_custom": "사용자 지정 검색 엔진",

@@ -1110,7 +1110,7 @@
   "search_engine_label": "Default search engine",
   "search_engine_description": "Used when you search from New Tab, the launcher, or the address bar.",
   "search_suggestions_label": "Online search suggestions",
-  "search_suggestions_description": "Send partial searches to your engine to receive suggestions in New Tab and the launcher. Local filters never send queries online.",
+  "search_suggestions_description": "Send partial searches to your engine to receive suggestions in the address bar, New Tab and the launcher. Local filters never send queries online.",
   "search_suggestions_unavailable": "A custom engine doesn't offer online suggestions. It can still search the web.",
   "search_local_description": "Search open tabs, saved tabs, history, and note titles locally. Use the filters to narrow your search.",
   "search_custom": "Custom search engine",

@@ -1044,7 +1044,7 @@
   "search_engine_label": "Mecanismo de pesquisa padrão",
   "search_engine_description": "Usado quando você pesquisa na Nova aba, no lançador ou na barra de endereço.",
   "search_suggestions_label": "Sugestões de pesquisa online",
-  "search_suggestions_description": "Envie pesquisas parciais ao seu mecanismo para receber sugestões na Nova aba e no lançador. Os filtros locais nunca enviam consultas online.",
+  "search_suggestions_description": "Envie pesquisas parciais ao seu mecanismo para receber sugestões na barra de endereço, na Nova aba e no lançador. Os filtros locais nunca enviam consultas online.",
   "search_suggestions_unavailable": "Um mecanismo personalizado não oferece sugestões online. Ele ainda pode pesquisar na web.",
   "search_local_description": "Pesquise localmente em abas abertas, abas salvas, histórico e títulos de notas. Use os filtros para refinar a pesquisa.",
   "search_custom": "Mecanismo de pesquisa personalizado",

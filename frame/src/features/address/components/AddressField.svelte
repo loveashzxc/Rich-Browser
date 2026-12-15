@@ -15,8 +15,9 @@
   import { webext } from "$domain/webext";
   import { tabs } from "$domain/tabs";
   import { surface } from "$domain/surface";
+  import { chromeMenu } from "$domain/chrome-menu";
   import { uiCommands as ui } from "$domain/ui-commands";
-  import { commands } from "$shared/ipc/bindings";
+  import { commands, type OperationAdmission } from "$shared/ipc/bindings";
   import Icon from "$shared/ui/Icon";
   import Button from "$shared/ui/Button";
   import IconButton from "$shared/ui/IconButton";
@@ -33,11 +34,13 @@
     restingAddress,
     type SitePage,
   } from "../lib/address-model";
+  import type { SuggestionsLoader, SuggestionsView } from "../lib/suggestions";
 
   let {
     compact = false,
     sidebarVisible = true,
     bottomGap = true,
+    loadSuggestions,
     trailing,
   }: {
     compact?: boolean;
@@ -45,6 +48,8 @@
     /** Keep the field's own bottom gap in a column. The top band sizes its
      *  row itself, so its field sits flush in the row instead. */
     bottomGap?: boolean;
+    /** The list of suggestions, fetched the first time something is typed. */
+    loadSuggestions?: SuggestionsLoader;
     /** Controls that act on the page, at the far end of the field. Told which
      *  page it is, or null where there is no site to describe. */
     trailing?: Snippet<[SitePage | null]>;
@@ -246,20 +251,30 @@
     event.preventDefault();
     if (composing || pending || !value.trim()) return;
     const id = tabs.activeId();
+    await follow(
+      id === null ? commands.browserOpenUrl(value, false) : commands.tabsNavigate(id, value),
+    );
+  }
+
+  /** Sees what was typed, or the row chosen instead of it, to its end. */
+  async function follow(admission: Promise<OperationAdmission>, chosen = false) {
+    const id = tabs.activeId();
     const profile = tabs.profile()?.id;
     const opensNewTab = activeContent !== "web";
     const submitted = value;
+    suggesting = false;
     pending = true;
     failed = false;
     try {
-      const result = await settle(
-        id === null
-          ? commands.browserOpenUrl(submitted, false)
-          : commands.tabsNavigate(id, submitted),
-      );
+      const result = await settle(admission);
       if (tabs.profile()?.id !== profile) return;
       if (id !== null && tabs.activeId() !== id) {
-        if (opensNewTab && result.outcome !== "failed" && result.outcome !== "rejected")
+        if (
+          (opensNewTab || chosen) &&
+          value === submitted &&
+          result.outcome !== "failed" &&
+          result.outcome !== "rejected"
+        )
           input.blur();
         return;
       }
@@ -277,7 +292,54 @@
     if (!(target instanceof HTMLInputElement)) return;
     failed = false;
     draft = target.value;
+    // A word still being composed is not a query yet.
+    if (!composing && !(event instanceof InputEvent && event.isComposing)) suggest();
   }
+
+  // Suggestions follow typing only. Taking the keyboard puts the page's whole
+  // address in the field, and that asks for nothing.
+  let suggesting = $state(false);
+  let asked = $state("");
+  let listed = $state.raw<{ shown: boolean; active: string | undefined }>({
+    shown: false,
+    active: undefined,
+  });
+  let Suggestions = $state.raw<SuggestionsView | null>(null);
+  let suggestions = $state<{ keydown: (event: KeyboardEvent) => boolean }>();
+  let fieldBox = $state<HTMLElement>();
+  const listId = "address-suggestions";
+
+  function suggest() {
+    asked = draft;
+    suggesting = editing && draft.trim() !== "";
+  }
+
+  $effect(() => {
+    if (!suggesting || Suggestions !== null || !loadSuggestions) return;
+    void loadSuggestions().then(
+      (module) => (Suggestions = module.default),
+      () => {},
+    );
+  });
+  // The list belongs to the tab, the profile and the shape it was opened in,
+  // and goes when the page under it is scrolled, as a menu does.
+  const ground = $derived(
+    JSON.stringify([
+      tabs.activeId(),
+      tabs.profile()?.id,
+      tabLayout.isHorizontal(),
+      chromeMenu.sweeps(),
+      compact,
+      finding,
+    ]),
+  );
+  $effect(() => {
+    void ground;
+    untrack(() => (suggesting = false));
+  });
+  $effect(() => {
+    if (!suggesting) listed = { shown: false, active: undefined };
+  });
 
   function beginEditing() {
     // Keep the resting chrome quiet while preserving the complete location
@@ -293,6 +355,7 @@
   function endEditing() {
     const from = textStart();
     editing = false;
+    suggesting = false;
     flushSync();
     slide(from);
   }
@@ -385,7 +448,7 @@
 <form
   bind:this={form}
   class="shrink-0"
-  class:download-anchor={pageRequest?.kind === "download"}
+  class:download-anchor={suggesting || pageRequest?.kind === "download"}
   class:pb-2={!compact && bottomGap}
   onsubmit={submit}
   role="search"
@@ -396,6 +459,7 @@
     appearing under the address bar would push the whole chrome down.
   -->
   <div
+    bind:this={fieldBox}
     data-shortcut={activeShortcut?.id}
     class:sr-only={compact}
     class:flex={!compact}
@@ -438,6 +502,11 @@
         aria-hidden={finding || undefined}
         data-zephium-address
         type="text"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={listed.shown}
+        aria-controls={listed.shown ? listId : undefined}
+        aria-activedescendant={listed.active}
         aria-label={activeShortcut
           ? m.search_shortcut_label({ name: activeShortcut.name })
           : m.ui_address_and_search()}
@@ -449,8 +518,16 @@
         {value}
         oninput={handleInput}
         oncompositionstart={() => (composing = true)}
-        oncompositionend={() => (composing = false)}
+        oncompositionend={(event) => {
+          composing = false;
+          draft = event.currentTarget.value;
+          suggest();
+        }}
         onkeydown={(event) => {
+          if (!composing && !isComposing(event) && suggesting && suggestions?.keydown(event)) {
+            event.preventDefault();
+            return;
+          }
           if (
             event.key === "Backspace" &&
             !composing &&
@@ -460,11 +537,14 @@
           ) {
             event.preventDefault();
             draft = "";
+            suggest();
           }
           if (event.key === "Escape" && !isComposing(event)) {
             event.preventDefault();
             failed = false;
-            input.blur();
+            // The list goes first, then the editing it was opened for.
+            if (listed.shown) suggesting = false;
+            else input.blur();
           }
         }}
         aria-invalid={failed || undefined}
@@ -586,6 +666,17 @@
     {#if webext.error() !== null && webext.review() === null}
       <p class="mt-1 text-[11px] leading-4 text-danger" role="alert">{webext.error()}</p>
     {/if}
+  {/if}
+  {#if suggesting && Suggestions && fieldBox}
+    <Suggestions
+      bind:this={suggestions}
+      tab={tabs.activeId()}
+      query={asked}
+      field={fieldBox}
+      {listId}
+      onshow={(shown, active) => (listed = { shown, active })}
+      onrun={(admission) => void follow(admission, true)}
+    />
   {/if}
   {#if failed}<p id="address-error" role="alert" class="sr-only">{m.browser_nav_failed()}</p>{/if}
   {#if pageRequest && compact}

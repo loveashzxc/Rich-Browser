@@ -1044,7 +1044,7 @@
   "search_engine_label": "Standard-Suchmaschine",
   "search_engine_description": "Wird verwendet, wenn du im Neuen Tab, im Launcher oder in der Adressleiste suchst.",
   "search_suggestions_label": "Online-Suchvorschläge",
-  "search_suggestions_description": "Sendet Teilsuchen an deine Suchmaschine, damit du Vorschläge im Neuen Tab und im Launcher erhältst. Lokale Filter senden Anfragen nie online.",
+  "search_suggestions_description": "Sendet Teilsuchen an deine Suchmaschine, damit du Vorschläge in der Adressleiste, im Neuen Tab und im Launcher erhältst. Lokale Filter senden Anfragen nie online.",
   "search_suggestions_unavailable": "Eine eigene Suchmaschine bietet keine Online-Vorschläge. Sie kann das Web trotzdem durchsuchen.",
   "search_local_description": "Durchsuche offene Tabs, gespeicherte Tabs, Verlauf und Notiztitel lokal. Nutze die Filter, um deine Suche einzugrenzen.",
   "search_custom": "Eigene Suchmaschine",

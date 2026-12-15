@@ -97,6 +97,13 @@ hit areas and clipping on it. The room the row keeps for them is
 `--caption-room` in `styles/tokens.css`; a native test holds `--caption-width`
 to what native draws.
 
+Typing in the address field lists suggestions under it. `features/search` draws
+the list and keeps its session; the shell hands its loader to `features/address`,
+which asks for it at the first key. The session is its own kind, `address:`, with
+its own checks in native: it may stand over a page, which New Tab's may not. The
+field decides when the list is wanted, owns Enter until a row is aimed at, and
+never completes what is typed. Every way of closing the list ends the session.
+
 Preserve CSP, caller scope and the native chrome/page separation.
 Production `script-src` remains exactly `'self'`; do not add inline scripts,
 `unsafe-eval`, `data:` or `blob:` script sources.

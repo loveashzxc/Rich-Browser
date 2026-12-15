@@ -1044,7 +1044,7 @@
   "search_engine_label": "Motore di ricerca predefinito",
   "search_engine_description": "Usato quando cerchi da Nuova scheda, dall'avvio rapido o dalla barra degli indirizzi.",
   "search_suggestions_label": "Suggerimenti di ricerca online",
-  "search_suggestions_description": "Invia le ricerche parziali al tuo motore per ricevere suggerimenti in Nuova scheda e nell'avvio rapido. I filtri locali non inviano mai le ricerche online.",
+  "search_suggestions_description": "Invia le ricerche parziali al tuo motore per ricevere suggerimenti nella barra degli indirizzi, in Nuova scheda e nell'avvio rapido. I filtri locali non inviano mai le ricerche online.",
   "search_suggestions_unavailable": "Un motore personalizzato non offre suggerimenti online. Può comunque cercare sul web.",
   "search_local_description": "Cerca localmente tra schede aperte, schede salvate, cronologia e titoli delle note. Usa i filtri per restringere la ricerca.",
   "search_custom": "Motore di ricerca personalizzato",

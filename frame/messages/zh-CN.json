@@ -1044,7 +1044,7 @@
   "search_engine_label": "默认搜索引擎",
   "search_engine_description": "在新建标签页、启动器或地址栏中搜索时使用。",
   "search_suggestions_label": "在线搜索建议",
-  "search_suggestions_description": "将部分搜索词发送给你的搜索引擎，以便在新建标签页和启动器中获取建议。本地筛选不会在线发送查询内容。",
+  "search_suggestions_description": "将部分搜索词发送给你的搜索引擎，以便在地址栏、新建标签页和启动器中获取建议。本地筛选不会在线发送查询内容。",
   "search_suggestions_unavailable": "自定义搜索引擎不提供在线建议，但仍可用于网页搜索。",
   "search_local_description": "在本地搜索已打开的标签页、已保存的标签页、历史记录和备忘录标题。使用筛选条件可缩小搜索范围。",
   "search_custom": "自定义搜索引擎",

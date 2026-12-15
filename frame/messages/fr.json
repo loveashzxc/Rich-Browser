@@ -1044,7 +1044,7 @@
   "search_engine_label": "Moteur de recherche par défaut",
   "search_engine_description": "Utilisé lorsque vous recherchez depuis le nouvel onglet, le lanceur ou la barre d'adresse.",
   "search_suggestions_label": "Suggestions de recherche en ligne",
-  "search_suggestions_description": "Envoie les recherches partielles à votre moteur pour obtenir des suggestions dans le nouvel onglet et le lanceur. Les filtres locaux n'envoient jamais de requêtes en ligne.",
+  "search_suggestions_description": "Envoie les recherches partielles à votre moteur pour obtenir des suggestions dans la barre d'adresse, le nouvel onglet et le lanceur. Les filtres locaux n'envoient jamais de requêtes en ligne.",
   "search_suggestions_unavailable": "Un moteur personnalisé ne propose pas de suggestions en ligne. Il peut tout de même rechercher sur le Web.",
   "search_local_description": "Recherche localement dans les onglets ouverts, les onglets enregistrés, l'historique et les titres de notes. Utilisez les filtres pour affiner votre recherche.",
   "search_custom": "Moteur de recherche personnalisé",
