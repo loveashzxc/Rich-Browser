@@ -501,13 +501,14 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
   }
 
   /* The native caption buttons stand over the strip's trailing corner on
-     Windows; the row keeps their width so no tab slides beneath them. */
+     Windows; the row keeps their room so no tab slides beneath them. The
+     strip's own 3px gap and 2px padding are part of it. */
   .strip-caption {
     flex: none;
-    width: 129px;
+    width: calc(var(--caption-room) - 5px);
   }
 </style>

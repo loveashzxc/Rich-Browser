@@ -544,16 +544,9 @@
     translate: 0 -6px;
   }
 
-  /* In the band the case is a citizen of the strip's row, not of the rail:
-     30px, centred with the row's other controls, clear of the address row. */
-  .shelf[data-menu="true"] :global(.case) {
-    width: 30px;
-    height: 30px;
-  }
-
   .shelf[data-menu="true"] :global(.case) :global(.profile-avatar) {
-    inline-size: 30px;
-    block-size: 30px;
+    inline-size: 100%;
+    block-size: 100%;
   }
 
   /* Who you are, and who else you could be. */
@@ -825,8 +818,8 @@
   .band-initial {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 100%;
+    height: 100%;
     border-radius: 50%;
     background: var(--color-text);
     color: var(--color-chrome);
@@ -834,8 +827,11 @@
     font-weight: 500;
   }
 
+  /* In the band the case is a citizen of the row, not of the rail: a circle
+     2px inside a button's square all round, so it keeps the buttons' step. */
   :global([data-top-chrome]) .shelf[data-compact="true"] :global(.case) {
-    width: 28px;
-    height: 28px;
+    width: calc(var(--u) - 4px);
+    height: calc(var(--u) - 4px);
+    margin-inline: 2px;
   }
 </style>

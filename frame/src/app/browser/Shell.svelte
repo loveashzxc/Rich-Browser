@@ -815,6 +815,11 @@
           {/snippet}
         </AddressField>
       </div>
+      {#if !horizontal}<div
+          class="window-grip"
+          data-tauri-drag-region
+          aria-hidden="true"
+        ></div>{/if}
       {#if !incognito}<div class="band-actions">
           <button
             type="button"
@@ -835,8 +840,7 @@
                 />{/key}{/if}</button
           >
         </div>{/if}
-      {#if !horizontal}<div class="window-grip" data-tauri-drag-region aria-hidden="true"></div>
-        {@render endControls()}{/if}
+      {#if !horizontal}{@render endControls()}{/if}
       {#if horizontal && splitting}<div class="flex shrink-0 items-center gap-1">
           <p class="text-[12px] text-accent" aria-live="polite">{m.choose_split()}</p>
           <Button variant="ghost" bind:ref={splitCancel} onclick={() => finishSplit()}
@@ -1285,6 +1289,12 @@
   .band-actions {
     display: flex;
     flex: none;
+    gap: 4px;
+  }
+
+  /* Alone at the end of the address row, under the tabs, they keep clear of
+     the address. Beside the window's buttons the grip does that. */
+  .address-row:not(.vertical) .band-actions {
     min-width: calc(3 * var(--u));
     justify-content: flex-end;
   }
@@ -1310,9 +1320,7 @@
   }
 
   .shell[data-caption] .vertical {
-    /* Leave 139px after the profile for the three 44px native controls
-       and their 3px outer insets. */
-    padding-inline: 4px 127px;
+    padding-inline: 4px var(--caption-room);
   }
 
   .address-grow {

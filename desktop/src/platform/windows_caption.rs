@@ -2200,6 +2200,12 @@ mod tests {
         assert!(row_centre_in_bounds(PINNED_CENTRE));
     }
     #[test]
+    fn the_frame_leaves_the_room_the_controls_take() {
+        let (width, _, _, _) = paint::dimensions(96);
+        assert!(crate::frame_sources::SRC_STYLES_TOKENS_CSS
+            .contains(&format!("--caption-width: {width}px;")));
+    }
+    #[test]
     fn system_menu_strings_become_plain_accessible_names() {
         assert_eq!(menu_label("&Restore"), "Restore");
         assert_eq!(menu_label("Mi&nimize"), "Minimize");

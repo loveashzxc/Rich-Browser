@@ -527,6 +527,15 @@
   --u: 32px;
   --g: 6px;
 
+  /* The window's own three buttons, drawn by native over the top right corner:
+     3 × 44px and their 3px insets. A native test holds this to what it draws. */
+  --caption-width: 138px;
+
+  /* What the row they stand in keeps free at its end, inside the shell's 8px
+     inset: their width and 6px between them and the profile, whose own margin
+     is 2px of that. The same in either tab layout. */
+  --caption-room: calc(var(--caption-width) + 6px - 2px - 8px);
+
   /* One optical axis for the whole chrome column. Every band measures its
      horizontal position from this, so glyphs line up from the address field
      down to the dock instead of each band inventing its own inset. It is
