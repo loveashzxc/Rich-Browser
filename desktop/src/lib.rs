@@ -28,6 +28,7 @@ mod blocker_bench;
 mod blocker_service;
 mod browser_credentials;
 mod browser_import;
+mod chrome_menu;
 mod content_fullscreen;
 mod data_export;
 mod default_browser;
@@ -203,6 +204,7 @@ const EVENT_EXTENSION_ACTION_SHORTCUT: &str = "zephium:extension-action-shortcut
 const EVENT_WEB_EXTENSION_STORE_CLICK: &str = "zephium:web-extension-store-click";
 const EVENT_PAGE_PERMISSION_PROMPT: &str = "zephium:page-permission-prompt";
 const EVENT_PAGE_MENU: &str = "zephium:page-menu";
+const EVENT_CHROME_MENU: &str = "zephium:chrome-menu";
 const EVENT_PRESENTATION_TAB: &str = "zephium:presentation-tab";
 const EVENT_UI: &str = "zephium:ui-command";
 const EVENT_SEARCH: &str = "zephium:search";
@@ -1747,6 +1749,9 @@ struct PagePermissionPromptChanged(zephium_ipc::PagePermissionPromptView);
 struct PageMenuChanged(Option<zephium_ipc::PageMenuView>);
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
+struct ChromeMenuChanged(zephium_ipc::ChromeMenuEventView);
+
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
 struct UiCommand(String);
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
@@ -2032,6 +2037,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             page_permission_card_host,
             page_menu_host,
             page_menu_answer,
+            chrome_menu::chrome_menu_host,
+            chrome_menu::chrome_menu_answer,
             chrome_modal,
             tab_set_muted,
             media_player,
@@ -2101,6 +2108,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             sidebar_set_hidden,
             tab_layout_set,
             panel_overlay_set,
+            menu_overlay_set,
             sidebar_peek,
             sidebar_resize,
             sidebar_resize_guide,
@@ -2171,6 +2179,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             browser_credentials::BrowserCredentialCapabilityChanged,
             PagePermissionPromptChanged,
             PageMenuChanged,
+            ChromeMenuChanged,
             UiCommand,
             FindChanged,
             MediaPlayerChanged,
@@ -4176,6 +4185,21 @@ fn execute_command_or(
             rejected_operation()
         };
     }
+    if matches!(id, WINDOW_MINIMIZE | WINDOW_MAXIMIZE | WINDOW_CLOSE) {
+        let done = app.get_webview_window(MAIN_LABEL).is_some_and(|window| {
+            match id {
+                WINDOW_MINIMIZE => window.minimize(),
+                WINDOW_MAXIMIZE => window.maximize(),
+                _ => window.close(),
+            }
+            .is_ok()
+        });
+        return if done {
+            accepted_ui_operation()
+        } else {
+            rejected_operation()
+        };
+    }
     if matches!(
         id,
         "settings.profiles"
@@ -5554,7 +5578,15 @@ fn tab_menu_popup(
     let Ok(menu) = build_tab_menu(&app, context) else {
         return false;
     };
-    caller.popup_menu_at(&menu, anchor).is_ok()
+    chrome_menu::popup(
+        &caller,
+        menu,
+        anchor,
+        chrome_menu::Details {
+            owner: chrome_menu::Owner::Tab(item),
+            ..Default::default()
+        },
+    )
 }
 
 #[tauri::command]
@@ -6200,14 +6232,40 @@ fn panel_overlay_set(
     if !authorize(&caller, CallerPolicy::Main, "panel_overlay_set") {
         return;
     }
-    let rect = open.then(|| Rect::new(x, y, width, height)).filter(|rect| {
-        rect.width > 0.0
-            && rect.height > 0.0
-            && [rect.x, rect.y, rect.width, rect.height]
-                .iter()
-                .all(|value| value.is_finite())
-    });
+    let rect = open
+        .then(|| Rect::new(x, y, width, height))
+        .filter(overlay_rect_valid);
     shell.dispatch(Command::SetPanelOverlay { rect });
+}
+
+fn overlay_rect_valid(rect: &Rect) -> bool {
+    rect.width > 0.0
+        && rect.height > 0.0
+        && [rect.x, rect.y, rect.width, rect.height]
+            .iter()
+            .all(|value| value.is_finite())
+}
+
+/// The same for the menu chrome has open: it may stand over a panel, which
+/// keeps its own cut beside the menu's.
+#[tauri::command]
+#[specta::specta]
+fn menu_overlay_set(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    open: bool,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) {
+    if !authorize(&caller, CallerPolicy::Main, "menu_overlay_set") {
+        return;
+    }
+    let rect = open
+        .then(|| Rect::new(x, y, width, height))
+        .filter(overlay_rect_valid);
+    shell.dispatch(Command::SetMenuOverlay { rect });
 }
 
 /// Puts the sidebar away, the page taking the window, or brings it back.
@@ -6650,6 +6708,11 @@ const SIDEBAR_MENU_COMMAND_IDS: [&str; 4] = [
     SIDEBAR_COMPACT_COMMAND,
 ];
 
+/// What the rail's menu does to the window, beside the caption's own buttons.
+const WINDOW_MINIMIZE: &str = "window.minimize";
+const WINDOW_MAXIMIZE: &str = "window.maximize";
+const WINDOW_CLOSE: &str = "window.close";
+
 const PROTECTION_SITE_COMMAND: &str = "protection.site";
 const PROTECTION_HIDE_COMMAND: &str = "protection.hide";
 
@@ -6703,6 +6766,8 @@ struct TabMenuContext {
     others: bool,
     /// Open tabs follow this one.
     below: bool,
+    /// The tabs stand in a row, so the ones that follow are to the right.
+    horizontal: bool,
     /// The person muted this tab.
     muted: bool,
     /// The document whose camera or microphone is in use.
@@ -6907,7 +6972,11 @@ fn build_tab_menu(
     let second = PredefinedMenuItem::separator(handle)?;
     let close = item(7, "Close Tab", true)?;
     let others = item(8, "Close Other Tabs", context.others)?;
-    let below = item(9, "Close Tabs Below", context.below)?;
+    let below = if context.horizontal {
+        item(9, "Close Tabs to the Right", context.below)?
+    } else {
+        item(9, "Close Tabs Below", context.below)?
+    };
     let move_to = spaces::tab_menu_section(handle, &format!("tabmenu.{}", spaces::TAB_MENU_MOVE))?;
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![
         &reload,
@@ -7292,7 +7361,9 @@ fn finish_browser_setup(
                     });
                     shell.dispatch(Command::SetChromeModal(false));
                     shell.dispatch(Command::SetPageMenuHost(false));
+                    shell.dispatch(Command::SetMenuOverlay { rect: None });
                 }
+                chrome_menu::reset(window.app_handle());
             }
         })
         .build()?;
@@ -7464,6 +7535,7 @@ fn finish_browser_setup(
     app.manage(operation_ledger.clone());
     app.manage(TabMenuTarget::default());
     app.manage(history_menu::HistoryMenuTarget::default());
+    chrome_menu::install(&handle);
 
     app.manage(keymap::Keymap::load());
     app.manage(browser_import::ImportJobs::default());
@@ -7541,6 +7613,7 @@ fn finish_browser_setup(
             #[cfg(feature = "adblock-qa")]
             blocker_bench::items(&state);
             spaces::follow(&emit_handle, &state);
+            chrome_menu::follow(&emit_handle, &state);
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_ITEMS, &state)
         }
         Projection::Tab(tab) => {
@@ -7594,6 +7667,9 @@ fn finish_browser_setup(
             &prompt,
         ),
         Projection::PageMenu(menu) => {
+            if menu.is_some() {
+                chrome_menu::cancel(&emit_handle);
+            }
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_PAGE_MENU, &menu)
         }
         Projection::FindResult(result) => {
@@ -9044,6 +9120,9 @@ mod tests {
             reset.find("Command::PeekSidebar").unwrap()
                 < reset.find("Command::SetChromeModal").unwrap()
         );
+        // Nothing the gone document drew stays cut out of a page or open.
+        assert!(compact.contains("Command::SetMenuOverlay{rect:None}"));
+        assert!(compact.contains("chrome_menu::reset(window.app_handle())"));
     }
 
     #[test]
@@ -9416,9 +9495,40 @@ mod tests {
         assert!(command.contains("bounded(&id, MAX_ITEM_ID_BYTES)"));
         assert!(command.contains("ItemId::parse(&id)"));
         assert!(command.contains("menu_popup_anchor("));
-        assert!(command.contains("caller.popup_menu_at(&menu, anchor)"));
+        let flat: String = command.split_whitespace().collect();
+        assert!(flat.contains("chrome_menu::popup(&caller,menu,anchor,"));
+        // The menu ends with the very tab whose target was armed for it.
+        assert!(flat.contains("owner:chrome_menu::Owner::Tab(item)"));
+        assert!(flat.find(".arm(item,").unwrap() < flat.find("chrome_menu::popup(").unwrap());
         assert!(!command.contains("cursor_position"));
         assert!(!command.contains("popup_menu(&menu)"));
+    }
+
+    #[test]
+    fn every_interface_menu_opens_for_its_caller_at_a_bounded_point() {
+        let sources = concat!(include_str!("lib.rs"), include_str!("history_menu.rs"));
+        for command in ["tab_menu_popup", "history_menu_popup"] {
+            let body = sources
+                .split(&format!("fn {command}("))
+                .nth(1)
+                .and_then(|rest| rest.split("\n}\n").next())
+                .expect(command);
+            assert!(body.contains("CallerPolicy::Main"), "{command}");
+            assert!(body.contains("menu_popup_anchor("), "{command}");
+            assert!(body.contains("chrome_menu::popup("), "{command}");
+            assert!(!body.contains(".popup_menu"), "{command}");
+        }
+    }
+
+    #[test]
+    fn the_last_tabs_to_close_are_named_by_where_they_stand() {
+        let source = production_source();
+        let menu = source.split("fn build_tab_menu(").nth(1).unwrap();
+        let flat: String = menu.split_whitespace().collect();
+        assert!(flat.contains(
+            "ifcontext.horizontal{item(9,\"CloseTabstotheRight\",context.below)?}else{item(9,\"CloseTabsBelow\",context.below)?}"
+        ));
+        assert_eq!(super::TAB_MENU_ACTION_IDS[9], "tabmenu.closeBelow");
     }
 
     #[test]

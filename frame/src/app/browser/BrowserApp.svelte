@@ -3,7 +3,7 @@
   import { installCloseService } from "$shared/lib/close";
   import "$styles/global.css";
   import { updateNotices } from "$features/updates";
-  import { loadPageMenu } from "$features/page-menu";
+  import { loadMenus } from "$features/menus";
   import { onMount, untrack, type Component } from "svelte";
   import { WebExtensionAccessPrompt, WebExtensionReview } from "$features/webext";
   import { webext } from "$domain/webext";
@@ -160,9 +160,9 @@
           : m.webext_store_install(),
     );
   });
-  // Drawn over a page in place of the engine's own menu once its code is here;
-  // until then, and if it never comes, native leaves pages the engine's.
-  let PageMenu = $state.raw<Component | null>(null);
+  // Drawn in place of the engine's and the system's menus once its code is
+  // here; until then, and if it never comes, native opens those.
+  let Menus = $state.raw<Component | null>(null);
   onMount(() => {
     let disposed = false;
 
@@ -234,9 +234,9 @@
         motion.reveal();
         requestIdleCallback(
           () =>
-            void loadPageMenu().then(
+            void loadMenus().then(
               (module) => {
-                if (!disposed) PageMenu = module.default;
+                if (!disposed) Menus = module.default;
               },
               () => {},
             ),
@@ -295,4 +295,4 @@
     <PagePermissionPrompt prompt={pagePermissionSheet} />
   {/key}
 {/if}
-{#if PageMenu}<PageMenu />{/if}
+{#if Menus}<Menus />{/if}

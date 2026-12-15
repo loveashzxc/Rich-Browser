@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { PageMenuCommandView, PageMenuItemView } from "$shared/ipc/bindings";
-import { menuEntries } from "../lib/entries";
+import { pageEntries } from "../lib/page-entries";
 
 const item = (
   command: PageMenuCommandView,
@@ -17,7 +17,7 @@ const shape = (
   items: PageMenuItemView[],
   keys: (...ids: string[]) => string | undefined = () => undefined,
 ) =>
-  menuEntries(items, keys).map((entry) => {
+  pageEntries(items, keys).map((entry) => {
     if (entry.kind === "separator") return "-";
     if (entry.kind === "item")
       return `${entry.id} ${entry.label}${entry.hint ? ` ${entry.hint}` : ""}`;
@@ -44,13 +44,13 @@ test("a browser command shows the keys it has now, or none", () => {
 });
 
 test("a switch says whether it is on", () => {
-  expect(menuEntries([item("loop", { checked: true })], () => undefined)).toMatchObject([
+  expect(pageEntries([item("loop", { checked: true })], () => undefined)).toMatchObject([
     { kind: "item", id: "0", label: "Loop", checked: true },
   ]);
 });
 
 test("what extensions add stands under one row, nested as they nest it", () => {
-  const entries = menuEntries(
+  const entries = pageEntries(
     [
       item("reload"),
       item("extension", { label: "Notes", selectable: false }),

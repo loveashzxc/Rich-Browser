@@ -487,6 +487,97 @@ pub struct PageMenuView {
     pub items: Vec<PageMenuItemView>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ChromeMenuKindView {
+    Item,
+    Separator,
+    Submenu,
+}
+
+/// What a row of an interface menu is about, for the mark drawn before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ChromeMenuGlyphView {
+    Back,
+    Forward,
+    Reload,
+    Duplicate,
+    CopyLink,
+    BookmarkAdd,
+    Bookmarks,
+    Essential,
+    Pin,
+    Unpin,
+    Split,
+    Close,
+    CloseMany,
+    Mute,
+    Unmute,
+    StopCapture,
+    ClearData,
+    Open,
+    OpenNewTab,
+    Rename,
+    Delete,
+    NewTab,
+    Reopen,
+    Private,
+    Window,
+    Sidebar,
+    Protection,
+    HideElements,
+    Extension,
+    Options,
+    Settings,
+    Notes,
+    Tasks,
+    Time,
+    History,
+    Downloads,
+    Space,
+    Site,
+    Minimize,
+    Maximize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct ChromeMenuItemView {
+    pub kind: ChromeMenuKindView,
+    /// The number of the earlier row this one is nested under.
+    pub parent: Option<u32>,
+    /// In the interface's language, as the native menu has it.
+    pub label: String,
+    pub glyph: Option<ChromeMenuGlyphView>,
+    /// An extension's own icon: 32×32 RGBA, base64.
+    pub icon: Option<String>,
+    /// The address whose site's icon the row carries.
+    pub site: Option<String>,
+    pub accelerator: Option<String>,
+    pub checked: Option<bool>,
+    pub enabled: bool,
+    /// It deletes or clears something.
+    pub danger: bool,
+}
+
+/// A menu of the browser's own interface, waiting for a choice. A row's
+/// number is its place in `items`; chrome answers with the request and that
+/// number, and never learns which command the row stands for.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
+pub struct ChromeMenuView {
+    /// Where the menu opens, in window coordinates.
+    pub x: f64,
+    pub y: f64,
+    pub items: Vec<ChromeMenuItemView>,
+}
+
+/// `request` has opened with `menu`, or is over.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
+pub struct ChromeMenuEventView {
+    pub request: u32,
+    pub menu: Option<ChromeMenuView>,
+}
+
 /// A kind of decision Site settings lists. Which kinds a platform keeps is
 /// in `SitePermissionsView::kinds`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]

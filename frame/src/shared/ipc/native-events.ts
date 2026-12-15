@@ -13,6 +13,7 @@ import type {
   DownloadsChanged,
   BlockerStatusChanged,
   BrowserCredentialCapabilityChanged,
+  ChromeMenuEventView,
   FocusChanged,
   ExtensionActionFailed,
   ExtensionActionShortcut,
@@ -77,6 +78,7 @@ export const nativeEventNames = {
   extensionActionShortcut: "zephium:extension-action-shortcut",
   pagePermissionPromptChanged: "zephium:page-permission-prompt",
   pageMenu: "zephium:page-menu",
+  chromeMenu: "zephium:chrome-menu",
   webExtensionAccessRequested: "zephium:web-extension-access",
   webExtensionStoreClicked: "zephium:web-extension-store-click",
   webExtensionDropped: "zephium:web-extension-dropped",
@@ -134,6 +136,7 @@ export const events = {
     nativeEventNames.pagePermissionPromptChanged,
   ),
   pageMenu: scopedEvent<PageMenuView | null>(nativeEventNames.pageMenu),
+  chromeMenu: scopedEvent<ChromeMenuEventView>(nativeEventNames.chromeMenu),
   webExtensionAccessRequested: scopedEvent<WebExtensionAccessRequested>(
     nativeEventNames.webExtensionAccessRequested,
   ),

@@ -55,7 +55,8 @@
     const opened = untrack(() => at);
     let placed: MenuPoint | null = null;
     const place = () => {
-      const size = { width: element.offsetWidth, height: element.offsetHeight };
+      const box = element.getBoundingClientRect();
+      const size = { width: Math.ceil(box.width), height: Math.ceil(box.height) };
       const room = { width: window.innerWidth, height: window.innerHeight };
       const next = placed ? keepInWindow(placed, size, room) : placeAtPoint(opened, size, room);
       placed ??= next;

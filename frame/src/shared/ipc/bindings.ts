@@ -308,6 +308,18 @@ export const commands = {
 	 */
 	pageMenuAnswer: (request: number, item: number | null, refocus: boolean) => __TAURI_INVOKE<void>("page_menu_answer", { request, item, refocus }),
 	/**
+	 *  Whether chrome can draw menus. One it was asked for and gives up on opens
+	 *  natively instead.
+	 */
+	chromeMenuHost: (ready: boolean) => __TAURI_INVOKE<void>("chrome_menu_host", { ready }),
+	/**
+	 *  Answers the interface menu on screen by its number: with the number of a
+	 *  row it offered, or with none to close it. Chrome names no command, and an
+	 *  answer that is late, repeated or for a row that cannot be chosen does
+	 *  nothing.
+	 */
+	chromeMenuAnswer: (request: number, item: number | null) => __TAURI_INVOKE<void>("chrome_menu_answer", { request, item }),
+	/**
 	 *  Whether one of the browser's own dialogs is open over the window. Pages
 	 *  are native views above chrome, so they leave the screen while it shows.
 	 */
@@ -483,6 +495,11 @@ export const commands = {
 	 */
 	panelOverlaySet: (open: boolean, x: number | null, y: number | null, width: number | null, height: number | null) => __TAURI_INVOKE<void>("panel_overlay_set", { open, x, y, width, height }),
 	/**
+	 *  The same for the menu chrome has open: it may stand over a panel, which
+	 *  keeps its own cut beside the menu's.
+	 */
+	menuOverlaySet: (open: boolean, x: number | null, y: number | null, width: number | null, height: number | null) => __TAURI_INVOKE<void>("menu_overlay_set", { open, x, y, width, height }),
+	/**
 	 *  Brings a hidden sidebar over the page while the pointer wants it, or puts
 	 *  it back beneath. The window controls show with the card, and leave the
 	 *  moment it starts to go rather than once it has. `slide` has a platform that
@@ -622,6 +639,7 @@ export const commands = {
 export const events = {
 	blockerStatusChanged: makeEvent<BlockerStatusChanged>("blocker-status-changed"),
 	browserCredentialCapabilityChanged: makeEvent<BrowserCredentialCapabilityChanged>("browser-credential-capability-changed"),
+	chromeMenuChanged: makeEvent<ChromeMenuChanged>("chrome-menu-changed"),
 	downloadsChanged: makeEvent<DownloadsChanged>("downloads-changed"),
 	extensionActionFailed: makeEvent<ExtensionActionFailed>("extension-action-failed"),
 	extensionActionShortcut: makeEvent<ExtensionActionShortcut>("extension-action-shortcut"),
@@ -944,6 +962,49 @@ export type CaptureDeviceStateView = "none" | "active" | "muted";
 export type ChangedNote = {
 	id: string,
 	revision: string | null,
+};
+
+export type ChromeMenuChanged = ChromeMenuEventView;
+
+/**  `request` has opened with `menu`, or is over. */
+export type ChromeMenuEventView = {
+	request: number,
+	menu: ChromeMenuView | null,
+};
+
+/**  What a row of an interface menu is about, for the mark drawn before it. */
+export type ChromeMenuGlyphView = "back" | "forward" | "reload" | "duplicate" | "copy_link" | "bookmark_add" | "bookmarks" | "essential" | "pin" | "unpin" | "split" | "close" | "close_many" | "mute" | "unmute" | "stop_capture" | "clear_data" | "open" | "open_new_tab" | "rename" | "delete" | "new_tab" | "reopen" | "private" | "window" | "sidebar" | "protection" | "hide_elements" | "extension" | "options" | "settings" | "notes" | "tasks" | "time" | "history" | "downloads" | "space" | "site" | "minimize" | "maximize";
+
+export type ChromeMenuItemView = {
+	kind: ChromeMenuKindView,
+	/**  The number of the earlier row this one is nested under. */
+	parent: number | null,
+	/**  In the interface's language, as the native menu has it. */
+	label: string,
+	glyph: ChromeMenuGlyphView | null,
+	/**  An extension's own icon: 32×32 RGBA, base64. */
+	icon: string | null,
+	/**  The address whose site's icon the row carries. */
+	site: string | null,
+	accelerator: string | null,
+	checked: boolean | null,
+	enabled: boolean,
+	/**  It deletes or clears something. */
+	danger: boolean,
+};
+
+export type ChromeMenuKindView = "item" | "separator" | "submenu";
+
+/**
+ *  A menu of the browser's own interface, waiting for a choice. A row's
+ *  number is its place in `items`; chrome answers with the request and that
+ *  number, and never learns which command the row stands for.
+ */
+export type ChromeMenuView = {
+	/**  Where the menu opens, in window coordinates. */
+	x: number | null,
+	y: number | null,
+	items: ChromeMenuItemView[],
 };
 
 /**  A closed tab that can be reopened. */
@@ -2607,6 +2668,8 @@ export type TabMenuContext = {
 	others: boolean,
 	/**  Open tabs follow this one. */
 	below: boolean,
+	/**  The tabs stand in a row, so the ones that follow are to the right. */
+	horizontal: boolean,
 	/**  The person muted this tab. */
 	muted: boolean,
 	/**  The document whose camera or microphone is in use. */

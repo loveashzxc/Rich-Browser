@@ -1,6 +1,6 @@
 //! The menu a long press or right click on Back or Forward opens: the
 //! entries the tab can go to on that side. The shell reads them from the
-//! engine; this draws them natively and sends the choice back with the
+//! engine; this puts them in a menu and sends the choice back with the
 //! address that was shown, so a page that moved on is not sent elsewhere.
 
 use super::*;
@@ -12,7 +12,7 @@ const LABEL_CHARS: usize = 64;
 const ANSWER_DEADLINE: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// The tab a menu was opened for and the (step, address) of each of its rows.
-type ArmedMenu = (ItemId, Vec<(i32, String)>);
+pub(crate) type ArmedMenu = (ItemId, Vec<(i32, String)>);
 
 /// The menu on screen. A choice is checked against it, never against the
 /// tab's present state.
@@ -27,7 +27,7 @@ impl HistoryMenuTarget {
             .is_ok()
     }
 
-    fn take(&self) -> Option<ArmedMenu> {
+    pub(crate) fn take(&self) -> Option<ArmedMenu> {
         self.0.lock().ok().and_then(|mut slot| slot.take())
     }
 }
@@ -145,8 +145,16 @@ pub(crate) async fn history_menu_popup(
     let Ok(menu) = built else {
         return false;
     };
+    let details = chrome_menu::Details {
+        owner: chrome_menu::Owner::History(item),
+        sites: entries
+            .into_iter()
+            .map(|entry| (format!("{ID_PREFIX}{}", entry.offset), entry.url))
+            .collect(),
+        ..Default::default()
+    };
     app.run_on_main_thread(move || {
-        let _ = caller.popup_menu_at(&menu, anchor);
+        let _ = chrome_menu::popup(&caller, menu, anchor, details);
     })
     .is_ok()
 }

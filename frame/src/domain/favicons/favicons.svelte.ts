@@ -2,10 +2,7 @@ import { SvelteMap } from "svelte/reactivity";
 import type { FaviconEntry, IconRef } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
 import { createLifecycle, listenAll, type Unlisten } from "$shared/lib/lifecycle";
-
-const SIDE = 32;
-const BYTE_LENGTH = SIDE * SIDE * 4;
-const BASE64_LENGTH = Math.ceil(BYTE_LENGTH / 3) * 4;
+import { rgbaImage } from "$shared/lib/rgba-image";
 
 // Native tracks which rasters this surface holds and sends only what it has
 // not delivered, and it never learns of an eviction here. Raster keys here are
@@ -36,21 +33,6 @@ let owner = $state<string | null>(null);
 const lifecycle = createLifecycle();
 let initializing: Promise<void> | null = null;
 let unlisten: Unlisten | null = null;
-
-/** Site renderers decode page-controlled image formats. This surface accepts
- *  one fixed-size RGBA buffer and paints it directly. */
-function decode(encoded: string): ImageData | null {
-  if (encoded.length !== BASE64_LENGTH || typeof ImageData === "undefined") return null;
-  try {
-    const binary = atob(encoded);
-    if (binary.length !== BYTE_LENGTH) return null;
-    const bytes = new Uint8ClampedArray(BYTE_LENGTH);
-    for (let index = 0; index < BYTE_LENGTH; index += 1) bytes[index] = binary.charCodeAt(index);
-    return new ImageData(bytes, SIDE, SIDE);
-  } catch {
-    return null;
-  }
-}
 
 /** Measured over the opaque pixels only, so a small mark on a transparent
  *  field is judged by the mark rather than by the empty space around it. */
@@ -92,7 +74,7 @@ function accept(profile: string, entries: readonly FaviconEntry[]) {
   for (const entry of entries) {
     const key = refKey(entry.origin, entry.revision);
     const held = rasters.get(key);
-    const image = held ? held.image : decode(entry.rgba);
+    const image = held ? held.image : rgbaImage(entry.rgba);
     if (!image) continue;
     rasters.delete(key);
     rasters.set(key, held ?? { image, tone: toneOf(image) });

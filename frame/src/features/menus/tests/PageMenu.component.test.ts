@@ -12,7 +12,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   return mockBindings({
     pageMenuHost: native.host,
     pageMenuAnswer: native.answer,
-    panelOverlaySet: native.overlay,
+    menuOverlaySet: native.overlay,
   });
 });
 

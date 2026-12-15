@@ -400,6 +400,7 @@ fn notify_buttons(
 ) {
     if buttons & 0x0c00 != 0 {
         zephium_engine::close_page_menu_on_scroll();
+        crate::chrome_menu::wheel_turned();
     }
     if buttons & 0x03ff == 0 {
         return;

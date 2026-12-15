@@ -1,3 +1,4 @@
+import { preferences } from "$domain/preferences";
 import { listenAll } from "$shared/lib/lifecycle";
 import { forgetDrafts } from "$shared/lib/drafts";
 import { flushSync } from "svelte";
@@ -175,6 +176,7 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
     pinned: state.nodes.some((node) => tabOf(node) === id && node.section === "pinned"),
     others: open.some((candidate) => candidate !== id),
     below: at >= 0 && at < open.length - 1,
+    horizontal: preferences.value("ui.tab-layout") !== "vertical",
     muted: tab?.audio?.muted ?? false,
     capture: tab?.capture?.navigation_id ?? null,
     media_only: mediaOnly,

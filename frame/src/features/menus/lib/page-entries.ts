@@ -102,7 +102,7 @@ type Numbered = PageMenuItemView & { row: number };
  * there, which is all that goes back. What extensions add stands together
  * under one heading row of ours.
  */
-export function menuEntries(
+export function pageEntries(
   items: readonly PageMenuItemView[],
   shortcut: (...ids: string[]) => string | undefined,
 ): MenuEntry[] {

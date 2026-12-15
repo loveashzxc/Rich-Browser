@@ -172,6 +172,23 @@ describe("Svelte tab state lifecycle", () => {
     state.dispose();
   });
 
+  it.each([
+    ["horizontal", true],
+    ["vertical", false],
+  ])("tells a tab's menu which way the tabs run when they are %s", async (layout, horizontal) => {
+    vi.doMock("$domain/preferences", () => ({ preferences: { value: () => layout } }));
+    const state = await import("../tabs.svelte");
+    const { commands } = await import("$shared/ipc/bindings");
+    vi.doUnmock("$domain/preferences");
+    state.openTabMenu("a", 10, 20);
+    expect(commands.tabMenuPopup).toHaveBeenLastCalledWith(
+      "a",
+      10,
+      20,
+      expect.objectContaining({ horizontal }),
+    );
+  });
+
   it("publishes presentation state inside the synchronous Svelte flush", async () => {
     const state = await import("../tabs.svelte");
     await state.init();

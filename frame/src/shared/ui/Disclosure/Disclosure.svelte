@@ -65,6 +65,8 @@
   $effect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {
+      // A menu opened from a row here stands over the panel, not outside it.
+      if (event.target instanceof Element && event.target.closest(".ui-menu-point")) return;
       if (!(event.target instanceof Node) || !root?.contains(event.target)) dismiss(false);
     };
     // A press on a web page lands in another view and never reaches this
