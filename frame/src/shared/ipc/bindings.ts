@@ -626,8 +626,6 @@ export const commands = {
 	 */
 	importStart: (source: string, profile: string, kinds: ImportKindView[]) => __TAURI_INVOKE<boolean>("import_start", { source, profile, kinds }),
 	importCancel: () => __TAURI_INVOKE<boolean>("import_cancel"),
-	/**  Opens the system setting a source needs (Safari: Full Disk Access). */
-	importOpenPermission: (source: string) => __TAURI_INVOKE<boolean>("import_open_permission", { source }),
 	exportBrowserData: (kind: ExportKindView) => __TAURI_INVOKE<ExportOutcomeView>("export_browser_data", { kind }),
 	historyMenuPopup: (id: string, forward: boolean, x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("history_menu_popup", { id, forward, x, y }),
 	pageSource: (id: string) => __TAURI_INVOKE<{
@@ -1509,7 +1507,6 @@ export type ImportSourceView = {
 	browser: string,
 	name: string,
 	profiles: ImportProfileView[],
-	needs_permission: boolean,
 };
 
 export type ImportStateView = "queued" | "running" | "done" | "partial" | "failed" | "skipped";

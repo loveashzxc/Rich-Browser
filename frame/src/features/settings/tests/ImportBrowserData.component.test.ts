@@ -16,7 +16,6 @@ function importer() {
         browser: "zen",
         name: "Zen",
         profiles: [{ id: "p", name: "Default", kinds: ["essentials", "bookmarks", "history"] }],
-        needsPermission: false,
         running: false,
       },
     ],
@@ -29,7 +28,6 @@ function importer() {
       emit = listener;
       return () => {};
     },
-    openPermissionSettings: async () => {},
   };
   return { adapter, started, emit: (job: ImportJob) => emit(job) };
 }
@@ -118,12 +116,8 @@ test("an import shows each kind as it goes and what it brought", async () => {
   await expect.element(screen.getByRole("button", { name: "Import" })).toBeVisible();
 });
 
-test("a refusal by macOS says what to turn on and offers the setting", async () => {
+test("a refusal by Windows says what to check and offers no setting", async () => {
   const fake = importer();
-  const opened: string[] = [];
-  fake.adapter.openPermissionSettings = async (source) => {
-    opened.push(source);
-  };
   browserImport.provide(fake.adapter);
   const screen = await render(ImportBrowserData);
   await screen.getByRole("button", { name: "Import" }).click();
@@ -135,9 +129,12 @@ test("a refusal by macOS says what to turn on and offers the setting", async () 
     cancelled: false,
     kinds: [{ kind: "bookmarks", state: "failed", done: 0, total: null, problem: "permission" }],
   });
-  await expect.element(screen.getByText(/Full Disk Access to read Zen/u)).toBeVisible();
-  await screen.getByRole("button", { name: "Allow access" }).click();
-  expect(opened).toEqual(["zen"]);
+  await expect
+    .element(screen.getByText(/Windows refused Rich Browser access to Zen's data/u))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Allow access" }))
+    .not.toBeInTheDocument();
 });
 
 test("a profile offers only what it holds", async () => {
@@ -151,7 +148,6 @@ test("a profile offers only what it holds", async () => {
         { id: "Default", name: "Home", kinds: ["bookmarks"] },
         { id: "Profile 1", name: "Work", kinds: ["history"] },
       ],
-      needsPermission: false,
       running: false,
     },
   ];

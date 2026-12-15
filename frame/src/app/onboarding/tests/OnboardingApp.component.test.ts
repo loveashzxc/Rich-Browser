@@ -78,7 +78,6 @@ const importer: ImportAdapter = {
       browser: "arc",
       name: "Arc",
       profiles: [{ id: "Default", name: "Personal", kinds: ["bookmarks", "history"] }],
-      needsPermission: false,
       running: false,
     },
     {
@@ -86,7 +85,6 @@ const importer: ImportAdapter = {
       browser: "chrome",
       name: "Chrome",
       profiles: [{ id: "Default", name: "Alex", kinds: ["bookmarks", "history"] }],
-      needsPermission: false,
       running: false,
     },
     {
@@ -94,7 +92,6 @@ const importer: ImportAdapter = {
       browser: "safari",
       name: "Safari",
       profiles: [],
-      needsPermission: true,
       running: false,
     },
   ],
@@ -104,7 +101,6 @@ const importer: ImportAdapter = {
     report = listener;
     return () => (report = null);
   },
-  openPermissionSettings: async () => {},
 };
 
 beforeEach(async () => {

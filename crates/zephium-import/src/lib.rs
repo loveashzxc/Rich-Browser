@@ -241,8 +241,6 @@ pub struct Essential {
 pub struct Source {
     pub browser: Browser,
     pub profiles: Vec<Profile>,
-    /// The system must grant access first.
-    pub needs_permission: bool,
 }
 
 #[derive(Debug)]
@@ -294,11 +292,7 @@ pub fn source(locations: &Locations, browser: Browser) -> Option<Source> {
             .map(|(_, profiles)| profiles)
             .unwrap_or_default(),
     };
-    (!profiles.is_empty()).then_some(Source {
-        browser,
-        profiles,
-        needs_permission: false,
-    })
+    (!profiles.is_empty()).then_some(Source { browser, profiles })
 }
 
 /// The directory holding one profile's databases.

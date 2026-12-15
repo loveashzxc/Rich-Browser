@@ -2148,7 +2148,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             browser_import::import_sources,
             browser_import::import_start,
             browser_import::import_cancel,
-            browser_import::import_open_permission,
             data_export::export_browser_data,
             history_menu::history_menu_popup,
             page_source::page_source,

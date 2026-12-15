@@ -63,7 +63,6 @@ pub(crate) struct ImportSourceView {
     browser: String,
     name: String,
     profiles: Vec<ImportProfileView>,
-    needs_permission: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, specta::Type, PartialEq, Eq)]
@@ -164,7 +163,6 @@ pub(crate) async fn import_sources(caller: WebviewWindow) -> Vec<ImportSourceVie
             browser: source.browser.id().to_owned(),
             name: source.browser.name().to_owned(),
             profiles: source.profiles.into_iter().map(Into::into).collect(),
-            needs_permission: source.needs_permission,
         })
         .collect()
 }
@@ -265,18 +263,6 @@ pub(crate) fn import_cancel(caller: WebviewWindow, app: tauri::AppHandle) -> boo
             .inspect(|cancelled| cancelled.store(true, Ordering::Release))
             .is_some()
     })
-}
-
-/// Opens the system setting a source needs (Safari: Full Disk Access).
-#[tauri::command]
-#[specta::specta]
-pub(crate) fn import_open_permission(caller: WebviewWindow, source: String) -> bool {
-    if !authorize(&caller, CallerPolicy::Main, "import_open_permission") {
-        return false;
-    }
-
-    let _ = source;
-    false
 }
 
 async fn run(

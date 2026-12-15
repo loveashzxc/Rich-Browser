@@ -21,8 +21,6 @@ export type ImportSource = {
   /** As the browser names itself, for display. */
   name: string;
   profiles: ImportProfile[];
-  /** The platform must grant access first (Safari's Full Disk Access). */
-  needsPermission: boolean;
   /** The browser holds its files open and has to be quit first. */
   running: boolean;
 };
@@ -56,7 +54,6 @@ export type ImportAdapter = {
   start(source: string, profile: string, kinds: ImportKind[]): Promise<boolean>;
   cancel(): Promise<void>;
   onProgress(listener: (job: ImportJob) => void): () => void;
-  openPermissionSettings(source: string): Promise<void>;
 };
 
 let adapter = $state.raw<ImportAdapter | null>(null);
@@ -125,10 +122,6 @@ export function dismiss() {
 
 export async function cancel() {
   await adapter?.cancel().catch(() => {});
-}
-
-export async function openPermissionSettings(source: string) {
-  await adapter?.openPermissionSettings(source).catch(() => {});
 }
 
 function reset() {

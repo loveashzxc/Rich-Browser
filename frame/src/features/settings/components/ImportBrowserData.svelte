@@ -107,18 +107,9 @@
   let status = $derived.by(() => {
     if (found === null) return m.import_looking();
     if (found.length === 0) return m.onb_import_none();
-    if (source?.needsPermission) return m.onb_import_permission({ browser: source.name });
     return m.pref_general_import_help();
   });
 </script>
-
-<!-- Access granted in System Settings tells nobody; look again on return. -->
-<svelte:window
-  onfocus={() => {
-    if (!running && found?.some((candidate) => candidate.needsPermission))
-      void browserImport.detect();
-  }}
-/>
 
 {#snippet mark(id: string, size: number)}
   {@const art = browserMark(id)}
@@ -142,13 +133,6 @@
           : m.import_importing({ browser: jobName })}</strong
       >
       {#if job.finished}
-        {#if job.kinds.some((entry) => entry.problem === "permission")}
-          <Button
-            size="compact"
-            onclick={() => void browserImport.openPermissionSettings(job.source)}
-            >{m.onb_import_allow()}</Button
-          >
-        {/if}
         <Button size="compact" onclick={browserImport.dismiss}>{m.import_dismiss()}</Button>
       {:else}
         <Button size="compact" variant="ghost" onclick={() => void browserImport.cancel()}
@@ -176,11 +160,7 @@
   </div>
 {:else}
   <SettingsRow settingId="general.import" title={m.pref_general_import()} description={status}>
-    {#if source?.needsPermission}
-      <Button size="compact" onclick={() => void browserImport.openPermissionSettings(source.id)}
-        >{m.onb_import_allow()}</Button
-      >
-    {:else if source}
+    {#if source}
       <Button
         size="compact"
         variant="primary"
@@ -220,7 +200,7 @@
       {/each}
     </div>
   {/if}
-  {#if source && from && !source.needsPermission}
+  {#if source && from}
     {#if source.profiles.length > 1}
       <SettingsRow title={m.import_profile()}>
         <Select

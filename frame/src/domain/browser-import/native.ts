@@ -29,7 +29,6 @@ export function nativeImportAdapter(): ImportAdapter {
         browser: source.browser,
         name: source.name,
         profiles: source.profiles,
-        needsPermission: source.needs_permission,
         running: false,
       }));
     },
@@ -50,9 +49,6 @@ export function nativeImportAdapter(): ImportAdapter {
         disposed = true;
         stop?.();
       };
-    },
-    async openPermissionSettings(source) {
-      await commands.importOpenPermission(source);
     },
   };
 }

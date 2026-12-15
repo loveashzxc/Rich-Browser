@@ -19,7 +19,6 @@
         browser: id,
         name,
         profiles: [{ id: "", name: "", kinds: ["bookmarks", "history"] as ImportKind[] }],
-        needsPermission: false,
         running: false,
       })),
   );
@@ -88,7 +87,6 @@
     if (!source || job) return null;
     if (!available) return m.onb_import_unavailable();
     if (source.running) return m.onb_import_quit({ browser: source.name });
-    if (source.needsPermission) return m.onb_import_permission({ browser: source.name });
     return null;
   });
 
@@ -103,13 +101,6 @@
       : [...kinds, kind];
   }
 </script>
-
-<!-- Access granted in System Settings tells nobody; look again on return. -->
-<svelte:window
-  onfocus={() => {
-    if (sources.some((candidate) => candidate.needsPermission)) void browserImport.detect();
-  }}
-/>
 
 <div class="import">
   <p class="label" aria-hidden="true">{m.onb_import_from()}</p>
@@ -146,15 +137,6 @@
               ? m.onb_import_storage()
               : m.onb_import_failed({ browser: jobBrowser })}</span
       >
-      {#if failure.problem === "permission"}
-        <Button
-          variant="primary"
-          size="compact"
-          shape="capsule"
-          onclick={() => void browserImport.openPermissionSettings(job.source)}
-          >{m.onb_import_allow()}</Button
-        >
-      {/if}
     {:else if job?.finished && job.kinds.some((entry) => entry.state === "partial")}
       <span class="reading">{m.import_kind_partial()}</span>
     {:else if job?.finished && !job.cancelled && job.kinds.every((entry) => entry.total === 0)}
@@ -195,25 +177,15 @@
           >
         {/each}
       </div>
-      {#if available && source.needsPermission}
-        <Button
-          variant="primary"
-          size="compact"
-          shape="capsule"
-          onclick={() => void browserImport.openPermissionSettings(source.id)}
-          >{m.onb_import_allow()}</Button
-        >
-      {:else}
-        <Button
-          variant="primary"
-          size="large"
-          shape="capsule"
-          disabled={!available || offered.length === 0 || source.running}
-          pending={browserImport.busy()}
-          onclick={() => void browserImport.start(source.id, from?.id ?? "", offered)}
-          >{m.onb_import_action()}</Button
-        >
-      {/if}
+      <Button
+        variant="primary"
+        size="large"
+        shape="capsule"
+        disabled={!available || offered.length === 0 || source.running}
+        pending={browserImport.busy()}
+        onclick={() => void browserImport.start(source.id, from?.id ?? "", offered)}
+        >{m.onb_import_action()}</Button
+      >
     {/if}
   </div>
   {#if nothingFound}

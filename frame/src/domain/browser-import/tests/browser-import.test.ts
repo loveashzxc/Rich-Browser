@@ -10,7 +10,6 @@ function adapter(overrides: Partial<ImportAdapter> = {}) {
         browser: "chrome",
         name: "Google Chrome",
         profiles: [{ id: "Default", name: "Person 1", kinds: ["bookmarks", "history"] }],
-        needsPermission: false,
         running: false,
       },
     ],
@@ -20,7 +19,6 @@ function adapter(overrides: Partial<ImportAdapter> = {}) {
       listener = next;
       return () => (listener = null);
     },
-    openPermissionSettings: vi.fn(async () => {}),
     ...overrides,
   };
   return { port, emit: (job: ImportJob) => listener?.(job) };

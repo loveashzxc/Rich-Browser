@@ -25,7 +25,6 @@ test("new import browsers render their own loaded artwork in both themes", async
       browser: id,
       name,
       profiles: [{ id: "Default", name: "Personal", kinds: ["bookmarks", "history"] }],
-      needsPermission: false,
       running: false,
     }));
   browserImport.provide(fake.adapter);
@@ -64,7 +63,6 @@ function importer() {
         browser: "chrome",
         name: "Chrome",
         profiles: [{ id: "Default", name: "Person 1", kinds: ["bookmarks", "history"] }],
-        needsPermission: false,
         running: false,
       },
     ],
@@ -74,7 +72,6 @@ function importer() {
       emit = listener;
       return () => {};
     },
-    openPermissionSettings: async () => {},
   };
   return { adapter, emit: (job: ImportJob) => emit(job) };
 }
@@ -156,12 +153,8 @@ test("an import stopped at a limit explains what was kept", async () => {
   await expect.element(screen.getByText("Nothing to import")).not.toBeInTheDocument();
 });
 
-test("a refusal by macOS says what to turn on and offers the setting", async () => {
+test("a refusal by Windows says what to check and offers no setting", async () => {
   const fake = importer();
-  const opened: string[] = [];
-  fake.adapter.openPermissionSettings = async (source) => {
-    opened.push(source);
-  };
   browserImport.provide(fake.adapter);
   await browserImport.detect();
   const screen = await render(Import);
@@ -171,9 +164,12 @@ test("a refusal by macOS says what to turn on and offers the setting", async () 
   fake.emit(
     finished([{ kind: "bookmarks", state: "failed", done: 0, total: null, problem: "permission" }]),
   );
-  await expect.element(screen.getByText(/Full Disk Access to read Chrome/u)).toBeVisible();
-  await screen.getByRole("button", { name: "Allow access" }).click();
-  expect(opened).toEqual(["chrome"]);
+  await expect
+    .element(screen.getByText(/Windows refused Rich Browser access to Chrome's data/u))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Allow access" }))
+    .not.toBeInTheDocument();
 });
 
 test("several profiles are a choice, which another browser starts over", async () => {
@@ -187,7 +183,6 @@ test("several profiles are a choice, which another browser starts over", async (
       { id: "Default", name: `${name} home`, kinds: ["bookmarks" as const] },
       { id: "Profile 1", name: `${name} work`, kinds: ["history" as const] },
     ],
-    needsPermission: false,
     running: false,
   });
   fake.adapter.sources = async () => [browser("chrome", "Chrome"), browser("edge", "Edge")];
