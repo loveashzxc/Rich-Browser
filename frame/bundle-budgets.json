@@ -8,7 +8,7 @@
   "browser-panel": {
     "browser": {
       "js": 539256,
-      "css": 177126
+      "css": 177289
     },
     "lazy:app/browser/WorkWorkspace.svelte": {
       "js": 43362,
