@@ -47,7 +47,7 @@ afterEach(() => {
 const space = spaceFixture("space-1", "Today");
 const pinnedTab = tabFixture({ id: "p1", title: "Pinned" });
 const favoriteTab = tabFixture({ id: "e1", title: "Kept" });
-const open = [
+const baseTabs = [
   pinnedTab,
   favoriteTab,
   tabFixture({ id: "a", title: "Tab a" }),
@@ -55,8 +55,14 @@ const open = [
   tabFixture({ id: "c", title: "Tab c" }),
 ];
 
-async function strip(onSelect: (id: string) => void = () => {}) {
-  await page.viewport(900, 300);
+async function strip(onSelect: (id: string) => void = () => {}, extra = 0, width = 900) {
+  const open = [
+    ...baseTabs,
+    ...Array.from({ length: extra }, (_, index) =>
+      tabFixture({ id: `x${index}`, title: `Extra ${index}` }),
+    ),
+  ];
+  await page.viewport(width, 300);
   await tabs.init();
   const section = (id: string) => (id === "p1" ? "pinned" : id === "e1" ? "favorites" : "today");
   const nodes: SidebarNodeView[] = open.map((tab) => ({
@@ -107,7 +113,7 @@ function dragAcross(handle: HTMLElement, to: { x: number; y: number }) {
 
 test("every tab stands exactly once, pinned without a close control", async () => {
   const screen = await strip();
-  for (const tab of open) {
+  for (const tab of baseTabs) {
     expect(screen.container.querySelectorAll(`[data-zephium-tab-id="${tab.id}"]`)).toHaveLength(1);
     expect(
       chip(screen.container, tab.id).querySelector("[data-zephium-tab-label]")?.textContent,
@@ -125,6 +131,38 @@ test("choosing a chip asks for its tab, and the plus opens a new one", async () 
   expect(picked).toEqual(["b"]);
   screen.container.querySelector<HTMLButtonElement>(".strip-new")!.click();
   expect(native.open).toHaveBeenCalledTimes(1);
+});
+
+test("the new-tab button stands right after the last tab and stays in view when the row scrolls", async () => {
+  const screen = await strip();
+  const plus = () => screen.container.querySelector<HTMLElement>(".strip-new")!;
+  const last = chip(screen.container, "c").getBoundingClientRect();
+  // Few tabs: the button follows the last one, the empty rest is still the
+  // window's drag handle and a drop target.
+  expect(plus().getBoundingClientRect().left - last.right).toBeLessThanOrEqual(8);
+  expect(plus().getBoundingClientRect().left).toBeGreaterThanOrEqual(last.right);
+  const space = screen.container.querySelector<HTMLElement>(".strip-space")!;
+  expect(space.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+    plus().getBoundingClientRect().right,
+  );
+  expect(space.hasAttribute("data-tauri-drag-region")).toBe(true);
+  expect(space.hasAttribute("data-tabs-drop")).toBe(true);
+  // The tabs keep their basis.
+  expect(Math.round(last.width)).toBe(173);
+});
+
+test("with more tabs than fit, the row scrolls and the new-tab button stays inside the window", async () => {
+  const screen = await strip(() => {}, 14, 900);
+  const plus = screen.container.querySelector<HTMLElement>(".strip-new")!;
+  const scroller = screen.container.querySelector<HTMLElement>(".strip-scroller")!;
+  await frame();
+  expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+  const box = plus.getBoundingClientRect();
+  expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+  expect(box.left).toBeGreaterThanOrEqual(scroller.getBoundingClientRect().right);
+  expect(
+    plus.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)),
+  ).toBe(true);
 });
 
 test("dragging a tab across the strip reorders it among the open tabs", async () => {

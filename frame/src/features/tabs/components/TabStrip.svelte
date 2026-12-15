@@ -274,6 +274,7 @@
   <div
     bind:this={todayScroller}
     class="strip-scroller"
+    style:--tab-count={todayTabs.length}
     data-tauri-drag-region
     data-tabs-drop
     data-tab-list-background
@@ -413,14 +414,15 @@
     background: var(--color-border);
   }
 
-  /* The open tabs share the strip's own width: the scroller takes what the
-     row leaves it as a definite size, each tab a 173px basis that gives up
-     evenly as the window narrows, title dissolving first, until only the
-     marks remain and the row itself scrolls. Sizing the scroller from its
-     contents instead would measure titles, not the basis, and crush every
-     tab toward its minimum. */
+  /* The open tabs share the strip's own width: the scroller's basis is the
+     width its tabs would have at 173px, a definite size from their number,
+     so the new-tab button stands right after the last tab. Each tab gives
+     up evenly as the window narrows, title dissolving first, until only the
+     marks remain and the row itself scrolls, the button staying in view to
+     its right. Sizing the scroller from its contents instead would measure
+     titles, not the basis, and crush every tab toward its minimum. */
   .strip-scroller {
-    flex: 1 1 0;
+    flex: 0 1 max(0px, calc(var(--tab-count, 0) * 173px + (var(--tab-count, 0) - 1) * 3px));
     min-width: 0;
     overflow: auto hidden;
     scrollbar-width: none;
@@ -486,8 +488,10 @@
     color: var(--color-label-secondary);
   }
 
+  /* What the tabs leave over: still the window's drag handle and a drop
+     target for tabs, never less than 64px. */
   .strip-space {
-    flex: 0 0 64px;
+    flex: 1 0 64px;
     align-self: stretch;
     min-width: 0;
   }
