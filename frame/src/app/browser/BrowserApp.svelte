@@ -3,7 +3,8 @@
   import { installCloseService } from "$shared/lib/close";
   import "$styles/global.css";
   import { updateNotices } from "$features/updates";
-  import { onMount, untrack } from "svelte";
+  import { loadPageMenu } from "$features/page-menu";
+  import { onMount, untrack, type Component } from "svelte";
   import { WebExtensionAccessPrompt, WebExtensionReview } from "$features/webext";
   import { webext } from "$domain/webext";
   import { PagePermissionPrompt } from "$features/permissions";
@@ -159,6 +160,9 @@
           : m.webext_store_install(),
     );
   });
+  // Drawn over a page in place of the engine's own menu once its code is here;
+  // until then, and if it never comes, native leaves pages the engine's.
+  let PageMenu = $state.raw<Component | null>(null);
   onMount(() => {
     let disposed = false;
 
@@ -228,6 +232,16 @@
           throw new Error("native startup gate rejected UI");
         }
         motion.reveal();
+        requestIdleCallback(
+          () =>
+            void loadPageMenu().then(
+              (module) => {
+                if (!disposed) PageMenu = module.default;
+              },
+              () => {},
+            ),
+          { timeout: 3_000 },
+        );
       } catch {
         // Native owns the fail-closed watchdog. Keep attacker-controlled page
         // data and native internals out of this static diagnostic.
@@ -281,3 +295,4 @@
     <PagePermissionPrompt prompt={pagePermissionSheet} />
   {/key}
 {/if}
+{#if PageMenu}<PageMenu />{/if}
