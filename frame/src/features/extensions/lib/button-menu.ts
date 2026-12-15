@@ -15,7 +15,7 @@ const CHOICES: readonly ExtensionButtonChoice[] = ["pin", "unpin", "options", "m
 /**
  * The browser's own entries for an extension's toolbar button, which follow
  * the extension's own items where the platform lists them. Every platform
- * draws this one list; native only draws it and relays the choice.
+ * draws this one list; native only holds it and relays the choice.
  */
 function buttonMenuEntries(
   extension: WebExtensionView | null,
@@ -69,7 +69,7 @@ export function openButtonMenu(
     .catch(() => {});
 }
 
-/** The choice a native menu relayed, or null when `command` is not one. */
+/** The choice the menu relayed, or null when `command` is not one. */
 export function buttonMenuChoice(
   command: string,
 ): { choice: ExtensionButtonChoice; install: string } | null {

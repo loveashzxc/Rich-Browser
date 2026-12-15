@@ -5621,7 +5621,7 @@ fn bookmark_menu_popup(
     let Ok(menu) = build_bookmark_menu(&app, folder) else {
         return false;
     };
-    caller.popup_menu_at(&menu, anchor).is_ok()
+    chrome_menu::popup(&caller, menu, anchor, chrome_menu::Details::default())
 }
 
 /// One extension's button, carried into the rail's menu. The frame holds the
@@ -5761,6 +5761,19 @@ fn extension_button_menu_rows(
     (!offered.is_empty()).then_some(rows)
 }
 
+/// Each button's icon by the id of its row, for a menu chrome draws.
+fn extension_row_icons(extensions: &[SidebarMenuExtension]) -> HashMap<String, String> {
+    extensions
+        .iter()
+        .take(SIDEBAR_MENU_EXTENSIONS)
+        .filter_map(|extension| {
+            let icon = extension.icon.as_ref()?;
+            extension_menu_icon(Some(icon))?;
+            Some((extension_menu_id(&extension.id)?, icon.clone()))
+        })
+        .collect()
+}
+
 fn build_extension_button_menu(
     handle: &tauri::AppHandle,
     rows: &[ExtensionButtonMenuRow],
@@ -5822,7 +5835,7 @@ fn extension_button_menu_popup(
     let Ok(menu) = build_extension_button_menu(&app, &rows) else {
         return false;
     };
-    caller.popup_menu_at(&menu, anchor).is_ok()
+    chrome_menu::popup(&caller, menu, anchor, chrome_menu::Details::default())
 }
 
 #[tauri::command]
@@ -5871,7 +5884,15 @@ fn sidebar_menu_popup(
     ) else {
         return false;
     };
-    caller.popup_menu_at(&menu, anchor).is_ok()
+    chrome_menu::popup(
+        &caller,
+        menu,
+        anchor,
+        chrome_menu::Details {
+            icons: extension_row_icons(&extensions),
+            ..Default::default()
+        },
+    )
 }
 
 /// The menu for the browser's own interface, in place of the engine's menu
@@ -5910,7 +5931,7 @@ fn chrome_menu_popup(
     let Ok(menu) = build_chrome_menu(&app, &keymap, page, can_split) else {
         return false;
     };
-    caller.popup_menu_at(&menu, anchor).is_ok()
+    chrome_menu::popup(&caller, menu, anchor, chrome_menu::Details::default())
 }
 
 #[tauri::command]
@@ -5971,7 +5992,7 @@ fn tools_menu_popup(caller: WebviewWindow, app: tauri::AppHandle, x: f64, y: f64
     let Ok(menu) = build_tools_menu(&app, &keymap).and_then(|menu| offered_only(&app, menu)) else {
         return false;
     };
-    caller.popup_menu_at(&menu, anchor).is_ok()
+    chrome_menu::popup(&caller, menu, anchor, chrome_menu::Details::default())
 }
 
 #[tauri::command]
@@ -6866,9 +6887,20 @@ fn build_sidebar_menu(
 
     {
         let window_separator = PredefinedMenuItem::separator(handle)?;
-        let minimize = PredefinedMenuItem::minimize(handle, None)?;
-        let maximize = PredefinedMenuItem::maximize(handle, None)?;
-        let close = PredefinedMenuItem::close_window(handle, None)?;
+        let minimize = MenuItemBuilder::with_id(
+            WINDOW_MINIMIZE,
+            menu_text::message("window_minimize", "Minimize"),
+        )
+        .build(handle)?;
+        let maximize = MenuItemBuilder::with_id(
+            WINDOW_MAXIMIZE,
+            menu_text::message("window_maximize", "Maximize"),
+        )
+        .build(handle)?;
+        let close =
+            MenuItemBuilder::with_id(WINDOW_CLOSE, menu_text::message("window_close", "Close"))
+                .accelerator("Alt+F4")
+                .build(handle)?;
         items.extend([
             &window_separator as &dyn IsMenuItem<tauri::Wry>,
             &minimize,
@@ -9304,7 +9336,7 @@ mod tests {
             .and_then(|rest| rest.split("\n}\n").next())
             .expect("extension_button_menu_popup");
         assert!(command.contains("authorize(&caller, CallerPolicy::Main"));
-        assert!(command.contains("caller.popup_menu_at(&menu, anchor)"));
+        assert!(command.contains("chrome_menu::popup(&caller, menu, anchor,"));
         assert!(!command.contains("popup_menu(&menu)"));
         let relay = source
             .split("|| id.starts_with(EXTENSION_ACTION_COMMAND)")
@@ -9507,7 +9539,15 @@ mod tests {
     #[test]
     fn every_interface_menu_opens_for_its_caller_at_a_bounded_point() {
         let sources = concat!(include_str!("lib.rs"), include_str!("history_menu.rs"));
-        for command in ["tab_menu_popup", "history_menu_popup"] {
+        for command in [
+            "tab_menu_popup",
+            "bookmark_menu_popup",
+            "chrome_menu_popup",
+            "sidebar_menu_popup",
+            "tools_menu_popup",
+            "extension_button_menu_popup",
+            "history_menu_popup",
+        ] {
             let body = sources
                 .split(&format!("fn {command}("))
                 .nth(1)

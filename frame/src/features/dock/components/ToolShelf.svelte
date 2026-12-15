@@ -131,7 +131,7 @@
   }
   const named = (label: string, keys: string | null) => (keys ? `${label}  ${keys}` : label);
   const run = (id: string) => void commands.runCommand(id).catch(() => {});
-  // The full native menu stays one gesture away, where a Mac user reaches for
+  // The full menu stays one gesture away, where a Mac user reaches for
   // everything else a control can do.
   function nativeMenu(event: MouseEvent) {
     event.preventDefault();

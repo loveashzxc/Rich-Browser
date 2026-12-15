@@ -8,7 +8,7 @@
   let active = $derived(tabs.activeTab());
 
   // Back and Forward hold the pages behind and ahead; a held press or a right
-  // click lists them in a native menu.
+  // click lists them in a menu.
   function openHistoryMenu(forward: boolean, anchor: DOMRect) {
     const id = tabs.activeId();
     if (id) void commands.historyMenuPopup(id, forward, anchor.left, anchor.bottom);
