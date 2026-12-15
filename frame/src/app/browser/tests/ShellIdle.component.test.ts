@@ -13,6 +13,8 @@ vi.mock("../WorkWorkspace.svelte", async () => await import("./StageStub.svelte"
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
+    panelOverlaySet: async () => {},
+    tabLayoutSet: async () => {},
     pagePermissionCardHost: async () => {},
     tabsBootstrap: async () => {},
   });

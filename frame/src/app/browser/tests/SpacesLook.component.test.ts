@@ -22,6 +22,8 @@ vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   const ok = async () => ({ accepted: true, operation_id: null });
   return mockBindings({
+    panelOverlaySet: async () => {},
+    tabLayoutSet: async () => {},
     pagePermissionCardHost: async () => {},
     tabsBootstrap: async () => {},
     sidebarSetHidden: async () => {},
@@ -255,19 +257,23 @@ async function railEditor(screen: Stage) {
   await screen.getByRole("button", { name: "Spaces — Reading" }).click();
   await screen.getByRole("menuitem", { name: "Edit Reading" }).click();
 }
+// The column's chip is out of sight; the layout button's right-click opens it.
+async function openSpaces(screen: Parameters<NonNullable<ColumnLook["prepare"]>>[0]) {
+  await screen.getByRole("button", { name: "Tab layout" }).click({ button: "right" });
+}
 const columnLooks: readonly ColumnLook[] = [
   { name: "expanded", capture: shot },
   { name: "expanded-icon", prepare: () => spaced("read") },
   {
     name: "switcher",
     prepare: async (screen) => {
-      await screen.getByRole("button", { name: "Spaces — Personal" }).click();
+      await openSpaces(screen);
     },
   },
   {
     name: "editor",
     prepare: async (screen) => {
-      await screen.getByRole("button", { name: "Spaces — Personal" }).click();
+      await openSpaces(screen);
       await screen.getByRole("button", { name: "Edit Studio" }).click();
     },
   },
@@ -284,7 +290,7 @@ const columnLooks: readonly ColumnLook[] = [
     prepare: async (screen) => {
       themed("rose-pine");
       spaced("work");
-      await screen.getByRole("button", { name: "Spaces — Studio" }).click();
+      await openSpaces(screen);
     },
   },
   { name: "empty", prepare: () => spaced("side", true) },

@@ -16,6 +16,8 @@ const native = vi.hoisted(() => ({ settings: {} as Record<string, string> }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
+    panelOverlaySet: async () => {},
+    tabLayoutSet: async () => {},
     pagePermissionCardHost: async () => {},
     tabsBootstrap: async () => {},
     sidebarSetHidden: async () => {},
@@ -92,7 +94,8 @@ test("a larger serif interface keeps every row's height", async () => {
   await settle();
   await shoot("paper-light-serif-15-sidebar");
   const row = screen.container.querySelector<HTMLElement>(".browse-tab")!;
-  expect(row.getBoundingClientRect().height).toBe(36);
+  // Folio's row is one control unit, 32px at the default density.
+  expect(row.getBoundingClientRect().height).toBe(32);
   emitNativeEvent("uiCommand", "browser.settings");
   await page.getByRole("button", { name: "General", exact: true }).click();
   await settle();
