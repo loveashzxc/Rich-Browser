@@ -18,6 +18,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   const known: Record<string, (...args: never[]) => Promise<unknown>> = {
     settingGet: async (key: string) => native.settings[key] ?? null,
     keymapEntries: async () => [],
+    zoomCall: async () => ({ kind: "levels", levels: [] }),
     workLocalServers: async () => [],
     workMoreModels: async () => ({
       entries: [entry("compatible", "qwen3:32b", "qwen3:32b", false)],
