@@ -1262,6 +1262,8 @@
   "download_error_protection": "The file could not be protected for safe opening.",
   "download_error_missing": "The downloaded file has been moved or deleted.",
   "download_error_changed": "The downloaded file has changed since it was saved.",
+  "download_error_closed": "The browser was closed before this file was confirmed. Download it again.",
+  "download_reason_closed": "Browser closed before confirmation. Download the file again.",
   "download_default_directory": "System Downloads folder",
   "download_settings_loading": "Loading download preferences…",
   "download_show_status": "Show downloads",

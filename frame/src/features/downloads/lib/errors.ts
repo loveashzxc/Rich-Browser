@@ -25,6 +25,7 @@ export const downloadErrors: Record<DownloadError, () => string> = {
   missing_file: m.download_error_missing,
   changed_file: m.download_error_changed,
   cancelled: m.download_cancelled,
+  closed: m.download_error_closed,
 };
 
 export function downloadReason(error: DownloadError | null, resumable = false): string {
@@ -55,6 +56,8 @@ export function downloadReason(error: DownloadError | null, resumable = false): 
       return m.download_reason_file_too_large();
     case "integrity":
       return resumable ? m.download_reason_incomplete_response() : m.download_reason_integrity();
+    case "closed":
+      return m.download_reason_closed();
     case "runtime":
       return m.download_reason_runtime();
     case "protection":

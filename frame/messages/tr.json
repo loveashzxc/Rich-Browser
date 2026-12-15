@@ -1195,6 +1195,8 @@
   "download_error_protection": "Dosya, güvenli açma için korunamadı.",
   "download_error_missing": "İndirilen dosya taşındı veya silindi.",
   "download_error_changed": "İndirilen dosya kaydedildiğinden beri değişti.",
+  "download_error_closed": "Tarayıcı, dosya onaylanmadan önce kapatıldı. Dosyayı yeniden indirin.",
+  "download_reason_closed": "Tarayıcı onaydan önce kapatıldı. Dosyayı yeniden indirin.",
   "download_default_directory": "Sistemin İndirilenler klasörü",
   "download_settings_loading": "İndirme tercihleri yükleniyor…",
   "download_show_status": "İndirmeleri göster",

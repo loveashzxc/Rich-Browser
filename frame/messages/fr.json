@@ -1195,6 +1195,8 @@
   "download_error_protection": "Le fichier n'a pas pu être protégé pour une ouverture sûre.",
   "download_error_missing": "Le fichier téléchargé a été déplacé ou supprimé.",
   "download_error_changed": "Le fichier téléchargé a été modifié depuis son enregistrement.",
+  "download_error_closed": "Le navigateur a été fermé avant la confirmation du fichier. Téléchargez-le à nouveau.",
+  "download_reason_closed": "Navigateur fermé avant la confirmation. Téléchargez à nouveau le fichier.",
   "download_default_directory": "Dossier Téléchargements du système",
   "download_settings_loading": "Chargement des préférences de téléchargement…",
   "download_show_status": "Afficher les téléchargements",

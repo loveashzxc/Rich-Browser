@@ -1195,6 +1195,8 @@
   "download_error_protection": "安全に開けるよう、ファイルを保護できませんでした。",
   "download_error_missing": "ダウンロードしたファイルは、移動または削除されました。",
   "download_error_changed": "ダウンロードしたファイルは、保存後に変更されています。",
+  "download_error_closed": "確認前にブラウザが閉じられました。ファイルをもう一度ダウンロードしてください。",
+  "download_reason_closed": "確認前にブラウザが閉じられました。もう一度ダウンロードしてください。",
   "download_default_directory": "システムのダウンロードフォルダ",
   "download_settings_loading": "ダウンロードの設定を読み込み中…",
   "download_show_status": "ダウンロードを表示",

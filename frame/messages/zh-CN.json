@@ -1195,6 +1195,8 @@
   "download_error_protection": "无法为安全打开此文件而进行保护。",
   "download_error_missing": "已下载的文件已被移动或删除。",
   "download_error_changed": "自保存以来，已下载的文件已发生更改。",
+  "download_error_closed": "在确认此文件之前浏览器已关闭。请重新下载。",
+  "download_reason_closed": "确认前浏览器已关闭。请重新下载该文件。",
   "download_default_directory": "系统“下载”文件夹",
   "download_settings_loading": "正在载入下载偏好设置…",
   "download_show_status": "显示下载内容",

@@ -658,6 +658,7 @@ impl Downloads {
                 cancelling: false,
                 persisting_terminal: false,
                 kept: false,
+                held_bytes: None,
                 warn_dangerous_types: true,
                 user_pausing: false,
                 site,
@@ -1212,12 +1213,23 @@ impl Downloads {
         self.retained_views.borrow_mut().drain(..).collect()
     }
 
+    fn survives_exit(transfer: &Transfer) -> bool {
+        survives_runtime_exit(
+            transfer.record.state,
+            transfer.record.writer_released,
+            transfer.cancelling,
+            transfer.persisting_terminal,
+        )
+    }
+
     pub(in crate::host) fn runtime_exited(&self, profile: ProfileId) {
         let ids: Vec<_> = self
             .active
             .borrow()
             .iter()
-            .filter(|(_, transfer)| transfer.partition.profile() == profile)
+            .filter(|(_, transfer)| {
+                transfer.partition.profile() == profile && !Self::survives_exit(transfer)
+            })
             .map(|(id, _)| *id)
             .collect();
         for id in ids {
@@ -1232,7 +1244,13 @@ impl Downloads {
         })
     }
     pub(super) fn runtime_exit_result(&self, clean: bool) {
-        let ids: Vec<_> = self.active.borrow().keys().copied().collect();
+        let ids: Vec<_> = self
+            .active
+            .borrow()
+            .iter()
+            .filter(|(_, transfer)| !Self::survives_exit(transfer))
+            .map(|(id, _)| *id)
+            .collect();
         for id in ids {
             if clean {
                 self.note_native_error(id, DownloadError::Runtime);

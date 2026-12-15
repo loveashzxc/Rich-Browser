@@ -1195,6 +1195,8 @@
   "download_error_protection": "Não foi possível proteger o arquivo para abri-lo com segurança.",
   "download_error_missing": "O arquivo baixado foi movido ou excluído.",
   "download_error_changed": "O arquivo baixado foi alterado desde que foi salvo.",
+  "download_error_closed": "O navegador foi fechado antes da confirmação do arquivo. Baixe-o novamente.",
+  "download_reason_closed": "Navegador fechado antes da confirmação. Baixe o arquivo novamente.",
   "download_default_directory": "Pasta de Downloads do sistema",
   "download_settings_loading": "Carregando preferências de download…",
   "download_show_status": "Mostrar downloads",

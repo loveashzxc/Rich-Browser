@@ -26,7 +26,15 @@ impl Downloads {
             .map(|(id, _)| *id)
             .collect();
         for id in ids {
-            self.cancel(id, None);
+            // A finished file that nobody confirmed is deleted with the
+            // browser; the list says why instead of showing a bare stop.
+            let unconfirmed = profile.is_none()
+                && self
+                    .active
+                    .borrow()
+                    .get(&id)
+                    .is_some_and(|transfer| transfer.record.state == DownloadState::Held);
+            self.cancel(id, unconfirmed.then_some(DownloadError::Closed));
         }
         let tokens: Vec<_> = self
             .calls

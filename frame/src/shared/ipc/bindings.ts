@@ -1059,7 +1059,13 @@ export type DownloadCleanup = {
 	error: DownloadError | null,
 };
 
-export type DownloadError = "invalid" | "unavailable" | "unsupported" | "capacity" | "storage" | "destination" | "permission" | "network" | "connection_lost" | "timeout" | "authentication" | "certificate" | "server" | "source" | "file_busy" | "file_too_large" | "integrity" | "runtime" | "disk_full" | "protection" | "missing_file" | "changed_file" | "cancelled";
+export type DownloadError = "invalid" | "unavailable" | "unsupported" | "capacity" | "storage" | "destination" | "permission" | "network" | "connection_lost" | "timeout" | "authentication" | "certificate" | "server" | "source" | "file_busy" | "file_too_large" | "integrity" | "runtime" | "disk_full" | "protection" | "missing_file" | "changed_file" | "cancelled" |
+/**
+ *  The browser was closed while a finished file still waited for the
+ *  person to keep or delete it; the file is gone and must be fetched
+ *  again.
+ */
+"closed";
 
 /**
  *  The default saves straight to the system Downloads folder, as other

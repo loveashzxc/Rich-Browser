@@ -67,6 +67,10 @@ pub enum DownloadError {
     MissingFile,
     ChangedFile,
     Cancelled,
+    /// The browser was closed while a finished file still waited for the
+    /// person to keep or delete it; the file is gone and must be fetched
+    /// again.
+    Closed,
 }
 
 /// Only Rust's store/native boundary sees paths and on-disk identity.

@@ -1195,6 +1195,8 @@
   "download_error_protection": "無法為此檔案提供安全開啟所需的保護。",
   "download_error_missing": "已下載的檔案已被移動或刪除。",
   "download_error_changed": "已下載的檔案在儲存後已有變動。",
+  "download_error_closed": "在確認此檔案之前瀏覽器已關閉。請重新下載。",
+  "download_reason_closed": "確認前瀏覽器已關閉。請重新下載該檔案。",
   "download_default_directory": "系統的「下載項目」資料夾",
   "download_settings_loading": "正在載入下載偏好設定…",
   "download_show_status": "顯示下載項目",

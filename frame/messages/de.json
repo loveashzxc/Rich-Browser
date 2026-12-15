@@ -1195,6 +1195,8 @@
   "download_error_protection": "Die Datei konnte nicht für das sichere Öffnen geschützt werden.",
   "download_error_missing": "Die heruntergeladene Datei wurde verschoben oder gelöscht.",
   "download_error_changed": "Die heruntergeladene Datei hat sich seit dem Speichern verändert.",
+  "download_error_closed": "Der Browser wurde vor der Bestätigung geschlossen. Lade die Datei erneut herunter.",
+  "download_reason_closed": "Browser vor der Bestätigung geschlossen. Lade die Datei erneut herunter.",
   "download_default_directory": "Ordner „Downloads“ des Systems",
   "download_settings_loading": "Download-Einstellungen werden geladen…",
   "download_show_status": "Downloads anzeigen",

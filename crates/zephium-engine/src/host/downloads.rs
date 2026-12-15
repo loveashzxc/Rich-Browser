@@ -169,6 +169,10 @@ struct Transfer {
     persisting_terminal: bool,
     /// The person was shown this file's type and chose to keep it.
     kept: bool,
+    /// What the native transfer had written when it finished, taken when the
+    /// file went into Held: by the time the person decides, WebView2 may be
+    /// gone, and publication still checks the size against this.
+    held_bytes: Option<u64>,
     /// The confirmed dangerous-type warning choice, snapshotted when this
     /// transfer was admitted. Defaults to warning until a confirmed
     /// preference replaces it, so a recovered transfer can never skip a
@@ -474,7 +478,15 @@ impl Downloads {
                 transfer.deadline =
                     DecisionDeadline::new(DecisionPhase::KeepDecision, Instant::now());
                 let profile = transfer.partition.profile();
+                let native = transfer.native.clone();
                 drop(active);
+                // Native getters can pump callbacks, so the table is not
+                // borrowed across this one. An unreadable size is left for
+                // the decision to ask again.
+                let bytes = platform::completion_bytes(&native).ok().flatten();
+                if let Some(transfer) = self.active.borrow_mut().get_mut(&id) {
+                    transfer.held_bytes = bytes;
+                }
                 self.persist(id);
                 self.changed(profile);
                 return;
@@ -487,16 +499,20 @@ impl Downloads {
                     transfer.record.source.clone(),
                     transfer.partition.profile(),
                     transfer.native.clone(),
+                    transfer.held_bytes,
                 )
             })
         };
-        let Some((destination, source, profile, native)) = work else {
+        let Some((destination, source, profile, native, held_bytes)) = work else {
             self.terminal(id, DownloadState::Failed, Some(DownloadError::Destination));
             return;
         };
         // Native getters can pump callbacks. Finalizing is set before this
         // call, so a reentrant completion cannot start another publication.
-        let expected_bytes = match platform::completion_bytes(&native) {
+        let expected_bytes = match held_bytes
+            .map(|bytes| Ok(Some(bytes)))
+            .unwrap_or_else(|| platform::completion_bytes(&native))
+        {
             Ok(bytes) => bytes,
             Err(error) => {
                 self.cleanup(destination);
@@ -1105,6 +1121,19 @@ fn may_decide_held(state: DownloadState, cancelling: bool, persisting_terminal: 
     state == DownloadState::Held && !cancelling && !persisting_terminal
 }
 
+/// A browser process that exits takes with it only what was still being
+/// written. A finished file that waits for the person has nothing left in
+/// that process, so it keeps waiting.
+#[cfg(any(target_os = "windows", test))]
+fn survives_runtime_exit(
+    state: DownloadState,
+    writer_released: bool,
+    cancelling: bool,
+    persisting_terminal: bool,
+) -> bool {
+    may_decide_held(state, cancelling, persisting_terminal) && writer_released
+}
+
 fn terminal_outcome(
     state: DownloadState,
     recorded: Option<DownloadError>,
@@ -1426,6 +1455,102 @@ mod state_tests {
             DownloadState::Completed,
         ] {
             assert!(!may_pause(state, false, false, false, true), "{state:?}");
+        }
+    }
+
+    #[test]
+    fn a_finished_file_waiting_for_the_person_survives_its_process_exiting() {
+        // The browser process that exits took only what it was still writing.
+        assert!(survives_runtime_exit(
+            DownloadState::Held,
+            true,
+            false,
+            false
+        ));
+        for state in [
+            DownloadState::Pending,
+            DownloadState::Receiving,
+            DownloadState::Paused,
+            DownloadState::Finalizing,
+            DownloadState::Completed,
+        ] {
+            assert!(
+                !survives_runtime_exit(state, true, false, false),
+                "{state:?}"
+            );
+        }
+        // A file still being written, one already ending, or one being
+        // cancelled does not wait on anyone.
+        assert!(!survives_runtime_exit(
+            DownloadState::Held,
+            false,
+            false,
+            false
+        ));
+        assert!(!survives_runtime_exit(
+            DownloadState::Held,
+            true,
+            true,
+            false
+        ));
+        assert!(!survives_runtime_exit(
+            DownloadState::Held,
+            true,
+            false,
+            true
+        ));
+    }
+
+    #[test]
+    fn the_decision_on_a_held_file_needs_neither_the_browser_process_nor_a_fresh_size() {
+        let source = include_str!("downloads.rs");
+        let held = source
+            .split("transfer.record.state = DownloadState::Held;")
+            .nth(1)
+            .unwrap()
+            .split("self.persist(id);")
+            .next()
+            .unwrap();
+        // The size is taken while the native transfer is still there ...
+        assert!(held.contains("platform::completion_bytes(&native)"));
+        assert!(held.contains("transfer.held_bytes = bytes;"));
+        // ... and publication uses it before asking native again.
+        let publish = source
+            .split("let expected_bytes = match held_bytes")
+            .nth(1)
+            .unwrap()
+            .split("Ok(bytes) => bytes")
+            .next()
+            .unwrap();
+        assert!(publish.contains("platform::completion_bytes(&native)"));
+        assert!(publish.contains("unwrap_or_else"));
+        // Publication still checks the size, the identity and the protection.
+        let finish = include_str!("download_files_windows.rs");
+        for check in [
+            "before.bytes != bytes",
+            "verify_namespace()?",
+            "verify_protection(&self.payload())?",
+        ] {
+            assert!(finish.contains(check), "{check}");
+        }
+    }
+
+    #[test]
+    fn closing_the_browser_names_why_an_unconfirmed_file_is_gone_and_old_rows_still_read() {
+        let lifecycle = include_str!("downloads/lifecycle.rs");
+        assert!(lifecycle.contains("DownloadState::Held"));
+        assert!(lifecycle.contains("DownloadError::Closed"));
+        assert!(lifecycle.contains("profile.is_none()"));
+        assert_eq!(
+            terminal_outcome(DownloadState::Cancelled, Some(DownloadError::Closed), None),
+            (DownloadState::Failed, Some(DownloadError::Closed))
+        );
+        assert_eq!(
+            serde_json::to_string(&DownloadError::Closed).unwrap(),
+            "\"closed\""
+        );
+        for old in ["runtime", "unavailable", "changed_file", "cancelled"] {
+            assert!(serde_json::from_str::<DownloadError>(&format!("\"{old}\"")).is_ok());
         }
     }
 

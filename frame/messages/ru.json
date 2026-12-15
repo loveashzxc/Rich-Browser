@@ -1236,6 +1236,8 @@
   "download_error_protection": "Не удалось подготовить файл для безопасного открытия.",
   "download_error_missing": "Загруженный файл был перемещен или удален.",
   "download_error_changed": "Загруженный файл изменился после сохранения.",
+  "download_error_closed": "Браузер закрыт до подтверждения. Скачайте файл заново.",
+  "download_reason_closed": "Браузер закрыт до подтверждения. Скачайте файл заново.",
   "download_default_directory": "Папка «Загрузки» системы",
   "download_settings_loading": "Загрузка параметров загрузок…",
   "download_show_status": "Показать загрузки",

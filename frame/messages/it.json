@@ -1195,6 +1195,8 @@
   "download_error_protection": "Impossibile proteggere il file per un'apertura sicura.",
   "download_error_missing": "Il file scaricato è stato spostato o eliminato.",
   "download_error_changed": "Il file scaricato è stato modificato dopo il salvataggio.",
+  "download_error_closed": "Il browser è stato chiuso prima della conferma del file. Scaricalo di nuovo.",
+  "download_reason_closed": "Browser chiuso prima della conferma. Scarica di nuovo il file.",
   "download_default_directory": "Cartella Download del sistema",
   "download_settings_loading": "Caricamento delle preferenze di download…",
   "download_show_status": "Mostra download",
