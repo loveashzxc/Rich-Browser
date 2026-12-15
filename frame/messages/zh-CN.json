@@ -3384,6 +3384,8 @@
   "privacy_microsoft_statement": "Microsoft privacy statement",
   "privacy_microsoft_statement_help": "Read how Microsoft handles SmartScreen and WebView2 data.",
   "privacy_microsoft_statement_open": "Read privacy statement",
+  "field_menu_paste_go": "粘贴并前往",
+  "field_menu_search_settings": "搜索设置",
   "chrome_menu_label": "菜单",
   "page_menu_label": "页面菜单",
   "page_menu_open_link": "在新标签页中打开链接",

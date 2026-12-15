@@ -29,6 +29,7 @@ mod blocker_service;
 mod browser_credentials;
 mod browser_import;
 mod chrome_menu;
+mod clipboard;
 mod content_fullscreen;
 mod data_export;
 mod default_browser;
@@ -2039,6 +2040,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             page_menu_answer,
             chrome_menu::chrome_menu_host,
             chrome_menu::chrome_menu_answer,
+            clipboard::clipboard_text,
             chrome_modal,
             tab_set_muted,
             media_player,
@@ -6283,6 +6285,7 @@ fn menu_overlay_set(
     if !authorize(&caller, CallerPolicy::Main, "menu_overlay_set") {
         return;
     }
+    chrome_menu::raised(open);
     let rect = open
         .then(|| Rect::new(x, y, width, height))
         .filter(overlay_rect_valid);

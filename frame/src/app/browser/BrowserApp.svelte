@@ -4,6 +4,7 @@
   import "$styles/global.css";
   import { updateNotices } from "$features/updates";
   import { loadMenus } from "$features/menus";
+  import { handleNativeSection } from "$features/settings";
   import { onMount, untrack, type Component } from "svelte";
   import { WebExtensionAccessPrompt, WebExtensionReview } from "$features/webext";
   import { webext } from "$domain/webext";
@@ -162,7 +163,11 @@
   });
   // Drawn in place of the engine's and the system's menus once its code is
   // here; until then, and if it never comes, native opens those.
-  let Menus = $state.raw<Component | null>(null);
+  let Menus = $state.raw<Component<{ onsearchsettings: () => void }> | null>(null);
+  function openSearchSettings() {
+    handleNativeSection("settings.section.search");
+    void browserPage.open("settings");
+  }
   onMount(() => {
     let disposed = false;
 
@@ -295,4 +300,4 @@
     <PagePermissionPrompt prompt={pagePermissionSheet} />
   {/key}
 {/if}
-{#if Menus}<Menus />{/if}
+{#if Menus}<Menus onsearchsettings={openSearchSettings} />{/if}

@@ -5,9 +5,10 @@ function selectionWithin(host: Element | null): boolean {
 
 /**
  * The engine's own menu (Reload, Inspect Element) is about a web page, which
- * the browser's interface is not. Text fields keep theirs for Cut, Copy and
- * Paste, and so do words marked `data-selectable` while some are selected, for
- * Copy; in development Option or Alt brings the engine's menu back.
+ * the browser's interface is not. Text fields are left alone for Cut, Copy and
+ * Paste, and so are words marked `data-selectable` while some are selected, for
+ * Copy: the browser window draws those menus in `features/menus`. In
+ * development Option or Alt brings the engine's menu back.
  */
 export function installChromeMenu(onmenu?: (event: MouseEvent) => void): () => void {
   const handle = (event: MouseEvent) => {

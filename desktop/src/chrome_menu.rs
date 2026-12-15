@@ -8,6 +8,7 @@
 //! draw menus the native one opens.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use tauri::menu::{Menu, MenuItemKind};
@@ -23,6 +24,12 @@ const MAX_ROWS: usize = 192;
 const MAX_DEPTH: usize = 3;
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
+
+/// Whether chrome has a menu over the page, one of its own making included.
+static RAISED: AtomicBool = AtomicBool::new(false);
+
+/// The end of whatever menu is on screen; no menu of native's has this number.
+const ANY: u32 = 0;
 
 /// The tab a menu was opened for, whose armed target goes when the menu does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -266,6 +273,7 @@ pub(crate) fn cancel(app: &AppHandle) {
 
 /// The document that drew menus is gone, and with it the one on screen.
 pub(crate) fn reset(app: &AppHandle) {
+    raised(false);
     if let Some(state) = app.try_state::<ChromeMenus>() {
         let ended = {
             let mut slot = state.slot();
@@ -306,12 +314,14 @@ pub(crate) fn follow_window(front: Option<windows::Win32::Foundation::HWND>) {
 #[cfg(target_os = "windows")]
 pub(crate) fn wheel_turned() {
     let Some(app) = APP.get() else { return };
-    let open = app
-        .try_state::<ChromeMenus>()
-        .is_some_and(|state| state.slot().open.is_some());
-    if open && zephium_engine::pointer_over_page() {
+    if RAISED.load(Ordering::Relaxed) && zephium_engine::pointer_over_page() {
         cancel(app);
+        tell_ended(app, ANY);
     }
+}
+
+pub(crate) fn raised(raised: bool) {
+    RAISED.store(raised, Ordering::Relaxed);
 }
 
 fn end(app: &AppHandle, ended: Option<Open<Native>>) {

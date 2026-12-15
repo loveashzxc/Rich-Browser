@@ -3384,6 +3384,8 @@
   "privacy_microsoft_statement": "Microsoft privacy statement",
   "privacy_microsoft_statement_help": "Read how Microsoft handles SmartScreen and WebView2 data.",
   "privacy_microsoft_statement_open": "Read privacy statement",
+  "field_menu_paste_go": "ペーストして移動",
+  "field_menu_search_settings": "検索の設定",
   "chrome_menu_label": "メニュー",
   "page_menu_label": "ページメニュー",
   "page_menu_open_link": "リンクを新しいタブで開く",

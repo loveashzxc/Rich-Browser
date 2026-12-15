@@ -3384,6 +3384,8 @@
   "privacy_microsoft_statement": "Microsoft privacy statement",
   "privacy_microsoft_statement_help": "Read how Microsoft handles SmartScreen and WebView2 data.",
   "privacy_microsoft_statement_open": "Read privacy statement",
+  "field_menu_paste_go": "Yapıştır ve git",
+  "field_menu_search_settings": "Arama ayarları",
   "chrome_menu_label": "Menü",
   "page_menu_label": "Sayfa menüsü",
   "page_menu_open_link": "Bağlantıyı yeni sekmede aç",

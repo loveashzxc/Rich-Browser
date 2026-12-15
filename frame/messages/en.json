@@ -3519,6 +3519,8 @@
   "blocker_hiding_pick": "Click anything on the page",
   "blocker_hiding_undo": "Undo",
   "blocker_hiding_done": "Done",
+  "field_menu_paste_go": "Paste and Go",
+  "field_menu_search_settings": "Search Settings",
   "chrome_menu_label": "Menu",
   "page_menu_label": "Page menu",
   "page_menu_open_link": "Open Link in New Tab",

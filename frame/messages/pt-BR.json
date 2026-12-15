@@ -3384,6 +3384,8 @@
   "privacy_microsoft_statement": "Microsoft privacy statement",
   "privacy_microsoft_statement_help": "Read how Microsoft handles SmartScreen and WebView2 data.",
   "privacy_microsoft_statement_open": "Read privacy statement",
+  "field_menu_paste_go": "Colar e ir",
+  "field_menu_search_settings": "Configurações de pesquisa",
   "chrome_menu_label": "Menu",
   "page_menu_label": "Menu da página",
   "page_menu_open_link": "Abrir link em nova aba",

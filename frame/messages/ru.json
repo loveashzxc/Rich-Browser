@@ -3443,6 +3443,8 @@
   "privacy_microsoft_statement": "Microsoft privacy statement",
   "privacy_microsoft_statement_help": "Read how Microsoft handles SmartScreen and WebView2 data.",
   "privacy_microsoft_statement_open": "Read privacy statement",
+  "field_menu_paste_go": "Вставить и перейти",
+  "field_menu_search_settings": "Настройки поиска",
   "chrome_menu_label": "Меню",
   "page_menu_label": "Меню страницы",
   "page_menu_open_link": "Открыть ссылку в новой вкладке",

@@ -47,6 +47,8 @@
     if (!flow.open) return;
     const outside = (event: PointerEvent) => {
       const target = event.target;
+      // A field's menu stands over the panel, not outside it.
+      if (target instanceof Element && target.closest(".ui-menu-point")) return;
       if (!(target instanceof Node) || !(panel?.contains(target) || chip?.contains(target)))
         flow.dismiss();
     };

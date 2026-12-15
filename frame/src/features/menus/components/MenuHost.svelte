@@ -1,6 +1,7 @@
 <script lang="ts" generics="Menu extends { request: number; x: number | null; y: number | null }">
   /** Draws one menu at a time from whoever asks for it, over the page. */
   import { onDestroy, untrack } from "svelte";
+  import * as attention from "$session/attention.svelte";
   import { hideMenu, showMenu } from "$session/menu-overlay";
   import type { MenuEntry } from "$shared/ui/Menu";
   import PointMenu from "$shared/ui/Menu/PointMenu.svelte";
@@ -31,6 +32,13 @@
   let since = 0;
 
   onDestroy(() => hideMenu(owner));
+  // A sidebar that is only out for the pointer stays while its menu is open,
+  // though the pointer has moved from the one to the other.
+  $effect(() => {
+    if (!shown) return;
+    const under = document.elementFromPoint(shown.x ?? 0, shown.y ?? 0);
+    if (under?.closest(".browser-sidebar[data-peek]")) return attention.hold();
+  });
   $effect(() => {
     const next = shown;
     if (!next) hideMenu(owner);

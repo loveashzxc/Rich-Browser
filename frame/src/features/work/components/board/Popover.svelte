@@ -27,6 +27,8 @@
     root?.focus({ preventScroll: true });
     // Anything pressed outside it closes it; the press still does what it does.
     const away = (event: PointerEvent) => {
+      // A field's menu stands over it, not outside it.
+      if (event.target instanceof Element && event.target.closest(".ui-menu-point")) return;
       if (root && !root.contains(event.target as Node)) onclose();
     };
     window.addEventListener("pointerdown", away, true);

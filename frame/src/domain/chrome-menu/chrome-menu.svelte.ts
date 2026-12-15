@@ -7,16 +7,22 @@
 import { commands, type ChromeMenuView } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
 
+/** Native's numbers start after this one. */
+const ANY = 0;
+
 type Shown = ChromeMenuView & { request: number };
 
 let shown = $state.raw<Shown | null>(null);
 /** The last request native ended: word of that can overtake the menu itself. */
 let ended = 0;
+/** Counts native's word that any menu is over, one chrome opened itself too. */
+let swept = $state(0);
 let lifecycle = 0;
 let initializing: Promise<void> | null = null;
 let unlisten: (() => void) | null = null;
 
 export const current = () => shown;
+export const sweeps = () => swept;
 
 export function init(): Promise<void> {
   if (initializing) return initializing;
@@ -28,6 +34,7 @@ export function init(): Promise<void> {
         if (request > ended) shown = { ...menu, request };
         return;
       }
+      if (request === ANY) swept += 1;
       ended = Math.max(ended, request);
       if (shown?.request === request) shown = null;
     })

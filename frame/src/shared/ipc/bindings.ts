@@ -319,6 +319,8 @@ export const commands = {
 	 *  nothing.
 	 */
 	chromeMenuAnswer: (request: number, item: number | null) => __TAURI_INVOKE<void>("chrome_menu_answer", { request, item }),
+	/**  The text on the clipboard, or None when there is none or it is too long. */
+	clipboardText: () => __TAURI_INVOKE<string | null>("clipboard_text"),
 	/**
 	 *  Whether one of the browser's own dialogs is open over the window. Pages
 	 *  are native views above chrome, so they leave the screen while it shows.
