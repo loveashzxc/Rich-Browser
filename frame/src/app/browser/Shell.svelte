@@ -777,7 +777,14 @@
         {#snippet trailing()}{@render endControls()}{/snippet}
         {#snippet essentialTile(props)}<EssentialTile {...props} />{/snippet}
       </TabStrip>{/if}
-    <div class="address-row" class:vertical={!horizontal} data-tauri-drag-region>
+    <!-- The row the window's own buttons stand in is marked: native centres
+         them on it. -->
+    <div
+      class="address-row"
+      class:vertical={!horizontal}
+      data-caption-row={!horizontal || undefined}
+      data-tauri-drag-region
+    >
       {#if !horizontal}{@render layoutControls()}{/if}
       <NavControls />
       <div class="address-grow">

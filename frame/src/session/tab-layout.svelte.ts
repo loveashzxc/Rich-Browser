@@ -8,7 +8,8 @@ import { holdLayoutAway } from "./sidebar-mode.svelte";
  *  The preference is the person's; this session only carries it to native
  *  geometry, the way the sidebar's width is carried. The band's height is
  *  the frame's to measure — its rows are the frame's tokens — and native
- *  tiles the content around the admitted height. A panel hanging from the
+ *  tiles the content around the admitted height. So is the middle of the row
+ *  the window's own buttons stand in, which native puts them on. A panel hanging from the
  *  band (the site tray, a stack) is cut over the page instead: the frame
  *  publishes the panel's rect and native stacks the chrome over the content
  *  there, so the page keeps its rect behind the panel it cannot reach. */
@@ -26,6 +27,7 @@ holdLayoutAway(isHorizontal(), false);
 let baseHeight = 0;
 let publishedHorizontal: boolean | null = null;
 let publishedHeight = 0;
+let publishedCentre: number | null = null;
 let observer: ResizeObserver | null = null;
 let band: HTMLElement | null = null;
 
@@ -52,22 +54,47 @@ function measure(): number {
   return baseHeight;
 }
 
+/** The middle of the row the window's own buttons share, in window
+ *  coordinates: the tabs across the top, or else the address. Not rounded:
+ *  native rounds it once, to the screen's own pixels. */
+function measureCentre(): number | null {
+  const row = band?.isConnected ? band.querySelector("[data-caption-row]") : null;
+  if (!row) return null;
+  const { top, height } = row.getBoundingClientRect();
+  const centre = top + height / 2;
+  return height > 0 && Number.isFinite(centre) ? centre : null;
+}
+
 function publish(animate: boolean) {
   const horizontal = isHorizontal();
   const height = Math.round(measure());
-  if (!animate && horizontal === publishedHorizontal && height === publishedHeight) return;
+  const centre = measureCentre();
+  if (
+    !animate &&
+    horizontal === publishedHorizontal &&
+    height === publishedHeight &&
+    centre === publishedCentre
+  )
+    return;
   publishedHorizontal = horizontal;
   publishedHeight = height;
+  publishedCentre = centre;
   if (typeof document !== "undefined")
     document.documentElement.style.setProperty("--chrome-top", `${baseHeight}px`);
   // Admission is not durable success and a refused command must not wedge the
   // next measurement behind a height this session only hoped native took.
   void commands
-    .tabLayoutSet(horizontal, horizontal || !height ? Math.max(height, 56) : height, animate)
+    .tabLayoutSet(
+      horizontal,
+      horizontal || !height ? Math.max(height, 56) : height,
+      centre,
+      animate,
+    )
     .catch(() => {
       if (publishedHorizontal === horizontal && publishedHeight === height) {
         publishedHorizontal = null;
         publishedHeight = 0;
+        publishedCentre = null;
       }
     });
 }
@@ -128,8 +155,7 @@ function observeBand() {
   if (!band || observer) return;
   if (typeof ResizeObserver !== "undefined") {
     observer = new ResizeObserver(() => {
-      const height = Math.round(measure());
-      if (height !== publishedHeight) publish(false);
+      publish(false);
       // A centered prompt moves when the band widens, even if its own size is unchanged.
       if (waitingRequest && panelOwner === waitingRequest.owner) measurePanel();
       settleReady();
@@ -281,6 +307,7 @@ export function dispose() {
   lowerPanel();
   publishedHorizontal = null;
   publishedHeight = 0;
+  publishedCentre = null;
   readyPromise = null;
   settleReady();
 }

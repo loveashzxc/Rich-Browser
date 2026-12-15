@@ -37,10 +37,14 @@ const TOP_DWELL_MS: u32 = 500;
 const REVEAL_DWELL_MS: u32 = 220;
 // How long the caption takes to come out or go away.
 const FADE_MS: u32 = 220;
-// The frame's window gutter above the chrome band. A pinned caption stands in
-// the band's own row rather than over a page, so its controls drop to it,
-// leaving the gutter above free for the window's resize and drag edge.
-const PINNED_TOP: f64 = 10.0;
+// A pinned caption stands in the chrome band's own row rather than over a
+// page, so its controls drop to it, leaving the gutter above free for the
+// window's resize and drag edge. The frame measures that row's centre, which
+// follows its density and tab layout; this stands in until it has.
+const PINNED_CENTRE: f64 = 26.0;
+/// How far down the window a row holding the controls can be centred: they
+/// neither leave the window above nor drop off the band below.
+const CENTRE_RANGE: std::ops::RangeInclusive<f64> = paint::HEIGHT / 2.0..=64.0;
 // Without a frame pacer, a step of that motion on every system timer tick.
 // Asking for 15 ms, just under a tick, often waited two.
 const FRAME_MS: u32 = USER_TIMER_MINIMUM;
@@ -77,6 +81,10 @@ pub enum Suppression {
     /// The person made the window itself fullscreen.
     Window = 2,
 }
+/// What the caption was last laid out for: the client origin, its right edge,
+/// where the caption starts, how far it is out, the controls' top and whether
+/// the window is maximized, and the DPI.
+type Geometry = (i32, i32, i32, i32, i32, (i32, bool), u32);
 struct State {
     // The chrome told when the caption comes and goes.
     window: Option<WebviewWindow>,
@@ -99,6 +107,9 @@ struct State {
     // The chrome bands the window's top, so the controls belong to that band
     // for good: out, without revealing, and without moving the page.
     pinned: bool,
+    // The centre of the band's row the pinned controls stand in, in logical
+    // coordinates from the window's top.
+    centre: f64,
     dark: bool,
     previous_focus: HWND,
     reactivation_focus: HWND,
@@ -115,7 +126,7 @@ struct State {
     drag_start: Option<POINT>,
     motion_paused: Option<std::time::Instant>,
     surface: Option<paint::Surface>,
-    geometry: Option<(i32, i32, i32, i32, i32, i32, u32)>,
+    geometry: Option<Geometry>,
     render_failed: bool,
     // The pointer was near the window's top at the last reading.
     near_top: bool,
@@ -216,6 +227,7 @@ pub fn install(window: &WebviewWindow) -> bool {
             reveal_block: None,
             page_left: None,
             pinned: false,
+            centre: PINNED_CENTRE,
             dark: true,
             previous_focus: HWND::default(),
             reactivation_focus: HWND::default(),
@@ -334,6 +346,27 @@ pub fn set_page_left(window: &WebviewWindow, page_left: Option<f64>, pinned: boo
     }
 }
 
+/// The centre of the band's row the pinned controls stand in, as the frame
+/// measured it. A value no row can have leaves the controls where they are.
+pub fn set_row_centre(window: &WebviewWindow, centre: f64) {
+    if !row_centre_in_bounds(centre) {
+        return;
+    }
+    // SAFETY: see `state_of`.
+    unsafe {
+        if let Some(state) = state_of(window) {
+            if (*state).centre != centre {
+                (*state).centre = centre;
+                layout(state);
+            }
+        }
+    }
+}
+
+pub fn row_centre_in_bounds(centre: f64) -> bool {
+    centre.is_finite() && CENTRE_RANGE.contains(&centre)
+}
+
 /// The appearance the app resolved for the window, which the paint path reads
 /// instead of asking the window for its theme in the middle of a message.
 pub fn set_dark(window: &WebviewWindow, dark: bool) {
@@ -435,6 +468,25 @@ unsafe fn visible(hwnd: HWND, show: bool) {
         let _ = ShowWindow(hwnd, if show { SW_SHOWNA } else { SW_HIDE });
     }
 }
+/// The physical line the controls' painted surface and its buttons start at.
+/// Everything that draws them, hits them or clips the window to them asks here.
+fn controls_top(pinned: bool, centre: f64, dpi: u32) -> i32 {
+    if !pinned {
+        return 0;
+    }
+    let (_, height, _, _) = paint::dimensions(dpi);
+    let scale = dpi.max(96) as f64 / 96.0;
+    ((centre * scale - height as f64 / 2.0).round() as i32).max(0)
+}
+/// Where a button starts within the controls, for how far they have come out.
+fn displaced_button_top(height: i32, displacement: i32, padding: i32) -> i32 {
+    displacement - height + padding
+}
+/// What of the window's right corner belongs to pinned controls. Maximized,
+/// their hit areas run on to the screen's top edge, and so does this.
+fn pinned_band(top: i32, height: i32, zoomed: bool) -> (i32, i32) {
+    (if zoomed { 0 } else { top }, top + height)
+}
 unsafe fn render(p: *mut State) -> bool {
     if (*p).opacity == 0 {
         return true;
@@ -474,12 +526,7 @@ unsafe fn render(p: *mut State) -> bool {
         (*p).strip,
         POINT {
             x: origin.x + rect.right - width,
-            y: origin.y
-                + if (*p).pinned {
-                    (PINNED_TOP * dpi as f64 / 96.0).round() as i32
-                } else {
-                    0
-                },
+            y: origin.y + controls_top((*p).pinned, (*p).centre, dpi),
         },
         shown,
         (*p).opacity,
@@ -561,11 +608,8 @@ unsafe fn layout(p: *mut State) {
     }
     let progress = f64::from((*p).opacity) / 255.0;
     let displacement = (height as f64 * progress).round() as i32;
-    let top = if (*p).pinned {
-        (PINNED_TOP * scale).round() as i32
-    } else {
-        0
-    };
+    let top = controls_top((*p).pinned, (*p).centre, dpi);
+    let zoomed = IsZoomed(owner).as_bool();
     zephium_engine::set_window_caption_offset(
         owner.0 as isize,
         if (*p).page_left.is_some() && !(*p).pinned {
@@ -575,7 +619,15 @@ unsafe fn layout(p: *mut State) {
         },
         (*p).page_left.is_some() && !(*p).pinned && (*p).opacity > 0 && (*p).opacity < 255,
     );
-    let geometry = (origin.x, origin.y, rect.right, left, displacement, top, dpi);
+    let geometry = (
+        origin.x,
+        origin.y,
+        rect.right,
+        left,
+        displacement,
+        (top, zoomed),
+        dpi,
+    );
     if (*p).geometry != Some(geometry) {
         (*p).geometry = Some(geometry);
         let reveal_height = (8.0 * scale).round() as i32;
@@ -593,7 +645,8 @@ unsafe fn layout(p: *mut State) {
             // In the band the controls own their corner and nothing else; the
             // gutter above stays a resize and drag edge, and the strip beside
             // them keeps every tab.
-            let band = CreateRectRgn(left, top, rect.right.max(1), top + displacement);
+            let (from, to) = pinned_band(top, displacement, zoomed);
+            let band = CreateRectRgn(left, from, rect.right.max(1), to);
             let _ = CombineRgn(Some(region), Some(region), Some(band), RGN_OR);
             let _ = DeleteObject(band.into());
         } else {
@@ -622,14 +675,13 @@ unsafe fn layout(p: *mut State) {
                 hwnd,
                 None,
                 rect.right - controls_width + padding + index as i32 * button_width,
-                top + displacement - height + padding,
+                top + displaced_button_top(height, displacement, padding),
                 button_width,
                 button_height,
                 SWP_NOZORDER | SWP_NOACTIVATE,
             );
         }
     }
-    let zoomed = IsZoomed(owner).as_bool();
     if (*p).named != Some(zoomed) {
         (*p).named = Some(zoomed);
         name_buttons(p, zoomed);
@@ -1033,12 +1085,13 @@ unsafe fn at_controls(p: *mut State) -> bool {
     if GetWindowRect((*p).edge, &mut edge).is_err() {
         return false;
     }
-    let (controls_width, height, _, _) = paint::dimensions(GetDpiForWindow((*p).owner).max(96));
+    let dpi = GetDpiForWindow((*p).owner).max(96);
+    let (controls_width, height, _, _) = paint::dimensions(dpi);
     let spot = RECT {
         left: edge.right - controls_width,
         top: edge.top,
         right: edge.right,
-        bottom: edge.top + height,
+        bottom: edge.top + controls_top((*p).pinned, (*p).centre, dpi) + height,
     };
     let mut cursor = POINT::default();
     GetCursorPos(&mut cursor).is_ok() && PtInRect(&spot, cursor).as_bool()
@@ -2101,6 +2154,50 @@ mod tests {
         assert_eq!(button_hit(&rects, POINT { x: 940, y: 1 }), Some(1));
         assert_eq!(button_hit(&rects, POINT { x: 999, y: 29 }), None);
         assert_eq!(button_hit(&rects, POINT { x: 864, y: 0 }), None);
+    }
+    #[test]
+    fn pinned_controls_are_centred_in_the_row_the_frame_measured() {
+        // Every row centre the two layouts and three densities have.
+        for centre in [19.0, 20.0, 22.0, 23.0, 24.5, 28.5] {
+            assert!(row_centre_in_bounds(centre));
+            for dpi in [96, 120, 144, 192] {
+                let (_, height, _, padding) = paint::dimensions(dpi);
+                let top = controls_top(true, centre, dpi);
+                let row = centre * dpi as f64 / 96.0;
+                let painted = top as f64 + height as f64 / 2.0;
+                assert!((painted - row).abs() <= 0.5, "{centre} at {dpi}");
+                // The buttons that answer stand within what is painted.
+                let button = top + displaced_button_top(height, height, padding);
+                let middle = button as f64 + (height - padding * 2) as f64 / 2.0;
+                assert!((middle - row).abs() <= 0.5, "{centre} at {dpi}");
+                // Windowed, the gutter above stays the resize and drag edge;
+                // maximized, the corner belongs to the controls.
+                assert_eq!(pinned_band(top, height, false), (top, top + height));
+                assert_eq!(pinned_band(top, height, true), (0, top + height));
+                assert!(top > 0);
+            }
+        }
+        assert_eq!(controls_top(false, 28.5, 144), 0);
+        // Until the frame has measured its row, the controls keep the place
+        // they have always had.
+        assert_eq!(controls_top(true, PINNED_CENTRE, 96), 10);
+        assert_eq!(controls_top(true, PINNED_CENTRE, 144), 15);
+    }
+    #[test]
+    fn a_row_centre_no_row_can_have_is_refused() {
+        for centre in [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            -1.0,
+            0.0,
+            15.9,
+            64.1,
+            10_000.0,
+        ] {
+            assert!(!row_centre_in_bounds(centre), "{centre}");
+        }
+        assert!(row_centre_in_bounds(PINNED_CENTRE));
     }
     #[test]
     fn system_menu_strings_become_plain_accessible_names() {

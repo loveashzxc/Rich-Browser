@@ -485,10 +485,12 @@ export const commands = {
 	sidebarSetHidden: (hidden: boolean) => __TAURI_INVOKE<void>("sidebar_set_hidden", { hidden }),
 	/**
 	 *  The window's tab layout: the sidebar column, or the top chrome band whose
-	 *  measured height the frame publishes. `animate` marks a deliberate switch
-	 *  the content travels with, rather than the restored first shape.
+	 *  measured height the frame publishes. `caption_centre` is the middle of the
+	 *  band's row the window's own buttons stand in, if the frame has measured one.
+	 *  `animate` marks a deliberate switch the content travels with, rather than
+	 *  the restored first shape.
 	 */
-	tabLayoutSet: (horizontal: boolean, chromeTopHeight: number | null, animate: boolean) => __TAURI_INVOKE<void>("tab_layout_set", { horizontal, chromeTopHeight, animate }),
+	tabLayoutSet: (horizontal: boolean, chromeTopHeight: number | null, captionCentre: number | null, animate: boolean) => __TAURI_INVOKE<void>("tab_layout_set", { horizontal, chromeTopHeight, captionCentre, animate }),
 	/**
 	 *  A panel hanging from the top band, cut over the page while it is open:
 	 *  the frame measures it and publishes its rect in window coordinates, and

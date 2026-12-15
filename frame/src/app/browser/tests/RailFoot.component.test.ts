@@ -12,7 +12,14 @@ import Shell from "../Shell.svelte";
 import { paint, settle } from "./look-bench";
 
 const native = vi.hoisted(() => ({
-  layout: vi.fn(async (_horizontal: boolean, _height: number | null, _animate: boolean) => {}),
+  layout: vi.fn(
+    async (
+      _horizontal: boolean,
+      _height: number | null,
+      _centre: number | null,
+      _animate: boolean,
+    ) => {},
+  ),
 }));
 vi.mock("../WorkWorkspace.svelte", async () => await import("./StageStub.svelte"));
 vi.mock("$shared/ipc/bindings", async () => {
@@ -84,11 +91,11 @@ test("Work keeps the profile control in the top band and gives its rail no foot 
   expect(railTools()).toBeNull();
   const browse = box(profile());
   // The default column layout: native is told so, with the band's measured
-  // foot and no travel.
+  // foot, the middle of its one row and no travel.
   const band = screen.container.querySelector("[data-top-chrome]")!;
   await expect
     .poll(() => native.layout.mock.calls.at(-1))
-    .toEqual([false, Math.round(band.getBoundingClientRect().bottom) || 56, false]);
+    .toEqual([false, Math.round(band.getBoundingClientRect().bottom) || 56, 23, false]);
   emitNativeEvent("uiCommand", "browser.work");
   await expect.poll(() => screen.container.querySelector(".shell.pb-0")).not.toBeNull();
   // Work's rail carries no tools either, and the profile control has not moved.

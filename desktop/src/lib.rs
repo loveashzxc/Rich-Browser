@@ -6210,8 +6210,10 @@ fn sidebar_set_width(
 }
 
 /// The window's tab layout: the sidebar column, or the top chrome band whose
-/// measured height the frame publishes. `animate` marks a deliberate switch
-/// the content travels with, rather than the restored first shape.
+/// measured height the frame publishes. `caption_centre` is the middle of the
+/// band's row the window's own buttons stand in, if the frame has measured one.
+/// `animate` marks a deliberate switch the content travels with, rather than
+/// the restored first shape.
 #[tauri::command]
 #[specta::specta]
 fn tab_layout_set(
@@ -6219,6 +6221,7 @@ fn tab_layout_set(
     shell: State<'_, Handle>,
     horizontal: bool,
     chrome_top_height: f64,
+    caption_centre: Option<f64>,
     animate: bool,
 ) {
     // The vertical layout has just the navigation row.
@@ -6229,7 +6232,9 @@ fn tab_layout_set(
         return;
     }
     #[cfg(target_os = "windows")]
-    platform::imp::tab_layout_top_bar(&caller, true);
+    platform::imp::tab_layout_top_bar(&caller, true, caption_centre);
+    #[cfg(not(target_os = "windows"))]
+    let _ = caption_centre;
     shell.dispatch(Command::SetTopChrome {
         horizontal,
         height: chrome_top_height,

@@ -160,7 +160,12 @@ test("the stored horizontal choice bands the tabs over the address row", async (
   expect(screen.container.querySelector(".address-row")).not.toBeNull();
   expect(screen.container.querySelectorAll("[data-zephium-address]")).toHaveLength(1);
   // Native was told the band, at its measured height.
-  expect(native.setLayout).toHaveBeenCalledWith(true, expect.any(Number), expect.any(Boolean));
+  expect(native.setLayout).toHaveBeenCalledWith(
+    true,
+    expect.any(Number),
+    expect.any(Number),
+    expect.any(Boolean),
+  );
   expect(native.setHidden).toHaveBeenCalledWith(true);
 });
 
@@ -300,6 +305,7 @@ test("the band is one tab row and one field row, with the stage a gap below", as
   expect(native.setLayout).toHaveBeenLastCalledWith(
     true,
     Math.round(band.getBoundingClientRect().bottom),
+    expect.any(Number),
     false,
   );
 });
@@ -414,6 +420,7 @@ test("the site panel replaces the tool panel, and Escape closes it alone", async
   expect(native.setLayout).toHaveBeenLastCalledWith(
     true,
     Math.round(band.getBoundingClientRect().bottom),
+    expect.any(Number),
     expect.any(Boolean),
   );
 

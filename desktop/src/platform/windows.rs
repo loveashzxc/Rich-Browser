@@ -854,6 +854,7 @@ struct LayoutFlags {
 struct LayoutState {
     top_bars: std::collections::HashSet<String>,
     hidden_sidebars: std::collections::HashSet<String>,
+    row_centres: std::collections::HashMap<String, f64>,
 }
 
 impl LayoutState {
@@ -904,7 +905,12 @@ fn caption_placement(frame: ChromeFrame, flags: LayoutFlags) -> (Option<f64>, bo
 /// next chrome positioning reads it when it places the caption. Under the
 /// band the left edge asks for nothing: the card there is shown by the
 /// shell's own button, never by the pointer reaching the window's side.
-pub fn tab_layout_top_bar(window: &WebviewWindow, top_bar: bool) {
+///
+/// `row_centre` is the middle of the band's row the caption stands in. One
+/// that is missing or out of bounds keeps the last one the frame gave, so a
+/// reload does not move the caption while the band is measured again.
+pub fn tab_layout_top_bar(window: &WebviewWindow, top_bar: bool, row_centre: Option<f64>) {
+    let row_centre = row_centre.filter(|centre| caption::row_centre_in_bounds(*centre));
     let label = window.label().to_owned();
     let flags = {
         let mut state = layout_state();
@@ -913,10 +919,16 @@ pub fn tab_layout_top_bar(window: &WebviewWindow, top_bar: bool) {
         } else {
             state.top_bars.remove(&label);
         }
+        if let Some(centre) = row_centre {
+            state.row_centres.insert(label.clone(), centre);
+        }
         state.flags(&label)
     };
     let owner = window.clone();
     let _ = window.run_on_main_thread(move || {
+        if let Some(centre) = row_centre {
+            caption::set_row_centre(&owner, centre);
+        }
         // Only a hidden sidebar in the column layout reaches for the pointer.
         sidebar_edge::watch(&owner, flags.sidebar_hidden && !flags.top_bar);
     });
@@ -964,8 +976,16 @@ impl Chrome for ChromeAdapter {
     fn position(&self, frame: ChromeFrame) -> bool {
         let window = self.window.clone();
         let (page_left, pinned) = caption_placement(frame, layout_flags(self.window.label()));
+        let row_centre = layout_state().row_centres.get(self.window.label()).copied();
         self.window
-            .run_on_main_thread(move || caption::set_page_left(&window, page_left, pinned))
+            .run_on_main_thread(move || {
+                // The row first: the caption must not show in another place
+                // before it reaches its own.
+                if let Some(centre) = row_centre {
+                    caption::set_row_centre(&window, centre);
+                }
+                caption::set_page_left(&window, page_left, pinned);
+            })
             .is_ok()
     }
 }

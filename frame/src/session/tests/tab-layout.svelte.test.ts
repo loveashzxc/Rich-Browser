@@ -58,25 +58,25 @@ it("carries a switch to native geometry in both directions", async () => {
   const layout = await import("../tab-layout.svelte");
   const sidebar = await import("../sidebar-mode.svelte");
   await layout.init();
-  expect(host.tabLayoutSet).toHaveBeenCalledWith(false, 56, false);
+  expect(host.tabLayoutSet).toHaveBeenCalledWith(false, 56, null, false);
 
   host.values["ui.tab-layout"] = "horizontal";
   layout.adopt();
   expect(sidebar.isHidden()).toBe(true);
   expect(host.sidebarSetHidden).toHaveBeenCalledWith(true);
-  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 56, true);
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 56, null, true);
 
   host.values["ui.tab-layout"] = "vertical";
   layout.adopt();
   expect(sidebar.isHidden()).toBe(false);
-  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(false, 56, true);
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(false, 56, null, true);
 });
 
 it("cuts a panel over the page and lowers it on close, never resizing the band", async () => {
   host.values["ui.tab-layout"] = "horizontal";
   const layout = await import("../tab-layout.svelte");
   await layout.init();
-  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 56, false);
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 56, null, false);
 
   const owner = {};
   const panel = {
@@ -89,7 +89,7 @@ it("cuts a panel over the page and lowers it on close, never resizing the band",
   // The panel stands over the page at its own rect; the band's published
   // height — and with it the page's rect — does not move for it.
   expect(host.panelOverlaySet).toHaveBeenLastCalledWith(true, 2366, 61, 48, 340);
-  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 56, false);
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 56, null, false);
   const raises = host.panelOverlaySet.mock.calls.length;
   layout.showPanel(owner, panel);
   await tick();
@@ -133,22 +133,67 @@ it("measures the band it is attached to, and lets a retired one go", async () =>
   host.values["ui.tab-layout"] = "horizontal";
   const layout = await import("../tab-layout.svelte");
   await layout.init();
-  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 56, false);
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 56, null, false);
 
   const band = {
     isConnected: true,
     getBoundingClientRect: () => ({ bottom: 74 }),
+    querySelector: () => ({ getBoundingClientRect: () => ({ top: 4, height: 36 }) }),
   } as unknown as HTMLElement;
   layout.attach(band);
-  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 74, false);
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 74, 22, false);
 
   // A newer band replaced this one; releasing the stale element must not
   // unbind the live measurements.
   const next = {
     isConnected: true,
     getBoundingClientRect: () => ({ bottom: 78 }),
+    querySelector: () => ({ getBoundingClientRect: () => ({ top: 4, height: 41 }) }),
   } as unknown as HTMLElement;
   layout.attach(next);
   layout.detach(band);
-  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 78, false);
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 78, 24.5, false);
+});
+
+it("restates the caption's row when only its place in the band moved", async () => {
+  const observed: (() => void)[] = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        observed.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const layout = await import("../tab-layout.svelte");
+  await layout.init();
+  let row: { top: number; height: number } | null = { top: 6, height: 34 };
+  const band = {
+    isConnected: true,
+    getBoundingClientRect: () => ({ bottom: 40 }),
+    querySelector: () => row && { getBoundingClientRect: () => row },
+  } as unknown as HTMLElement;
+  layout.attach(band);
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(false, 40, 23, false);
+  const sent = host.tabLayoutSet.mock.calls.length;
+
+  // Nothing moved, so nothing is said again: the caption must not be laid out
+  // for every resize of the window.
+  observed.forEach((callback) => callback());
+  expect(host.tabLayoutSet).toHaveBeenCalledTimes(sent);
+
+  row = { top: 9, height: 39 };
+  observed.forEach((callback) => callback());
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(false, 40, 28.5, false);
+
+  // A row that cannot be measured is not a place to send native.
+  row = null;
+  observed.forEach((callback) => callback());
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(false, 40, null, false);
+  row = { top: 9, height: Number.NaN };
+  observed.forEach((callback) => callback());
+  expect(host.tabLayoutSet).toHaveBeenLastCalledWith(false, 40, null, false);
+  vi.unstubAllGlobals();
 });

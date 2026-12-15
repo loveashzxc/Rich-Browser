@@ -202,6 +202,7 @@
 -->
 <nav
   class="tab-strip"
+  data-caption-row
   aria-label={m.open_tabs()}
   data-close-buttons={preferences.value("tabs.close-button")}
   {...backgroundClick}
