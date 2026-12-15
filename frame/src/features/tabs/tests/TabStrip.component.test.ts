@@ -3,7 +3,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { flushSync } from "svelte";
 import "$styles/global.css";
-import type { SidebarNodeView } from "$shared/ipc/bindings";
+import type { SidebarNodeView, TabView } from "$shared/ipc/bindings";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { revision, spaceFixture, tabFixture } from "$shared/testing/fixtures";
 import { tabs } from "$domain/tabs";
@@ -55,9 +55,15 @@ const baseTabs = [
   tabFixture({ id: "c", title: "Tab c" }),
 ];
 
-async function strip(onSelect: (id: string) => void = () => {}, extra = 0, width = 900) {
+async function strip(
+  onSelect: (id: string) => void = () => {},
+  extra = 0,
+  width = 900,
+  more: TabView[] = [],
+) {
   const open = [
     ...baseTabs,
+    ...more,
     ...Array.from({ length: extra }, (_, index) =>
       tabFixture({ id: `x${index}`, title: `Extra ${index}` }),
     ),
@@ -131,6 +137,21 @@ test("choosing a chip asks for its tab, and the plus opens a new one", async () 
   expect(picked).toEqual(["b"]);
   screen.container.querySelector<HTMLButtonElement>(".strip-new")!.click();
   expect(native.open).toHaveBeenCalledTimes(1);
+});
+
+test("a tab with nothing open is named in the interface language and wears the browser's letter", async () => {
+  const blank = tabFixture({ id: "n", title: "New Tab", url: null });
+  const screen = await strip(() => {}, 0, 900, [blank]);
+  const entry = chip(screen.container, "n");
+  // Native keeps verifying the projected title through the sentinel; only
+  // what is drawn follows the language.
+  expect(entry.querySelector("[data-zephium-tab-label]")?.textContent).toBe("New Tab");
+  expect(entry.querySelector(".tab-label")?.textContent).toBe("New tab");
+  expect(entry.querySelector("[data-favicon] svg path")?.getAttribute("transform")).toContain(
+    "scale(0.1935)",
+  );
+  // A tab with a page keeps its own title and the globe.
+  expect(chip(screen.container, "a").querySelector(".tab-label")?.textContent).toBe("Tab a");
 });
 
 test("the new-tab button stands right after the last tab and stays in view when the row scrolls", async () => {

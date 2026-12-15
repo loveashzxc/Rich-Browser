@@ -5,7 +5,7 @@
   import FavIcon from "$shared/ui/FavIcon";
   import { favicons } from "$domain/favicons";
   import { Add01Icon, Cancel01Icon, GridViewIcon } from "@hugeicons/core-free-icons";
-  import { tabFallbackIcon } from "../lib/tab-icon";
+  import { tabMark, tabTitle } from "../lib/tab-icon";
   import Icon from "$shared/ui/Icon";
   import * as m from "$shared/i18n/messages";
   import { untrack } from "svelte";
@@ -177,9 +177,9 @@
               type="button"
               class="rail-item"
               data-plate
-              title={tab.title || m.untitled_tab()}
+              title={tabTitle(tab) || m.untitled_tab()}
               aria-current={active ? "page" : undefined}
-              aria-label={tab.title || m.untitled_tab()}
+              aria-label={tabTitle(tab) || m.untitled_tab()}
               oncontextmenu={(event) => handleContextMenu(event, tab)}
               onpointerdown={(event) => drag.down(event, tab.id)}
               onpointermove={(event) => drag.move(event)}
@@ -194,7 +194,7 @@
                 loading={tab.loading}
                 lit={active}
                 size={16}
-                fallback={tabFallbackIcon(tab.content)}
+                fallback={tabMark(tab)}
                 notched={!!tab.audio}
               />
               <span data-zephium-tab-label class="sr-only">{tab.title}</span>

@@ -4,7 +4,7 @@
 
 <script lang="ts">
   import { Folder01Icon } from "@hugeicons/core-free-icons";
-  import { tabFallbackIcon } from "../lib/tab-icon";
+  import { tabMark, tabTitle } from "../lib/tab-icon";
   import type { SpaceView, TabView } from "$shared/ipc/bindings";
   import { favicons } from "$domain/favicons";
   import FavIcon from "$shared/ui/FavIcon";
@@ -62,7 +62,7 @@
           tone={favicons.tone(row.tab.icon)}
           size={16}
           lit={row.tab.id === sheet?.active}
-          fallback={tabFallbackIcon(row.tab.content)}
+          fallback={tabMark(row.tab)}
         />
       </li>{/if}
   {:else}
@@ -77,9 +77,9 @@
           tone={favicons.tone(row.tab.icon)}
           size={16}
           lit={row.tab.id === sheet?.active}
-          fallback={tabFallbackIcon(row.tab.content)}
+          fallback={tabMark(row.tab)}
         />
-        <span class="peek-label">{row.tab.title}</span>
+        <span class="peek-label">{tabTitle(row.tab)}</span>
       {:else}
         <Icon icon={Folder01Icon} size={15} /><span class="peek-label">{row.folder}</span>
       {/if}

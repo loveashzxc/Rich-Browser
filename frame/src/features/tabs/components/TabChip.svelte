@@ -7,7 +7,7 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
   import { Cancel01Icon } from "@hugeicons/core-free-icons";
-  import { tabFallbackIcon } from "../lib/tab-icon";
+  import { isNewTab, tabMark, tabTitle } from "../lib/tab-icon";
   import type { TabView } from "$shared/ipc/bindings";
   import FavIcon from "$shared/ui/FavIcon";
   import { favicons } from "$domain/favicons";
@@ -56,8 +56,8 @@
 
   // A tab with no page yet is a different thing from a page whose site simply
   // supplies no icon, and the chip should say which.
-  let fallback = $derived(tabFallbackIcon(tab.content));
-  let name = $derived(tab.title || m.untitled_tab());
+  let fallback = $derived(tabMark(tab));
+  let name = $derived(tabTitle(tab) || m.untitled_tab());
 </script>
 
 <!--
@@ -101,7 +101,8 @@
       {fallback}
       notched={!!tab.audio}
     />
-    {#if pinned}<span data-zephium-tab-label class="sr-only">{tab.title}</span>{:else}<span
+    {#if pinned || isNewTab(tab)}<span data-zephium-tab-label class="sr-only">{tab.title}</span
+      >{#if !pinned}<span class="tab-label" aria-hidden="true">{tabTitle(tab)}</span>{/if}{:else}<span
         data-zephium-tab-label
         class="tab-label">{tab.title}</span
       >{/if}

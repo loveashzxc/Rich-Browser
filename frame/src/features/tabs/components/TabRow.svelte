@@ -7,7 +7,7 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
   import { Cancel01Icon } from "@hugeicons/core-free-icons";
-  import { tabFallbackIcon } from "../lib/tab-icon";
+  import { isNewTab, tabMark, tabTitle } from "../lib/tab-icon";
   import type { TabView } from "$shared/ipc/bindings";
   import FavIcon from "$shared/ui/FavIcon";
   import { favicons } from "$domain/favicons";
@@ -63,7 +63,7 @@
 
   // A tab with no page yet is a different thing from a page whose site simply
   // supplies no icon, and the row should say which.
-  let fallback = $derived(tabFallbackIcon(tab.content));
+  let fallback = $derived(tabMark(tab));
   let indent = $derived(grouped ? 8 : 8 + Math.min(depth, 8) * 13);
 </script>
 
@@ -87,7 +87,7 @@
     style:padding-inline-start={`${indent}px`}
     aria-current={active ? "page" : undefined}
     aria-pressed={multiSelecting ? selected : undefined}
-    aria-label={tab.title || m.untitled_tab()}
+    aria-label={tabTitle(tab) || m.untitled_tab()}
     oncontextmenu={(event) => onContextMenu(event, tab)}
     onpointerdown={(event) => onPointerDown(event, tab)}
     onpointermove={onPointerMove}
@@ -105,7 +105,10 @@
       {fallback}
       notched={!!tab.audio}
     />
-    <span data-zephium-tab-label class="tab-label">{tab.title}</span>
+    {#if isNewTab(tab)}<span data-zephium-tab-label class="sr-only">{tab.title}</span><span
+        class="tab-label"
+        aria-hidden="true">{tabTitle(tab)}</span
+      >{:else}<span data-zephium-tab-label class="tab-label">{tab.title}</span>{/if}
   </button>
   {#if tab.audio}
     <AudioControl
