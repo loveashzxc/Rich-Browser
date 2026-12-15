@@ -6,15 +6,8 @@ import * as sidebar from "$session/sidebar-mode.svelte";
 import * as attention from "$session/attention.svelte";
 import * as tools from "$session/tools.svelte";
 import { commands } from "$shared/ipc/bindings";
-import { IS_WINDOWS } from "$shared/platform";
 import SidebarHost from "./SidebarHost.svelte";
 
-// Browser-mode module exports snapshot getters. Select the platform before
-// importing Sidebar; run Windows coverage with VITE_SIDEBAR_WINDOWS=true.
-vi.mock("$shared/platform", () => {
-  const windows = import.meta.env.VITE_SIDEBAR_WINDOWS === "true";
-  return { IS_WINDOWS: windows, IS_MAC: !windows };
-});
 const native = vi.hoisted(() => ({
   set: vi.fn(async () => ({ accepted: true, operation_id: null })),
   guide: vi.fn(async (_width: number | null) => true),
@@ -56,6 +49,16 @@ async function peek(panel = "") {
   return aside;
 }
 
+// A click leaves the real pointer where it was, over every card a later test
+// brings out, and a card rightly stays under a resting pointer.
+async function restPointerAway() {
+  const spot = document.createElement("div");
+  spot.style.cssText = "position:fixed;right:0;bottom:0;width:8px;height:8px;z-index:9999";
+  document.body.append(spot);
+  await userEvent.hover(spot);
+  spot.remove();
+}
+
 async function leave(aside: HTMLElement) {
   window.dispatchEvent(new CustomEvent("zephium:sidebar-edge", { detail: { near: false } }));
   aside.dispatchEvent(new PointerEvent("pointerleave"));
@@ -66,6 +69,7 @@ test("a live Essential without a panel does not hold the card open", async () =>
   const aside = await peek();
   expect(aside.querySelector('.essential[data-open="true"]')).not.toBeNull();
   await userEvent.click(aside.querySelector<HTMLButtonElement>(".essential button")!);
+  await restPointerAway();
   await leave(aside);
   expect(aside.dataset.peek).toBeUndefined();
 });
@@ -84,31 +88,6 @@ test("the card stays while native has the pointer over it, and goes when it leav
   await vi.advanceTimersByTimeAsync(1000);
   expect(aside.dataset.peek).toBeUndefined();
 });
-
-test.skipIf(IS_WINDOWS).each(["pointer exit", "blur"])(
-  "%s cancels a card raise that has yet to complete",
-  async (interruption) => {
-    await sidebar.init();
-    await render(SidebarHost);
-    const aside = document.querySelector<HTMLElement>(".browser-sidebar")!;
-    let finishRaise!: () => void;
-    const pending = new Promise<void>((resolve) => (finishRaise = resolve));
-    const native = vi.spyOn(commands, "sidebarPeek").mockReturnValueOnce(pending);
-    window.dispatchEvent(new CustomEvent("zephium:sidebar-edge", { detail: { near: true } }));
-    expect(native).toHaveBeenCalledExactlyOnceWith(true, true, false);
-
-    if (interruption === "blur") window.dispatchEvent(new Event("blur"));
-    else window.dispatchEvent(new CustomEvent("zephium:sidebar-edge", { detail: { near: false } }));
-    expect(native).toHaveBeenLastCalledWith(false, false, false);
-
-    finishRaise();
-    await pending;
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    await tick();
-    expect(aside.dataset.peek).toBeUndefined();
-    expect(native).toHaveBeenCalledTimes(2);
-  },
-);
 
 test("a tool floats outside the column: it neither mounts here nor brings the card out", async () => {
   const aside = await peek();
@@ -167,8 +146,11 @@ test("keyboard focus between sidebar controls keeps the card visible", async () 
   expect(aside.dataset.peek).toBeUndefined();
 });
 
-test.skipIf(!IS_WINDOWS)("Windows hidden card resizes once from its guide", async () => {
+test("Windows hidden card resizes once from its guide", async () => {
   const aside = await peek();
+  // The default width follows the window, so the drag is measured from it.
+  const from = Number.parseInt(aside.style.width, 10);
+  const held = `${from}px`;
   const guide = native.guide;
   const handle = aside.querySelector<HTMLElement>('[aria-label="Resize sidebar"]')!;
   expect(handle.getAttribute("aria-disabled")).toBe("false");
@@ -185,8 +167,8 @@ test.skipIf(!IS_WINDOWS)("Windows hidden card resizes once from its guide", asyn
     new PointerEvent("pointermove", { bubbles: true, clientX: 340, pointerId: 1 }),
   );
   // The card holds its width while native draws the guide where it will land.
-  await expect.poll(() => guide.mock.lastCall?.[0]).toBe(340);
-  expect(aside.style.width).toBe("240px");
+  await expect.poll(() => guide.mock.lastCall?.[0]).toBe(from + 100);
+  expect(aside.style.width).toBe(held);
   expect(sidebar.sidebarResizeActive()).toBe(true);
   await leave(aside);
   expect(aside.dataset.peek).toBe("true");
@@ -194,44 +176,13 @@ test.skipIf(!IS_WINDOWS)("Windows hidden card resizes once from its guide", asyn
     new PointerEvent("pointermove", { bubbles: true, clientX: 56, pointerId: 1 }),
   );
   await expect.poll(() => guide.mock.lastCall?.[0]).toBe(180);
-  expect(aside.style.width).toBe("240px");
+  expect(aside.style.width).toBe(held);
   handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 56, pointerId: 1 }));
   await tick();
   expect(guide).toHaveBeenLastCalledWith(null);
   expect(aside.style.width).toBe("180px");
   expect(sidebar.sidebarResizeActive()).toBe(false);
   expect(sidebar.sidebarMode()).toBe("hidden");
-  expect(native.set).toHaveBeenCalledWith("sidebar.width", "180");
-});
-
-test.skipIf(IS_WINDOWS)("macOS hidden card resizes live without a native guide", async () => {
-  native.guide.mockClear().mockResolvedValue(false);
-  const aside = await peek();
-  const handle = aside.querySelector<HTMLElement>('[aria-label="Resize sidebar"]')!;
-  vi.spyOn(handle, "setPointerCapture").mockImplementation(() => {});
-  const startWidth = Number.parseInt(aside.style.width, 10);
-  handle.dispatchEvent(
-    new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 240, pointerId: 1 }),
-  );
-  handle.dispatchEvent(
-    new PointerEvent("pointermove", { bubbles: true, clientX: 340, pointerId: 1 }),
-  );
-  await tick();
-  expect(aside.style.width).toBe(`${startWidth + 100}px`);
-  expect(sidebar.sidebarResizeActive()).toBe(true);
-  await leave(aside);
-  expect(aside.dataset.peek).toBe("true");
-  handle.dispatchEvent(
-    new PointerEvent("pointermove", { bubbles: true, clientX: 56, pointerId: 1 }),
-  );
-  await tick();
-  expect(aside.style.width).toBe("180px");
-  handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 56, pointerId: 1 }));
-  await tick();
-  expect(aside.style.width).toBe("180px");
-  expect(sidebar.sidebarResizeActive()).toBe(false);
-  expect(sidebar.sidebarMode()).toBe("hidden");
-  expect(native.guide).not.toHaveBeenCalled();
   expect(native.set).toHaveBeenCalledWith("sidebar.width", "180");
 });
 
@@ -249,8 +200,7 @@ test("Escape in the column is the floating host's business, not the sidebar's", 
   expect(document.activeElement).toBe(field);
 });
 
-describe(IS_WINDOWS ? "Windows" : "macOS", () => {
-  const windows = IS_WINDOWS;
+describe("the card's peek", () => {
   for (const interruption of ["pin", "visible", "unmount", "reload"] as const) {
     test(`${interruption} ends a peek exactly once`, async () => {
       const native = vi.spyOn(commands, "sidebarPeek");
@@ -260,11 +210,6 @@ describe(IS_WINDOWS ? "Windows" : "macOS", () => {
         window.dispatchEvent(new CustomEvent("zephium:sidebar-edge", { detail: { near: false } }));
         aside.dispatchEvent(new PointerEvent("pointerleave"));
         await vi.advanceTimersByTimeAsync(520);
-        // The card is closing, but macOS has not lowered its native chrome yet.
-        if (!windows) {
-          expect(aside.dataset.peek).toBeUndefined();
-          expect(native.mock.calls.filter(([raised]) => !raised)).toHaveLength(0);
-        }
         if (interruption === "pin") flushSync(() => sidebar.setMode("default"));
         if (interruption === "visible") flushSync(() => sidebar.holdShown(true));
       } else if (interruption === "unmount") {
@@ -291,9 +236,9 @@ describe(IS_WINDOWS ? "Windows" : "macOS", () => {
     await Promise.resolve();
     await cleanup();
     const raisesBeforeFrames = native.mock.calls.filter(([raised]) => raised).length;
-    expect(raisesBeforeFrames).toBe(windows ? 0 : 1);
+    expect(raisesBeforeFrames).toBe(0);
     for (const callback of frames) callback(performance.now());
     expect(native.mock.calls.filter(([raised]) => raised)).toHaveLength(raisesBeforeFrames);
-    expect(native.mock.calls.filter(([raised]) => !raised)).toHaveLength(windows ? 0 : 1);
+    expect(native.mock.calls.filter(([raised]) => !raised)).toHaveLength(0);
   });
 });

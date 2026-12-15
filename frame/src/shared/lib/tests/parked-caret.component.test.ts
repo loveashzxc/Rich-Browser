@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { parkCaret } from "../parked-caret";
 
-vi.mock("$shared/platform", () => ({ IS_MAC: true }));
 
 let field: HTMLFormElement;
 let input: HTMLInputElement;
@@ -55,20 +54,17 @@ test("dead keys and AltGr bring focus back, plain Control doesn't", () => {
   expect(document.activeElement).toBe(input);
 });
 
-test("Cmd+V wakes a parked field before the paste, Ctrl+V doesn't on macOS", () => {
+test("Ctrl+V wakes a parked field before the paste", () => {
   vi.advanceTimersByTime(4100);
-  const ctrl = new KeyboardEvent("keydown", { key: "v", code: "KeyV", ctrlKey: true });
-  window.dispatchEvent(ctrl);
-  expect(document.activeElement).not.toBe(input);
-  const cmd = new KeyboardEvent("keydown", {
+  const paste = new KeyboardEvent("keydown", {
     key: "v",
     code: "KeyV",
-    metaKey: true,
+    ctrlKey: true,
     cancelable: true,
   });
-  window.dispatchEvent(cmd);
+  window.dispatchEvent(paste);
   expect(document.activeElement).toBe(input);
-  expect(cmd.defaultPrevented).toBe(false);
+  expect(paste.defaultPrevented).toBe(false);
 });
 
 test("Escape, Enter and the arrows reach a parked field's own handlers once", () => {
