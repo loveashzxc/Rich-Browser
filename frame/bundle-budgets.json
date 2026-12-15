@@ -7,7 +7,7 @@
   },
   "browser-panel": {
     "browser": {
-      "js": 540658,
+      "js": 541024,
       "css": 177291
     },
     "lazy:app/browser/WorkWorkspace.svelte": {
@@ -91,7 +91,7 @@
       "css": 10224
     },
     "lazy:features/settings/components/appearance/AppearanceEditor.svelte": {
-      "js": 14379,
+      "js": 14378,
       "css": 6120
     },
     "lazy:features/settings/components/appearance/ColorPicker.svelte": {
@@ -111,7 +111,7 @@
       "css": 3537
     },
     "lazy:features/settings/components/sections/AppearancePage.svelte": {
-      "js": 38607,
+      "js": 38606,
       "css": 17457
     },
     "lazy:features/settings/components/sections/ConnectionsPage.svelte": {
@@ -303,7 +303,7 @@
       "css": 1582
     },
     "lazy:features/work/components/local/CommandRecord.svelte": {
-      "js": 3763,
+      "js": 3762,
       "css": 838
     },
     "lazy:features/work/components/objects/Code.svelte": {
@@ -403,11 +403,11 @@
       "css": 123708
     },
     "lazy:features/work/components/WorkEnvironmentWorkspace.svelte": {
-      "js": 547250,
+      "js": 547251,
       "css": 60797
     },
     "lazy:features/work/components/WorkFileInspector.svelte": {
-      "js": 6998,
+      "js": 6997,
       "css": 1135
     },
     "lazy:features/work/components/WorkResultInspector.svelte": {
