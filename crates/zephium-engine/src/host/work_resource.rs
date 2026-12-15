@@ -2152,7 +2152,7 @@ mod tests {
             build
                 .find("reclassify(NativeResourceClass::AgentContext)")
                 .unwrap()
-                < build.find("build_owned_work_view(").unwrap()
+                < build.find("build_windows_work_view(").unwrap()
         );
         assert!(build.contains("retirement_clean: false"));
         assert!(build.contains("return Ok(resource)"));
