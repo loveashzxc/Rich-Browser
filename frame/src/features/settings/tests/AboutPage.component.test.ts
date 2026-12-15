@@ -61,6 +61,23 @@ test("manual distribution exposes no upstream update or account actions", async 
   expect(native.openUrl).not.toHaveBeenCalled();
 });
 
+test("the publisher is loveashzxc, the legal line is gone, and Licenses opens the notices", async () => {
+  const screen = await render(AboutPage);
+  await expect.element(screen.getByText(/loveashzxc/)).toBeVisible();
+  expect(screen.container.textContent).not.toMatch(/Rich(?! Browser)/u);
+  expect(screen.container.textContent).not.toContain("EasyList CC BY-SA 3.0 · uAssets");
+  expect(screen.container.querySelector("small")).toBeNull();
+  expect(screen.container.querySelector("#about-licenses")).toBeNull();
+  await screen.getByRole("button", { name: "Licenses" }).click();
+  const list = screen.container.querySelector("#about-licenses")!;
+  for (const text of ["Zephium", "MPL 2.0", "EasyList", "CC BY-SA 3.0", "uAssets", "GPL-3.0"]) {
+    expect(list.textContent).toContain(text);
+  }
+  await screen.getByRole("button", { name: "Project source code" }).click();
+  expect(native.openUrl).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\//u), true);
+  expect(screen.getByRole("button", { name: "Full license texts" }).elements()).toHaveLength(3);
+});
+
 test("a system behind on security updates is explained where the rail sends people", async () => {
   emitNativeEvent("runtimeStatusChanged", {
     restart_required: false,

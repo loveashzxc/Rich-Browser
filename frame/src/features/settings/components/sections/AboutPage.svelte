@@ -18,6 +18,16 @@
   let report = $state<string | null>(null);
   let reviewing = $state(false);
   let reading = $state<"copy" | "review" | null>(null);
+  let licensing = $state(false);
+
+  /** What the build carries and where each licence is read in full. The
+   *  files and headers in the source stay as they are; these are links. */
+  const licenses = [
+    { name: "Zephium", terms: "MPL 2.0", url: "https://www.mozilla.org/MPL/2.0/" },
+    { name: "EasyList", terms: "CC BY-SA 3.0", url: "https://creativecommons.org/licenses/by-sa/3.0/" },
+    { name: "uAssets", terms: "GPL-3.0", url: "https://www.gnu.org/licenses/gpl-3.0.html" },
+  ];
+  const sourceUrl = "https://github.com/zephium-browser/Zephium";
   let copyOutcome = $state<"failed" | "blocked" | null>(null);
 
   onMount(() => {
@@ -116,14 +126,44 @@
     /><path class="fold" d="M37 55V108H1L15 63Q18 50 32 50Z" /></svg
   >
   <div class="identity">
-    <strong>Rich Browser</strong><span class="platform">{m.folio_publish()} · Rich</span>
+    <strong>Rich Browser</strong><span class="platform">{m.folio_publish()} · loveashzxc</span>
     <p class="meta">
       <span class="version">{about ? m.about_version({ version: about.version }) : ""}</span>
     </p>
     <p class="platform">{platform} · {m.folio_engine()} WebView2</p>
-    <small>{m.folio_license()} · EasyList CC BY-SA 3.0 · uAssets GPL-3.0</small>
+    <Button
+      size="compact"
+      variant="ghost"
+      aria-expanded={licensing}
+      aria-controls="about-licenses"
+      onclick={() => (licensing = !licensing)}>{m.about_licenses()}</Button
+    >
   </div>
 </header>
+{#if licensing}
+  <SettingsGroup title={m.about_licenses()}>
+    <div class="licenses" id="about-licenses">
+      {#each licenses as license (license.name)}
+        <SettingsRow title={license.name} description={license.terms}>
+          <Button
+            size="compact"
+            variant="ghost"
+            onclick={() => void commands.browserOpenUrl(license.url, true)}
+            >{m.about_licenses_full()}</Button
+          >
+        </SettingsRow>
+      {/each}
+      <SettingsRow title={m.about_licenses_source()} description={sourceUrl}>
+        <Button
+          size="compact"
+          variant="ghost"
+          onclick={() => void commands.browserOpenUrl(sourceUrl, true)}
+          >{m.about_licenses_source()}</Button
+        >
+      </SettingsRow>
+    </div>
+  </SettingsGroup>
+{/if}
 <SettingsGroup title={m.about_group_software()}>
   {#if restart}
     <SettingsRow
