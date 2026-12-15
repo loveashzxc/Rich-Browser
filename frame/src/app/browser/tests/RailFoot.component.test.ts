@@ -80,7 +80,8 @@ test("Work keeps the profile control in the top band and gives its rail no foot 
   const profile = () => screen.container.querySelector("[data-top-chrome] .shelf .case");
   const railTools = () => screen.container.querySelector(".dock .shelf");
   await expect.poll(profile).not.toBeNull();
-  await expect.poll(railTools).not.toBeNull();
+  // One profile stack in the window: the rail has none of its own.
+  expect(railTools()).toBeNull();
   const browse = box(profile());
   // The default column layout: native is told so, with the band's measured
   // foot and no travel.
@@ -90,10 +91,9 @@ test("Work keeps the profile control in the top band and gives its rail no foot 
     .toEqual([false, Math.round(band.getBoundingClientRect().bottom) || 56, false]);
   emitNativeEvent("uiCommand", "browser.work");
   await expect.poll(() => screen.container.querySelector(".shell.pb-0")).not.toBeNull();
-  // The rail's account foot left with the accounts; Work's rail carries no
-  // tools, and the profile control has not moved.
-  await expect.poll(railTools).toBeNull();
+  // Work's rail carries no tools either, and the profile control has not moved.
   await settle();
+  expect(railTools()).toBeNull();
   await shoot("foot-work");
   expect(screen.container.querySelector(".work-case")).toBeNull();
   expect(box(profile())).toEqual(browse);

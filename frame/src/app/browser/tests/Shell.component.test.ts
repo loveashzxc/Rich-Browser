@@ -139,13 +139,16 @@ test("Work keeps the column as the rail of tabs, and a tab chosen there opens ov
   });
   const screen = await render(Shell);
   const column = screen.container.querySelector("aside")!;
-  expect(column.querySelector(".shelf")).not.toBeNull();
+  const band = screen.container.querySelector("[data-top-chrome]")!;
+  // One profile stack in the window, in the top band: none at the column's foot.
+  expect(screen.container.querySelectorAll(".shelf")).toHaveLength(1);
+  expect(band.querySelector(".shelf")).not.toBeNull();
 
   emitNativeEvent("uiCommand", "browser.work");
   await expect.poll(() => column.style.width).toBe("49px");
   await expect.poll(() => screen.container.querySelector("[data-work-stage-stub]")).not.toBeNull();
-  // The account closes the rail, where Browse keeps its tools.
-  await expect.element(screen.getByRole("button", { name: "Account" })).toBeVisible();
+  // The profile stays in the band over the rail.
+  expect(band.querySelectorAll(".shelf")).toHaveLength(1);
   await page.viewport(900, 640);
   const work = screen.getByRole("button", { name: "Work", exact: true });
   await expect.element(work).toHaveAttribute("aria-pressed", "true");
@@ -155,9 +158,9 @@ test("Work keeps the column as the rail of tabs, and a tab chosen there opens ov
   await work.click();
   await expect.poll(() => surface.currentPage()).toBe("work");
   await expect.poll(() => column.style.width).toBe("49px");
-  // The same column, not a new one: the rail, its tabs, no tool case.
+  // The same column, not a new one: the rail, its tabs.
   expect(screen.container.querySelector("aside")).toBe(column);
-  await expect.poll(() => column.querySelector(".shelf")).toBeNull();
+  expect(column.querySelector(".shelf")).toBeNull();
   const rowSelector = `[data-zephium-tab-id="${tab.id}"] button`;
   await expect.poll(() => screen.container.querySelector(rowSelector)).not.toBeNull();
   const row = screen.container.querySelector<HTMLElement>(rowSelector)!;
@@ -167,9 +170,8 @@ test("Work keeps the column as the rail of tabs, and a tab chosen there opens ov
   expect(surface.currentPage()).toBe("work");
 
   emitNativeEvent("uiCommand", "browser.return");
-  await expect.poll(() => column.querySelector(".shelf")).not.toBeNull();
+  expect(screen.container.querySelectorAll(".shelf")).toHaveLength(1);
   expect(screen.container.querySelector("aside")).toBe(column);
-  await expect.poll(() => screen.container.querySelector(".account-trigger")).toBeNull();
 });
 
 test("leaving Work or Settings gives back the column the window had", async () => {
@@ -221,11 +223,11 @@ test("leaving Work or Settings gives back the column the window had", async () =
   expect(screen.container.querySelector(".settings-sidebar-navigation")).toBeNull();
 });
 
-test("the new tab settings button opens General after another section was selected", async () => {
+test("the new tab settings button opens New Tab after another section was selected", async () => {
   await surface.init();
   await tabs.init();
   const { handleNativeSection } = await import("$features/settings");
-  handleNativeSection("settings.section.newtab");
+  handleNativeSection("settings.section.about");
   const tab = tabFixture({ id: "new-tab", url: null });
   emitNativeEvent("itemsChanged", {
     projection_revision: revision(50),
@@ -240,5 +242,7 @@ test("the new tab settings button opens General after another section was select
   const screen = await render(Shell);
   await screen.getByRole("button", { name: "Customize New Tab" }).click();
   await expect.poll(() => surface.currentPage()).toBe("settings");
-  await expect.element(screen.getByRole("heading", { name: "General", exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByRole("heading", { name: "New Tab", level: 1, exact: true }))
+    .toBeVisible();
 });

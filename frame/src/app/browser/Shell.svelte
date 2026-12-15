@@ -901,7 +901,7 @@
           />{:else if compact}{@render player(true)}<PrivateReturn compact /><UpdateNotice
             view="glyph"
             onabout={openAbout}
-          /><Dock compact roomy={besideRail} tools={!inWork}>
+          /><Dock compact tools={false}>
             {#snippet sites()}<EssentialsRail
                 entries={railEssentials}
                 onSelect={selectTab}
@@ -909,7 +909,7 @@
           </Dock>{:else if incognito}
           <!-- A private window keeps nothing, so it has no tools or kept sites;
              its foot names the scope and closes it. -->
-          <PrivateBar />{:else}<Dock>
+          <PrivateBar />{:else}<Dock tools={false}>
             {#snippet above()}
               <div
                 class="dock-sites"

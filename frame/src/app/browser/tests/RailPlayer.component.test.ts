@@ -18,6 +18,8 @@ vi.mock("../WorkWorkspace.svelte", async () => await import("./StageStub.svelte"
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
+    panelOverlaySet: async () => {},
+    tabLayoutSet: async () => {},
     pagePermissionCardHost: async () => {},
     tabsBootstrap: async () => {},
     sidebarSetHidden: async () => {},
@@ -83,17 +85,15 @@ const centre = (element: Element) => {
 const near = (actual: number, expected: number) =>
   expect(Math.abs(actual - expected)).toBeLessThan(0.5);
 
-test("the rail's player stands on the column's axis, as big as the profile button, with its icon and ring centred", async () => {
+test("the rail's player stands on the column's axis, a full rail button, with its icon and ring centred", async () => {
   await page.viewport(900, 640);
   await paint();
   const { query } = await rail();
   const disc = query<HTMLElement>(".media-disc");
-  const profile = query<HTMLElement>(".shelf .case");
   const column = query<HTMLElement>(".sidebar-browser-column");
 
   near(centre(disc).x, centre(column).x);
-  near(centre(disc).x, centre(profile).x);
-  expect([box(disc).width, box(disc).height]).toEqual([box(profile).width, box(profile).height]);
+  expect([box(disc).width, box(disc).height]).toEqual([36, 36]);
   expect(box(disc).left).toBeGreaterThan(box(column).left);
   expect(box(disc).right).toBeLessThan(box(column).right);
 
@@ -137,17 +137,15 @@ test("a player with nothing played has no ring fill, not a dot, and a live one h
   await expect.poll(() => screen.container.querySelectorAll(".media-ring circle").length).toBe(1);
 });
 
-test("with kept sites it stands a gap above them, and the profile a gap below the rule", async () => {
+test("with kept sites it stands a gap above them", async () => {
   await page.viewport(900, 640);
   await paint();
   const { query } = await rail();
   const disc = query(".media-disc");
   expect(box(query(".rail-sites")).top - box(disc).bottom).toBe(8);
-  const rule = query(".dock-rule");
-  expect(box(query(".shelf .case")).top - box(rule).bottom).toBe(8);
 });
 
-test("with none kept it stands one gap above the rule, as the profile does below it", async () => {
+test("with none kept it closes the column, above the foot's margin", async () => {
   await page.viewport(900, 640);
   await surface.init();
   await tabs.init();
@@ -164,12 +162,10 @@ test("with none kept it stands one gap above the rule, as the profile does below
   });
   const { query } = await rail();
   const disc = query(".media-disc");
-  const rule = query(".dock-rule");
-  const profile = query(".shelf .case");
+  const column = query(".sidebar-browser-column");
   expect(query<HTMLElement>(".rail-sites").hidden).toBe(true);
-  expect(box(rule).top - box(disc).bottom).toBe(8);
-  expect(box(profile).top - box(rule).bottom).toBe(8);
-  near(centre(rule).x, centre(disc).x);
+  // The empty footer keeps only its margin and the column's inset.
+  expect(box(column).bottom - box(disc).bottom).toBe(16);
 });
 
 test("it plays or pauses, with a ring on the keyboard", async () => {
