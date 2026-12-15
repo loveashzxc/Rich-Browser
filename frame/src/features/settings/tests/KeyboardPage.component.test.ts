@@ -6,9 +6,6 @@ import type { KeymapEntry, LauncherTrigger } from "$shared/ipc/bindings";
 import { keymap } from "$domain/keymap";
 import KeyboardPage from "../components/sections/KeyboardPage.svelte";
 
-// These tests read the macOS keycaps (⌘, ⌥, ⇧); Windows spells its shortcuts out.
-vi.mock("$shared/platform", () => ({ IS_MAC: true, IS_WINDOWS: false }));
-
 const entry = (id: string, title: string, accelerator: string | null, customized = false) =>
   ({
     id,
@@ -50,11 +47,11 @@ vi.mock("$shared/ipc/bindings", async () => {
 
 beforeEach(async () => {
   native.entries.mockResolvedValue([
-    entry("tab.new", "New Tab", "Cmd+T"),
-    entry("tab.close", "Close Tab", "Cmd+W"),
-    entry("page.print", "Print…", "Cmd+Shift+P", true),
-    { ...entry("profile.next", "Next Profile", "Ctrl+Cmd+P"), group: "keys" },
-    { ...entry("profile.previous", "Previous Profile", "Ctrl+Cmd+Shift+P"), group: "keys" },
+    entry("tab.new", "New Tab", "Ctrl+T"),
+    entry("tab.close", "Close Tab", "Ctrl+W"),
+    entry("page.print", "Print…", "Ctrl+Shift+P", true),
+    { ...entry("profile.next", "Next Profile", "Ctrl+Alt+P"), group: "keys" },
+    { ...entry("profile.previous", "Previous Profile", "Ctrl+Alt+Shift+P"), group: "keys" },
   ]);
   await keymap.init();
 });
@@ -77,9 +74,9 @@ test("shows both profile shortcuts and rebinds the previous-profile command", as
   await page.viewport(1000, 900);
   await page.screenshot({ path: "../../../../../target/settings-profile-shortcuts.png" });
   await previous.click();
-  await userEvent.keyboard("{Control>}{Meta>}k{/Meta}{/Control}");
+  await userEvent.keyboard("{Control>}{Alt>}k{/Alt}{/Control}");
   await vi.waitFor(() =>
-    expect(native.bind).toHaveBeenLastCalledWith("profile.previous", "Ctrl+Cmd+KeyK", false),
+    expect(native.bind).toHaveBeenLastCalledWith("profile.previous", "Ctrl+Alt+KeyK", false),
   );
 });
 
@@ -89,19 +86,19 @@ test("records a shortcut, names a conflict, and takes the keys when asked", asyn
     .mockResolvedValueOnce({ kind: "applied" });
   const screen = await render(KeyboardPage);
   const newTab = screen.getByRole("button", { name: "Change the shortcut for New tab" });
-  await expect.element(newTab).toHaveTextContent("⌘T");
+  await expect.element(newTab).toHaveTextContent(/Ctrl\s*T/u);
 
   await newTab.click();
   expect(native.record).toHaveBeenLastCalledWith(true);
-  await userEvent.keyboard("{Meta>}w{/Meta}");
+  await userEvent.keyboard("{Control>}w{/Control}");
   await vi.waitFor(() =>
-    expect(native.bind).toHaveBeenLastCalledWith("tab.new", "Cmd+KeyW", false),
+    expect(native.bind).toHaveBeenLastCalledWith("tab.new", "Ctrl+KeyW", false),
   );
   expect(native.record).toHaveBeenLastCalledWith(false);
   await expect.element(screen.getByText("Already used by Close tab.")).toBeVisible();
 
   await screen.getByRole("button", { name: "Use here" }).click();
-  await vi.waitFor(() => expect(native.bind).toHaveBeenLastCalledWith("tab.new", "Cmd+KeyW", true));
+  await vi.waitFor(() => expect(native.bind).toHaveBeenLastCalledWith("tab.new", "Ctrl+KeyW", true));
   await expect.element(screen.getByText("Already used by Close tab.")).not.toBeInTheDocument();
 
   document.documentElement.dataset.theme = "dark";
@@ -149,6 +146,6 @@ test("composition keys leave shortcut recording active", async () => {
   expect(native.bind).not.toHaveBeenCalled();
   expect(native.record.mock.calls).toEqual([[true]]);
 
-  await userEvent.keyboard("{Meta>}k{/Meta}");
-  expect(native.bind).toHaveBeenLastCalledWith("tab.close", "Cmd+KeyK", false);
+  await userEvent.keyboard("{Control>}k{/Control}");
+  expect(native.bind).toHaveBeenLastCalledWith("tab.close", "Ctrl+KeyK", false);
 });

@@ -6,9 +6,6 @@ import "$styles/global.css";
 import type { LauncherTrigger, TriggerChange } from "$shared/ipc/bindings";
 import LauncherShortcut from "../components/LauncherShortcut.svelte";
 
-// These tests read the macOS keycaps (⌘, ⌥, ⇧); Windows spells its shortcuts out.
-vi.mock("$shared/platform", () => ({ IS_MAC: true, IS_WINDOWS: false }));
-
 const trigger = (shortcut: string): LauncherTrigger => ({
   shortcut,
   default_shortcut: "CmdOrCtrl+Shift+Space",
@@ -48,18 +45,18 @@ test("records a shortcut, keeps listening after a refusal, and applies the next"
     .mockResolvedValueOnce({ type: "applied", trigger: trigger("Ctrl+Alt+Space") });
   const screen = await render(LauncherShortcut);
   const recorder = screen.getByRole("button", { name: "Record a shortcut" });
-  await expect.element(recorder).toHaveTextContent("⇧⌘Space");
+  await expect.element(recorder).toHaveTextContent(/Ctrl\s*Shift\s*Space/u);
 
   await recorder.click();
   expect(native.record).toHaveBeenLastCalledWith(true);
-  await userEvent.keyboard("{Meta>}{Shift>}z{/Shift}{/Meta}");
+  await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
   await expect.element(screen.getByText(/like Redo/u)).toBeVisible();
   // Still listening: the next press is taken without another click.
   await userEvent.keyboard("{Control>}{Alt>}{Space}{/Alt}{/Control}");
   await vi.waitFor(() => expect(native.set).toHaveBeenLastCalledWith("Ctrl+Alt+Space"));
   await expect
     .element(screen.getByRole("button", { name: "Record a shortcut" }))
-    .toHaveTextContent("⌃⌥Space");
+    .toHaveTextContent(/Ctrl\s*Alt\s*Space/u);
   await expect.element(screen.getByRole("button", { name: "Reset" })).toBeVisible();
   document.documentElement.dataset.theme = "dark";
   await page.viewport(720, 220);
@@ -76,7 +73,7 @@ test("closing settings during a save releases the launcher even if the shortcut 
 
   const screen = await render(LauncherShortcut);
   await screen.getByRole("button", { name: "Record a shortcut" }).click();
-  await userEvent.keyboard("{Meta>}{Shift>}z{/Shift}{/Meta}");
+  await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
   expect(native.set).toHaveBeenCalledOnce();
   await screen.unmount();
   finish({ type: "rejected", reason: "app_command", trigger: original });

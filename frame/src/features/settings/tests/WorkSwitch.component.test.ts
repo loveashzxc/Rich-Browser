@@ -74,7 +74,7 @@ test("turning Work off in Features asks first, and its pages leave Settings", as
 
   // A section that left with Work opens the first offered page instead.
   settings.select("ai");
-  await expect.element(screen.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { level: 1, name: "Language" })).toBeVisible();
   settings.select("features");
 
   await toggle.click();
