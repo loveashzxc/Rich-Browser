@@ -3382,5 +3382,18 @@
   "privacy_windows_diagnostics_failed": "Could not open Windows Settings. Open Windows Settings and search for Diagnostics & feedback.",
   "privacy_microsoft_statement": "Microsoft privacy statement",
   "privacy_microsoft_statement_help": "Read how Microsoft handles SmartScreen and WebView2 data.",
-  "privacy_microsoft_statement_open": "Read privacy statement"
+  "privacy_microsoft_statement_open": "Read privacy statement",
+  "page_menu_label": "Меню сторінки",
+  "page_menu_open_link": "Відкрити посилання в новій вкладці",
+  "page_menu_save_link": "Зберегти посилання як…",
+  "page_menu_copy_link": "Копіювати адресу посилання",
+  "page_menu_open_image": "Відкрити зображення в новій вкладці",
+  "page_menu_save_image": "Зберегти зображення як…",
+  "page_menu_copy_image": "Копіювати зображення",
+  "page_menu_copy_image_address": "Копіювати адресу зображення",
+  "page_menu_save_media": "Зберегти медіафайл як…",
+  "page_menu_loop": "Повторювати",
+  "page_menu_show_controls": "Показувати елементи керування",
+  "page_menu_paste_plain": "Вставити без форматування",
+  "page_menu_inspect": "Перевірити елемент"
 }

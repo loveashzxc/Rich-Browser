@@ -1,5 +1,6 @@
 <script lang="ts">
-  import Menu, { type MenuEntry } from "../Menu.svelte";
+  import Menu from "../Menu.svelte";
+  import type { MenuEntry } from "../entries";
   import Select from "$shared/ui/Select";
   import Disclosure from "$shared/ui/Disclosure";
   let {

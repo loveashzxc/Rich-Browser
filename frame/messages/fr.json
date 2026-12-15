@@ -3382,5 +3382,18 @@
   "privacy_windows_diagnostics_failed": "Could not open Windows Settings. Open Windows Settings and search for Diagnostics & feedback.",
   "privacy_microsoft_statement": "Microsoft privacy statement",
   "privacy_microsoft_statement_help": "Read how Microsoft handles SmartScreen and WebView2 data.",
-  "privacy_microsoft_statement_open": "Read privacy statement"
+  "privacy_microsoft_statement_open": "Read privacy statement",
+  "page_menu_label": "Menu de la page",
+  "page_menu_open_link": "Ouvrir le lien dans un nouvel onglet",
+  "page_menu_save_link": "Enregistrer le lien sous…",
+  "page_menu_copy_link": "Copier l’adresse du lien",
+  "page_menu_open_image": "Ouvrir l’image dans un nouvel onglet",
+  "page_menu_save_image": "Enregistrer l’image sous…",
+  "page_menu_copy_image": "Copier l’image",
+  "page_menu_copy_image_address": "Copier l’adresse de l’image",
+  "page_menu_save_media": "Enregistrer le média sous…",
+  "page_menu_loop": "Lire en boucle",
+  "page_menu_show_controls": "Afficher les commandes",
+  "page_menu_paste_plain": "Coller sans mise en forme",
+  "page_menu_inspect": "Inspecter l’élément"
 }

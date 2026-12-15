@@ -24,6 +24,7 @@ import type {
   LayoutChanged,
   MediaPlayerChanged,
   OperationProcessed,
+  PageMenuView,
   PagePermissionPromptChanged,
   RuntimeStatusChanged,
   SearchChanged,
@@ -75,6 +76,7 @@ export const nativeEventNames = {
   extensionActionFailed: "zephium:extension-action-failed",
   extensionActionShortcut: "zephium:extension-action-shortcut",
   pagePermissionPromptChanged: "zephium:page-permission-prompt",
+  pageMenu: "zephium:page-menu",
   webExtensionAccessRequested: "zephium:web-extension-access",
   webExtensionStoreClicked: "zephium:web-extension-store-click",
   webExtensionDropped: "zephium:web-extension-dropped",
@@ -131,6 +133,7 @@ export const events = {
   pagePermissionPromptChanged: scopedEvent<PagePermissionPromptChanged>(
     nativeEventNames.pagePermissionPromptChanged,
   ),
+  pageMenu: scopedEvent<PageMenuView | null>(nativeEventNames.pageMenu),
   webExtensionAccessRequested: scopedEvent<WebExtensionAccessRequested>(
     nativeEventNames.webExtensionAccessRequested,
   ),

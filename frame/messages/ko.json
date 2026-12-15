@@ -3382,5 +3382,18 @@
   "privacy_windows_diagnostics_failed": "Could not open Windows Settings. Open Windows Settings and search for Diagnostics & feedback.",
   "privacy_microsoft_statement": "Microsoft privacy statement",
   "privacy_microsoft_statement_help": "Read how Microsoft handles SmartScreen and WebView2 data.",
-  "privacy_microsoft_statement_open": "Read privacy statement"
+  "privacy_microsoft_statement_open": "Read privacy statement",
+  "page_menu_label": "페이지 메뉴",
+  "page_menu_open_link": "새 탭에서 링크 열기",
+  "page_menu_save_link": "다른 이름으로 링크 저장…",
+  "page_menu_copy_link": "링크 주소 복사",
+  "page_menu_open_image": "새 탭에서 이미지 열기",
+  "page_menu_save_image": "다른 이름으로 이미지 저장…",
+  "page_menu_copy_image": "이미지 복사",
+  "page_menu_copy_image_address": "이미지 주소 복사",
+  "page_menu_save_media": "다른 이름으로 미디어 저장…",
+  "page_menu_loop": "반복 재생",
+  "page_menu_show_controls": "컨트롤 표시",
+  "page_menu_paste_plain": "서식 없이 붙여넣기",
+  "page_menu_inspect": "요소 검사"
 }

@@ -1,0 +1,83 @@
+import { expect, test } from "vitest";
+import type { PageMenuCommandView, PageMenuItemView } from "$shared/ipc/bindings";
+import { menuEntries } from "../lib/entries";
+
+const item = (
+  command: PageMenuCommandView,
+  rest: Partial<PageMenuItemView> = {},
+): PageMenuItemView => ({
+  command,
+  parent: null,
+  label: null,
+  checked: null,
+  selectable: true,
+  ...rest,
+});
+const shape = (
+  items: PageMenuItemView[],
+  keys: (...ids: string[]) => string | undefined = () => undefined,
+) =>
+  menuEntries(items, keys).map((entry) => {
+    if (entry.kind === "separator") return "-";
+    if (entry.kind === "item")
+      return `${entry.id} ${entry.label}${entry.hint ? ` ${entry.hint}` : ""}`;
+    return entry.kind === "submenu" ? entry : entry.label;
+  });
+
+test("rows keep native's order and numbers, with a line between kinds", () => {
+  expect(
+    shape([item("open_link_in_new_tab"), item("save_image"), item("copy"), item("inspect")]),
+  ).toEqual([
+    "0 Open Link in New Tab",
+    "-",
+    "1 Save Image As…",
+    "-",
+    "2 Copy Ctrl+C",
+    "-",
+    "3 Inspect Element",
+  ]);
+});
+
+test("a browser command shows the keys it has now, or none", () => {
+  const keys = (...ids: string[]) => (ids.includes("nav.reload") ? "Ctrl+R" : undefined);
+  expect(shape([item("back"), item("reload")], keys)).toEqual(["0 Back", "1 Reload Ctrl+R"]);
+});
+
+test("a switch says whether it is on", () => {
+  expect(menuEntries([item("loop", { checked: true })], () => undefined)).toMatchObject([
+    { kind: "item", id: "0", label: "Loop", checked: true },
+  ]);
+});
+
+test("what extensions add stands under one row, nested as they nest it", () => {
+  const entries = menuEntries(
+    [
+      item("reload"),
+      item("extension", { label: "Notes", selectable: false }),
+      item("extension", { label: "Clip page", parent: 1 }),
+      item("extension", { label: "Follow", parent: 1, checked: false }),
+      item("extension", { label: "Translate" }),
+      item("inspect"),
+    ],
+    () => undefined,
+  );
+  expect(entries.filter((entry) => entry.kind !== "separator")).toMatchObject([
+    { id: "0" },
+    {
+      kind: "submenu",
+      label: "Extensions",
+      entries: [
+        {
+          kind: "submenu",
+          label: "Notes",
+          entries: [
+            { kind: "item", id: "2", label: "Clip page" },
+            { kind: "item", id: "3", label: "Follow", checked: false },
+          ],
+        },
+        { kind: "item", id: "4", label: "Translate" },
+      ],
+    },
+    { id: "5" },
+  ]);
+});

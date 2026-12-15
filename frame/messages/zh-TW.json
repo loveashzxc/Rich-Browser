@@ -3382,5 +3382,18 @@
   "privacy_windows_diagnostics_failed": "Could not open Windows Settings. Open Windows Settings and search for Diagnostics & feedback.",
   "privacy_microsoft_statement": "Microsoft privacy statement",
   "privacy_microsoft_statement_help": "Read how Microsoft handles SmartScreen and WebView2 data.",
-  "privacy_microsoft_statement_open": "Read privacy statement"
+  "privacy_microsoft_statement_open": "Read privacy statement",
+  "page_menu_label": "頁面選單",
+  "page_menu_open_link": "在新分頁中打開連結",
+  "page_menu_save_link": "連結另存為…",
+  "page_menu_copy_link": "拷貝連結網址",
+  "page_menu_open_image": "在新分頁中打開圖片",
+  "page_menu_save_image": "圖片另存為…",
+  "page_menu_copy_image": "拷貝圖片",
+  "page_menu_copy_image_address": "拷貝圖片網址",
+  "page_menu_save_media": "媒體另存為…",
+  "page_menu_loop": "循環播放",
+  "page_menu_show_controls": "顯示控制項",
+  "page_menu_paste_plain": "貼上為純文字",
+  "page_menu_inspect": "檢查元素"
 }

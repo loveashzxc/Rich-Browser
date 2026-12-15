@@ -3382,5 +3382,18 @@
   "privacy_windows_diagnostics_failed": "Could not open Windows Settings. Open Windows Settings and search for Diagnostics & feedback.",
   "privacy_microsoft_statement": "Microsoft privacy statement",
   "privacy_microsoft_statement_help": "Read how Microsoft handles SmartScreen and WebView2 data.",
-  "privacy_microsoft_statement_open": "Read privacy statement"
+  "privacy_microsoft_statement_open": "Read privacy statement",
+  "page_menu_label": "ページメニュー",
+  "page_menu_open_link": "リンクを新しいタブで開く",
+  "page_menu_save_link": "リンクを別名で保存…",
+  "page_menu_copy_link": "リンクのアドレスをコピー",
+  "page_menu_open_image": "画像を新しいタブで開く",
+  "page_menu_save_image": "画像を別名で保存…",
+  "page_menu_copy_image": "画像をコピー",
+  "page_menu_copy_image_address": "画像のアドレスをコピー",
+  "page_menu_save_media": "メディアを別名で保存…",
+  "page_menu_loop": "ループ再生",
+  "page_menu_show_controls": "コントロールを表示",
+  "page_menu_paste_plain": "書式なしでペースト",
+  "page_menu_inspect": "要素を検証"
 }

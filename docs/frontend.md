@@ -68,7 +68,11 @@ not settle asynchronous commands: handle their failures and retries explicitly.
 
 The chrome WebView cannot paint across its native rectangle. Page-overlapping
 menus and context menus are native; DOM popovers stay inside their owning chrome
-surface. Preserve CSP, caller scope and the native chrome/page separation.
+surface. The exception is a panel that `session/tab-layout` publishes: native
+raises chrome over the page for that one rectangle. The page's own right-click
+menu is drawn there by `features/page-menu`, from a list native filters and
+answers by request and row number only; until it reports ready, and over a
+fullscreen page, WebView2 shows its own. Preserve CSP, caller scope and the native chrome/page separation.
 Production `script-src` remains exactly `'self'`; do not add inline scripts,
 `unsafe-eval`, `data:` or `blob:` script sources.
 

@@ -3517,5 +3517,18 @@
   "blocker_hiding_hidden": "{label} hidden",
   "blocker_hiding_pick": "Click anything on the page",
   "blocker_hiding_undo": "Undo",
-  "blocker_hiding_done": "Done"
+  "blocker_hiding_done": "Done",
+  "page_menu_label": "Page menu",
+  "page_menu_open_link": "Open Link in New Tab",
+  "page_menu_save_link": "Save Link As…",
+  "page_menu_copy_link": "Copy Link Address",
+  "page_menu_open_image": "Open Image in New Tab",
+  "page_menu_save_image": "Save Image As…",
+  "page_menu_copy_image": "Copy Image",
+  "page_menu_copy_image_address": "Copy Image Address",
+  "page_menu_save_media": "Save Media As…",
+  "page_menu_loop": "Loop",
+  "page_menu_show_controls": "Show Controls",
+  "page_menu_paste_plain": "Paste Without Formatting",
+  "page_menu_inspect": "Inspect Element"
 }

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import Host from "./MenuMaterialHost.svelte";
-import type { MenuEntry } from "../Menu.svelte";
+import type { MenuEntry } from "../entries";
 
 const entries: MenuEntry[] = Array.from({ length: 60 }, (_, index) => ({
   kind: "item",

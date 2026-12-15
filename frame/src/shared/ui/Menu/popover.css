@@ -220,3 +220,34 @@
   display: block;
   border-radius: 3px;
 }
+
+/* A menu opened at a point rather than on a control. It is placed and cut to
+   its rectangle at once, so it has no motion that would show the cut. */
+.ui-menu-point {
+  position: fixed;
+  z-index: 50;
+
+  /* Its own width wherever it stands, not what is left of the window there. */
+  width: max-content;
+  max-width: min(360px, calc(100vw - 16px));
+}
+
+.ui-menu-point > .ui-menu,
+.ui-menu-point > .ui-menu[data-state="closed"] {
+  animation: none;
+}
+
+/* What an extension calls its row can be long. */
+.ui-menu-point .ui-menu-item {
+  overflow-wrap: anywhere;
+}
+
+/* A submenu inside its parent's panel: a quiet plate as round as a row. */
+.ui-menu-fold {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin-block: 2px;
+  border-radius: calc(var(--radius-menu) - var(--menu-pad));
+  background: var(--color-fill);
+}
