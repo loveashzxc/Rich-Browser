@@ -724,6 +724,17 @@ impl EngineHost {
         #[cfg(target_os = "windows")]
         let load_http_auth = Rc::downgrade(&http_auth);
         #[cfg(target_os = "windows")]
+        let page_menu = super::page_menu::PageMenuBroker::new(
+            id.clone(),
+            event_permit.clone(),
+            self.sink.clone(),
+            navigation.clone(),
+            presentation_permit.clone(),
+            self.page_menu_host.clone(),
+        );
+        #[cfg(target_os = "windows")]
+        let load_page_menu = Rc::downgrade(&page_menu);
+        #[cfg(target_os = "windows")]
         let certificates = Rc::new(super::certificates::CertificateWatch::default());
         #[cfg(target_os = "windows")]
         let load_certificates = Rc::downgrade(&certificates);
@@ -1343,22 +1354,12 @@ impl EngineHost {
                     }
                     *observed = Some(environment.clone());
                 });
-            let resource_save = Rc::new(super::page_open::ResourceSave::default());
+            let resource_save = page_menu.save();
             {
-                let menu_permit = event_permit.clone();
-                let menu_navigation = navigation.clone();
-                let menu_presentation = presentation_permit.clone();
-                let menu_save = resource_save.clone();
+                let menu = Rc::downgrade(&page_menu);
                 builder = builder.with_native_context_menu_handler(move |controller, args| {
-                    let admitted = super::page_open::filter_windows_context_menu(
-                        &menu_permit,
-                        &menu_navigation,
-                        &menu_presentation,
-                        controller,
-                        args,
-                    );
-                    menu_save.menu(&menu_navigation, args, admitted);
-                    admitted
+                    menu.upgrade()
+                        .is_some_and(|menu| menu.requested(controller, args))
                 });
             }
             if let Some(downloads) = &self.downloads {
@@ -1536,6 +1537,10 @@ impl EngineHost {
                         broker.navigation_started(&event.url);
                     }
                     #[cfg(target_os = "windows")]
+                    if let Some(broker) = load_page_menu.upgrade() {
+                        broker.cancel();
+                    }
+                    #[cfg(target_os = "windows")]
                     if let Some(watch) = load_certificates.upgrade() {
                         watch.navigating(&event.url);
                     }
@@ -1563,6 +1568,10 @@ impl EngineHost {
                     #[cfg(target_os = "windows")]
                     if let Some(broker) = load_http_auth.upgrade() {
                         broker.navigation_committed(&event.url);
+                    }
+                    #[cfg(target_os = "windows")]
+                    if let Some(broker) = load_page_menu.upgrade() {
+                        broker.cancel();
                     }
                     #[cfg(target_os = "windows")]
                     if let Some(watch) = load_certificates.upgrade() {
@@ -2334,6 +2343,8 @@ impl EngineHost {
 
             #[cfg(target_os = "windows")]
             http_auth,
+            #[cfg(target_os = "windows")]
+            page_menu,
             #[cfg(target_os = "windows")]
             certificates,
             #[cfg(target_os = "windows")]

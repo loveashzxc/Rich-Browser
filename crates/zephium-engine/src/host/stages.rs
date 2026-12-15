@@ -163,7 +163,10 @@ impl EngineHost {
         };
         let applied = self.apply_content(window, tree, region, active, motion);
         #[cfg(target_os = "windows")]
-        self.fullscreen_layout_applied(window, &shown);
+        {
+            self.fullscreen_layout_applied(window, &shown);
+            self.page_menu_layout_applied(&shown);
+        }
         applied
     }
 

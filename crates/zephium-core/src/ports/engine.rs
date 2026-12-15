@@ -1250,6 +1250,23 @@ pub trait Engine {
     ) -> NativeDispatch {
         NativeDispatch::Unsupported
     }
+    /// Whether chrome can show the page menu now. Until it says so, and
+    /// whenever it cannot, a page keeps the engine's own menu.
+    fn set_page_menu_host(&self, _ready: bool) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
+    /// Chooses row `choice` of the menu `request` open on `item`, or closes it
+    /// with None. A stale or unknown request and a row the menu did not offer
+    /// do nothing. `refocus` gives the page back the keyboard it had.
+    fn answer_page_menu(
+        &self,
+        _item: ItemId,
+        _request: u32,
+        _choice: Option<u32>,
+        _refocus: bool,
+    ) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
     /// Answers the download prompt `request` on `item`: true lets every
     /// download it holds continue, false cancels them. A stale or unknown
     /// request is ignored.
@@ -1975,6 +1992,19 @@ pub enum EngineEvent {
     /// The engine cancelled this prompt itself: the tab navigated, a newer
     /// challenge replaced it, or it waited too long.
     HttpAuthEnded {
+        id: ItemId,
+        request: u32,
+    },
+    /// The person asked for the page's menu. The page waits until
+    /// [`Engine::answer_page_menu`] or until the engine closes the menu
+    /// itself, which [`EngineEvent::PageMenuEnded`] reports.
+    PageMenuRequested {
+        id: ItemId,
+        menu: crate::page_menu::PageMenu,
+    },
+    /// The menu went away without a choice: the page moved on, scrolled, left
+    /// the screen, or the menu waited too long.
+    PageMenuEnded {
         id: ItemId,
         request: u32,
     },

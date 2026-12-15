@@ -26,6 +26,7 @@ pub mod media;
 pub mod navigation;
 /// Markdown notes the person owns, described by an index built from the files.
 pub mod notes;
+pub mod page_menu;
 pub mod permissions;
 pub mod ports;
 pub mod profiles;

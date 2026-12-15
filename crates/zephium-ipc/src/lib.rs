@@ -434,6 +434,59 @@ pub struct PagePermissionPromptView {
     pub prompt: Option<PagePermissionPromptEntryView>,
 }
 
+/// One command of the page menu. Chrome names it in the person's language.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PageMenuCommandView {
+    OpenLinkInNewTab,
+    SaveLink,
+    CopyLinkAddress,
+    OpenImageInNewTab,
+    SaveImage,
+    CopyImage,
+    CopyImageAddress,
+    SaveMedia,
+    Loop,
+    ShowControls,
+    PictureInPicture,
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    PasteWithoutFormatting,
+    SelectAll,
+    Back,
+    Forward,
+    Reload,
+    Extension,
+    Inspect,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PageMenuItemView {
+    pub command: PageMenuCommandView,
+    /// The number of the earlier row this one is nested under.
+    pub parent: Option<u32>,
+    /// What an extension calls its entry; None for the browser's own.
+    pub label: Option<String>,
+    pub checked: Option<bool>,
+    /// False for the head of a nested list.
+    pub selectable: bool,
+}
+
+/// The menu of the page in front, waiting for a choice. It holds no address
+/// and nothing the page wrote. A row's number is its place in `items`; chrome
+/// answers with `request` and that number.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
+pub struct PageMenuView {
+    pub request: u32,
+    /// Where the click landed, in window coordinates.
+    pub x: f64,
+    pub y: f64,
+    pub items: Vec<PageMenuItemView>,
+}
+
 /// A kind of decision Site settings lists. Which kinds a platform keeps is
 /// in `SitePermissionsView::kinds`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -1788,6 +1841,8 @@ pub enum Projection {
     ExtensionActionFailed(ExtensionActionFailedView),
     ExtensionActionShortcut(ExtensionActionShortcutView),
     PagePermissionPrompt(PagePermissionPromptView),
+    /// The page menu to show; None takes it down.
+    PageMenu(Option<PageMenuView>),
     WebExtensionAccessRequest(WebExtensionAccessRequestView),
     WebExtensionAccessRemoved(WebExtensionAccessRemovalView),
     WebExtensionStoreClick(WebExtensionStoreClickView),

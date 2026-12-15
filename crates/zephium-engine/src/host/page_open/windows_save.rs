@@ -53,6 +53,16 @@ impl ResourceSave {
         }
     }
 
+    /// The menu ended without a save: what it admitted goes with it.
+    pub(in crate::host) fn revoke(&self) {
+        self.0.set(None);
+    }
+
+    #[cfg(test)]
+    pub(in crate::host) fn admit_for_test(&self, activity: NavigationActivity) {
+        self.0.set(Some(Pending::Menu(activity)));
+    }
+
     pub(in crate::host) fn authorize(
         &self,
         navigation: &NavigationEpochTracker,

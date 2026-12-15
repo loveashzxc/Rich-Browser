@@ -1090,6 +1090,20 @@ impl Engine for FakeEngine {
         self.log(format!("http-auth {item} {request} {answer}"));
         self.native_admission()
     }
+    fn set_page_menu_host(&self, ready: bool) -> NativeDispatch {
+        self.log(format!("page-menu-host {ready}"));
+        self.native_admission()
+    }
+    fn answer_page_menu(
+        &self,
+        item: ItemId,
+        request: u32,
+        choice: Option<u32>,
+        refocus: bool,
+    ) -> NativeDispatch {
+        self.log(format!("page-menu {item} {request} {choice:?} {refocus}"));
+        self.native_admission()
+    }
     fn answer_download_permission(
         &self,
         item: ItemId,
@@ -2330,6 +2344,7 @@ fn apply_projection(view: &mut ItemsState, p: Projection) {
         Projection::ExtensionActionFailed(_) => {}
         Projection::ExtensionActionShortcut(_) => {}
         Projection::PagePermissionPrompt(_) => {}
+        Projection::PageMenu(_) => {}
         Projection::WebExtensionAccessRequest(_) => {}
         Projection::WebExtensionAccessRemoved(_) => {}
         Projection::WebExtensionStoreClick(_) => {}
@@ -2689,6 +2704,7 @@ mod navigation_tests;
 mod notes;
 mod onboarding;
 mod operations;
+mod page_menu;
 mod page_permissions;
 mod page_source;
 mod persistence;

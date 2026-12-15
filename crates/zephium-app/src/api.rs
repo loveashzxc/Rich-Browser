@@ -560,6 +560,15 @@ pub enum Command {
     /// Whether the expanded sidebar is on screen to show a page-permission
     /// prompt under its address field.
     SetPagePermissionCardHost(bool),
+    /// Whether chrome is ready to draw the page menu in place of the engine's.
+    SetPageMenuHost(bool),
+    /// The row chosen from the page menu on screen, or None to close it.
+    AnswerPageMenu {
+        request: u32,
+        choice: Option<u32>,
+        /// The menu closed by itself, so the page takes the keyboard back.
+        refocus: bool,
+    },
     /// Whether one of the browser's own dialogs is open over the window.
     /// Pages are native views above chrome, so they leave the stage while
     /// it shows.

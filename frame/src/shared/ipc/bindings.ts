@@ -296,6 +296,18 @@ export const commands = {
 	 */
 	pagePermissionCardHost: (available: boolean) => __TAURI_INVOKE<void>("page_permission_card_host", { available }),
 	/**
+	 *  Whether the page menu is loaded and can open over the page. Until then a
+	 *  right click on a page keeps the engine's own menu.
+	 */
+	pageMenuHost: (ready: boolean) => __TAURI_INVOKE<void>("page_menu_host", { ready }),
+	/**
+	 *  Answers the page menu on screen by its number: with the number of a row it
+	 *  offered, or with none to close it. Chrome names no command, page or
+	 *  address, and an answer that is late or repeated does nothing. `refocus`
+	 *  says the menu closed by itself, so the page takes the keyboard back.
+	 */
+	pageMenuAnswer: (request: number, item: number | null, refocus: boolean) => __TAURI_INVOKE<void>("page_menu_answer", { request, item, refocus }),
+	/**
 	 *  Whether one of the browser's own dialogs is open over the window. Pages
 	 *  are native views above chrome, so they leave the screen while it shows.
 	 */
@@ -623,6 +635,7 @@ export const events = {
 	noteOpenRequested: makeEvent<NoteOpenRequested>("note-open-requested"),
 	notesChanged: makeEvent<NotesChanged>("notes-changed"),
 	operationProcessed: makeEvent<OperationProcessed>("operation-processed"),
+	pageMenuChanged: makeEvent<PageMenuChanged>("page-menu-changed"),
 	pagePermissionPromptChanged: makeEvent<PagePermissionPromptChanged>("page-permission-prompt-changed"),
 	resourceChanged: makeEvent<ResourceChanged>("resource-changed"),
 	runtimeStatusChanged: makeEvent<RuntimeStatusChanged>("runtime-status-changed"),
@@ -1753,6 +1766,35 @@ export type OperationReason = "mutation_applied" | "state_unchanged" | "invalid_
  *  acknowledged, or belongs to a previous process lifetime.
  */
 export type OperationStatus = { state: "unknown" } | { state: "pending" } | { state: "processed"; disposition: OperationDisposition };
+
+export type PageMenuChanged = PageMenuView | null;
+
+/**  One command of the page menu. Chrome names it in the person's language. */
+export type PageMenuCommandView = "open_link_in_new_tab" | "save_link" | "copy_link_address" | "open_image_in_new_tab" | "save_image" | "copy_image" | "copy_image_address" | "save_media" | "loop" | "show_controls" | "picture_in_picture" | "undo" | "redo" | "cut" | "copy" | "paste" | "paste_without_formatting" | "select_all" | "back" | "forward" | "reload" | "extension" | "inspect";
+
+export type PageMenuItemView = {
+	command: PageMenuCommandView,
+	/**  The number of the earlier row this one is nested under. */
+	parent: number | null,
+	/**  What an extension calls its entry; None for the browser's own. */
+	label: string | null,
+	checked: boolean | null,
+	/**  False for the head of a nested list. */
+	selectable: boolean,
+};
+
+/**
+ *  The menu of the page in front, waiting for a choice. It holds no address
+ *  and nothing the page wrote. A row's number is its place in `items`; chrome
+ *  answers with `request` and that number.
+ */
+export type PageMenuView = {
+	request: number,
+	/**  Where the click landed, in window coordinates. */
+	x: number | null,
+	y: number | null,
+	items: PageMenuItemView[],
+};
 
 /**
  *  Closed page capability names rendered by browser-owned chrome. Native

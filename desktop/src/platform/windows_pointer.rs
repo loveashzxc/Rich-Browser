@@ -398,6 +398,9 @@ fn notify_buttons(
     read_owner: impl FnOnce() -> Option<HWND>,
     read_metadata: impl FnOnce() -> (POINT, bool, Duration),
 ) {
+    if buttons & 0x0c00 != 0 {
+        zephium_engine::close_page_menu_on_scroll();
+    }
     if buttons & 0x03ff == 0 {
         return;
     }

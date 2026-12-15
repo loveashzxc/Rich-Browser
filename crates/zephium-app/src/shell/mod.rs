@@ -26,6 +26,7 @@ mod https_first;
 mod media;
 mod network;
 mod operations;
+mod page_menu;
 mod page_permissions;
 mod page_requests;
 mod page_source;
@@ -322,6 +323,8 @@ pub struct Shell {
     browser_return_hidden: bool,
     /// One of the browser's own dialogs is open over the window.
     chrome_modal: bool,
+    /// The page menu chrome shows: its tab and the engine's request.
+    page_menu: Option<(ItemId, u32)>,
     browser_return: Option<browser_pages::PendingBrowserReturn>,
     work_pane: Option<work_pane::WorkPane>,
     work_pane_generation: u32,
@@ -588,6 +591,7 @@ impl Shell {
             browser_return_ready: false,
             browser_return_hidden: false,
             chrome_modal: false,
+            page_menu: None,
             browser_return: None,
             work_pane: None,
             work_pane_generation: 0,
@@ -674,6 +678,11 @@ impl Shell {
     }
 
     pub fn handle(&mut self, cmd: Command) {
+        self.handle_command(cmd);
+        self.settle_page_menu();
+    }
+
+    fn handle_command(&mut self, cmd: Command) {
         // No late engine/UI/timer work may mutate state after the final
         // snapshot. Repeated shutdown requests receive the original result.
         if let Some(outcome) = self.shutdown_result {
@@ -1150,6 +1159,12 @@ impl Shell {
             Command::SetPagePermissionCardHost(available) => {
                 self.set_page_permission_card_host(available)
             }
+            Command::SetPageMenuHost(ready) => self.set_page_menu_host(ready),
+            Command::AnswerPageMenu {
+                request,
+                choice,
+                refocus,
+            } => self.answer_page_menu(request, choice, refocus),
             Command::SetChromeModal(open) => {
                 if self.chrome_modal != open {
                     self.chrome_modal = open;

@@ -177,6 +177,7 @@ pub fn init(
 
 fn middle_click_foreground_changed(owner: Option<windows::Win32::Foundation::HWND>) {
     zephium_engine::watch_middle_clicks(owner);
+    zephium_engine::follow_page_menu_window(owner);
 }
 
 pub fn unwatch_middle_clicks(window: &WebviewWindow) {

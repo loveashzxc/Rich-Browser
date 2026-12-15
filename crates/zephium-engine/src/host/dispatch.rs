@@ -371,6 +371,8 @@ pub(crate) fn install(
             shortcuts: Arc::default(),
             #[cfg(target_os = "windows")]
             fullscreen: crate::fullscreen::FullscreenLedger::default(),
+            #[cfg(target_os = "windows")]
+            page_menu_host: Default::default(),
 
 
 

@@ -5,6 +5,7 @@ use std::net::TcpListener;
 use std::num::NonZeroIsize;
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
 use std::rc::Rc;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -17,6 +18,8 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use wry::{WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
+use zephium_core::page_menu::{PageMenu, PageMenuCommand};
+use zephium_core::ports::engine::EngineEvent;
 
 struct Host(HWND);
 impl Host {
@@ -434,16 +437,71 @@ fn native_resource_save_reaches_broker_only_for_current_foreground_menu() {
     use std::cell::Cell;
     use windows::core::Interface;
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap() };
-    for (link, policy, foreground, stale, expected) in [
-        (false, wry::DownloadPolicy::UseHandlers, true, false, true),
-        (true, wry::DownloadPolicy::UseHandlers, true, false, true),
-        (false, wry::DownloadPolicy::UseHandlers, false, false, false),
-        (false, wry::DownloadPolicy::UseHandlers, true, true, false),
+    for (link, policy, foreground, stale, deferred, expected) in [
+        (
+            false,
+            wry::DownloadPolicy::UseHandlers,
+            true,
+            false,
+            false,
+            true,
+        ),
+        (
+            true,
+            wry::DownloadPolicy::UseHandlers,
+            true,
+            false,
+            false,
+            true,
+        ),
+        (
+            false,
+            wry::DownloadPolicy::UseHandlers,
+            false,
+            false,
+            false,
+            false,
+        ),
+        (
+            false,
+            wry::DownloadPolicy::UseHandlers,
+            true,
+            true,
+            false,
+            false,
+        ),
         (
             false,
             wry::DownloadPolicy::DenyWithoutMetadata,
             true,
             false,
+            false,
+            false,
+        ),
+        // The same save, chosen later from chrome's own menu.
+        (
+            false,
+            wry::DownloadPolicy::UseHandlers,
+            true,
+            false,
+            true,
+            true,
+        ),
+        (
+            true,
+            wry::DownloadPolicy::UseHandlers,
+            true,
+            false,
+            true,
+            true,
+        ),
+        // And after the page moved on under that menu.
+        (
+            false,
+            wry::DownloadPolicy::UseHandlers,
+            true,
+            true,
+            true,
             false,
         ),
     ] {
@@ -464,7 +522,9 @@ fn native_resource_save_reaches_broker_only_for_current_foreground_menu() {
         let payload = destination.payload();
         let navigation = crate::navigation_epoch::NavigationEpochTracker::new();
         navigation.begin("https://fixture.example/image").unwrap();
-        let resource = Rc::new(super::page_open::ResourceSave::default());
+        let deferral = DeferredMenu::new(&navigation);
+        let resource = deferral.broker.save();
+        let menu_broker = deferral.broker.clone();
         let menu_resource = resource.clone();
         let save_resource = resource.clone();
         let download_resource = resource.clone();
@@ -493,8 +553,13 @@ fn native_resource_save_reaches_broker_only_for_current_foreground_menu() {
             } else {
                 "<img style='width:200px;height:200px' src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD1sAAAAASUVORK5CYII='>"
             })
-            .with_native_context_menu_handler(move |_, args| {
+            .with_native_context_menu_handler(move |controller, args| {
                 menu_resource.menu(&menu_navigation, args, true);
+                if deferred {
+                    assert!(menu_broker.open(controller, args).is_some());
+                    if stale { menu_navigation.begin("https://fixture.example/replaced").unwrap(); }
+                    return false;
+                }
                 if stale { menu_navigation.begin("https://fixture.example/replaced").unwrap(); }
                 let items = unsafe { args.MenuItems() }.unwrap();
                 let mut count = 0;
@@ -593,7 +658,30 @@ fn native_resource_save_reaches_broker_only_for_current_foreground_menu() {
                 }),
             );
         }
-        until(|| selected.get());
+        if deferred {
+            let menu = deferral.next();
+            settle();
+            assert!(
+                save_decisions.borrow().is_empty(),
+                "nothing is saved while the menu waits"
+            );
+            let row = menu.row(if link {
+                PageMenuCommand::SaveLink
+            } else {
+                PageMenuCommand::SaveImage
+            });
+            // Twice: the second is already a stale number.
+            deferral.broker.answer(menu.request, Some(row), true);
+            deferral.broker.answer(menu.request, Some(row), true);
+        } else {
+            until(|| selected.get());
+        }
+        if deferred && stale {
+            settle();
+            assert!(save_decisions.borrow().is_empty());
+            assert!(!started.get());
+            continue;
+        }
         until(|| !save_decisions.borrow().is_empty());
         assert_eq!(save_decisions.borrow().as_slice(), &[(!expected, true)]);
         if expected {
@@ -610,4 +698,268 @@ fn native_resource_save_reaches_broker_only_for_current_foreground_menu() {
         }
         assert_eq!(started.get(), expected);
     }
+    deferred_menu_offers_and_runs_the_products_commands();
+}
+
+/// Chrome's side of a menu, for a view the test owns.
+struct DeferredMenu {
+    broker: Rc<super::page_menu::PageMenuBroker>,
+    menus: Arc<Mutex<Vec<PageMenu>>>,
+    ended: Arc<Mutex<Vec<u32>>>,
+    _token: Arc<AtomicBool>,
+}
+
+impl DeferredMenu {
+    fn new(navigation: &crate::navigation_epoch::NavigationEpochTracker) -> Self {
+        let token = Arc::new(AtomicBool::new(true));
+        let menus = Arc::new(Mutex::new(Vec::new()));
+        let ended = Arc::new(Mutex::new(Vec::new()));
+        let (shown, closed) = (menus.clone(), ended.clone());
+        let sink =
+            super::permits::Sink::new(Arc::new(move |ingress: crate::EngineEventIngress| {
+                match ingress.event {
+                    EngineEvent::PageMenuRequested { menu, .. } => shown.lock().unwrap().push(menu),
+                    EngineEvent::PageMenuEnded { request, .. } => {
+                        closed.lock().unwrap().push(request)
+                    }
+                    _ => {}
+                }
+            }));
+        let broker = super::page_menu::PageMenuBroker::new(
+            Rc::new(std::cell::Cell::new(zephium_core::ids::ItemId::generate())),
+            super::permits::EventPermit::bound(&token),
+            sink,
+            navigation.clone(),
+            Arc::new(AtomicBool::new(true)),
+            Rc::default(),
+        );
+        broker.assume_foreground.set(true);
+        Self {
+            broker,
+            menus,
+            ended,
+            _token: token,
+        }
+    }
+
+    fn next(&self) -> PageMenu {
+        until(|| !self.menus.lock().unwrap().is_empty());
+        self.menus.lock().unwrap().remove(0)
+    }
+}
+
+trait Rows {
+    fn row(&self, command: PageMenuCommand) -> u32;
+    fn commands(&self) -> Vec<PageMenuCommand>;
+}
+
+impl Rows for PageMenu {
+    fn row(&self, command: PageMenuCommand) -> u32 {
+        self.commands()
+            .iter()
+            .position(|row| *row == command)
+            .unwrap() as u32
+    }
+    fn commands(&self) -> Vec<PageMenuCommand> {
+        self.items.iter().map(|item| item.command).collect()
+    }
+}
+
+/// Lets anything the runtime still had to say arrive.
+fn settle() {
+    let end = Instant::now() + Duration::from_millis(400);
+    until(|| Instant::now() >= end);
+}
+
+/// What the runtime offers on each kind of target, and that a choice made
+/// after its callback returned still runs.
+fn deferred_menu_offers_and_runs_the_products_commands() {
+    use PageMenuCommand::*;
+    let profile = tempfile::tempdir().unwrap();
+    let host = Host::new();
+    unsafe {
+        let _ = ShowWindow(host.0, SW_SHOWNOACTIVATE);
+    }
+    let navigation = crate::navigation_epoch::NavigationEpochTracker::new();
+    navigation.begin("https://fixture.example/menu").unwrap();
+    let deferral = DeferredMenu::new(&navigation);
+    let menu_broker = deferral.broker.clone();
+    let names = Rc::new(RefCell::new(Vec::new()));
+    let seen = names.clone();
+    let loaded = Rc::new(std::cell::Cell::new(false));
+    let page_loaded = loaded.clone();
+    let mut context = wry::WebContext::new(Some(profile.path().to_owned()));
+    let view = WebViewBuilder::new_with_web_context(&mut context)
+        .with_permission_handler(|_| wry::PermissionResponse::Deny)
+        .with_devtools(true)
+        .with_on_page_load_handler(move |event, _| {
+            if matches!(event, wry::PageLoadEvent::Finished) {
+                page_loaded.set(true);
+            }
+        })
+        .with_html(
+            "<!doctype html><style>*{margin:0}body>*{display:block;position:fixed;left:0;width:200px;height:60px}</style>\
+             <a style='top:0' href='https://fixture.example/secret-address'>Link</a>\
+             <img style='top:70px' src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD1sAAAAASUVORK5CYII='>\
+             <input style='top:140px' value='editable words'>\
+             <video style='top:210px'></video>\
+             <p style='top:280px' id='words'>selected words</p>",
+        )
+        .with_bounds(wry::Rect {
+            position: wry::dpi::LogicalPosition::new(0, 0).into(),
+            size: wry::dpi::LogicalSize::new(700, 500).into(),
+        })
+        .with_native_context_menu_handler(move |controller, args| {
+            let items = unsafe { args.MenuItems() }.unwrap();
+            let mut count = 0;
+            unsafe { items.Count(&mut count) }.unwrap();
+            let mut offered = Vec::new();
+            for index in 0..count {
+                let item = unsafe { items.GetValueAtIndex(index) }.unwrap();
+                let mut name = windows::core::PWSTR::null();
+                unsafe { item.Name(&mut name) }.unwrap();
+                offered.push(unsafe { name.to_string() }.unwrap());
+                unsafe { windows::Win32::System::Com::CoTaskMemFree(Some(name.0.cast())) };
+            }
+            seen.borrow_mut().push(offered);
+            assert!(menu_broker.open(controller, args).is_some());
+            false
+        })
+        .build_as_child(&host)
+        .unwrap();
+    until(|| loaded.get());
+    let evaluate = |expression: &str| {
+        protocol(
+            &view,
+            "Runtime.evaluate",
+            serde_json::json!({"expression": expression, "returnByValue": true}),
+        )
+        .pointer("/result/value")
+        .cloned()
+        .unwrap_or_default()
+    };
+    let open = |y: f64| {
+        for kind in ["mousePressed", "mouseReleased"] {
+            protocol(
+                &view,
+                "Input.dispatchMouseEvent",
+                serde_json::json!({"type":kind,"x":50,"y":y,"button":"right","clickCount":1}),
+            );
+        }
+        let menu = deferral.next();
+        let offered = names.borrow_mut().pop().unwrap();
+        println!(
+            "PAGE_MENU y={y} native={offered:?} rows={:?}",
+            menu.commands()
+        );
+        for item in &menu.items {
+            assert_eq!(item.label, None, "only an extension names its rows");
+        }
+        let mut ordered = menu.commands();
+        ordered.sort();
+        assert_eq!(ordered, menu.commands());
+        menu
+    };
+    let close = |menu: PageMenu| {
+        deferral.broker.answer(menu.request, None, true);
+        assert_eq!(deferral.ended.lock().unwrap().pop(), Some(menu.request));
+    };
+
+    let link = open(30.0);
+    for command in [OpenLinkInNewTab, SaveLink, CopyLinkAddress, Inspect] {
+        assert!(link.commands().contains(&command), "{command:?}");
+    }
+    close(link);
+    let image = open(100.0);
+    for command in [SaveImage, CopyImage, CopyImageAddress, Inspect] {
+        assert!(image.commands().contains(&command), "{command:?}");
+    }
+    close(image);
+    protocol(
+        &view,
+        "Runtime.evaluate",
+        serde_json::json!({
+            "expression": "(async () => {
+                const canvas = document.createElement('canvas');
+                const paint = () => canvas.getContext('2d').fillRect(0, 0, 32, 32);
+                setInterval(paint, 30); paint();
+                const video = document.querySelector('video');
+                video.muted = true; video.srcObject = canvas.captureStream(30);
+                await video.play();
+            })()",
+            "awaitPromise": true, "userGesture": true
+        }),
+    );
+    let video = open(240.0);
+    assert!(video.commands().contains(&PictureInPicture));
+    let controls = &video.items[video.row(ShowControls) as usize];
+    assert_eq!(controls.checked, Some(false));
+    close(video);
+    println!(
+        "PAGE_MENU_SELECTION {}",
+        evaluate(
+            "getSelection().selectAllChildren(document.getElementById('words')); getSelection().toString()"
+        )
+    );
+    let text = open(290.0);
+    assert!(text.commands().contains(&Copy));
+    close(text);
+    evaluate("getSelection().removeAllRanges()");
+    let page = open(400.0);
+    for command in [Reload, Inspect] {
+        assert!(page.commands().contains(&command), "{command:?}");
+    }
+    for command in [Copy, Back, Forward] {
+        assert!(!page.commands().contains(&command), "{command:?}");
+    }
+    close(page);
+
+    // A command that edits the page still runs once the callback is long
+    // over, on the field the menu was opened on.
+    let field = open(170.0);
+    assert!(field.commands().contains(&SelectAll));
+    settle();
+    let row = field.row(SelectAll);
+    deferral.broker.answer(field.request, Some(row), true);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while evaluate("document.querySelector('input').selectionEnd - document.querySelector('input').selectionStart")
+        != serde_json::json!(14)
+    {
+        assert!(Instant::now() < deadline, "the deferred command never ran");
+    }
+
+    // A row that was not offered runs nothing and ends the menu.
+    evaluate("document.querySelector('input').setSelectionRange(0, 0)");
+    let field = open(170.0);
+    let range = "(i => `${i.selectionStart}-${i.selectionEnd}`)(document.querySelector('input'))";
+    let before = evaluate(range);
+    assert_ne!(before, serde_json::json!("0-14"));
+    deferral
+        .broker
+        .answer(field.request, Some(field.items.len() as u32), true);
+    settle();
+    assert_eq!(evaluate(range), before);
+
+    // The click is where the page was clicked, whatever the page's zoom.
+    let scale = f64::from(unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(host.0) }) / 96.0;
+    let plain = open(100.0);
+    let (x, y) = (plain.x, plain.y);
+    close(plain);
+    println!("PAGE_MENU_PLACE scale={scale} x={x} y={y}");
+    assert!((x - 50.0).abs() < 2.0 && (y - 100.0).abs() < 2.0);
+    view.zoom(1.5).unwrap();
+    settle();
+    let zoomed = open(100.0);
+    println!("PAGE_MENU_PLACE zoom=1.5 x={} y={}", zoomed.x, zoomed.y);
+    let near = |value: f64, at: f64| (value - at).abs() < 3.0;
+    assert!(
+        (near(zoomed.x, 50.0) && near(zoomed.y, 100.0))
+            || (near(zoomed.x, 75.0) && near(zoomed.y, 150.0))
+    );
+
+    // The page moving on takes the menu with it, exactly once.
+    deferral.broker.cancel();
+    assert_eq!(deferral.ended.lock().unwrap().pop(), Some(zoomed.request));
+    deferral.broker.cancel();
+    assert!(deferral.ended.lock().unwrap().is_empty());
 }

@@ -43,6 +43,8 @@ pub use reputation::{
 mod pane_geometry;
 mod platform;
 #[cfg(target_os = "windows")]
+pub use host::{close_page_menu_on_scroll, follow_page_menu_window};
+#[cfg(target_os = "windows")]
 pub use platform::windows::{
     bridge_caption_keys, forget_window_caption_offset, record_middle_click,
     set_window_caption_offset, watch_middle_clicks,
@@ -798,6 +800,8 @@ impl RetirementGate {
             | event @ EngineEvent::ExternalAppRequested { id, .. }
             | event @ EngineEvent::HttpAuthRequested { id, .. }
             | event @ EngineEvent::HttpAuthEnded { id, .. }
+            | event @ EngineEvent::PageMenuRequested { id, .. }
+            | event @ EngineEvent::PageMenuEnded { id, .. }
             | event @ EngineEvent::DownloadPermissionRequested { id, .. }
             | event @ EngineEvent::DownloadPermissionEnded { id, .. }
             | event @ EngineEvent::InsecureAutofillRequested { id }
@@ -2249,6 +2253,43 @@ impl Engine for WebviewEngine {
         #[cfg(not(target_os = "windows"))]
         {
             let _ = (item, request, credentials);
+            NativeDispatch::Unsupported
+        }
+    }
+
+    fn set_page_menu_host(&self, ready: bool) -> NativeDispatch {
+        #[cfg(target_os = "windows")]
+        {
+            NativeDispatch::from_scheduled(self.run(move || {
+                // Refused only while the host is shutting down, when no page
+                // can ask for a menu either.
+                let _ = host::try_with(move |host| host.set_page_menu_host(ready));
+            }))
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = ready;
+            NativeDispatch::Unsupported
+        }
+    }
+
+    fn answer_page_menu(
+        &self,
+        item: ItemId,
+        request: u32,
+        choice: Option<u32>,
+        refocus: bool,
+    ) -> NativeDispatch {
+        #[cfg(target_os = "windows")]
+        {
+            // A retiring view completes its own native request as it drops.
+            self.run_for_active_item(item, move |host| {
+                host.answer_page_menu(item, request, choice, refocus)
+            })
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (item, request, choice, refocus);
             NativeDispatch::Unsupported
         }
     }

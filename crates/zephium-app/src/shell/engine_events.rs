@@ -442,6 +442,8 @@ impl Shell {
                 self.on_http_auth_requested(id, prompt)
             }
             EngineEvent::HttpAuthEnded { id, request } => self.on_http_auth_ended(id, request),
+            EngineEvent::PageMenuRequested { id, menu } => self.on_page_menu_requested(id, menu),
+            EngineEvent::PageMenuEnded { id, request } => self.on_page_menu_ended(id, request),
             EngineEvent::DownloadPermissionRequested { id, prompt } => {
                 self.on_download_permission_requested(id, prompt)
             }
@@ -891,6 +893,8 @@ impl Shell {
             | EngineEvent::ExternalAppRequested { id, .. }
             | EngineEvent::HttpAuthRequested { id, .. }
             | EngineEvent::HttpAuthEnded { id, .. }
+            | EngineEvent::PageMenuRequested { id, .. }
+            | EngineEvent::PageMenuEnded { id, .. }
             | EngineEvent::DownloadPermissionRequested { id, .. }
             | EngineEvent::DownloadPermissionEnded { id, .. }
             | EngineEvent::InsecureAutofillRequested { id }

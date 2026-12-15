@@ -1344,6 +1344,8 @@ fn command_is_critical(command: &Command) -> bool {
             | Command::SetWindowFocused(false)
             | Command::SetPagePermissionCardHost(false)
             | Command::SetChromeModal(false)
+            | Command::SetPageMenuHost(false)
+            | Command::AnswerPageMenu { .. }
             | Command::BlockerReady(_)
             | Command::SetMemoryPressure(_)
             | Command::SidebarResizeGuide(None)
@@ -1373,6 +1375,8 @@ fn command_is_critical(command: &Command) -> bool {
                     | EngineEvent::PermissionRequested { .. }
                     | EngineEvent::HttpAuthRequested { .. }
                     | EngineEvent::HttpAuthEnded { .. }
+                    | EngineEvent::PageMenuRequested { .. }
+                    | EngineEvent::PageMenuEnded { .. }
                     | EngineEvent::DownloadPermissionRequested { .. }
                     | EngineEvent::DownloadPermissionEnded { .. }
                     | EngineEvent::InsecureAutofillRequested { .. }

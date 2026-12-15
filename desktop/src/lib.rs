@@ -202,6 +202,7 @@ const EVENT_WEB_EXTENSION_DROPPED: &str = "zephium:web-extension-dropped";
 const EVENT_EXTENSION_ACTION_SHORTCUT: &str = "zephium:extension-action-shortcut";
 const EVENT_WEB_EXTENSION_STORE_CLICK: &str = "zephium:web-extension-store-click";
 const EVENT_PAGE_PERMISSION_PROMPT: &str = "zephium:page-permission-prompt";
+const EVENT_PAGE_MENU: &str = "zephium:page-menu";
 const EVENT_PRESENTATION_TAB: &str = "zephium:presentation-tab";
 const EVENT_UI: &str = "zephium:ui-command";
 const EVENT_SEARCH: &str = "zephium:search";
@@ -1743,6 +1744,9 @@ struct WebExtensionStoreClicked(zephium_ipc::WebExtensionStoreClickView);
 struct PagePermissionPromptChanged(zephium_ipc::PagePermissionPromptView);
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
+struct PageMenuChanged(Option<zephium_ipc::PageMenuView>);
+
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
 struct UiCommand(String);
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
@@ -2026,6 +2030,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             browser_credentials::browser_passkey_authorization_request,
             page_permission_respond,
             page_permission_card_host,
+            page_menu_host,
+            page_menu_answer,
             chrome_modal,
             tab_set_muted,
             media_player,
@@ -2164,6 +2170,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             WebExtensionStoreClicked,
             browser_credentials::BrowserCredentialCapabilityChanged,
             PagePermissionPromptChanged,
+            PageMenuChanged,
             UiCommand,
             FindChanged,
             MediaPlayerChanged,
@@ -3762,6 +3769,44 @@ fn page_permission_card_host(caller: WebviewWindow, shell: State<'_, Handle>, av
         return;
     }
     shell.dispatch(Command::SetPagePermissionCardHost(available));
+}
+
+/// Whether the page menu is loaded and can open over the page. Until then a
+/// right click on a page keeps the engine's own menu.
+#[tauri::command]
+#[specta::specta]
+fn page_menu_host(caller: WebviewWindow, shell: State<'_, Handle>, ready: bool) {
+    if !authorize(&caller, CallerPolicy::Main, "page_menu_host")
+        || shutdown_started(caller.app_handle())
+    {
+        return;
+    }
+    shell.dispatch(Command::SetPageMenuHost(ready));
+}
+
+/// Answers the page menu on screen by its number: with the number of a row it
+/// offered, or with none to close it. Chrome names no command, page or
+/// address, and an answer that is late or repeated does nothing. `refocus`
+/// says the menu closed by itself, so the page takes the keyboard back.
+#[tauri::command]
+#[specta::specta]
+fn page_menu_answer(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    request: u32,
+    item: Option<u32>,
+    refocus: bool,
+) {
+    if !authorize(&caller, CallerPolicy::Main, "page_menu_answer")
+        || shutdown_started(caller.app_handle())
+    {
+        return;
+    }
+    shell.dispatch(Command::AnswerPageMenu {
+        request,
+        choice: item,
+        refocus,
+    });
 }
 
 /// Whether one of the browser's own dialogs is open over the window. Pages
@@ -7246,6 +7291,7 @@ fn finish_browser_setup(
                         slide: false,
                     });
                     shell.dispatch(Command::SetChromeModal(false));
+                    shell.dispatch(Command::SetPageMenuHost(false));
                 }
             }
         })
@@ -7547,6 +7593,9 @@ fn finish_browser_setup(
             EVENT_PAGE_PERMISSION_PROMPT,
             &prompt,
         ),
+        Projection::PageMenu(menu) => {
+            emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_PAGE_MENU, &menu)
+        }
         Projection::FindResult(result) => {
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_FIND, &result)
         }

@@ -41,7 +41,7 @@ impl Shell {
         }
     }
 
-    fn on_screen(&self, id: ItemId) -> bool {
+    pub(super) fn on_screen(&self, id: ItemId) -> bool {
         self.windows.iter().any(|window| {
             window.active == Some(id)
                 || window.splits.as_ref().is_some_and(|tree| tree.contains(id))

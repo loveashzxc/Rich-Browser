@@ -39,6 +39,10 @@ mod lifecycle;
 mod media;
 mod navigation;
 #[cfg(target_os = "windows")]
+mod page_menu;
+#[cfg(target_os = "windows")]
+pub use page_menu::{close_page_menu_on_scroll, follow_page_menu_window};
+#[cfg(target_os = "windows")]
 mod page_open;
 mod page_ops;
 
@@ -196,6 +200,8 @@ struct ObservedView {
     #[cfg(target_os = "windows")]
     http_auth: Rc<http_auth::HttpAuthBroker>,
     #[cfg(target_os = "windows")]
+    page_menu: Rc<page_menu::PageMenuBroker>,
+    #[cfg(target_os = "windows")]
     certificates: Rc<certificates::CertificateWatch>,
     // A current layout may request a view before its first document commits
     // (for example a download URL entered in a new tab). This permits only a
@@ -339,6 +345,8 @@ impl Drop for ObservedView {
 
         #[cfg(target_os = "windows")]
         self.http_auth.cancel();
+        #[cfg(target_os = "windows")]
+        self.page_menu.cancel();
         let policy_cleanup_failed = self
             .content_policy_registration
             .take()
@@ -376,6 +384,8 @@ impl ObservedView {
     #[cfg(target_os = "windows")]
     fn close_explicit(mut self) -> (Option<OwnedWindowsCleanupDebt>, bool) {
         use wry::WebViewExtWindows;
+        // While its window still stands, so the runtime hears the menu ended.
+        self.page_menu.cancel();
         self.event_permit.revoke();
         self.navigation.revoke();
         let policy_cleanup_failed = self
@@ -594,6 +604,8 @@ pub(crate) struct EngineHost {
     shortcuts: Arc<std::sync::RwLock<Vec<Shortcut>>>,
     #[cfg(target_os = "windows")]
     fullscreen: crate::fullscreen::FullscreenLedger,
+    #[cfg(target_os = "windows")]
+    page_menu_host: Rc<page_menu::PageMenuHost>,
 
     stages: HashMap<WindowId, crate::platform::imp::Stage>,
     // Native callback admission failure, exhausted stage retries, or

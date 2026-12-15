@@ -78,6 +78,7 @@ impl EngineHost {
     #[cfg(target_os = "windows")]
     fn sync_stage_fullscreen(&self) {
         let owner = self.fullscreen.owner();
+        self.page_menu_host.set_fullscreen(owner.is_some());
         for stage in self.stages.values() {
             stage.set_fullscreen(owner.filter(|id| stage.has_view(*id)));
         }
