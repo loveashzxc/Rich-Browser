@@ -135,7 +135,7 @@
      field-padding in. The rows need the room: a name, its count and a switch
      on one line. */
   :global(.utilities-panel.ui-disclosure-panel) {
-    inset-inline-end: -4px;
+    inset-inline-end: -6px;
     inline-size: var(--address-width, min(304px, var(--sidebar-width, 320px)));
     max-width: none;
     max-block-size: calc(100vh - 120px);

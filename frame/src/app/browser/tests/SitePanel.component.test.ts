@@ -1,7 +1,7 @@
 import "$styles/global.css";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import type { BlockerStatusView, SitePermissionsView } from "$shared/ipc/bindings";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { revision, tabFixture } from "$shared/testing/fixtures";
@@ -88,6 +88,8 @@ afterEach(() => {
 });
 
 async function shell(over: Parameters<typeof tabFixture>[0] = {}) {
+  // The window is at least 680px wide; the runner's default is narrower.
+  await page.viewport(1100, 720);
   await surface.init();
   await tabs.init();
   const tab = tabFixture({
@@ -314,12 +316,13 @@ test("nothing is read until the panel is opened", async () => {
   expect(native.refresh).toHaveBeenCalled();
 });
 
-test("Work has no address field, so no panel", async () => {
+test("Work keeps the field, with no site to describe in its panel", async () => {
   const screen = await shell();
   await expect.element(screen.getByRole("button", { name: "Site information" })).toBeVisible();
   emitNativeEvent("uiCommand", "browser.work");
   await expect.poll(() => screen.container.querySelector("[data-work-stage-stub]")).not.toBeNull();
+  await expect.element(screen.getByRole("button", { name: "Utilities" })).toBeInTheDocument();
   await expect
-    .element(screen.getByRole("button", { name: /Site information|Utilities/u }))
+    .element(screen.getByRole("button", { name: "Site information" }))
     .not.toBeInTheDocument();
 });
