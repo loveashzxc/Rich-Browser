@@ -324,7 +324,11 @@ fn apply(conn: &mut Connection, request: BookmarkRequest) -> Outcome<BookmarkRep
             }
             Ok(moved.map(|()| BookmarkReply::Done))
         }
-        BookmarkRequest::Import { folder, nodes } => {
+        BookmarkRequest::Import {
+            folder,
+            nodes,
+            known_as,
+        } => {
             let title = clean_title(&folder);
             if title.is_empty() {
                 return Ok(Err(Refused(BookmarkFailure::Invalid)));
@@ -334,6 +338,7 @@ fn apply(conn: &mut Connection, request: BookmarkRequest) -> Outcome<BookmarkRep
                 tx.query_row("SELECT count(*) FROM bookmarks", [], |row| row.get(0))?;
             let mut import = Import {
                 tx: &tx,
+                known_as: &known_as,
                 budget: u32::try_from(i64::from(MAX_BOOKMARKS) - count).unwrap_or(0),
                 added: 0,
                 partial: false,
@@ -341,7 +346,7 @@ fn apply(conn: &mut Connection, request: BookmarkRequest) -> Outcome<BookmarkRep
                     .duration_since(UNIX_EPOCH)
                     .map_or(0, |elapsed| elapsed.as_secs() as i64),
             };
-            let Some(root) = import.folder(None, &title)? else {
+            let Some(root) = import.named_folder(None, &title, &folder)? else {
                 let mut remaining: Vec<&ImportNode> = nodes.iter().collect();
                 let mut partial = false;
                 while let Some(node) = remaining.pop() {
@@ -615,6 +620,7 @@ fn numbered(mut entries: Vec<BookmarkEntry>) -> Vec<BookmarkEntry> {
 /// one insert rather than a walk of its ancestors.
 struct Import<'a> {
     tx: &'a rusqlite::Transaction<'a>,
+    known_as: &'a HashMap<String, Vec<String>>,
     budget: u32,
     added: u32,
     partial: bool,
@@ -625,18 +631,39 @@ impl Import<'_> {
     /// The folder titled `title` directly under `parent`, created when absent.
     /// None once the profile is full.
     fn folder(&mut self, parent: Option<i64>, title: &str) -> rusqlite::Result<Option<i64>> {
-        let existing = self
-            .tx
+        match self.existing(parent, title)? {
+            Some(folder) => Ok(Some(folder)),
+            None => self.insert(parent, title, None),
+        }
+    }
+
+    /// As `folder`, for one the import names itself as `given`: kept under
+    /// the name another language gave it rather than made a second time.
+    fn named_folder(
+        &mut self,
+        parent: Option<i64>,
+        title: &str,
+        given: &str,
+    ) -> rusqlite::Result<Option<i64>> {
+        if let Some(folder) = self.existing(parent, title)? {
+            return Ok(Some(folder));
+        }
+        for other in self.known_as.get(given).into_iter().flatten() {
+            if let Some(folder) = self.existing(parent, &clean_title(other))? {
+                return Ok(Some(folder));
+            }
+        }
+        self.insert(parent, title, None)
+    }
+
+    fn existing(&self, parent: Option<i64>, title: &str) -> rusqlite::Result<Option<i64>> {
+        self.tx
             .prepare_cached(
                 "SELECT id FROM bookmarks WHERE parent_id IS ?1 AND url IS NULL AND title = ?2
                  ORDER BY position, id LIMIT 1",
             )?
             .query_row(params![parent, title], |row| row.get::<_, i64>(0))
-            .optional()?;
-        if existing.is_some() {
-            return Ok(existing);
-        }
-        self.insert(parent, title, None)
+            .optional()
     }
 
     fn insert(
@@ -694,11 +721,19 @@ impl Import<'_> {
                         self.merge(parent, depth, children)?;
                         continue;
                     }
-                    let title = match clean_title(title) {
+                    let given = title;
+                    let title = match clean_title(given) {
                         empty if empty.is_empty() => "Folder".to_owned(),
                         title => title,
                     };
-                    if let Some(folder) = self.folder(Some(parent), &title)? {
+                    // Only the folders right inside the import's own carry
+                    // names it chose; the rest are the person's.
+                    let folder = if depth == 1 {
+                        self.named_folder(Some(parent), &title, given)?
+                    } else {
+                        self.folder(Some(parent), &title)?
+                    };
+                    if let Some(folder) = folder {
                         self.merge(folder, depth + 1, children)?;
                     }
                 }
@@ -1440,6 +1475,7 @@ mod tests {
                 BookmarkRequest::Import {
                     folder: "From Chrome".into(),
                     nodes: tree(extra),
+                    known_as: HashMap::new(),
                 },
             )
         };
@@ -1514,6 +1550,7 @@ mod tests {
                 BookmarkRequest::Import {
                     folder: "From Chrome".into(),
                     nodes: tree(),
+                    known_as: HashMap::new(),
                 },
             )
         };
@@ -1576,6 +1613,7 @@ mod tests {
                 BookmarkRequest::Import {
                     folder: "Imported from Chrome".into(),
                     nodes,
+                    known_as: HashMap::new(),
                 },
             )
         };
@@ -1645,6 +1683,85 @@ mod tests {
     }
 
     #[test]
+    fn an_import_in_another_language_joins_the_folders_already_there() {
+        let (mut hub, profile) = hub();
+        let link = |address: &str| ImportNode::Link {
+            title: address.into(),
+            url: format!("https://{address}.example/"),
+        };
+        let folder = |title: &str, children| ImportNode::Folder {
+            title: title.into(),
+            children,
+        };
+        let import = |hub: &mut Hub, root: &str, menu: &str, nodes: Vec<ImportNode>| {
+            let others = |shown: &str, every: [&str; 2]| {
+                let known = every.contains(&shown);
+                let others = every.into_iter().filter(|name| known && *name != shown);
+                (shown.to_owned(), others.map(str::to_owned).collect())
+            };
+            let reply = hub.bookmarks(
+                profile,
+                BookmarkRequest::Import {
+                    folder: root.into(),
+                    nodes,
+                    known_as: HashMap::from([
+                        others(root, ["Imported from Firefox", "Импортировано из Firefox"]),
+                        others(menu, ["Bookmarks Menu", "Меню закладок"]),
+                    ]),
+                },
+            );
+            let BookmarkReply::Imported { added, .. } = reply else {
+                panic!("import");
+            };
+            added
+        };
+        let tree = |menu: &str, extra: &[&str]| {
+            let mut inside = vec![link("a"), folder("Меню закладок", vec![link("b")])];
+            inside.extend(extra.iter().map(|address| link(address)));
+            vec![folder(menu, inside)]
+        };
+        let titles = |hub: &mut Hub, parent| {
+            let BookmarkReply::Nodes(nodes) =
+                hub.bookmarks(profile, BookmarkRequest::Children { parent })
+            else {
+                panic!("children");
+            };
+            nodes
+                .into_iter()
+                .map(|node| (node.id, node.title))
+                .collect::<Vec<_>>()
+        };
+
+        // First in English, again in Russian, then with something new.
+        let (root, menu) = ("Импортировано из Firefox", "Меню закладок");
+        let english = tree("Bookmarks Menu", &[]);
+        assert_eq!(
+            import(&mut hub, "Imported from Firefox", "Bookmarks Menu", english),
+            2
+        );
+        assert_eq!(import(&mut hub, root, menu, tree(menu, &[])), 0);
+        assert_eq!(import(&mut hub, root, menu, tree(menu, &["c"])), 1);
+        let top = titles(&mut hub, None);
+        assert_eq!(top.len(), 1);
+        assert_eq!(top[0].1, "Imported from Firefox");
+        let inside = titles(&mut hub, Some(top[0].0));
+        assert_eq!(inside.len(), 1);
+        assert_eq!(inside[0].1, "Bookmarks Menu");
+        // The person's own folder of that name stays what it was.
+        let own: Vec<String> = titles(&mut hub, Some(inside[0].0))
+            .into_iter()
+            .map(|(_, title)| title)
+            .collect();
+        assert_eq!(own, ["Меню закладок", "a", "c"]);
+
+        // Nothing of the kind yet: the language shown names it.
+        assert_eq!(import(&mut hub, "Из Edge", menu, tree(menu, &[])), 2);
+        let top = titles(&mut hub, None);
+        assert_eq!(top[1].1, "Из Edge");
+        assert_eq!(titles(&mut hub, Some(top[1].0))[0].1, "Меню закладок");
+    }
+
+    #[test]
     fn capacity_limited_import_reports_partial_including_zero_added() {
         let (mut hub, profile) = hub();
         hub.profile_conn(profile)
@@ -1658,6 +1775,7 @@ mod tests {
             .unwrap();
         let request = || BookmarkRequest::Import {
             folder: "Imported".into(),
+            known_as: HashMap::new(),
             nodes: vec![
                 ImportNode::Link {
                     title: "One".into(),
@@ -1703,6 +1821,7 @@ mod tests {
                     profile,
                     BookmarkRequest::Import {
                         folder: "Absent".into(),
+                        known_as: HashMap::new(),
                         nodes: vec![ImportNode::Folder {
                             title: "Nested".into(),
                             children: vec![ImportNode::Link {
@@ -1792,6 +1911,7 @@ mod tests {
                 BookmarkRequest::Import {
                     folder: "Imported".into(),
                     nodes: vec![node],
+                    known_as: HashMap::new(),
                 },
             ),
             BookmarkReply::Imported {

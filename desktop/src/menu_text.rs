@@ -96,6 +96,29 @@ pub(crate) fn message(key: &str, english: &str) -> String {
     text(key, english)
 }
 
+/// Every name `key` has had in any language, English first, for finding
+/// what was named while the interface showed another one. Reads every
+/// dictionary, so not for the main thread.
+pub(crate) fn in_every_language(keys: &[(&str, &str)]) -> Vec<Vec<String>> {
+    let mut names: Vec<Vec<String>> = keys
+        .iter()
+        .map(|(_, english)| vec![(*english).to_owned()])
+        .collect();
+    for (_, text) in DICTIONARIES {
+        let Ok(mut strings) = serde_json::from_str::<HashMap<String, String>>(text) else {
+            continue;
+        };
+        for ((key, _), names) in keys.iter().zip(&mut names) {
+            if let Some(name) = strings.remove(*key) {
+                if !name.is_empty() && !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+        }
+    }
+    names
+}
+
 /// A menu label in the interface language, looked up by its English text:
 /// "Split View…" is `native_split_view_more` in `frame/messages`.
 pub(crate) fn label(english: &str) -> String {

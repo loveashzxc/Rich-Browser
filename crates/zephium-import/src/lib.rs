@@ -308,11 +308,20 @@ fn profile_dir(
     }
 }
 
+/// What to call the folders Firefox keeps beside its toolbar: their own
+/// titles in the file are fixed words nobody is shown.
+pub struct FolderNames {
+    pub menu: String,
+    pub other: String,
+    pub mobile: String,
+}
+
 /// Bookmarks of one profile, in that browser's own order, and whether the node budget stopped reading.
 pub fn bookmarks(
     locations: &Locations,
     browser: Browser,
     profile: &str,
+    names: &FolderNames,
 ) -> Result<(Vec<ImportNode>, bool), ImportError> {
     let mut budget = MAX_NODES;
     let nodes = match browser {
@@ -321,14 +330,14 @@ pub fn bookmarks(
         Browser::Zen => {
             let dir = profile_dir(locations, browser, profile)?;
             // The library first, then what each space keeps pinned.
-            let mut nodes = firefox::bookmarks(&dir)?;
+            let mut nodes = firefox::bookmarks(&dir, names)?;
             if zen::has_session(&dir) {
                 nodes.extend(zen::pinned(&dir)?);
             }
             nodes
         }
         browser if browser.is_firefox_family() => {
-            firefox::bookmarks(&profile_dir(locations, browser, profile)?)?
+            firefox::bookmarks(&profile_dir(locations, browser, profile)?, names)?
         }
         browser => chromium::bookmarks(&profile_dir(locations, browser, profile)?)?,
     };

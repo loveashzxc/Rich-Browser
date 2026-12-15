@@ -448,6 +448,56 @@ async fn read(
     .unwrap_or(Err(ImportError::Unreadable))
 }
 
+/// The folders an import names itself, in the interface language, and what
+/// the same folders are called in the others.
+struct ImportFolders {
+    root: String,
+    inside: zephium_import::FolderNames,
+    known_as: HashMap<String, Vec<String>>,
+}
+
+impl ImportFolders {
+    fn named(browser: &str, profile: Option<&str>) -> Self {
+        const ROOT: (&str, &str) = ("import_imported", "Imported from {browser}");
+        const MENU: &str = "Bookmarks Menu";
+        const OTHER: &str = "Other Bookmarks";
+        const MOBILE: &str = "Mobile Bookmarks";
+        let of_browser = |name: &str| {
+            let name = name.replace("{browser}", browser);
+            match profile {
+                Some(profile) => format!("{name} ({profile})"),
+                None => name,
+            }
+        };
+        let root = of_browser(&menu_text::message(ROOT.0, ROOT.1));
+        let inside = zephium_import::FolderNames {
+            menu: menu_text::label(MENU),
+            other: menu_text::label(OTHER),
+            mobile: menu_text::label(MOBILE),
+        };
+        let keys = [MENU, OTHER, MOBILE].map(menu_text::key);
+        let mut every = menu_text::in_every_language(&[
+            ROOT,
+            (&keys[0], MENU),
+            (&keys[1], OTHER),
+            (&keys[2], MOBILE),
+        ]);
+        for name in &mut every[0] {
+            *name = of_browser(name);
+        }
+        let known_as = [&root, &inside.menu, &inside.other, &inside.mobile]
+            .into_iter()
+            .cloned()
+            .zip(every)
+            .collect();
+        Self {
+            root,
+            inside,
+            known_as,
+        }
+    }
+}
+
 fn read_from(
     locations: &Locations,
     browser: Browser,
@@ -478,17 +528,20 @@ fn read_from(
             (zephium_app::ImportWork::Essentials(sites), total, false)
         }
         ImportKindView::Bookmarks => {
-            let (nodes, partial) = zephium_import::bookmarks(locations, browser, profile)?;
-            let total = links(&nodes);
             // One folder per source, and per profile when there are several,
             // so imports from two Chrome profiles stay apart.
-            let folder = if source.profiles.len() > 1 {
-                format!("Imported from {} ({})", browser.name(), listed.name)
-            } else {
-                format!("Imported from {}", browser.name())
-            };
+            let several = source.profiles.len() > 1;
+            let folders =
+                ImportFolders::named(browser.name(), several.then_some(listed.name.as_str()));
+            let (nodes, partial) =
+                zephium_import::bookmarks(locations, browser, profile, &folders.inside)?;
+            let total = links(&nodes);
             (
-                zephium_app::ImportWork::Bookmarks { folder, nodes },
+                zephium_app::ImportWork::Bookmarks {
+                    folder: folders.root,
+                    nodes,
+                    known_as: folders.known_as,
+                },
                 total,
                 partial,
             )
@@ -638,6 +691,29 @@ mod tests {
     }
 
     #[test]
+    fn import_folders_are_known_by_their_name_in_every_language() {
+        let folders = ImportFolders::named("Firefox", Some("Work"));
+        let known = &folders.known_as[&folders.root];
+        for name in [
+            "Imported from Firefox (Work)",
+            "Импортировано из Firefox (Work)",
+            "Importé depuis Firefox (Work)",
+        ] {
+            assert!(known.iter().any(|known| known == name), "{name}");
+        }
+        assert_eq!(known.len(), 13);
+        let menu = &folders.known_as[&folders.inside.menu];
+        for name in ["Bookmarks Menu", "Меню закладок", "Lesezeichen-Menü"] {
+            assert!(menu.iter().any(|known| known == name), "{name}");
+        }
+        assert_eq!(folders.known_as.len(), 4);
+        let folders = ImportFolders::named("Chrome", None);
+        assert!(folders.known_as[&folders.root]
+            .iter()
+            .any(|known| known == "Imported from Chrome"));
+    }
+
+    #[test]
     fn links_count_through_folders() {
         use zephium_import::ImportNode;
         let link = || ImportNode::Link {
@@ -672,6 +748,7 @@ mod tests {
         ]));
         origins.note(&zephium_app::ImportWork::Bookmarks {
             folder: "Imported".into(),
+            known_as: HashMap::new(),
             nodes: vec![ImportNode::Folder {
                 title: "F".into(),
                 children: vec![ImportNode::Link {

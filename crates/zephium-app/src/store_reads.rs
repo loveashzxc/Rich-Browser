@@ -195,6 +195,9 @@ pub enum ImportWork {
     Bookmarks {
         folder: String,
         nodes: Vec<zephium_core::bookmarks::ImportNode>,
+        /// The names an import in another language gave these folders, by the
+        /// name given now.
+        known_as: HashMap<String, Vec<String>>,
     },
     History(Vec<zephium_core::ports::store::ImportedVisit>),
     Essentials(Vec<ImportedSite>),
@@ -1162,8 +1165,16 @@ fn run_with(
             } => StoreReadResult::Imported {
                 token,
                 added: match work {
-                    ImportWork::Bookmarks { folder, nodes } => {
-                        let request = BookmarkRequest::Import { folder, nodes };
+                    ImportWork::Bookmarks {
+                        folder,
+                        nodes,
+                        known_as,
+                    } => {
+                        let request = BookmarkRequest::Import {
+                            folder,
+                            nodes,
+                            known_as,
+                        };
                         let (reply, made) = if queue.interest(profile).bookmarks {
                             store.bookmarks_observed(profile, request)
                         } else {

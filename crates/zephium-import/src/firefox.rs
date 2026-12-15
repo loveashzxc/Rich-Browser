@@ -5,7 +5,9 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
-use crate::{snapshot, Browser, ImportError, ImportNode, ImportedVisit, Locations, Os, Profile};
+use crate::{
+    snapshot, Browser, FolderNames, ImportError, ImportNode, ImportedVisit, Locations, Os, Profile,
+};
 
 /// Where each browser keeps its profile tree (the directory holding
 /// `profiles.ini`), most current first. On Linux the same browser may be a
@@ -274,7 +276,10 @@ struct Row {
 
 /// The toolbar opens at the top of the import; the menu, other and mobile
 /// roots keep their own folder.
-pub(crate) fn bookmarks(profile: &Path) -> Result<Vec<ImportNode>, ImportError> {
+pub(crate) fn bookmarks(
+    profile: &Path,
+    names: &FolderNames,
+) -> Result<Vec<ImportNode>, ImportError> {
     let snapshot = snapshot::open(&profile.join("places.sqlite"))?;
     let mut statement = snapshot.conn.prepare(
         "SELECT b.id, b.parent, b.type, coalesce(b.title, ''), p.url, b.guid
@@ -313,9 +318,9 @@ pub(crate) fn bookmarks(profile: &Path) -> Result<Vec<ImportNode>, ImportError> 
         .map(|id| tree.children(*id, 0))
         .unwrap_or_default();
     for (guid, title) in [
-        ("menu________", "Bookmarks Menu"),
-        ("unfiled_____", "Other Bookmarks"),
-        ("mobile______", "Mobile Bookmarks"),
+        ("menu________", &names.menu),
+        ("unfiled_____", &names.other),
+        ("mobile______", &names.mobile),
     ] {
         let inside = roots
             .get(guid)
@@ -323,7 +328,7 @@ pub(crate) fn bookmarks(profile: &Path) -> Result<Vec<ImportNode>, ImportError> 
             .unwrap_or_default();
         if !inside.is_empty() {
             nodes.push(ImportNode::Folder {
-                title: title.into(),
+                title: title.clone(),
                 children: inside,
             });
         }
@@ -429,7 +434,15 @@ mod tests {
             url: url.into(),
         };
         assert_eq!(
-            bookmarks(dir.path()).unwrap(),
+            bookmarks(
+                dir.path(),
+                &FolderNames {
+                    menu: "Меню закладок".into(),
+                    other: "Другие закладки".into(),
+                    mobile: "Мобильные закладки".into(),
+                }
+            )
+            .unwrap(),
             vec![
                 link("News", "https://news.example/"),
                 ImportNode::Folder {
@@ -437,7 +450,7 @@ mod tests {
                     children: vec![link("Docs", "https://docs.example/")]
                 },
                 ImportNode::Folder {
-                    title: "Bookmarks Menu".into(),
+                    title: "Меню закладок".into(),
                     children: vec![link("Docs in menu", "https://docs.example/")]
                 },
             ]

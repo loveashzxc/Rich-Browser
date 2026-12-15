@@ -2,6 +2,8 @@
 //! Pinned tabs stay live tabs; a bookmark is an address to come back to, and
 //! an import from another browser lands here as one folder.
 
+use std::collections::HashMap;
+
 /// Bookmarks one profile may hold, folders included.
 pub const MAX_BOOKMARKS: u32 = 50_000;
 /// Folders nest at most this deep, counting the top level as one.
@@ -83,10 +85,13 @@ pub enum BookmarkRequest {
     /// Merges a tree from another browser into the top-level folder named
     /// `folder`: subfolders are matched by title, and an address already in
     /// the folder it would land in is skipped, so importing again adds only
-    /// what is new.
+    /// what is new. `known_as` lists, by the title an import gives `folder`
+    /// or a folder directly in it, the titles earlier imports may have given
+    /// the same folder in another language; one already there is reused.
     Import {
         folder: String,
         nodes: Vec<ImportNode>,
+        known_as: HashMap<String, Vec<String>>,
     },
     /// Each of `ids`; refused when any is missing.
     Entries {
