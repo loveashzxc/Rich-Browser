@@ -98,7 +98,9 @@ test("records a shortcut, names a conflict, and takes the keys when asked", asyn
   await expect.element(screen.getByText("Already used by Close tab.")).toBeVisible();
 
   await screen.getByRole("button", { name: "Use here" }).click();
-  await vi.waitFor(() => expect(native.bind).toHaveBeenLastCalledWith("tab.new", "Ctrl+KeyW", true));
+  await vi.waitFor(() =>
+    expect(native.bind).toHaveBeenLastCalledWith("tab.new", "Ctrl+KeyW", true),
+  );
   await expect.element(screen.getByText("Already used by Close tab.")).not.toBeInTheDocument();
 
   document.documentElement.dataset.theme = "dark";

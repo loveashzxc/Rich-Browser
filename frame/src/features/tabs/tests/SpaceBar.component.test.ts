@@ -109,7 +109,9 @@ test("the space's chip shows for the keyboard only, and the list's plus opens a 
   await screen.getByRole("button", { name: "New tab", exact: true }).click();
   expect(native.open).toHaveBeenCalledOnce();
   expect(screen.container.querySelector(".space-dots, .space-dot")).toBeNull();
-  expect(screen.container.querySelectorAll(".space-bar > button, .space-end button")).toHaveLength(1);
+  expect(screen.container.querySelectorAll(".space-bar > button, .space-end button")).toHaveLength(
+    1,
+  );
 });
 
 test("middle-click opens a tab only on the empty list background", async () => {

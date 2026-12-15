@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { parkCaret } from "../parked-caret";
 
-
 let field: HTMLFormElement;
 let input: HTMLInputElement;
 let stop: () => void;
