@@ -1,5 +1,5 @@
 import "$styles/global.css";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import { WorkEnvironmentSession } from "$domain/work-environment";
@@ -20,6 +20,11 @@ vi.mock("$shared/ipc/bindings", async () => {
 });
 
 test("a Finder drop admits its folders, keeps quiet about the files beside them, and the card reveals where it lives", async () => {
+  // The bundled Chromium's browser process dies on a view transition of this
+  // page (installed Edge, the engine WebView2 ships, does not), so the lift
+  // opens by its path for engines without them. Everything it shows is the same.
+  Object.defineProperty(document, "startViewTransition", { configurable: true, value: undefined });
+  onTestFinished(() => void Reflect.deleteProperty(document, "startViewTransition"));
   await page.viewport(1200, 800);
   const profile = "00000000000000000000000001";
   const space = "00000000000000000000000002";

@@ -1,5 +1,5 @@
 import "$styles/global.css";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import { WorkEnvironmentSession } from "$domain/work-environment";
@@ -42,6 +42,14 @@ const settle = (ms = 500) => new Promise((done) => setTimeout(done, ms));
 test.each([["saas", saasScene] as const, ["trip", tripScene] as const])(
   "every card on the %s canvas opens in the centre, in both themes",
   async (name, make) => {
+    // The bundled Chromium's browser process dies on a view transition of this
+    // page (installed Edge, the engine WebView2 ships, does not), so the lift
+    // opens by its path for engines without them. Everything it shows is the same.
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: undefined,
+    });
+    onTestFinished(() => void Reflect.deleteProperty(document, "startViewTransition"));
     const scene = make();
     current.scene = scene;
     await page.viewport(1440, 900);

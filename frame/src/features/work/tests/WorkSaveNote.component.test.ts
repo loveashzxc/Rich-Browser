@@ -1,5 +1,5 @@
 import "$styles/global.css";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import { WorkEnvironmentSession } from "$domain/work-environment";
@@ -94,6 +94,11 @@ async function workspace(edit?: (state: WorkRuntimeProjection) => void) {
 }
 
 test("a document result is saved as a note only when asked, and then opens it", async () => {
+  // The bundled Chromium's browser process dies on a view transition of this
+  // page (installed Edge, the engine WebView2 ships, does not), so the lift
+  // opens by its path for engines without them. Everything it shows is the same.
+  Object.defineProperty(document, "startViewTransition", { configurable: true, value: undefined });
+  onTestFinished(() => void Reflect.deleteProperty(document, "startViewTransition"));
   const { screen, notes, close } = await workspace();
   const cover = () => screen.container.querySelector<HTMLElement>('[data-card-id="result-card"]');
   await expect.poll(cover, { timeout: 5000 }).not.toBeNull();
@@ -152,6 +157,11 @@ test("the line writes a document up from its row, and offers nothing for any oth
 });
 
 test("an answer lifts as a reading page and is saved as its own Markdown under its title", async () => {
+  // The bundled Chromium's browser process dies on a view transition of this
+  // page (installed Edge, the engine WebView2 ships, does not), so the lift
+  // opens by its path for engines without them. Everything it shows is the same.
+  Object.defineProperty(document, "startViewTransition", { configurable: true, value: undefined });
+  onTestFinished(() => void Reflect.deleteProperty(document, "startViewTransition"));
   const markdown = "Pin the lockfile first.\n\n## Why\n\n- `cargo update` moves every crate\n";
   const { screen, notes, close } = await workspace((state) => {
     state.executions[0]!.artifacts[0]!.data = { kind: "answer", markdown };

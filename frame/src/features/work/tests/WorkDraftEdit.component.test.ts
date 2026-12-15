@@ -1,5 +1,5 @@
 import "$styles/global.css";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import ObjectsSheet from "./ObjectsSheet.svelte";
@@ -72,6 +72,11 @@ test("a draft's send reads from its run: sending holds the button, a failure ret
 });
 
 test("remounting the workspace keeps typed draft words and rebuilds Sent from the durable grant", async () => {
+  // The bundled Chromium's browser process dies on a view transition of this
+  // page (installed Edge, the engine WebView2 ships, does not), so the lift
+  // opens by its path for engines without them. Everything it shows is the same.
+  Object.defineProperty(document, "startViewTransition", { configurable: true, value: undefined });
+  onTestFinished(() => void Reflect.deleteProperty(document, "startViewTransition"));
   await page.viewport(1200, 800);
   const state: WorkRuntimeProjection = structuredClone(projection);
   const producer = state.executions[0]!;
