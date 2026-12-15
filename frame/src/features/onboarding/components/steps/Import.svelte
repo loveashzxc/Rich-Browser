@@ -9,6 +9,7 @@
   import { BROWSERS } from "../../lib/catalog";
   import { browserMark } from "$shared/brand/browsers";
   import Mark from "$shared/ui/BrandMark";
+  import Select from "$shared/ui/Select";
 
   // What native found, or, until it can look, the browsers people come from.
   let sources = $derived(
@@ -29,9 +30,12 @@
   let failure = $derived(job?.kinds.find((entry) => entry.state === "failed") ?? null);
   let jobBrowser = $derived(sources.find((candidate) => candidate.id === job?.source)?.name ?? "");
   let chosen = $state<string | null>(null);
+  let profile = $state<string | null>(null);
   let kinds = $state<ImportKind[]>(["essentials", "bookmarks", "history"]);
   let source = $derived(sources.find((candidate) => candidate.id === chosen) ?? null);
-  let from = $derived(source?.profiles[0] ?? null);
+  let from = $derived(
+    source?.profiles.find((candidate) => candidate.id === profile) ?? source?.profiles[0] ?? null,
+  );
   let offered = $derived(kinds.filter((kind) => from?.kinds.includes(kind)));
   const kindLabel = (kind: ImportKind) =>
     kind === "essentials"
@@ -88,6 +92,11 @@
     return null;
   });
 
+  function choose(id: string) {
+    if (id !== chosen) profile = null;
+    chosen = id;
+  }
+
   function toggle(kind: ImportKind) {
     kinds = kinds.includes(kind)
       ? kinds.filter((candidate) => candidate !== kind)
@@ -113,7 +122,7 @@
         aria-checked={chosen === candidate.id}
         disabled={browserImport.busy()}
         style:--i={index}
-        onclick={() => (chosen = candidate.id)}
+        onclick={() => choose(candidate.id)}
       >
         <span class="plate"
           >{#if browserMark(candidate.browser)}<Mark
@@ -163,6 +172,19 @@
         >{m.onb_import_stop()}</button
       >
     {:else if source}
+      {#if from && source.profiles.length > 1}
+        <Select
+          label={m.import_profile()}
+          labelHidden
+          disabled={browserImport.busy()}
+          value={from.id}
+          options={source.profiles.map((candidate) => ({
+            value: candidate.id,
+            label: candidate.name,
+          }))}
+          onchange={(value) => (profile = value)}
+        />
+      {/if}
       <div class="kinds">
         {#each from?.kinds ?? [] as kind (kind)}
           <button

@@ -176,6 +176,57 @@ test("a refusal by macOS says what to turn on and offers the setting", async () 
   expect(opened).toEqual(["chrome"]);
 });
 
+test("several profiles are a choice, which another browser starts over", async () => {
+  const fake = importer();
+  const started: unknown[] = [];
+  const browser = (id: string, name: string) => ({
+    id,
+    browser: id,
+    name,
+    profiles: [
+      { id: "Default", name: `${name} home`, kinds: ["bookmarks" as const] },
+      { id: "Profile 1", name: `${name} work`, kinds: ["history" as const] },
+    ],
+    needsPermission: false,
+    running: false,
+  });
+  fake.adapter.sources = async () => [browser("chrome", "Chrome"), browser("edge", "Edge")];
+  fake.adapter.start = async (...args) => {
+    started.push(args);
+    return false;
+  };
+  browserImport.provide(fake.adapter);
+  await browserImport.detect();
+  const screen = await render(Import);
+  const profile = screen.getByRole("button", { name: "Profile" });
+  const start = screen.getByRole("button", { name: "Import", exact: true });
+
+  await screen.getByRole("radio", { name: "Chrome" }).click();
+  await expect.element(profile).toHaveTextContent("Chrome home");
+  await expect.element(screen.getByRole("button", { name: "Bookmarks" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "History" })).not.toBeInTheDocument();
+  await profile.click();
+  await screen.getByRole("option", { name: "Chrome work" }).click();
+  await expect.element(screen.getByRole("button", { name: "History" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Bookmarks" })).not.toBeInTheDocument();
+  await start.click();
+  await expect.poll(() => started).toEqual([["chrome", "Profile 1", ["history"]]]);
+
+  // "Profile 1" of Edge is not the one chosen in Chrome.
+  await screen.getByRole("radio", { name: "Edge" }).click();
+  await expect.element(profile).toHaveTextContent("Edge home");
+});
+
+test("a single profile is not asked about", async () => {
+  const fake = importer();
+  browserImport.provide(fake.adapter);
+  await browserImport.detect();
+  const screen = await render(Import);
+  await screen.getByRole("radio", { name: "Chrome" }).click();
+  await expect.element(screen.getByRole("button", { name: "Import", exact: true })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Profile" })).not.toBeInTheDocument();
+});
+
 test("the Import action stands apart from the Bookmarks and History chips", async () => {
   const fake = importer();
   browserImport.provide(fake.adapter);
