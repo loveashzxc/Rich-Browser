@@ -1254,6 +1254,12 @@ pub(crate) fn shutdown(done: Box<dyn FnOnce(bool) + Send>) {
         {
             let (done, download_exit) = if let Some(downloads) = &host.downloads {
                 let (native_done, download_done) = super::lifecycle::join_download_shutdown(done);
+                let download_done: Box<dyn FnOnce(bool) + Send> = Box::new(move |clean| {
+                    if !clean {
+                        crate::platform::imp::note_unconfirmed_shutdown("downloads");
+                    }
+                    download_done(clean);
+                });
                 let notice = downloads.runtime_exit_notifier();
                 downloads.quiesce(None, download_done);
                 (native_done, Some(notice))
@@ -1316,6 +1322,7 @@ pub(crate) fn shutdown(done: Box<dyn FnOnce(bool) + Send>) {
                                 "privacy: could not remove private WebView2 runtime data at {}: {error}",
                                 private_runtime_cleanup.root().display()
                             );
+                            crate::platform::imp::note_unconfirmed_shutdown("private_data");
                             false
                         }
                     };
@@ -1329,6 +1336,7 @@ pub(crate) fn shutdown(done: Box<dyn FnOnce(bool) + Send>) {
                 });
             if let Err(error) = spawned {
                 eprintln!("shutdown: could not start WebView2 cleanup worker: {error}");
+                crate::platform::imp::note_unconfirmed_shutdown("cleanup_worker");
                 if let Some(notice) = spawn_failure_exit
                     .lock()
                     .unwrap_or_else(|error| error.into_inner())
@@ -1351,6 +1359,8 @@ pub(crate) fn shutdown(done: Box<dyn FnOnce(bool) + Send>) {
         }
     });
     if !admitted {
+        #[cfg(target_os = "windows")]
+        crate::platform::imp::note_unconfirmed_shutdown("not_admitted");
         if let Some(done) = completion
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())

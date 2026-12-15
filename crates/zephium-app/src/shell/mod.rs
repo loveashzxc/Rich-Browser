@@ -2198,8 +2198,17 @@ impl Shell {
         let native_budget = deadline.saturating_duration_since(std::time::Instant::now());
         // Observe the callback independently even when admission panicked: a
         // faulty adapter may have retained callback ownership before unwind.
-        let native_ack_clean = native_wait.recv_timeout(native_budget).unwrap_or(false);
-        let native_clean = native_admitted && native_ack_clean;
+        let native_ack = native_wait.recv_timeout(native_budget);
+        // The engine names the part it could not confirm. Without an answer
+        // it may never get to, so the log says which of the two happened.
+        if let Err(error) = native_ack {
+            let part = match error {
+                std::sync::mpsc::RecvTimeoutError::Timeout => "answer_timeout",
+                std::sync::mpsc::RecvTimeoutError::Disconnected => "answer_lost",
+            };
+            crate::diagnostic!("shutdown: native part not confirmed: {part}");
+        }
+        let native_clean = native_admitted && native_ack.unwrap_or(false);
         if !native_clean {
             crate::diagnostic!(
                 "shutdown: native cleanup did not acknowledge cleanly; forcing process exit"

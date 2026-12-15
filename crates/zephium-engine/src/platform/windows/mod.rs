@@ -2074,6 +2074,21 @@ impl BrowserProcessShutdownObligation {
     }
 }
 
+/// Says in the log which part of the engine's shutdown was not confirmed.
+/// `parts` are fixed names from the code, never page or profile data.
+pub(crate) fn note_unconfirmed_shutdown(parts: &str) {
+    eprintln!("shutdown: native part not confirmed: {parts}");
+}
+
+/// What to call a browser process whose exit was not proven.
+fn unproven_exit(state: BrowserProcessExitProofState) -> Option<&'static str> {
+    match state {
+        BrowserProcessExitProofState::Exited => None,
+        BrowserProcessExitProofState::Pending => Some("process_exit_timeout"),
+        BrowserProcessExitProofState::Invalid => Some("process_exit_mismatch"),
+    }
+}
+
 /// Prove every retained environment's complete runtime group has exited using
 /// one global bound. A shutdown timeout is unclean and must not be followed by
 /// private-UDF deletion in this process.
@@ -2091,7 +2106,8 @@ pub(crate) fn wait_for_browser_process_shutdown(
             state == BrowserProcessExitProofState::Invalid,
             obligation.process.has_exited(),
         );
-        if state != BrowserProcessExitProofState::Exited {
+        if let Some(part) = unproven_exit(state) {
+            note_unconfirmed_shutdown(part);
             return (false, false);
         }
     }
@@ -2106,6 +2122,11 @@ pub(crate) fn wait_for_browser_process_shutdown(
         let millis = remaining.as_millis().min(u128::from(u32::MAX - 1)) as u32;
         unsafe { WaitForSingleObject(raw, millis) == WAIT_OBJECT_0 }
     });
+    if !exited {
+        note_unconfirmed_shutdown("process_handle_timeout");
+    } else if !clean {
+        note_unconfirmed_shutdown("process_exit_failed");
+    }
     (exited, exited && clean)
 }
 

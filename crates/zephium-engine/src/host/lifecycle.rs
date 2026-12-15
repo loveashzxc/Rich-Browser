@@ -306,43 +306,73 @@ impl EngineHost {
         Vec<crate::platform::imp::BrowserProcessShutdownObligation>,
         bool,
     ) {
+        // What was still open when the shutdown came, or had already gone
+        // wrong. These decide nothing: each also fails a check below, which
+        // alone would not say where it began.
+        let mut found = vec![(
+            "accounting_before_shutdown",
+            !self.native_resource_accounting_failed,
+        )];
+        #[cfg(feature = "agentic-browser")]
+        found.extend([
+            ("work_pages_open", self.work_resources.is_empty()),
+            ("work_contexts_open", self.agent_contexts.is_empty()),
+            (
+                "work_cookie_copies_open",
+                self.agent_cookie_transfers.is_empty(),
+            ),
+        ]);
         self.shutdown_common();
         self.retry_windows_cleanup_debts(3);
 
-        let mut provenance_valid = self.unverifiable_browser_processes.is_empty()
-            && self.construction_unproven.is_empty()
-            && self.unproven_browser_processes.is_empty()
-            && self.unproven_environments.is_empty()
-            && self.windows_cleanup_debts.is_empty()
-            && !self.windows_cleanup_invariant_failed
-            && !self.native_resource_accounting_failed
-            && self.native_resources.is_quiescent()
-            && self
-                .environments
-                .keys()
-                .chain(self.browser_processes.keys())
-                .chain(self.browser_process_exit_observers.keys())
-                .chain(self.browser_version_observers.keys())
-                .all(|profile| {
-                    windows_profile_provenance_presence_is_consistent(
-                        self.environments.contains_key(profile),
-                        self.browser_processes.contains_key(profile),
-                        self.browser_process_exit_observers.contains_key(profile),
-                        self.browser_version_observers.contains_key(profile),
-                    ) || windows_erasure_provenance_is_consistent(
-                        self.environments.contains_key(profile),
-                        self.browser_version_observers.contains_key(profile),
-                        self.erasure_tombstones.contains(profile),
-                        self.browser_processes
-                            .get(profile)
-                            .map(crate::platform::imp::BrowserProcess::id),
-                        self.browser_process_exit_observers
-                            .get(profile)
-                            .map(|observer| {
-                                (observer.expected_process_id(), observer.is_invalid())
-                            }),
-                    )
-                });
+        let provenance_consistent = self
+            .environments
+            .keys()
+            .chain(self.browser_processes.keys())
+            .chain(self.browser_process_exit_observers.keys())
+            .chain(self.browser_version_observers.keys())
+            .all(|profile| {
+                windows_profile_provenance_presence_is_consistent(
+                    self.environments.contains_key(profile),
+                    self.browser_processes.contains_key(profile),
+                    self.browser_process_exit_observers.contains_key(profile),
+                    self.browser_version_observers.contains_key(profile),
+                ) || windows_erasure_provenance_is_consistent(
+                    self.environments.contains_key(profile),
+                    self.browser_version_observers.contains_key(profile),
+                    self.erasure_tombstones.contains(profile),
+                    self.browser_processes
+                        .get(profile)
+                        .map(crate::platform::imp::BrowserProcess::id),
+                    self.browser_process_exit_observers
+                        .get(profile)
+                        .map(|observer| (observer.expected_process_id(), observer.is_invalid())),
+                )
+            });
+        let checks = [
+            (
+                "process_unverifiable",
+                self.unverifiable_browser_processes.is_empty(),
+            ),
+            (
+                "construction_unproven",
+                self.construction_unproven.is_empty(),
+            ),
+            (
+                "process_unproven",
+                self.unproven_browser_processes.is_empty(),
+            ),
+            (
+                "environment_unproven",
+                self.unproven_environments.is_empty(),
+            ),
+            ("cleanup_owed", self.windows_cleanup_debts.is_empty()),
+            ("cleanup_invariant", !self.windows_cleanup_invariant_failed),
+            ("accounting", !self.native_resource_accounting_failed),
+            ("native_views_held", self.native_resources.is_quiescent()),
+            ("provenance_mismatch", provenance_consistent),
+        ];
+        let mut provenance_valid = checks.iter().all(|(_, confirmed)| *confirmed);
         #[cfg(feature = "native-agentic-work-lifetime-diagnostic")]
         {
             use super::resources::NativeResourceClass as Class;
@@ -379,12 +409,20 @@ impl EngineHost {
                 .map(crate::platform::imp::BrowserProcessExitObserver::proof)
             else {
                 provenance_valid = false;
+                found.push(("exit_unobserved", false));
                 continue;
             };
             match crate::platform::imp::BrowserProcessShutdownObligation::new(process, proof) {
                 Some(obligation) => obligations.push(obligation),
-                None => provenance_valid = false,
+                None => {
+                    provenance_valid = false;
+                    found.push(("exit_of_another_process", false));
+                }
             }
+        }
+        found.extend(checks);
+        if let Some(parts) = unconfirmed_parts(&found) {
+            crate::platform::imp::note_unconfirmed_shutdown(&parts);
         }
         // Releasing controllers and these ordinary environment references
         // initiates normal runtime shutdown. Observer guards intentionally
@@ -537,6 +575,18 @@ impl EngineHost {
 
 #[cfg(test)]
 mod tests;
+
+/// The fixed names of the shutdown parts that were not confirmed, for the
+/// log: never an address, a path, a profile or a count.
+#[cfg(target_os = "windows")]
+fn unconfirmed_parts(parts: &[(&'static str, bool)]) -> Option<String> {
+    let names: Vec<_> = parts
+        .iter()
+        .filter(|(_, confirmed)| !confirmed)
+        .map(|(name, _)| *name)
+        .collect();
+    (!names.is_empty()).then(|| names.join(" "))
+}
 
 #[cfg(target_os = "windows")]
 type ShutdownPart = Box<dyn FnOnce(bool) + Send>;

@@ -19,6 +19,33 @@ fn renderer_crash_classification_never_exposes_dead_spare() {
     );
 }
 
+#[cfg(target_os = "windows")]
+#[test]
+fn an_unconfirmed_shutdown_names_its_parts_and_nothing_else() {
+    assert_eq!(unconfirmed_parts(&[]), None);
+    assert_eq!(unconfirmed_parts(&[("accounting", true)]), None);
+    assert_eq!(
+        unconfirmed_parts(&[
+            ("work_pages_open", false),
+            ("cleanup_owed", true),
+            ("accounting", false),
+        ])
+        .as_deref(),
+        Some("work_pages_open accounting")
+    );
+    // Every check that decides the result is one the log can name.
+    let source = include_str!("../lifecycle.rs");
+    let shutdown = source
+        .split("let checks = [")
+        .nth(1)
+        .unwrap()
+        .split("self.windows_process_shutdown_started = true;")
+        .next()
+        .unwrap();
+    assert!(shutdown.contains("checks.iter().all(|(_, confirmed)| *confirmed)"));
+    assert!(source.contains("found.extend(checks);"));
+}
+
 #[cfg(not(target_os = "windows"))]
 #[test]
 fn shutdown_installs_completion_before_canceling_native_policy_work() {

@@ -1451,6 +1451,7 @@ mod tests {
             "ts_ms=1792627200000 session=1792627200000-4242 view-create: resident ceiling live=3 limit=8",
             "ts_ms=1792627200000 session=1792627200000-4242 chrome: recovering main renderer, attempt 2",
             "ts_ms=1792627200000 session=1792627200000-4242 shutdown: clean proof incomplete terminal=true storage=false native=true",
+            "ts_ms=1792627200000 session=1792627200000-4242 shutdown: native part not confirmed: work_cookie_copies_open accounting native_views_held",
             "ts_ms=1792627200000 session=1792627200000-4242 webview: main content process 5150",
             "ts_ms=1792627200000 session=1792627200000-4242 engine: web process terminated: Crashed",
             "ts_ms=1792627200000 session=1792627200000-4242 voice: take=3 ended=Cancelled",
