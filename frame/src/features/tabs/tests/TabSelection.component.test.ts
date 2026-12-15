@@ -235,7 +235,7 @@ test("Escape dismisses the open space panel before clearing the tab selection", 
   const { click, selected, screen } = await list();
   click("b", { ctrlKey: true });
   const chip = screen.getByRole("button", { name: "Spaces — Home" });
-  await chip.click();
+  (chip.element() as HTMLButtonElement).click();
   await expect.element(chip).toHaveAttribute("aria-expanded", "true");
   window.dispatchEvent(
     new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
