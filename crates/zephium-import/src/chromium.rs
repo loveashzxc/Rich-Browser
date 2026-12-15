@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::{
-    child, snapshot, Browser, ImportError, ImportNode, ImportedVisit, Locations, Os, Profile,
+    child, present, snapshot, Browser, ImportError, ImportNode, ImportedVisit, Locations, Os,
+    Profile,
 };
 
 /// Microseconds between 1601-01-01 (Chromium's epoch) and 1970-01-01.
@@ -184,8 +185,8 @@ pub(crate) fn profiles(root: &Path) -> Vec<Profile> {
 }
 
 fn profile(dir: &Path, id: String, name: String) -> Option<Profile> {
-    let bookmarks = BOOKMARK_FILES.iter().any(|file| dir.join(file).is_file());
-    let history = dir.join("History").is_file();
+    let bookmarks = BOOKMARK_FILES.iter().any(|file| present(&dir.join(file)));
+    let history = present(&dir.join("History"));
     (bookmarks || history).then_some(Profile {
         id,
         name,

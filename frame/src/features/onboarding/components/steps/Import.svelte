@@ -17,8 +17,7 @@
         id,
         browser: id,
         name,
-        profiles: [],
-        kinds: ["bookmarks", "history"] as ImportKind[],
+        profiles: [{ id: "", name: "", kinds: ["bookmarks", "history"] as ImportKind[] }],
         needsPermission: false,
         running: false,
       })),
@@ -32,7 +31,8 @@
   let chosen = $state<string | null>(null);
   let kinds = $state<ImportKind[]>(["essentials", "bookmarks", "history"]);
   let source = $derived(sources.find((candidate) => candidate.id === chosen) ?? null);
-  let offered = $derived(kinds.filter((kind) => source?.kinds.includes(kind)));
+  let from = $derived(source?.profiles[0] ?? null);
+  let offered = $derived(kinds.filter((kind) => from?.kinds.includes(kind)));
   const kindLabel = (kind: ImportKind) =>
     kind === "essentials"
       ? m.import_essentials()
@@ -164,7 +164,7 @@
       >
     {:else if source}
       <div class="kinds">
-        {#each source.kinds as kind (kind)}
+        {#each from?.kinds ?? [] as kind (kind)}
           <button
             type="button"
             class="kind"
@@ -188,7 +188,7 @@
           shape="capsule"
           disabled={!available || offered.length === 0 || source.running}
           pending={browserImport.busy()}
-          onclick={() => void browserImport.start(source.id, source.profiles[0]?.id ?? "", offered)}
+          onclick={() => void browserImport.start(source.id, from?.id ?? "", offered)}
           >{m.onb_import_action()}</Button
         >
       {/if}

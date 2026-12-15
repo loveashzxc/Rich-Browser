@@ -6,7 +6,12 @@
 
 export type ImportKind = "essentials" | "bookmarks" | "history";
 
-type ImportProfile = { id: string; name: string };
+type ImportProfile = {
+  id: string;
+  name: string;
+  /** What this profile can supply; another may hold more. */
+  kinds: ImportKind[];
+};
 
 export type ImportSource = {
   /** Stable for the life of the process; passed back to `start`. */
@@ -16,8 +21,6 @@ export type ImportSource = {
   /** As the browser names itself, for display. */
   name: string;
   profiles: ImportProfile[];
-  /** What this source can supply at all. */
-  kinds: ImportKind[];
   /** The platform must grant access first (Safari's Full Disk Access). */
   needsPermission: boolean;
   /** The browser holds its files open and has to be quit first. */

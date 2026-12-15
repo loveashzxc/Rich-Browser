@@ -28,12 +28,10 @@
   let source = $derived<ImportSource | null>(
     found?.find((candidate) => candidate.id === chosen) ?? found?.[0] ?? null,
   );
-  let profileId = $derived(
-    source?.profiles.find((candidate) => candidate.id === profile)?.id ??
-      source?.profiles[0]?.id ??
-      null,
+  let from = $derived(
+    source?.profiles.find((candidate) => candidate.id === profile) ?? source?.profiles[0] ?? null,
   );
-  let offered = $derived(kinds.filter((kind) => source?.kinds.includes(kind)));
+  let offered = $derived(kinds.filter((kind) => from?.kinds.includes(kind)));
   let running = $derived(browserImport.busy());
   let refused = $derived(browserImport.startFailure());
   let jobSource = $derived(found?.find((candidate) => candidate.id === job?.source) ?? null);
@@ -187,8 +185,8 @@
         size="compact"
         variant="primary"
         pending={running}
-        disabled={offered.length === 0 || profileId === null}
-        onclick={() => profileId && void browserImport.start(source.id, profileId, offered)}
+        disabled={offered.length === 0}
+        onclick={() => from && void browserImport.start(source.id, from.id, offered)}
         >{m.onb_import_action()}</Button
       >
     {/if}
@@ -222,13 +220,13 @@
       {/each}
     </div>
   {/if}
-  {#if source && !source.needsPermission}
-    {#if source.profiles.length > 1 && profileId}
+  {#if source && from && !source.needsPermission}
+    {#if source.profiles.length > 1}
       <SettingsRow title={m.import_profile()}>
         <Select
           label={m.import_profile()}
           labelHidden
-          value={profileId}
+          value={from.id}
           options={source.profiles.map((candidate) => ({
             value: candidate.id,
             label: candidate.name,
@@ -239,7 +237,7 @@
     {/if}
     <SettingsRow title={m.import_what()}>
       <div class="kinds">
-        {#each ALL_KINDS.filter((kind) => source.kinds.includes(kind)) as kind (kind)}
+        {#each ALL_KINDS.filter((kind) => from.kinds.includes(kind)) as kind (kind)}
           <Checkbox
             label={kindName(kind)}
             checked={kinds.includes(kind)}

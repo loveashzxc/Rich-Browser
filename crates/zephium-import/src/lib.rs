@@ -429,6 +429,16 @@ fn bound(
     kept
 }
 
+/// Whether `path` is a file to read. One the system will not let be looked
+/// at counts as one: reading it then says why, where leaving it out would
+/// pass a refusal off as a profile with nothing in it.
+fn present(path: &Path) -> bool {
+    match std::fs::metadata(path) {
+        Ok(metadata) => metadata.is_file(),
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
 /// A child path that stays inside `root`: no separators, no parent steps.
 fn child(root: &Path, name: &str) -> Option<PathBuf> {
     let plain = !name.is_empty()
@@ -571,6 +581,18 @@ mod tests {
         let mut partial = false;
         bound(vec![link("https://ok.example/")], 0, &mut 1, &mut partial);
         assert!(!partial);
+    }
+
+    #[test]
+    fn only_a_missing_file_is_absent() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join("History"), b"").unwrap();
+        assert!(present(&home.path().join("History")));
+        assert!(!present(&home.path().join("Bookmarks")));
+        assert!(!present(&home.path().join("Nowhere/History")));
+        assert!(!present(home.path()));
+        // Fails for another reason than absence, as a refusal would.
+        assert!(present(&home.path().join("His\0tory")));
     }
 
     #[test]

@@ -1500,6 +1500,8 @@ export type ImportProblemView =
 export type ImportProfileView = {
 	id: string,
 	name: string,
+	/**  What this profile holds; another of the same browser may hold more. */
+	kinds: ImportKindView[],
 };
 
 export type ImportSourceView = {
@@ -1507,7 +1509,6 @@ export type ImportSourceView = {
 	browser: string,
 	name: string,
 	profiles: ImportProfileView[],
-	kinds: ImportKindView[],
 	needs_permission: boolean,
 };
 

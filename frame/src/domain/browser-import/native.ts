@@ -29,7 +29,6 @@ export function nativeImportAdapter(): ImportAdapter {
         browser: source.browser,
         name: source.name,
         profiles: source.profiles,
-        kinds: source.kinds,
         needsPermission: source.needs_permission,
         running: false,
       }));

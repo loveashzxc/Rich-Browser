@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use crate::{child, chromium, Essential, ImportError, ImportNode, Locations, Os, Profile};
+use crate::{child, chromium, present, Essential, ImportError, ImportNode, Locations, Os, Profile};
 
 /// The profile of a space that names none, and of Arc's first.
 const DEFAULT: &str = "Default";
@@ -35,7 +35,7 @@ pub(crate) fn profiles(locations: &Locations) -> Vec<Profile> {
     let Some(root) = root(locations) else {
         return Vec::new();
     };
-    let sidebar = root.join("StorableSidebar.json").is_file();
+    let sidebar = present(&root.join("StorableSidebar.json"));
     let mut profiles: Vec<Profile> = chromium::profiles(&root.join("User Data"))
         .into_iter()
         .filter(|profile| profile.name != SYSTEM_PROFILE)

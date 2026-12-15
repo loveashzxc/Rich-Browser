@@ -230,7 +230,7 @@ pub(crate) fn profiles(locations: &Locations, browser: Browser) -> Vec<Profile> 
     let mut profiles: Vec<(bool, Profile)> = roots(locations, browser)
         .iter()
         .flat_map(|root| listed(root))
-        .filter(|listed| listed.dir.join("places.sqlite").is_file())
+        .filter(|listed| crate::present(&listed.dir.join("places.sqlite")))
         .map(|listed| {
             (
                 listed.default,

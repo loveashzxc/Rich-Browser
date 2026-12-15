@@ -16,7 +16,7 @@ pub(crate) struct Snapshot {
 }
 
 pub(crate) fn open(path: &Path) -> Result<Snapshot, ImportError> {
-    if !path.is_file() {
+    if !std::fs::metadata(path)?.is_file() {
         return Err(ImportError::Missing);
     }
     let dir = tempfile::Builder::new()

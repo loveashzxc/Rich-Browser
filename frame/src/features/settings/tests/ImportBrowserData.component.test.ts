@@ -15,8 +15,7 @@ function importer() {
         id: "zen",
         browser: "zen",
         name: "Zen",
-        profiles: [{ id: "p", name: "Default" }],
-        kinds: ["essentials", "bookmarks", "history"],
+        profiles: [{ id: "p", name: "Default", kinds: ["essentials", "bookmarks", "history"] }],
         needsPermission: false,
         running: false,
       },
@@ -139,6 +138,34 @@ test("a refusal by macOS says what to turn on and offers the setting", async () 
   await expect.element(screen.getByText(/Full Disk Access to read Zen/u)).toBeVisible();
   await screen.getByRole("button", { name: "Allow access" }).click();
   expect(opened).toEqual(["zen"]);
+});
+
+test("a profile offers only what it holds", async () => {
+  const fake = importer();
+  fake.adapter.sources = async () => [
+    {
+      id: "chrome",
+      browser: "chrome",
+      name: "Chrome",
+      profiles: [
+        { id: "Default", name: "Home", kinds: ["bookmarks"] },
+        { id: "Profile 1", name: "Work", kinds: ["history"] },
+      ],
+      needsPermission: false,
+      running: false,
+    },
+  ];
+  browserImport.provide(fake.adapter);
+  const screen = await render(ImportBrowserData);
+  await expect.element(screen.getByRole("checkbox", { name: "Bookmarks" })).toBeVisible();
+  await expect.element(screen.getByRole("checkbox", { name: "History" })).not.toBeInTheDocument();
+
+  await screen.getByRole("button", { name: "Profile" }).click();
+  await screen.getByRole("option", { name: "Work" }).click();
+  await expect.element(screen.getByRole("checkbox", { name: "History" })).toBeVisible();
+  await expect.element(screen.getByRole("checkbox", { name: "Bookmarks" })).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Import", exact: true }).click();
+  expect(fake.started).toEqual([["chrome", "Profile 1", ["history"]]]);
 });
 
 test("a source with nothing to bring says so instead of claiming it is already here", async () => {

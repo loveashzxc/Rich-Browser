@@ -32,6 +32,29 @@ const KIND_ORDER: [ImportKindView; 3] = [
 pub(crate) struct ImportProfileView {
     id: String,
     name: String,
+    /// What this profile holds; another of the same browser may hold more.
+    kinds: Vec<ImportKindView>,
+}
+
+impl From<zephium_import::Profile> for ImportProfileView {
+    fn from(profile: zephium_import::Profile) -> Self {
+        Self {
+            kinds: KIND_ORDER
+                .into_iter()
+                .filter(|kind| holds(&profile, *kind))
+                .collect(),
+            id: profile.id,
+            name: profile.name,
+        }
+    }
+}
+
+fn holds(profile: &zephium_import::Profile, kind: ImportKindView) -> bool {
+    match kind {
+        ImportKindView::Essentials => profile.essentials,
+        ImportKindView::Bookmarks => profile.bookmarks,
+        ImportKindView::History => profile.history,
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
@@ -40,7 +63,6 @@ pub(crate) struct ImportSourceView {
     browser: String,
     name: String,
     profiles: Vec<ImportProfileView>,
-    kinds: Vec<ImportKindView>,
     needs_permission: bool,
 }
 
@@ -137,32 +159,12 @@ pub(crate) async fn import_sources(caller: WebviewWindow) -> Vec<ImportSourceVie
         .await
         .unwrap_or_default()
         .into_iter()
-        .map(|source| {
-            let mut kinds = Vec::new();
-            if source.profiles.iter().any(|profile| profile.essentials) {
-                kinds.push(ImportKindView::Essentials);
-            }
-            if source.profiles.iter().any(|profile| profile.bookmarks) {
-                kinds.push(ImportKindView::Bookmarks);
-            }
-            if source.profiles.iter().any(|profile| profile.history) {
-                kinds.push(ImportKindView::History);
-            }
-            ImportSourceView {
-                id: source.browser.id().to_owned(),
-                browser: source.browser.id().to_owned(),
-                name: source.browser.name().to_owned(),
-                profiles: source
-                    .profiles
-                    .into_iter()
-                    .map(|profile| ImportProfileView {
-                        id: profile.id,
-                        name: profile.name,
-                    })
-                    .collect(),
-                kinds,
-                needs_permission: source.needs_permission,
-            }
+        .map(|source| ImportSourceView {
+            id: source.browser.id().to_owned(),
+            browser: source.browser.id().to_owned(),
+            name: source.browser.name().to_owned(),
+            profiles: source.profiles.into_iter().map(Into::into).collect(),
+            needs_permission: source.needs_permission,
         })
         .collect()
 }
@@ -313,11 +315,16 @@ async fn run(
         publish(app, &job);
         let progress = &mut job.kinds[index];
         match read(browser, &profile, progress.kind).await {
+            // The profile keeps nothing of this kind: an answer, not a fault.
+            Ok(None) => {
+                progress.total = Some(0);
+                progress.state = ImportStateView::Done;
+            }
             Err(error) => {
                 progress.state = ImportStateView::Failed;
                 progress.problem = Some(problem(&error));
             }
-            Ok((work, total, partial)) => {
+            Ok(Some((work, total, partial))) => {
                 progress.total = Some(total);
                 if cancelled.load(Ordering::Acquire) {
                     progress.state = ImportStateView::Skipped;
@@ -437,62 +444,78 @@ async fn import_icons(
     let _ = write(app, destination, zephium_app::ImportWork::Icons(icons)).await;
 }
 
+/// What a kind brought, how many links, sites or visits that is, and whether
+/// a limit stopped the reading. None when the profile keeps no such thing.
+type ReadKind = Option<(zephium_app::ImportWork, u32, bool)>;
+
 async fn read(
     browser: Browser,
     profile: &str,
     kind: ImportKindView,
-) -> Result<(zephium_app::ImportWork, u32, bool), ImportError> {
+) -> Result<ReadKind, ImportError> {
     let profile = profile.to_owned();
     tauri::async_runtime::spawn_blocking(move || {
         let locations = Locations::from_env().ok_or(ImportError::Missing)?;
-        // Discovery again: only a profile this source lists right now is read.
-        let source = zephium_import::source(&locations, browser).ok_or(ImportError::Missing)?;
-        let listed = source
-            .profiles
-            .iter()
-            .find(|candidate| candidate.id == profile)
-            .ok_or(ImportError::Missing)?;
-        match kind {
-            ImportKindView::Essentials => {
-                let sites: Vec<zephium_app::ImportedSite> =
-                    zephium_import::essentials(&locations, browser, &profile)?
-                        .into_iter()
-                        .map(|site| zephium_app::ImportedSite {
-                            url: site.url,
-                            title: site.title,
-                        })
-                        .collect();
-                let total = u32::try_from(sites.len()).unwrap_or(u32::MAX);
-                Ok((zephium_app::ImportWork::Essentials(sites), total, false))
-            }
-            ImportKindView::Bookmarks => {
-                let (nodes, partial) = zephium_import::bookmarks(&locations, browser, &profile)?;
-                let total = links(&nodes);
-                // One folder per source, and per profile when there are several,
-                // so imports from two Chrome profiles stay apart.
-                let folder = if source.profiles.len() > 1 {
-                    format!("Imported from {} ({})", browser.name(), listed.name)
-                } else {
-                    format!("Imported from {}", browser.name())
-                };
-                Ok((
-                    zephium_app::ImportWork::Bookmarks { folder, nodes },
-                    total,
-                    partial,
-                ))
-            }
-            ImportKindView::History => {
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |elapsed| elapsed.as_secs() as i64);
-                let visits = zephium_import::history(&locations, browser, &profile, now)?;
-                let total = u32::try_from(visits.len()).unwrap_or(u32::MAX);
-                Ok((zephium_app::ImportWork::History(visits), total, false))
-            }
-        }
+        read_from(&locations, browser, &profile, kind)
     })
     .await
     .unwrap_or(Err(ImportError::Unreadable))
+}
+
+fn read_from(
+    locations: &Locations,
+    browser: Browser,
+    profile: &str,
+    kind: ImportKindView,
+) -> Result<ReadKind, ImportError> {
+    // Discovery again: only a profile this source lists right now is read.
+    let source = zephium_import::source(locations, browser).ok_or(ImportError::Missing)?;
+    let listed = source
+        .profiles
+        .iter()
+        .find(|candidate| candidate.id == profile)
+        .ok_or(ImportError::Missing)?;
+    if !holds(listed, kind) {
+        return Ok(None);
+    }
+    Ok(Some(match kind {
+        ImportKindView::Essentials => {
+            let sites: Vec<zephium_app::ImportedSite> =
+                zephium_import::essentials(locations, browser, profile)?
+                    .into_iter()
+                    .map(|site| zephium_app::ImportedSite {
+                        url: site.url,
+                        title: site.title,
+                    })
+                    .collect();
+            let total = u32::try_from(sites.len()).unwrap_or(u32::MAX);
+            (zephium_app::ImportWork::Essentials(sites), total, false)
+        }
+        ImportKindView::Bookmarks => {
+            let (nodes, partial) = zephium_import::bookmarks(locations, browser, profile)?;
+            let total = links(&nodes);
+            // One folder per source, and per profile when there are several,
+            // so imports from two Chrome profiles stay apart.
+            let folder = if source.profiles.len() > 1 {
+                format!("Imported from {} ({})", browser.name(), listed.name)
+            } else {
+                format!("Imported from {}", browser.name())
+            };
+            (
+                zephium_app::ImportWork::Bookmarks { folder, nodes },
+                total,
+                partial,
+            )
+        }
+        ImportKindView::History => {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_secs() as i64);
+            let visits = zephium_import::history(locations, browser, profile, now)?;
+            let total = u32::try_from(visits.len()).unwrap_or(u32::MAX);
+            (zephium_app::ImportWork::History(visits), total, false)
+        }
+    }))
 }
 
 fn links(nodes: &[zephium_import::ImportNode]) -> u32 {
@@ -562,6 +585,70 @@ mod tests {
                 assert_eq!(progress.problem, Some(ImportProblemView::Storage));
             }
         }
+    }
+
+    /// A Chrome made up in a scratch folder: one profile with bookmarks
+    /// alone, one with history alone.
+    #[cfg(windows)]
+    fn two_profiles(home: &std::path::Path) -> Locations {
+        let root = home.join("Local/Google/Chrome/User Data");
+        for (file, text) in [
+            (
+                "Local State",
+                r#"{"profile":{"info_cache":{"Default":{"name":"Home"},"Profile 1":{"name":"Work"}}}}"#,
+            ),
+            (
+                "Default/Bookmarks",
+                r#"{"roots":{"bookmark_bar":{"children":[{"type":"url","name":"A","url":"https://a.example/"}]}}}"#,
+            ),
+            ("Profile 1/History", "not a database"),
+        ] {
+            std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+            std::fs::write(root.join(file), text).unwrap();
+        }
+        let mut locations = Locations::from_env().unwrap();
+        locations.home = home.to_owned();
+        locations.local_app_data = Some(home.join("Local"));
+        locations.app_data = Some(home.join("Roaming"));
+        locations
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn each_profile_offers_what_it_holds_and_only_real_faults_are_faults() {
+        let home = tempfile::tempdir().unwrap();
+        let locations = two_profiles(home.path());
+        let source = zephium_import::source(&locations, Browser::Chrome).unwrap();
+        let offered: Vec<ImportProfileView> = source.profiles.into_iter().map(Into::into).collect();
+        assert_eq!(
+            offered
+                .iter()
+                .map(|profile| (profile.name.as_str(), profile.kinds.clone()))
+                .collect::<Vec<_>>(),
+            [
+                ("Home", vec![ImportKindView::Bookmarks]),
+                ("Work", vec![ImportKindView::History])
+            ]
+        );
+        let read = |profile, kind| read_from(&locations, Browser::Chrome, profile, kind);
+        assert!(matches!(
+            read("Default", ImportKindView::Bookmarks),
+            Ok(Some((_, 1, false)))
+        ));
+        assert!(matches!(read("Default", ImportKindView::History), Ok(None)));
+        assert!(matches!(
+            read("Profile 1", ImportKindView::Bookmarks),
+            Ok(None)
+        ));
+        // A history that is there and cannot be read is still said to be so.
+        assert!(matches!(
+            read("Profile 1", ImportKindView::History),
+            Err(ImportError::Unreadable)
+        ));
+        assert!(matches!(
+            read("Profile 9", ImportKindView::History),
+            Err(ImportError::Missing)
+        ));
     }
 
     #[test]
