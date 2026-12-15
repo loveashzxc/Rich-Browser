@@ -55,6 +55,19 @@ describe("preference observation lifecycle", () => {
       preferences.dispose();
     },
   );
+  it.each([null, "duckduckgo", "bing"])(
+    "defaults the search engine to Google while preserving the stored choice %s",
+    async (choice) => {
+      native.get.mockImplementation(async (key: string) =>
+        key === "search.engine" ? choice : null,
+      );
+      const preferences = await import("../preferences.svelte");
+      await preferences.init();
+      expect(preferences.value("search.engine")).toBe(choice ?? "google");
+      expect(native.set).not.toHaveBeenCalled();
+      preferences.dispose();
+    },
+  );
   it.each([null, "vertical", "horizontal"])(
     "defaults the tab layout to the sidebar while preserving the stored choice %s",
     async (choice) => {

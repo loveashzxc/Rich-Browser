@@ -790,6 +790,55 @@ fn near_limit_shortcut_write_remains_readable() {
 }
 
 #[test]
+fn a_new_profile_searches_with_google_and_a_stored_engine_stays() {
+    for (stored, expected, name) in [
+        (
+            None,
+            "https://www.google.com/search?q=hello+world",
+            "Google",
+        ),
+        (
+            Some("duckduckgo"),
+            "https://duckduckgo.com/?q=hello+world",
+            "DuckDuckGo",
+        ),
+    ] {
+        let store = Arc::new(FakeStore::default());
+        if let Some(engine) = stored {
+            assert!(store.set_app_setting("search.engine".into(), engine.into()));
+        }
+        let (seen, emit) = search_sink();
+        let engine = Arc::new(FakeEngine::default());
+        let mut shell = Shell::new_with_failure(
+            engine.clone(),
+            store.clone(),
+            Arc::new(ImmediateAllowAllCompiler),
+            Box::new(|_| {}),
+            Arc::new(FakeChrome),
+            emit,
+        );
+        shell.handle(Command::SetWindowSize(Size::new(1200.0, 800.0)));
+        shell.handle(Command::Bootstrap);
+        shell.handle(Command::Search("hello world".into()));
+        let answer = seen.lock().unwrap().last().unwrap().clone();
+        let row = answer
+            .results
+            .iter()
+            .find(|row| row.kind == "search")
+            .unwrap();
+        assert_eq!(row.detail, name);
+        let id = shell.windows.focused().unwrap().active.unwrap();
+        shell.handle(Command::Navigate {
+            id,
+            input: "hello world".into(),
+        });
+        assert!(engine.calls().iter().any(|call| call.contains(expected)));
+        // Starting and searching choose nothing on the person's behalf.
+        assert_eq!(store.app_setting("search.engine").as_deref(), stored);
+    }
+}
+
+#[test]
 fn shortcuts_drive_typed_navigation_and_search_answers_after_settings_reload() {
     use zephium_core::search::ShortcutRegistry;
     let store = Arc::new(FakeStore::default());

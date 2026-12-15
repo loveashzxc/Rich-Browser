@@ -196,7 +196,7 @@ pub(super) fn schedule(
                 Some((
                     store
                         .app_setting("search.engine")
-                        .unwrap_or_else(|| "duckduckgo".into()),
+                        .unwrap_or_else(|| SearchEngine::default().id().into()),
                     store.app_setting("search.suggestions").as_deref() != Some("false"),
                     store
                         .app_setting("search.shortcuts")

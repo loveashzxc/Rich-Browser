@@ -10,8 +10,8 @@ pub use shortcuts::*;
 )]
 #[serde(rename_all = "lowercase")]
 pub enum SearchEngine {
-    Google,
     #[default]
+    Google,
     DuckDuckGo,
     Bing,
     Brave,
@@ -313,6 +313,20 @@ pub fn interleave_bookmarks<T>(mut bookmarks: Vec<(u16, T)>, pages: Vec<(u16, T)
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn google_is_the_engine_when_none_was_chosen() {
+        assert_eq!(SearchEngine::default(), SearchEngine::Google);
+        assert_eq!(
+            SearchEngine::default().search("rust book"),
+            navigation::classify("rust book"),
+            "typed text goes to the same engine wherever it is read"
+        );
+        assert_eq!(
+            SearchEngine::from_id("duckduckgo"),
+            Some(SearchEngine::DuckDuckGo)
+        );
+    }
+
     #[test]
     fn every_named_engine_suggests_over_https_and_a_custom_one_does_not() {
         for engine in [

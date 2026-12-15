@@ -1,6 +1,6 @@
 use url::Url;
 
-const SEARCH_BASE: &str = "https://duckduckgo.com/";
+const SEARCH_BASE: &str = "https://www.google.com/search";
 /// Bounded page-navigation budget shared by native adapters. Long identity
 /// redirects and deep links are distinct from small search/chrome inputs.
 pub const MAX_URL_BYTES: usize = 256 * 1024;
@@ -558,7 +558,7 @@ mod tests {
             "0177.0.0.1:8080",
         ] {
             assert!(is_query(input), "{input}");
-            assert_eq!(classify(input).unwrap().host_str(), Some("duckduckgo.com"));
+            assert_eq!(classify(input).unwrap().host_str(), Some("www.google.com"));
         }
         for input in [
             "example.com",
@@ -799,7 +799,7 @@ mod tests {
     #[test]
     fn text_becomes_search() {
         let u = classify("hello world").unwrap();
-        assert_eq!(u.host_str(), Some("duckduckgo.com"));
+        assert_eq!(u.host_str(), Some("www.google.com"));
         assert_eq!(u.query(), Some("q=hello+world"));
     }
 
@@ -808,7 +808,7 @@ mod tests {
         let query = "compare (https://example.com/a?x=1), with https://example.org/b#two";
         assert!(is_query(query));
         let u = classify(query).expect("embedded URLs are search text");
-        assert_eq!(u.host_str(), Some("duckduckgo.com"));
+        assert_eq!(u.host_str(), Some("www.google.com"));
         assert!(u
             .query_pairs()
             .any(|(key, value)| key == "q" && value == query));
@@ -836,7 +836,7 @@ mod tests {
     fn explicit_search_never_turns_host_shaped_text_into_navigation() {
         assert_eq!(
             search_query("example.com").unwrap().as_str(),
-            "https://duckduckgo.com/?q=example.com"
+            "https://www.google.com/search?q=example.com"
         );
         assert!(search_query("https://user:secret@example.com/").is_none());
         assert!(search_query("file:///private.txt").is_none());
@@ -920,11 +920,11 @@ mod tests {
     fn userinfo_input_searches_instead_of_spoofing() {
         assert_eq!(
             classify("paypal.com@evil.com").unwrap().host_str(),
-            Some("duckduckgo.com")
+            Some("www.google.com")
         );
         assert_eq!(
             classify("someone@example.com").unwrap().host_str(),
-            Some("duckduckgo.com")
+            Some("www.google.com")
         );
         assert!(is_query("paypal.com@evil.com"));
         assert!(classify("https://user:secret@example.com/").is_none());
