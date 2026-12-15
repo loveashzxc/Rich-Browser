@@ -287,6 +287,32 @@ test("vertical, light and dark: the band profile menu stands inside the window o
   expect(darkRect.bottom).toBeLessThanOrEqual(window.innerHeight);
 });
 
+for (const layout of ["vertical", "horizontal"] as const) {
+  test(`${layout}: the resting address text stands on the page area's centre at any width`, async () => {
+    native.layout = layout;
+    const screen = await shellOverNewTab();
+    for (const width of [1366, 1700]) {
+      await page.viewport(width, 800);
+      const input = screen.container.querySelector<HTMLInputElement>("[data-zephium-address]")!;
+      const area = screen.container.querySelector<HTMLElement>("[data-page-area]")!;
+      await expect
+        .poll(
+          () => {
+            const box = input.getBoundingClientRect();
+            const style = getComputedStyle(input);
+            const left = box.left + parseFloat(style.paddingLeft);
+            const right = box.right - parseFloat(style.paddingRight);
+            const text = (left + right) / 2;
+            const stage = area.getBoundingClientRect();
+            return Math.abs(text - (stage.left + stage.width / 2)) <= 1;
+          },
+          { timeout: 3000 },
+        )
+        .toBe(true);
+    }
+  });
+}
+
 test("horizontal, dark: the site tray inside the band acts over the New Tab", async () => {
   native.layout = "horizontal";
   document.documentElement.dataset.theme = "dark";

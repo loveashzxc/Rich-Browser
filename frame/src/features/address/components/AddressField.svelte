@@ -76,6 +76,37 @@
   let failed = $state(false);
   // What hangs from the field (its tray) is as wide as the field.
   let fieldWidth = $state(0);
+  /** How far the resting text must be pushed to stand on the page area's
+   *  centre: positive pads the leading edge, negative the trailing one. */
+  let centering = $state(0);
+
+  // The text rests on the middle of the page, whichever layout the field is
+  // in and however wide the column or window is: the new tab's search sits
+  // there too, and the two must share one axis.
+  $effect(() => {
+    if (!input) return;
+    const area = input.closest(".shell")?.querySelector<HTMLElement>("[data-page-area]");
+    if (!area) return;
+    const measure = () => {
+      const at = input.getBoundingClientRect();
+      const page = area.getBoundingClientRect();
+      if (at.width === 0 || page.width === 0) return;
+      const wanted = 2 * (page.left + page.width / 2 - (at.left + at.width / 2));
+      const room = Math.max(0, at.width - 160); // keep 160px of text visible
+      centering = Math.round(Math.max(-room, Math.min(room, wanted)) * 2) / 2;
+    };
+    // The field's own padding never moves its box, so measuring the box is
+    // stable however the padding last was.
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(input);
+    watcher.observe(area);
+    window.addEventListener("resize", measure);
+    measure();
+    return () => {
+      watcher.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  });
   let composing = false;
   let draft = $state("");
   let activeShortcut = $derived(
@@ -370,6 +401,7 @@
     class:flex={!compact}
     bind:clientWidth={fieldWidth}
     style:--address-width={fieldWidth ? `${fieldWidth}px` : undefined}
+    style:--address-centering="{centering}px"
     class:shadow-[inset_0_0_0_1px_var(--color-danger)]={failed}
     class="address-field items-center rounded-row bg-address shadow-[var(--shadow-tile)] transition-[background-color,box-shadow] duration-[var(--motion-fast)] ease-[var(--ease-out)] [--address-centering:0px]"
   >
@@ -441,7 +473,8 @@
         onblur={endEditing}
         style:text-align={editing ? "start" : "center"}
         style:direction={editing ? null : "rtl"}
-        style:padding-left={editing ? "0" : "var(--address-centering)"}
+        style:padding-left={editing ? "0" : "max(0px, var(--address-centering))"}
+        style:padding-right={editing ? undefined : "max(0px, calc(-1 * var(--address-centering)))"}
         class="min-w-0 flex-1 bg-transparent text-ellipsis text-label-secondary outline-none placeholder:text-faint focus:text-text"
       />
       {#if finding}

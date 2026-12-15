@@ -956,7 +956,7 @@
             {/snippet}
           </Dock>{/if}{/snippet}{#snippet settingsNavigation()}{@render settingsStageNav()}{/snippet}</Sidebar
     >
-    <div class="stage-column">
+    <div class="stage-column" data-page-area>
       {#if browserPage.navigationFailed()}<div class="navigation-error" role="alert">
           {m.browser_nav_failed()}
         </div>{/if}
