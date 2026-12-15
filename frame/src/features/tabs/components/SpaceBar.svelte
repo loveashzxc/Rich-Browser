@@ -204,6 +204,7 @@
   /* Opens out of the chip it hangs from. */
   .space-panel {
     inset-inline: var(--sidebar-inset);
+
     /* Under the chip's 30px and the panel gap, whatever the bar holds. */
     inset-block-start: 36px;
     min-width: 0;
