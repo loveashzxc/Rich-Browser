@@ -39,6 +39,8 @@ pub enum NativeApplication {
     ExtensionQa,
     /// File-grant integration qualification.
     FilesIntegrationQa,
+    /// Benchmark runs against other browsers, kept off every other profile.
+    Benchmark,
     /// Performance qualification.
     Performance,
     /// Protection qualification.
@@ -59,6 +61,7 @@ impl NativeApplication {
             Self::ReviewQa => "app.zephium.review-qa",
             Self::ExtensionQa => "app.zephium.webext-qa",
             Self::FilesIntegrationQa => "app.zephium.files-integration-qa",
+            Self::Benchmark => "app.richbrowser.benchmark",
             Self::Performance => "app.richbrowser.performance",
             Self::ProtectionQa => "app.zephium.protection-qa",
             Self::WorkIntegration => "app.zephium.work-integration",

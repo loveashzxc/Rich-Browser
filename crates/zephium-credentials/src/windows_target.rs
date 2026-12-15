@@ -88,6 +88,7 @@ mod tests {
         for identity in [
             "app.richbrowser",
             "app.richbrowser.dev",
+            "app.richbrowser.benchmark",
             "app.richbrowser.performance",
             "QA",
             "qa-other",

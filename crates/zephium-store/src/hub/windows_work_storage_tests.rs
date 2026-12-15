@@ -9,6 +9,7 @@ fn application_selection_is_closed_and_sessions_do_not_alias_product() {
         "app.zephium.review-qa",
         "app.zephium.webext-qa",
         "app.zephium.files-integration-qa",
+        "app.richbrowser.benchmark",
         "app.richbrowser.performance",
         "app.zephium.protection-qa",
         "app.zephium.work-integration",

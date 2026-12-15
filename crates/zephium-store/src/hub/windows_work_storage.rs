@@ -35,6 +35,7 @@ impl WindowsWorkStorage {
             "app.zephium.review-qa" => NativeApplication::ReviewQa,
             "app.zephium.webext-qa" => NativeApplication::ExtensionQa,
             "app.zephium.files-integration-qa" => NativeApplication::FilesIntegrationQa,
+            "app.richbrowser.benchmark" => NativeApplication::Benchmark,
             "app.richbrowser.performance" => NativeApplication::Performance,
             "app.zephium.protection-qa" => NativeApplication::ProtectionQa,
             "app.zephium.work-integration" => NativeApplication::WorkIntegration,
