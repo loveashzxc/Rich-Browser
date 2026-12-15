@@ -183,6 +183,7 @@
   class="shelf"
   data-compact={compact}
   data-glyphs={glyphs}
+  data-menu={menu}
   data-morph="profile"
   role="presentation"
   oncontextmenu={nativeMenu}
@@ -455,10 +456,10 @@
     translate: 0 6px;
   }
 
-  /* In the top-bar layout the case stands in the band at the window's top,
+  /* As the wide menu (the band's profile, in either tab layout) the case stands in the band at the window's top,
      so its stack drops below the band instead of rising through the strip.
      The shelf there is the wide menu, not the rail's glyph column. */
-  :global(.shell[data-tab-layout="top"]) .shelf :global(.shelf-stack) {
+  .shelf[data-menu="true"] :global(.shelf-stack) {
     top: calc(100% + 8px);
     bottom: auto;
     inset-inline: auto 0;
@@ -524,7 +525,7 @@
     outline-offset: -2px;
   }
 
-  :global(.shell[data-tab-layout="top"]) .shelf :global(.shelf-me) {
+  .shelf[data-menu="true"] :global(.shelf-me) {
     margin: 0 5px 5px;
     padding: 8px 3px 12px;
     border: 0;
@@ -532,25 +533,25 @@
     border-radius: 0;
   }
 
-  :global(.shell[data-tab-layout="top"]) .shelf :global(.shelf-item) {
+  .shelf[data-menu="true"] :global(.shelf-item) {
     min-height: var(--u);
     padding: var(--g) 10px;
     gap: 11px;
     border-radius: var(--radius-control);
   }
 
-  :global(.shell[data-tab-layout="top"]) .shelf :global(.shelf-stack:not([data-open="true"])) {
+  .shelf[data-menu="true"] :global(.shelf-stack:not([data-open="true"])) {
     translate: 0 -6px;
   }
 
   /* In the band the case is a citizen of the strip's row, not of the rail:
      30px, centred with the row's other controls, clear of the address row. */
-  :global(.shell[data-tab-layout="top"]) .shelf :global(.case) {
+  .shelf[data-menu="true"] :global(.case) {
     width: 30px;
     height: 30px;
   }
 
-  :global(.shell[data-tab-layout="top"]) .shelf :global(.case) :global(.profile-avatar) {
+  .shelf[data-menu="true"] :global(.case) :global(.profile-avatar) {
     inline-size: 30px;
     block-size: 30px;
   }

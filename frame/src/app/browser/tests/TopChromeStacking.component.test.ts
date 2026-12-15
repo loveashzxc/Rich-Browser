@@ -258,29 +258,33 @@ test("horizontal, dark: the profile menu's extensions row acts over the New Tab"
   expect(native.setEnabled).toHaveBeenCalledWith("e1", false);
 });
 
-test("vertical, light and dark: the sidebar profile stack stands over the New Tab", async () => {
+test("vertical, light and dark: the band profile menu stands inside the window over the New Tab", async () => {
   native.layout = "vertical";
   document.documentElement.dataset.theme = "light";
   const screen = await shellOverNewTab();
-  // In the vertical layout the profile case is the sidebar dock's Tools
-  // button; its stack spills right over the stage.
-  const trigger = [...screen.container.querySelectorAll<HTMLButtonElement>("button")].find(
-    (button) =>
-      button.closest(".browser-sidebar") && button.getAttribute("aria-label")?.startsWith("Tools"),
-  )!;
-  await page.elementLocator(trigger).click();
-  const stack = () =>
-    screen.container.querySelector<HTMLElement>(".browser-sidebar .shelf-stack[data-open='true']");
-  await expect.poll(stack, { timeout: 5000 }).not.toBeNull();
+  // Tabs at the side still keep the profile in the top band, and its menu is
+  // the same wide one as with tabs on top: inside the window, every row
+  // reachable. The sidebar's dock holds no second profile button.
+  const triggers = screen.container.querySelectorAll('button[aria-label^="Tools"]');
+  expect(triggers).toHaveLength(1);
+  expect(screen.container.querySelector(".browser-sidebar button[aria-label^='Tools']")).toBeNull();
+  const stack = await openBandMenu(screen);
   await pollHitTargets(stack, "[role='menuitem']");
+  const rect = stack()!.getBoundingClientRect();
+  expect(rect.top).toBeGreaterThanOrEqual(0);
+  expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight);
+  expect(rect.left).toBeGreaterThanOrEqual(0);
+  expect(rect.right).toBeLessThanOrEqual(window.innerWidth);
   await screen.getByRole("menuitem", { name: /History/ }).click();
   await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 5000 }).toBe("history");
 
-  // Same stack in the dark theme.
+  // Same menu in the dark theme.
   document.documentElement.dataset.theme = "dark";
-  await page.elementLocator(trigger).click();
-  await expect.poll(stack, { timeout: 5000 }).not.toBeNull();
-  await pollHitTargets(stack, "[role='menuitem']");
+  const dark = await openBandMenu(screen);
+  await pollHitTargets(dark, "[role='menuitem']");
+  const darkRect = dark()!.getBoundingClientRect();
+  expect(darkRect.top).toBeGreaterThanOrEqual(0);
+  expect(darkRect.bottom).toBeLessThanOrEqual(window.innerHeight);
 });
 
 test("horizontal, dark: the site tray inside the band acts over the New Tab", async () => {
