@@ -141,8 +141,11 @@ impl Shell {
                     && result.detail.len() <= 1024
                     && result.icon.is_none()
                     && match &result.action {
+                        // The address field leads to places, not to notes.
                         SearchAction::OpenNote { id } => {
-                            result.kind == "note" && zephium_core::resources::valid_id(id)
+                            !context.is_address()
+                                && result.kind == "note"
+                                && zephium_core::resources::valid_id(id)
                         }
                         SearchAction::OpenUrl { url } => {
                             result.kind == "suggestion" && navigation::is_allowed_str(url)
@@ -179,22 +182,35 @@ impl Shell {
         self.search(query);
     }
 
-    /// Search results reach New Tab through chrome and the launcher through
-    /// the panel, so their icons must be delivered to the same webview.
+    /// Search results reach New Tab and the address field through chrome and
+    /// the launcher through the panel, so their icons must be delivered to the
+    /// same webview.
     fn search_surface(&self) -> zephium_ipc::IconSurface {
-        if self.search_is_newtab() {
+        if self.search_in_browser() {
             zephium_ipc::IconSurface::Chrome
         } else {
             zephium_ipc::IconSurface::Panel
         }
     }
 
-    /// The bound surface is New Tab rather than the floating launcher.
-    fn search_is_newtab(&self) -> bool {
+    /// The bound surface is New Tab or the address field rather than the
+    /// floating launcher.
+    fn search_in_browser(&self) -> bool {
         self.search
             .context
             .as_ref()
-            .is_some_and(|context| context.session_id.starts_with("newtab:"))
+            .is_some_and(zephium_ipc::SearchContext::in_browser)
+    }
+
+    /// The tab the address field is searching over. It is in front already, so
+    /// it is no place to go.
+    fn address_search_tab(&self) -> Option<ItemId> {
+        self.search
+            .context
+            .as_ref()
+            .and_then(zephium_ipc::SearchContext::address_tab)
+            .flatten()
+            .and_then(ItemId::parse)
     }
 
     fn search_context_current(&self, context: &zephium_ipc::SearchContext) -> bool {
@@ -206,6 +222,19 @@ impl Shell {
                 if window.active != Some(id)
                     || self.items.tab(id).is_none_or(|tab| tab.url.is_some())
                     || self.active_browser_page().is_some()
+                {
+                    return false;
+                }
+            } else if context.is_address() {
+                // Over a site or a browser page as well as over a blank tab,
+                // but only over the tab the person is typing above.
+                let Some(tab) = context.address_tab() else {
+                    return false;
+                };
+                let expected = tab.map(ItemId::parse);
+                if expected == Some(None)
+                    || window.active != expected.flatten()
+                    || window.active.is_some_and(|id| self.items.tab(id).is_none())
                 {
                     return false;
                 }
@@ -274,8 +303,7 @@ impl Shell {
                 }
             }
         }
-        let newtab = context.session_id.starts_with("newtab:");
-        if background && !newtab {
+        if background && !context.in_browser() {
             if let SearchAction::OpenUrl { url } = action {
                 // The search stays alive: the launcher remains open on these
                 // results, and the next row the user sends must still admit.
@@ -296,7 +324,13 @@ impl Shell {
                 |id| self.operation_activate(id),
             ),
             SearchAction::OpenUrl { url } => {
-                if let Some(id) = context
+                if let Some(tab) = context.address_tab() {
+                    // Exactly where Enter in the field takes what was typed.
+                    match tab.and_then(ItemId::parse) {
+                        Some(id) => self.operation_navigate(id, url),
+                        None => self.operation_open_url(url, false),
+                    }
+                } else if let Some(id) = context
                     .session_id
                     .strip_prefix("newtab:")
                     .and_then(|value| value.split_once(':'))
@@ -351,6 +385,7 @@ impl Shell {
             scoped
         };
         let needle = q.to_lowercase();
+        let own = self.address_search_tab();
         let mut stack = Vec::new();
         for placement in [
             Placement::Favorites { space },
@@ -368,6 +403,7 @@ impl Shell {
         let mut tabs = Vec::new();
         while let Some(id) = stack.pop() {
             if matches!(scope, SearchScope::All | SearchScope::Tabs)
+                && own != Some(id)
                 && self.items.tab(id).is_some()
                 && self.item_in_scope(id, profile, space)
             {
@@ -465,8 +501,8 @@ impl Shell {
                     .iter()
                     // New Tab is an address field, not a command palette. Browser
                     // commands stay in the launcher, which is the surface built
-                    // for them; the field offers only places to go.
-                    .filter(|_| !self.search_is_newtab())
+                    // for them; the fields offer only places to go.
+                    .filter(|_| !self.search_in_browser())
                     .filter(|_| matches!(scope, SearchScope::All | SearchScope::Commands))
                     .filter(|c| {
                         c.id != "launcher.toggle"

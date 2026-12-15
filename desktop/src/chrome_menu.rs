@@ -28,6 +28,10 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 /// Whether chrome has a menu over the page, one of its own making included.
 static RAISED: AtomicBool = AtomicBool::new(false);
 
+/// Whether the address field has a search going, whose list hangs over the
+/// page and goes when the page is scrolled, as a menu does.
+static LISTED: AtomicBool = AtomicBool::new(false);
+
 /// The end of whatever menu is on screen; no menu of native's has this number.
 const ANY: u32 = 0;
 
@@ -314,10 +318,15 @@ pub(crate) fn follow_window(front: Option<windows::Win32::Foundation::HWND>) {
 #[cfg(target_os = "windows")]
 pub(crate) fn wheel_turned() {
     let Some(app) = APP.get() else { return };
-    if RAISED.load(Ordering::Relaxed) && zephium_engine::pointer_over_page() {
+    let raised = RAISED.load(Ordering::Relaxed) || LISTED.load(Ordering::Relaxed);
+    if raised && zephium_engine::pointer_over_page() {
         cancel(app);
         tell_ended(app, ANY);
     }
+}
+
+pub(crate) fn listed(listed: bool) {
+    LISTED.store(listed, Ordering::Relaxed);
 }
 
 pub(crate) fn raised(raised: bool) {

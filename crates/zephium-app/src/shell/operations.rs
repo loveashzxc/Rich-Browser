@@ -717,12 +717,10 @@ impl Shell {
         else {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
         };
-        if let Some(context) = self
-            .search
-            .context
-            .as_ref()
-            .filter(|context| context.session_id.starts_with(&format!("newtab:{id}:")))
-        {
+        if let Some(context) = self.search.context.as_ref().filter(|context| {
+            context.session_id.starts_with(&format!("newtab:{id}:"))
+                || context.address_tab() == Some(Some(id.to_string().as_str()))
+        }) {
             let session = context.session_id.clone();
             self.cancel_scoped_search(&session);
         }

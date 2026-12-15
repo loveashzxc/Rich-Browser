@@ -1219,6 +1219,7 @@ pub(crate) struct FakeStore {
     reject_time_clears: std::sync::atomic::AtomicBool,
     reject_focus_records: std::sync::atomic::AtomicBool,
     recorded_focus: Mutex<Vec<zephium_core::time::FocusRecord>>,
+    pub(crate) recorded_searches: Mutex<Vec<(ProfileId, String)>>,
     pub(crate) statistics:
         Mutex<std::collections::HashMap<ProfileId, zephium_core::blocker::BlockerStatistics>>,
     pub(crate) statistics_writes: std::sync::atomic::AtomicUsize,
@@ -1839,6 +1840,13 @@ impl Store for FakeStore {
             return false;
         }
         self.settings.lock().unwrap().insert(key, value);
+        true
+    }
+    fn record_search(&self, profile: ProfileId, query: String, _url: String) -> bool {
+        self.recorded_searches
+            .lock()
+            .unwrap()
+            .push((profile, query));
         true
     }
     fn search_history(
@@ -2689,6 +2697,7 @@ fn acknowledge_safe_discard(shell: &mut Shell, id: ItemId, probe: DiscardProbeId
 }
 
 mod actor_integration;
+mod address_search;
 mod audio;
 mod blocker;
 mod bootstrap;

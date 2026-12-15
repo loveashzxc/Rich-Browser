@@ -833,6 +833,42 @@ pub struct SearchContext {
     pub space_id: String,
 }
 
+impl SearchContext {
+    const NEW_TAB: &'static str = "newtab:";
+    const ADDRESS: &'static str = "address:";
+    /// Stands for the tab in an address session of a window without one.
+    const NO_TAB: &'static str = "none";
+
+    /// The session of the address field over `tab`, or over no tab at all.
+    pub fn address_session(tab: Option<&str>, nonce: u64) -> String {
+        format!("{}{}:{nonce}", Self::ADDRESS, tab.unwrap_or(Self::NO_TAB))
+    }
+
+    /// The search belongs to the address field, over a site or not. Its rules
+    /// are its own: a New Tab session is refused as soon as its tab has an
+    /// address, and this is no way round that.
+    pub fn is_address(&self) -> bool {
+        self.session_id.starts_with(Self::ADDRESS)
+    }
+
+    /// The search is drawn by the main window, not by the launcher.
+    pub fn in_browser(&self) -> bool {
+        self.is_address() || self.session_id.starts_with(Self::NEW_TAB)
+    }
+
+    /// The tab an address session was opened over: `None` for a session that
+    /// is not one or is malformed, `Some(None)` for a window without a tab.
+    pub fn address_tab(&self) -> Option<Option<&str>> {
+        let (tab, nonce) = self
+            .session_id
+            .strip_prefix(Self::ADDRESS)?
+            .split_once(':')?;
+        let numbered =
+            (1..=20).contains(&nonce.len()) && nonce.bytes().all(|byte| byte.is_ascii_digit());
+        numbered.then_some((tab != Self::NO_TAB).then_some(tab))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PanelIntent {

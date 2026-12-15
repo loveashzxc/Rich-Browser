@@ -18,8 +18,8 @@ struct Pending {
     task: tauri::async_runtime::JoinHandle<()>,
 }
 
-/// Keyed by search session, so a New Tab field, the floating launcher and a
-/// second window observe the network independently. A single global slot let
+/// Keyed by search session, so a New Tab field, the address field, the floating
+/// launcher and a second window observe the network independently. A single global slot let
 /// any one of them abort the others' work.
 static PENDING: Mutex<Option<HashMap<String, Pending>>> = Mutex::new(None);
 static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
@@ -94,7 +94,8 @@ pub(super) fn schedule(
         work.task.abort();
     }
     let (scope, term) = scoped_query(&query);
-    let notes_possible = matches!(scope, SearchScope::All | SearchScope::Notes)
+    let notes_possible = !context.is_address()
+        && matches!(scope, SearchScope::All | SearchScope::Notes)
         && app
             .try_state::<crate::keymap::Keymap>()
             .is_none_or(|keymap| keymap.offers("tool.notes"))
@@ -131,7 +132,7 @@ pub(super) fn schedule(
         else {
             return;
         };
-        if !context.session_id.starts_with("newtab:") {
+        if !context.in_browser() {
             let Some(overlay) = app.try_state::<crate::overlay::Overlay>() else {
                 return;
             };

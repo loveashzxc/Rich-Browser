@@ -36,12 +36,19 @@ impl ContextCache {
     }
     /// Browser search shares the focused owner, not the launcher's window lifetime.
     pub fn newtab_context(&self, tab_id: &str, session: u64) -> Option<SearchContext> {
+        self.owned(format!("newtab:{tab_id}:{session}"))
+    }
+    /// The address field's own session, over a tab that may have a page.
+    pub fn address_context(&self, tab_id: Option<&str>, session: u64) -> Option<SearchContext> {
+        self.owned(SearchContext::address_session(tab_id, session))
+    }
+    fn owned(&self, session_id: String) -> Option<SearchContext> {
         let owner = self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
         Some(SearchContext {
             window_id: owner.window,
             profile_id: owner.profile,
             space_id: owner.space,
-            session_id: format!("newtab:{tab_id}:{session}"),
+            session_id,
             request_id: String::new(),
         })
     }
@@ -1027,6 +1034,12 @@ mod context_cache_tests {
         assert_eq!(context.profile_id, "profile");
         assert_eq!(context.space_id, "space");
         assert_eq!(context.session_id, "newtab:tab:7");
+        let address = cache.address_context(Some("tab"), 8).unwrap();
+        assert_eq!(address.session_id, "address:tab:8");
+        assert_eq!(address.profile_id, "profile");
+        assert_eq!(address.address_tab(), Some(Some("tab")));
+        let bare = cache.address_context(None, 9).unwrap();
+        assert_eq!(bare.address_tab(), Some(None));
         assert_eq!(cache.search_private(&context), Some(false));
         cache.0.lock().unwrap().as_mut().unwrap().private = true;
         assert_eq!(cache.search_private(&context), Some(true));

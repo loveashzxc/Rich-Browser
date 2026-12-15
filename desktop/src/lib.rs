@@ -2104,6 +2104,10 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             newtab_search,
             newtab_run,
             newtab_cancel,
+            address_search_context,
+            address_search,
+            address_run,
+            address_cancel,
             launcher_search,
             launcher_run,
             sidebar_set_width,
@@ -4510,14 +4514,17 @@ fn newtab_search_context(
     {
         return None;
     }
+    app.try_state::<overlay::ContextCache>()?
+        .newtab_context(&tab_id, next_search_session()?)
+}
+
+fn next_search_session() -> Option<u64> {
     static NEXT_SEARCH_SESSION: AtomicU64 = AtomicU64::new(1);
-    let session = NEXT_SEARCH_SESSION
+    NEXT_SEARCH_SESSION
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
             value.checked_add(1)
         })
-        .ok()?;
-    app.try_state::<overlay::ContextCache>()?
-        .newtab_context(&tab_id, session)
+        .ok()
 }
 
 #[tauri::command]
@@ -4557,7 +4564,11 @@ fn newtab_context_valid(context: &zephium_ipc::SearchContext) -> bool {
         })
         .and_then(|(id, _)| ItemId::parse(id))
         .is_some()
-        && bounded(&context.request_id, 64)
+        && search_owner_bounded(context)
+}
+
+fn search_owner_bounded(context: &zephium_ipc::SearchContext) -> bool {
+    bounded(&context.request_id, 64)
         && !context.request_id.is_empty()
         && bounded(&context.window_id, 64)
         && bounded(&context.profile_id, 64)
@@ -4595,6 +4606,107 @@ fn newtab_run(
     {
         return rejected_operation();
     }
+    dispatch_operation(
+        &app,
+        &shell,
+        Command::RunSearchAction {
+            context: Box::new(context),
+            action,
+            background: false,
+            replace: None,
+        },
+    )
+}
+
+/// The address field has an entry of its own: unlike New Tab it searches over
+/// a page as well. The actor revalidates the tab in front and the focused
+/// window, profile and space before it searches or runs any result.
+#[tauri::command]
+#[specta::specta]
+fn address_search_context(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    tab_id: Option<String>,
+) -> Option<zephium_ipc::SearchContext> {
+    if !authorize(&caller, CallerPolicy::Main, "address_search_context")
+        || tab_id
+            .as_deref()
+            .is_some_and(|id| ItemId::parse(id).is_none())
+    {
+        return None;
+    }
+    app.try_state::<overlay::ContextCache>()?
+        .address_context(tab_id.as_deref(), next_search_session()?)
+}
+
+fn address_context_valid(context: &zephium_ipc::SearchContext) -> bool {
+    context
+        .address_tab()
+        .is_some_and(|tab| tab.is_none_or(|id| ItemId::parse(id).is_some()))
+        && search_owner_bounded(context)
+}
+
+#[tauri::command]
+#[specta::specta]
+fn address_search(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    shell: State<'_, Handle>,
+    query: String,
+    context: zephium_ipc::SearchContext,
+) -> bool {
+    if !authorize(&caller, CallerPolicy::Main, "address_search")
+        || !bounded(&query, MAX_LAUNCHER_QUERY_BYTES)
+        || !address_context_valid(&context)
+    {
+        return false;
+    }
+    let accepted = shell.dispatch(Command::SearchScoped {
+        query: query.clone(),
+        context: Box::new(context.clone()),
+    });
+    if accepted {
+        chrome_menu::listed(true);
+        search_providers::schedule(caller, app, shell.inner().clone(), query, context);
+    }
+    accepted
+}
+
+#[tauri::command]
+#[specta::specta]
+fn address_cancel(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    context: zephium_ipc::SearchContext,
+) -> bool {
+    if !authorize(&caller, CallerPolicy::Main, "address_cancel") || !address_context_valid(&context)
+    {
+        return false;
+    }
+    chrome_menu::listed(false);
+    search_providers::cancel(&context.session_id);
+    shell.dispatch(Command::CancelSearch {
+        session_id: context.session_id,
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+fn address_run(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    shell: State<'_, Handle>,
+    action: zephium_ipc::SearchAction,
+    context: zephium_ipc::SearchContext,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "address_run")
+        || !address_context_valid(&context)
+        || !search_action_in_bounds(&action)
+    {
+        return rejected_operation();
+    }
+    chrome_menu::listed(false);
+    search_providers::cancel(&context.session_id);
     dispatch_operation(
         &app,
         &shell,
@@ -7758,7 +7870,7 @@ fn finish_browser_setup(
             if results
                 .context
                 .as_ref()
-                .is_some_and(|context| context.session_id.starts_with("newtab:"))
+                .is_some_and(zephium_ipc::SearchContext::in_browser)
             {
                 MAIN_LABEL
             } else {
@@ -10101,6 +10213,53 @@ mod tests {
         assert!(barrier.contains("tab.projection_revision"));
         assert!(barrier.contains("zephium-presentation-v1:"));
         assert!(barrier.contains("eval_with_callback"));
+    }
+
+    #[test]
+    fn address_and_new_tab_searches_do_not_pass_for_each_other() {
+        use super::{address_context_valid, newtab_context_valid, ItemId};
+        let tab = ItemId::generate().to_string();
+        let context = |session_id: String| zephium_ipc::SearchContext {
+            window_id: "1".into(),
+            session_id,
+            request_id: "request".into(),
+            profile_id: "profile".into(),
+            space_id: "space".into(),
+        };
+        let address = context(zephium_ipc::SearchContext::address_session(Some(&tab), 7));
+        let bare = context(zephium_ipc::SearchContext::address_session(None, u64::MAX));
+        let newtab = context(format!("newtab:{tab}:7"));
+        assert!(address_context_valid(&address) && !newtab_context_valid(&address));
+        assert!(address_context_valid(&bare) && !newtab_context_valid(&bare));
+        assert!(newtab_context_valid(&newtab) && !address_context_valid(&newtab));
+        assert!(address.in_browser() && newtab.in_browser());
+        assert!(!context("panel".into()).in_browser());
+        for session in [
+            "address:",
+            "address:none",
+            "address:none:",
+            "address:none:-1",
+            "address:none:123456789012345678901",
+            "address:not-a-tab:1",
+            "address::1",
+        ] {
+            assert!(
+                !address_context_valid(&context(session.into())),
+                "{session}"
+            );
+        }
+        for broken in [
+            zephium_ipc::SearchContext {
+                request_id: String::new(),
+                ..address.clone()
+            },
+            zephium_ipc::SearchContext {
+                profile_id: "x".repeat(65),
+                ..address.clone()
+            },
+        ] {
+            assert!(!address_context_valid(&broken));
+        }
     }
 
     #[test]

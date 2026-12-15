@@ -478,6 +478,21 @@ export const commands = {
 	newtabSearch: (query: string, context: SearchContext) => __TAURI_INVOKE<boolean>("newtab_search", { query, context }),
 	newtabRun: (action: SearchAction, context: SearchContext) => __TAURI_INVOKE<OperationAdmission>("newtab_run", { action, context }),
 	newtabCancel: (context: SearchContext) => __TAURI_INVOKE<boolean>("newtab_cancel", { context }),
+	/**
+	 *  The address field has an entry of its own: unlike New Tab it searches over
+	 *  a page as well. The actor revalidates the tab in front and the focused
+	 *  window, profile and space before it searches or runs any result.
+	 */
+	addressSearchContext: (tabId: string | null) => __TAURI_INVOKE<{
+	window_id: string,
+	session_id: string,
+	request_id: string,
+	profile_id: string,
+	space_id: string,
+} | null>("address_search_context", { tabId }),
+	addressSearch: (query: string, context: SearchContext) => __TAURI_INVOKE<boolean>("address_search", { query, context }),
+	addressRun: (action: SearchAction, context: SearchContext) => __TAURI_INVOKE<OperationAdmission>("address_run", { action, context }),
+	addressCancel: (context: SearchContext) => __TAURI_INVOKE<boolean>("address_cancel", { context }),
 	launcherSearch: (query: string, requestId: string) => __TAURI_INVOKE<boolean>("launcher_search", { query, requestId }),
 	launcherRun: (action: SearchAction, context: SearchContext, background: boolean) => __TAURI_INVOKE<OperationAdmission>("launcher_run", { action, context, background }),
 	sidebarSetWidth: (width: number | null, animate: boolean, revision: number | null) => __TAURI_INVOKE<void>("sidebar_set_width", { width, animate, revision }),
