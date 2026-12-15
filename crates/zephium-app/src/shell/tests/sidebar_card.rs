@@ -298,3 +298,24 @@ fn a_hidden_card_is_resized_from_a_guide_at_its_own_edge() {
         .rfind(|call| call.starts_with("resize-guide@"))
         .is_some_and(|call| call.contains(&format!("x: {:?}", padding + 300.0 - 2.0))));
 }
+
+#[test]
+fn a_menu_is_cut_beside_the_panel_it_came_from() {
+    let (mut shell, engine, _) = setup();
+    shell.handle(Command::Bootstrap);
+    let window = shell.windows.focused().unwrap().id;
+    let panel = Rect::new(900.0, 61.0, 364.0, 340.0);
+    let menu = Rect::new(1000.0, 380.0, 200.0, 180.0);
+    shell.handle(Command::SetPanelOverlay { rect: Some(panel) });
+    shell.handle(Command::SetMenuOverlay { rect: Some(menu) });
+    shell.handle(Command::SetMenuOverlay { rect: None });
+    assert_eq!(
+        engine.menu_overlays.lock().unwrap().as_slice(),
+        [(window, Some(menu)), (window, None)]
+    );
+    assert_eq!(
+        engine.panel_overlays.lock().unwrap().as_slice(),
+        [(window, Some(panel))],
+        "the panel keeps its own cut"
+    );
+}

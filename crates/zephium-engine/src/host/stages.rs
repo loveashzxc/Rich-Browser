@@ -189,6 +189,13 @@ impl EngineHost {
         }
     }
 
+    pub(crate) fn overlay_menu(&mut self, window: WindowId, rect: Option<Rect>) {
+        if let Some(stage) = self.stages.get(&window) {
+            #[cfg(target_os = "windows")]
+            stage.overlay_menu(rect);
+        }
+    }
+
     fn apply_content(
         &mut self,
         window: WindowId,

@@ -1156,6 +1156,11 @@ impl Shell {
                     let _ = self.engine.overlay_chrome(win.id, rect);
                 }
             }
+            Command::SetMenuOverlay { rect } => {
+                if let Some(win) = self.windows.focused() {
+                    let _ = self.engine.overlay_menu(win.id, rect);
+                }
+            }
             Command::SetPagePermissionCardHost(available) => {
                 self.set_page_permission_card_host(available)
             }

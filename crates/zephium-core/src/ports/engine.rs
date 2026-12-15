@@ -976,6 +976,11 @@ pub trait Engine {
     fn overlay_chrome(&self, _window: WindowId, _rect: Option<Rect>) -> NativeDispatch {
         NativeDispatch::Unsupported
     }
+    /// The same cut for the menu chrome has open, which may stand over a
+    /// panel that keeps its own.
+    fn overlay_menu(&self, _window: WindowId, _rect: Option<Rect>) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
     /// Asks the next content layout applied to `window` to move rather than
     /// jump, because it follows a deliberate change of the window's shape
     /// and not a resize. Consumed by that layout whether or not it moved

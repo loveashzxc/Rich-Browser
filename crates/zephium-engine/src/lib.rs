@@ -43,7 +43,9 @@ pub use reputation::{
 mod pane_geometry;
 mod platform;
 #[cfg(target_os = "windows")]
-pub use host::{close_page_menu_on_scroll, follow_page_menu_window};
+pub use host::{
+    close_page_menu, close_page_menu_on_scroll, follow_page_menu_window, pointer_over_page,
+};
 #[cfg(target_os = "windows")]
 pub use platform::windows::{
     bridge_caption_keys, forget_window_caption_offset, record_middle_click,
@@ -2614,6 +2616,30 @@ impl Engine for WebviewEngine {
                         &queued_retirement,
                         &queued_fatal,
                         "panel overlay was not admitted by the engine host",
+                    );
+                }
+            }))
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (window, rect);
+            NativeDispatch::Unsupported
+        }
+    }
+
+    fn overlay_menu(&self, window: WindowId, rect: Option<Rect>) -> NativeDispatch {
+        #[cfg(target_os = "windows")]
+        {
+            let queued_retirement = self.retirement.clone();
+            let queued_delivery = self.event_delivery.clone();
+            let queued_fatal = self.fatal_security_failure.clone();
+            NativeDispatch::from_scheduled(self.run(move || {
+                if !host::try_with(move |host| host.overlay_menu(window, rect)) {
+                    fail_native_host_admission(
+                        &queued_delivery,
+                        &queued_retirement,
+                        &queued_fatal,
+                        "menu overlay was not admitted by the engine host",
                     );
                 }
             }))

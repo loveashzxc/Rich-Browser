@@ -200,6 +200,8 @@ struct State {
     /// A transient band panel cut over the page beside the card, while it is
     /// open. The page keeps its rect; only the chrome's region reaches it.
     panel: Option<Rect>,
+    /// The menu chrome has open, cut beside or over the panel it came from.
+    menu: Option<Rect>,
     /// The card on its way in or out, and the timer that steps the cut.
     card_motion: Option<CardMotion>,
     card_tick: Option<super::ContentPolicyTimeout>,
@@ -512,6 +514,7 @@ impl Stage {
             card: None,
             card_clip: None,
             panel: None,
+            menu: None,
             card_motion: None,
             card_tick: None,
             active: None,
@@ -650,6 +653,17 @@ impl Stage {
 
     pub fn has_view(&self, id: ItemId) -> bool {
         self.state.borrow().views.contains_key(&id)
+    }
+
+    /// Whether `window` is one of the pages' own, or inside one.
+    pub fn holds(&self, window: HWND) -> bool {
+        self.state.try_borrow().is_ok_and(|state| {
+            state.views.values().any(|view| {
+                view.container == window
+                    // SAFETY: plain query of two handle values.
+                    || unsafe { IsChild(view.container, window) }.as_bool()
+            })
+        })
     }
 
     /// Marks the page shown fullscreen, which the shell lays over the whole
@@ -841,6 +855,17 @@ impl Stage {
             return;
         };
         state.panel = panel;
+        drop(state);
+        settle_card(&self.state);
+    }
+
+    /// Cuts the menu chrome has open over the pages, or takes its cut away.
+    /// A panel it was opened from stays cut as it was.
+    pub fn overlay_menu(&self, menu: Option<Rect>) {
+        let Ok(mut state) = self.state.try_borrow_mut() else {
+            return;
+        };
+        state.menu = menu;
         drop(state);
         settle_card(&self.state);
     }
@@ -1943,7 +1968,7 @@ fn sync(state: &Rc<RefCell<State>>) {
 /// the card's shadow on the pages, for as long as the card is out; and puts
 /// it back as it was when it is not. A fullscreen page stays above all.
 fn settle_card(state: &Rc<RefCell<State>>) {
-    let (parent, card, panel, chrome, clip, pages, away, moving) = {
+    let (parent, card, panel, menu, chrome, clip, pages, away, moving) = {
         let Ok(mut state) = state.try_borrow_mut() else {
             return;
         };
@@ -1973,6 +1998,7 @@ fn settle_card(state: &Rc<RefCell<State>>) {
             state.parent,
             state.card.filter(|_| state.fullscreen.is_none()),
             state.panel.filter(|_| state.fullscreen.is_none()),
+            state.menu.filter(|_| state.fullscreen.is_none()),
             state.chrome,
             state.card_clip.clone(),
             pages,
@@ -1983,7 +2009,7 @@ fn settle_card(state: &Rc<RefCell<State>>) {
     if moving {
         step_card(state);
     }
-    if card.is_none() && panel.is_none() {
+    if card.is_none() && panel.is_none() && menu.is_none() {
         if clip.is_some() {
             let lowered = chrome.is_none_or(|chrome| {
                 super::sidebar_card::is_live(chrome)
@@ -2021,6 +2047,15 @@ fn settle_card(state: &Rc<RefCell<State>>) {
             crate::card_geometry::rect_pixels(panel, (client.right, client.bottom), scale)
         {
             shadow = Some(placed);
+            rects.push((placed, diameter));
+        }
+    }
+    if let Some(menu) = menu {
+        if let Some(placed) =
+            crate::card_geometry::rect_pixels(menu, (client.right, client.bottom), scale)
+        {
+            // One shadow is cast: the surface the menu came from keeps it.
+            shadow.get_or_insert(placed);
             rects.push((placed, diameter));
         }
     }

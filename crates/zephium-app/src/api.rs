@@ -555,6 +555,10 @@ pub enum Command {
     SetPanelOverlay {
         rect: Option<Rect>,
     },
+    /// The same for the menu chrome has open, which may stand over a panel.
+    SetMenuOverlay {
+        rect: Option<Rect>,
+    },
     /// Transient Windows resize feedback only; no width or layout mutation.
     SidebarResizeGuide(Option<f64>),
     /// Whether the expanded sidebar is on screen to show a page-permission

@@ -475,6 +475,11 @@ fn close_open(refocus: bool) {
     }
 }
 
+/// Chrome opens a menu of its own. Runs on the UI thread, outside the host.
+pub fn close_page_menu() {
+    close_open(false);
+}
+
 /// Another window came to the front, or none of the browser's is there.
 pub fn follow_page_menu_window(front: Option<HWND>) {
     let root =
@@ -508,6 +513,25 @@ pub fn close_page_menu_on_scroll() {
     if over_page {
         close_open(true);
     }
+}
+
+/// Whether the pointer is over a page rather than over chrome, which a menu
+/// or a panel may have brought above one.
+pub fn pointer_over_page() -> bool {
+    let mut point = POINT::default();
+    // SAFETY: reads the pointer and window ownership on the UI thread.
+    let target = unsafe {
+        if GetCursorPos(&mut point).is_err() {
+            return false;
+        }
+        WindowFromPoint(point)
+    };
+    let over = Rc::new(Cell::new(false));
+    let found = over.clone();
+    super::dispatch::try_with(move |host| {
+        found.set(host.stages.values().any(|stage| stage.holds(target)));
+    });
+    over.get()
 }
 
 /// The view's container, its window, and the click in the window's own
