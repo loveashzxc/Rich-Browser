@@ -408,6 +408,8 @@ impl Downloads {
             || self.retired.borrow().contains(&partition.profile())
             || permit.active_token().is_none()
         {
+            // The window, the profile or the whole browser is going away:
+            // there is no list left to explain it in.
             return;
         }
         let refusal = if self.active.borrow().len() >= MAX_ACTIVE_DOWNLOADS
@@ -426,13 +428,16 @@ impl Downloads {
         }
         self.ensure_timer();
         if self.timer.borrow().is_none() {
+            self.refuse_admission(partition, &navigation, "timer");
             return;
         }
         let Some(activity) = navigation.activity_snapshot() else {
+            self.refuse_admission(partition, &navigation, "document");
             return;
         };
         let mut parent = HWND::default();
         if unsafe { controller.ParentWindow(&mut parent) }.is_err() {
+            self.refuse_admission(partition, &navigation, "window");
             return;
         }
         let source = Source {
@@ -451,12 +456,15 @@ impl Downloads {
             return;
         }
         let Ok(operation) = (unsafe { args.DownloadOperation() }) else {
+            self.refuse_admission(partition, &source.navigation, "operation");
             return;
         };
         let Some(uri) = operation_uri(&operation) else {
+            self.refuse_admission(partition, &source.navigation, "address");
             return;
         };
         let Some(origin) = source_origin(&uri, controller) else {
+            self.refuse_admission(partition, &source.navigation, "origin");
             return;
         };
         // DownloadStarting says neither who clicked nor which frame asked.
@@ -473,6 +481,7 @@ impl Downloads {
             && current_origin(controller)
                 .is_some_and(|document| !self.permits_save(partition.profile(), &document))
         {
+            self.refuse_admission(partition, &source.navigation, "site-save");
             return;
         }
         let source_kind = super::site::windows_source(
@@ -486,22 +495,29 @@ impl Downloads {
             &origin,
             super::site::SiteGate::Windows(source_kind),
         ) {
-            super::site::SiteAdmission::Refuse => return,
+            super::site::SiteAdmission::Refuse => {
+                self.refuse_admission(partition, &source.navigation, "site-refused");
+                return;
+            }
             super::site::SiteAdmission::Open => None,
             super::site::SiteAdmission::Hold(hold) => Some(hold),
         };
         let insecure = url::Url::parse(&uri).is_ok_and(|url| is_insecure_source(&url));
         let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
+            self.refuse_admission(partition, &source.navigation, "webview");
             return;
         };
         let mut process = 0;
         if unsafe { core.BrowserProcessId(&mut process) }.is_err() {
+            self.refuse_admission(partition, &source.navigation, "process");
             return;
         }
         let Ok(writer) = super::super::download_files::writer_for_process(process) else {
+            self.refuse_admission(partition, &source.navigation, "writer");
             return;
         };
         let Ok(deferral) = (unsafe { args.GetDeferral() }) else {
+            self.refuse_admission(partition, &source.navigation, "deferral");
             return;
         };
         let id = DownloadId::generate();
@@ -582,6 +598,7 @@ impl Downloads {
             Ok(())
         }));
         if unsafe { operation.add_StateChanged(&handler, &mut token) }.is_err() {
+            self.refuse_admission(partition, &source.navigation, "state-handler");
             return;
         }
         let mut suggested = PWSTR::null();
@@ -681,6 +698,20 @@ impl Downloads {
         }
     }
 
+    /// A page download the browser will not take on leaves a failed row with
+    /// its reason in the list and a code, with no name or address, in the log.
+    /// WebView2 has already been told to cancel it, so silence would leave the
+    /// person with a click that did nothing.
+    fn refuse_admission(
+        &self,
+        partition: Partition,
+        navigation: &NavigationEpochTracker,
+        code: &'static str,
+    ) {
+        eprintln!("downloads: admission refused code={code}");
+        self.refused(partition, navigation, DownloadError::Unavailable);
+    }
+
     pub(super) fn choose_destination(
         self: &Rc<Self>,
         id: DownloadId,
@@ -709,7 +740,10 @@ impl Downloads {
                 })
             });
         let Some((true, in_front, window, filename, source, ask_destination)) = context else {
-            self.cancel(id, None);
+            // The page that asked is gone or no longer the one in the view:
+            // say so in the list rather than drop the row unexplained.
+            eprintln!("downloads: destination not chosen code=source-not-live");
+            self.cancel(id, Some(DownloadError::Unavailable));
             return;
         };
         let directory = preferences
@@ -724,6 +758,7 @@ impl Downloads {
             && (preferences.directory.is_none() || preferences.directory_identity.is_some())
         {
             let Some(directory) = directory else {
+                eprintln!("downloads: no download folder code=no-system-folder");
                 self.cancel(id, Some(DownloadError::Destination));
                 return;
             };
@@ -763,7 +798,8 @@ impl Downloads {
                 return;
             }
             _ => {
-                self.cancel(id, None);
+                eprintln!("downloads: destination not chosen code=source-not-live");
+                self.cancel(id, Some(DownloadError::Unavailable));
                 return;
             }
         }

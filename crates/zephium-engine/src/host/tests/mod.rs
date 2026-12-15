@@ -1455,6 +1455,52 @@ fn background_download_admission_preserves_live_source_and_site_checks_on_both_p
     }
 }
 
+#[cfg(target_os = "windows")]
+#[test]
+fn windows_download_admission_never_drops_a_download_without_a_reason() {
+    // DownloadStarting is cancelled and handled before the admission runs, so
+    // a bare return is a click that did nothing and left no trace.
+    let adapter = include_str!("../downloads/platform_windows.rs");
+    let admission = adapter
+        .split("fn admit(")
+        .nth(1)
+        .unwrap()
+        .split("let id = DownloadId::generate()")
+        .next()
+        .unwrap();
+    let started = admission.find("self.ensure_timer();").unwrap();
+    let mut from = started;
+    let mut returns = 0;
+    while let Some(at) = admission[from..].find("return;") {
+        let at = from + at;
+        let before = &admission[at.saturating_sub(160)..at];
+        assert!(
+            before.contains("refuse_admission(") || before.contains("self.refused("),
+            "bare return in download admission: {before}"
+        );
+        returns += 1;
+        from = at + "return;".len();
+    }
+    assert!(returns >= 10);
+    let refusal = adapter
+        .split("fn refuse_admission(")
+        .nth(1)
+        .unwrap()
+        .split("pub(super) fn choose_destination(")
+        .next()
+        .unwrap();
+    assert!(refusal.contains("code={code}"));
+    assert!(refusal.contains("self.refused(partition, navigation, DownloadError::Unavailable)"));
+    let choose = adapter
+        .split("pub(super) fn choose_destination(")
+        .nth(1)
+        .unwrap()
+        .split("pub(super) fn cancel(")
+        .next()
+        .unwrap();
+    assert!(!choose.contains("else {\n            self.cancel(id, None);"));
+}
+
 #[test]
 fn background_download_automatic_save_precedes_picker_focus_on_both_platforms() {
     for adapter in [

@@ -930,7 +930,10 @@ impl Downloads {
                     drop(active);
                     self.persist(id);
                 }
-                Err(error) => self.cancel(id, Some(error)),
+                Err(error) => {
+                    eprintln!("downloads: destination refused code={error:?}");
+                    self.cancel(id, Some(error))
+                }
             },
             Message::Persisted(id, revision, reply) => {
                 let terminal = self
