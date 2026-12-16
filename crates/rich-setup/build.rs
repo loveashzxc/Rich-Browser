@@ -44,6 +44,7 @@ fn main() {
     for (name, value) in [
         ("RICH_PRODUCT", &product),
         ("RICH_VERSION", &version),
+        ("RICH_IDENTIFIER", &setting("/identifier")),
         ("RICH_PUBLISHER", &publisher),
         ("RICH_BINARY", &setting("/mainBinaryName")),
     ] {

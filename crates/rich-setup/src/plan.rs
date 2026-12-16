@@ -7,14 +7,35 @@ use std::path::{Component, Path, Prefix};
 /// Why an install or a removal did not happen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problem {
-    BrowserOpen { removing: bool },
-    NewerInstalled { version: String },
-    NoSpace { drive: String, megabytes: u64 },
+    BrowserOpen {
+        removing: bool,
+    },
+    NewerInstalled {
+        version: String,
+    },
+    NoSpace {
+        drive: String,
+        megabytes: u64,
+    },
     NoWebView,
     Folder(FolderRefusal),
     NoAccess,
     Damaged,
-    Stopped { code: Option<i32>, removing: bool },
+    Stopped {
+        code: Option<i32>,
+        removing: bool,
+    },
+    /// The browser is gone, but not all of the data that was to go with it.
+    DataLeft(Vec<Left>),
+}
+
+/// The parts of a person's data that are removed one by one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Left {
+    Profile,
+    Work,
+    Keys,
+    Registry,
 }
 
 /// What the main button of a problem does.
@@ -28,7 +49,7 @@ pub enum Remedy {
 impl Problem {
     pub fn remedy(&self) -> Remedy {
         match self {
-            Self::NewerInstalled { .. } | Self::Damaged => Remedy::Close,
+            Self::NewerInstalled { .. } | Self::Damaged | Self::DataLeft(_) => Remedy::Close,
             Self::Folder(_) | Self::NoAccess => Remedy::ChooseFolder,
             _ => Remedy::Retry,
         }
@@ -59,6 +80,12 @@ impl Problem {
                 removing: true,
             },
         ];
+        all.push(Self::DataLeft(vec![
+            Left::Profile,
+            Left::Work,
+            Left::Keys,
+            Left::Registry,
+        ]));
         all.extend([NotLocal, DriveRoot, System, Occupied, TooLong].map(Self::Folder));
         all
     }

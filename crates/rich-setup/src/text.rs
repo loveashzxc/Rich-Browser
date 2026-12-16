@@ -1,6 +1,6 @@
 //! Every word the window says, in Russian and in English.
 
-use crate::plan::{FolderRefusal, Problem};
+use crate::plan::{FolderRefusal, Left, Problem};
 use crate::product::{PRODUCT, VERSION};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,11 +64,8 @@ phrases! {
     remove: "Удалить", "Remove";
     remove_data: "Удалить и мои данные", "Remove my data too";
     remove_data_detail:
-        "Вкладки, историю, закладки и настройки. Вернуть их будет нельзя.",
-        "Tabs, history, bookmarks and settings. They cannot be brought back.";
-    remove_data_kept:
-        "Данные Work и сохранённые ключи останутся на компьютере.",
-        "Work data and saved keys stay on this computer.";
+        "Вкладки, историю, закладки, настройки, данные Work\nи сохранённые ключи. Вернуть их будет нельзя.",
+        "Tabs, history, bookmarks, settings, Work data\nand saved keys. They cannot be brought back.";
 }
 
 impl Language {
@@ -188,6 +185,24 @@ impl Language {
                 "The setup file is damaged",
                 "Get it again and start over.",
             ),
+            Problem::DataLeft(left) => {
+                let names = left
+                    .iter()
+                    .map(|left| match left {
+                        Left::Profile => self.pick("вкладки и настройки", "tabs and settings"),
+                        Left::Work => self.pick("данные Work", "Work data"),
+                        Left::Keys => self.pick("сохранённые ключи", "saved keys"),
+                        Left::Registry => self.pick("записи в реестре", "registry entries"),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                say(
+                    "Удалились не все данные",
+                    &format!("Браузер удалён, но на компьютере остались:\n{names}."),
+                    "Some data was not removed",
+                    &format!("The browser is gone, but this is still here:\n{names}."),
+                )
+            }
             Problem::Stopped { code, removing } => {
                 let code = match code {
                     Some(code) => code.to_string(),

@@ -4227,6 +4227,7 @@ dependencies = [
  "tauri-winres",
  "windows",
  "windows-numerics",
+ "zephium-credentials",
 ]
 
 [[package]]

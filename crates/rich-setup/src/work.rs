@@ -12,6 +12,7 @@ use std::time::Duration;
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 
+use crate::own_data::OwnData;
 use crate::payload::{own_file, CopyError, Payload};
 use crate::plan::{
     check_folder_content, install_arguments, is_newer, remove_arguments, same_path, Install,
@@ -228,6 +229,7 @@ fn run_remove(folder: &Path, data: bool, tell: &impl Fn(Event)) -> Result<(), St
         return Err(Problem::BrowserOpen { removing: true }.into());
     }
     // Run from a copy, so the uninstaller can delete its own file as well.
+    let own_data = data.then(OwnData::find);
     let private = PrivateFolder::create().map_err(failed)?;
     let copy = private.path().join(UNINSTALLER);
     std::fs::copy(folder.join(UNINSTALLER), &copy).map_err(failed)?;
@@ -240,7 +242,12 @@ fn run_remove(folder: &Path, data: bool, tell: &impl Fn(Event)) -> Result<(), St
     )
     .map_err(failed)?;
     if code == Some(0) && !is_installed_in(folder) && !folder.join(PROGRAM).exists() {
-        return Ok(());
+        let left = own_data.map(OwnData::remove).unwrap_or_default();
+        return if left.is_empty() {
+            Ok(())
+        } else {
+            Err(Problem::DataLeft(left).into())
+        };
     }
     Err(if system::browser_open(folder) {
         Problem::BrowserOpen { removing: true }

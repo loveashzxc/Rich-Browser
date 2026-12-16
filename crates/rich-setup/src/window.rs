@@ -522,12 +522,7 @@ impl App {
                 Piece::Title(say.remove_question(), 12.0),
                 Piece::Rows(vec![Row::Switch(Switch {
                     id: DATA,
-                    text: format!(
-                        "{}\n{}\n{}",
-                        say.remove_data(),
-                        say.remove_data_detail(),
-                        say.remove_data_kept()
-                    ),
+                    text: format!("{}\n{}", say.remove_data(), say.remove_data_detail()),
                     on: self.data.get(),
                 })]),
                 Piece::Buttons(vec![
@@ -1527,6 +1522,7 @@ pub fn pictures(into: &Path, dpi: Option<u32>) -> Result<()> {
         removing: false,
     };
     let occupied = Problem::Folder(crate::plan::FolderRefusal::Occupied);
+    let left = Problem::DataLeft(vec![crate::plan::Left::Work, crate::plan::Left::Keys]);
     let screens = [
         ("1-hello", Screen::Hello),
         ("2-options", Screen::Options),
@@ -1539,6 +1535,7 @@ pub fn pictures(into: &Path, dpi: Option<u32>) -> Result<()> {
         ("5-folder", Screen::Failed(occupied)),
         ("5-stopped", Screen::Failed(stopped)),
         ("6-remove", Screen::Ask),
+        ("6-data-left", Screen::Failed(left)),
         ("7-update", Screen::Hello),
     ];
     // SAFETY: the window, its controls and the picture belong to this thread.
