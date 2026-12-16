@@ -15,6 +15,12 @@ mod card_geometry;
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 mod data_kinds;
 
+mod color_scheme;
+pub use color_scheme::{
+    apply_to_open_pages as apply_page_color_scheme, choose as choose_page_color_scheme,
+    PageColorScheme,
+};
+
 mod erasure;
 #[cfg(any(target_os = "windows", test))]
 mod extension_navigation;

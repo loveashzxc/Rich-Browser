@@ -233,6 +233,19 @@ impl EngineHost {
         report_find_refusal(accepted, request, report());
     }
 
+    /// Every open page shares its profile's scheme with the others, so a page
+    /// of each profile, the waiting one included, is enough to change them.
+    pub(crate) fn apply_color_scheme(&self) {
+        #[cfg(target_os = "windows")]
+        for view in self
+            .views
+            .values()
+            .chain(self.spare.as_ref().map(|spare| &spare.view))
+        {
+            crate::color_scheme::apply(&wry::WebViewExtWindows::webview(&view.view));
+        }
+    }
+
     pub(crate) fn print(&self, id: ItemId) {
         if let Some(view) = self.views.get(&id) {
             let _ = view.print();

@@ -4096,6 +4096,12 @@ fn apply_native_theme(app: &tauri::AppHandle, mode: &str) {
     };
     // Keeps vibrancy and native controls in step with a forced appearance.
     app.set_theme(theme);
+    // Pages learn the same choice. New ones read it while they are built; the
+    // open ones change in place.
+    zephium_engine::choose_page_color_scheme(zephium_engine::PageColorScheme::from_appearance(
+        mode,
+    ));
+    let _ = app.run_on_main_thread(zephium_engine::apply_page_color_scheme);
     #[cfg(target_os = "windows")]
     apply_native_materials(app, mode);
     // The window's ground and the glass's tint follow the app's appearance,
@@ -7611,6 +7617,10 @@ fn finish_browser_setup(
     let sink_slot = slot.clone();
     let sink_app = handle.clone();
     let terminal_failure_app = handle.clone();
+    // Before the engine can build a page, so none shows the other theme first.
+    zephium_engine::choose_page_color_scheme(zephium_engine::PageColorScheme::from_appearance(
+        &app_setting("appearance").unwrap_or_default(),
+    ));
     let engine = Arc::new(zephium_engine::install(
         #[cfg(target_os = "windows")]
         parent,

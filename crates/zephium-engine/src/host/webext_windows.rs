@@ -735,7 +735,7 @@ impl super::EngineHost {
         let builder = wry::WebViewBuilder::new()
             .with_environment(environment)
             .with_controller_initialization_hook(move |_, core| {
-                crate::reputation::configure(core)?;
+                crate::color_scheme::prepare_controller(core)?;
                 *installed_policy.borrow_mut() = Some(
                     crate::platform::imp::extension_navigation::ExtensionNavigationPolicy::install(
                         core,
@@ -1324,7 +1324,7 @@ impl super::EngineHost {
         let built = wry::WebViewBuilder::new()
             .with_environment(environment)
             .with_controller_initialization_hook(move |_, core| {
-                crate::reputation::configure(core)?;
+                crate::color_scheme::prepare_controller(core)?;
                 *installed_policy.borrow_mut() = Some(
                     crate::platform::imp::extension_navigation::ExtensionNavigationPolicy::install(
                         core,

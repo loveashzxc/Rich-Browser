@@ -1906,8 +1906,9 @@ where
         builder = builder.with_profile_name(name.clone());
     }
 
-    builder =
-        builder.with_controller_initialization_hook(|_, core| crate::reputation::configure(core));
+    builder = builder.with_controller_initialization_hook(|_, core| {
+        crate::color_scheme::prepare_controller(core)
+    });
 
     if extensions_enabled {
         if !matches!(&profile, AgentOwnedProfile::Automation { .. }) {
