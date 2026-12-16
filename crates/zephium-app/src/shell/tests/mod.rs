@@ -374,6 +374,7 @@ pub(crate) struct FakeEngine {
     layout_actives: Mutex<Vec<Option<ItemId>>>,
     tab_preview_completions: Mutex<Vec<HeldTabPreview>>,
     site_permission_reply: Mutex<Option<Option<Vec<zephium_core::permissions::SitePermission>>>>,
+    permission_snapshots: Mutex<Vec<ProfileId>>,
     data_calls: Mutex<Vec<(Partition, zephium_core::browsing_data::EngineDataCall)>>,
     data_reply: Mutex<Option<zephium_core::browsing_data::EngineDataReply>>,
     download_calls: Mutex<Vec<(Partition, zephium_core::downloads::DownloadCall)>>,
@@ -539,6 +540,7 @@ impl Engine for FakeEngine {
         profile: ProfileId,
         done: zephium_core::permissions::SitePermissionsDone,
     ) {
+        self.permission_snapshots.lock().unwrap().push(profile);
         self.site_permissions(profile, done);
     }
     fn capture_tab_preview(&self, id: ItemId, _url: String, done: HeldTabPreview) {

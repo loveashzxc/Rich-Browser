@@ -857,6 +857,10 @@ impl Shell {
             .items
             .view_ids()
             .into_iter()
+            // A profile's permissions are read through one of its pages.
+            // Before the first is built, the engine would open a hidden one
+            // and close it, ending the browser process that page attaches to.
+            .filter(|id| !self.blocker.holds_first_view(*id))
             .filter_map(|id| self.profile_of_item(id))
             .filter(|profile| {
                 self.profiles.get(*profile).is_some()

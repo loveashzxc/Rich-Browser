@@ -964,6 +964,16 @@ impl BlockerCoordinator {
         }
     }
 
+    /// Whether the item's first native page still waits for its profile's
+    /// policy, so the engine has none to ask about yet.
+    pub(super) fn holds_first_view(&self, id: ItemId) -> bool {
+        self.profiles.values().any(|entry| {
+            entry.held_effects.iter().any(
+                |pending| matches!(pending, Effect::CreateView { id: pending, .. } if *pending == id),
+            )
+        })
+    }
+
     fn remove_held_item_effects(&mut self, id: ItemId) -> bool {
         let mut canceled_unmaterialized_create = false;
         for entry in self.profiles.values_mut() {

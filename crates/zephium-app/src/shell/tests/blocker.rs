@@ -1928,6 +1928,56 @@ fn fresh_profile_defaults_on_and_its_first_page_waits_for_protection() {
 }
 
 #[test]
+fn a_page_that_waits_for_protection_asks_nothing_of_its_engine_profile() {
+    // Without a page of the profile, the engine opens a hidden one to answer
+    // and closes it again. The browser process exits with it, just as the
+    // waiting page would attach to it.
+    let (mut shell, engine, compiler, store, screen) = controlled_shell();
+    store.saved.lock().unwrap().take();
+    store.blocker_configs.lock().unwrap().take();
+    shell.enable_native_notification_source_for_test();
+    shell.handle(Command::OpenExternal(vec![
+        "https://link.example/".to_owned()
+    ]));
+    shell.handle(Command::Bootstrap);
+    let profile = shell.windows.focused().unwrap().profile;
+    let id = active_id(&screen);
+    let provisional = initial_installation(&shell, profile);
+    shell.handle(Command::BlockerReady(profile));
+    shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
+        profile,
+        requested: provisional,
+        settlement: ContentRuleSettlement::Applied {
+            generation: provisional,
+        },
+    }));
+    shell.handle(Command::Tick);
+    assert!(shell.items.tab(id).unwrap().has_view());
+    assert!(!shell.blocker.profiles[&profile].held_effects.is_empty());
+    assert!(engine.permission_snapshots.lock().unwrap().is_empty());
+
+    let generation = compiler.complete_next(enabled_rules());
+    shell.handle(Command::BlockerReady(profile));
+    shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
+        profile,
+        requested: generation,
+        settlement: ContentRuleSettlement::Applied { generation },
+    }));
+    shell.handle(Command::Tick);
+    let opened = engine
+        .calls()
+        .iter()
+        .filter(|call| call.starts_with("create ") && call.contains("https://link.example/"))
+        .count();
+    assert_eq!(opened, 1, "{:?}", engine.calls());
+    assert_eq!(
+        engine.permission_snapshots.lock().unwrap().as_slice(),
+        [profile],
+        "the open page answers for its profile"
+    );
+}
+
+#[test]
 fn first_view_waits_for_exact_native_allow_all_settlement() {
     let (mut shell, engine, compiler, _store, screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
