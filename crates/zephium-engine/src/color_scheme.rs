@@ -144,7 +144,6 @@ mod tests {
         for (source, controllers) in [
             (include_str!("host/construction.rs"), 2),
             (include_str!("host/webext_windows.rs"), 2),
-            (include_str!("platform/windows/agent_context.rs"), 1),
         ] {
             assert_eq!(
                 source
@@ -159,6 +158,16 @@ mod tests {
                 controllers
             );
         }
+        // An agent's page keeps its own reviewed hook and learns the scheme
+        // once it is built, because it is built on about:blank.
+        let agent = include_str!("platform/windows/agent_context.rs");
+        let built = agent.find(".build_as_child(parent)").expect("one build");
+        let scheme = agent
+            .find("crate::color_scheme::apply(&view.webview())")
+            .expect("the scheme is set");
+        assert!(built < scheme);
+        assert_eq!(agent.matches(".with_url(").count(), 1);
+        assert!(agent.contains(".with_url(\"about:blank\")"));
         let wry = include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../vendor/wry/src/webview2/mod.rs"

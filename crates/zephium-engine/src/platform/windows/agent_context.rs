@@ -1906,9 +1906,8 @@ where
         builder = builder.with_profile_name(name.clone());
     }
 
-    builder = builder.with_controller_initialization_hook(|_, core| {
-        crate::color_scheme::prepare_controller(core)
-    });
+    builder =
+        builder.with_controller_initialization_hook(|_, core| crate::reputation::configure(core));
 
     if extensions_enabled {
         if !matches!(&profile, AgentOwnedProfile::Automation { .. }) {
@@ -1953,6 +1952,8 @@ where
         storage_class,
         expected_user_data_folder,
     )?;
+    // The view is built on about:blank, so no page has loaded yet.
+    crate::color_scheme::apply(&view.webview());
     let location_semantic = semantic_plan.clone();
     let semantic = semantic_plan
         .bind(&view.webview(), semantic_invariant, semantic_panic)
