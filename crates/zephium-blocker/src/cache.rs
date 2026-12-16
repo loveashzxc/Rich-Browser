@@ -1041,23 +1041,183 @@ fn prepare_private_root(root: &Path) -> Result<(), CacheError> {
     if !root.is_absolute() || root.file_name().is_none() {
         return Err(CacheError::Unsafe);
     }
-    match fs::symlink_metadata(root) {
-        Ok(_) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let parent = root.parent().ok_or(CacheError::Unsafe)?;
-            validate_directory_chain(parent, false)?;
-            #[allow(unused_mut)]
-            let mut builder = fs::DirBuilder::new();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::DirBuilderExt;
-                builder.mode(0o700);
-            }
-            builder.create(root).map_err(|_| CacheError::Io)?;
-        }
+    let mut absent = match fs::symlink_metadata(root) {
+        Ok(_) => false,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
         Err(_) => return Err(CacheError::Io),
+    };
+    // A folder made before this one was private from the start took the
+    // writers of its parent. Windows removes it only while it is empty, and
+    // an empty one holds nothing they could have planted.
+    #[cfg(target_os = "windows")]
+    if !absent && !windows_private_directory_acl(root) {
+        validate_directory_chain(root, false)?;
+        fs::remove_dir(root).map_err(|_| CacheError::Unsafe)?;
+        absent = true;
+    }
+    if absent {
+        let parent = root.parent().ok_or(CacheError::Unsafe)?;
+        validate_directory_chain(parent, false)?;
+        create_private_directory(root)?;
     }
     validate_directory_chain(root, true)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn create_private_directory(path: &Path) -> Result<(), CacheError> {
+    #[allow(unused_mut)]
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(path).map_err(|_| CacheError::Io)
+}
+
+/// Creates the folder with access for this user and the system alone, taking
+/// nothing from its parent, so it is never open to another writer.
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+fn create_private_directory(path: &Path) -> Result<(), CacheError> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Security::{
+        AddAccessAllowedAceEx, CreateWellKnownSid, InitializeAcl, InitializeSecurityDescriptor,
+        SetSecurityDescriptorControl, SetSecurityDescriptorDacl, WinLocalSystemSid, ACL,
+        ACL_REVISION, CONTAINER_INHERIT_ACE, OBJECT_INHERIT_ACE, PSECURITY_DESCRIPTOR, PSID,
+        SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, SE_DACL_PROTECTED,
+    };
+    use windows::Win32::Storage::FileSystem::{CreateDirectoryW, FILE_ALL_ACCESS};
+
+    const SECURITY_DESCRIPTOR_REVISION: u32 = 1;
+
+    let user = CurrentUser::read().ok_or(CacheError::Unsafe)?;
+    let mut system = [0usize; 16];
+    let mut system_bytes = std::mem::size_of_val(&system) as u32;
+    // Room for the header and two entries of the longest SID.
+    let mut acl = [0usize; 64];
+    let acl_pointer = acl.as_mut_ptr().cast::<ACL>();
+    let mut descriptor = SECURITY_DESCRIPTOR::default();
+    let descriptor = PSECURITY_DESCRIPTOR((&raw mut descriptor).cast());
+    let path: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    // SAFETY: every output is aligned storage of the declared size, and the
+    // SIDs, ACL, descriptor and path stay alive until CreateDirectoryW returns.
+    unsafe {
+        let system = PSID(system.as_mut_ptr().cast());
+        CreateWellKnownSid(WinLocalSystemSid, None, Some(system), &raw mut system_bytes)
+            .map_err(|_| CacheError::Io)?;
+        InitializeAcl(
+            acl_pointer,
+            std::mem::size_of_val(&acl) as u32,
+            ACL_REVISION,
+        )
+        .map_err(|_| CacheError::Io)?;
+        for sid in [user.sid(), system] {
+            AddAccessAllowedAceEx(
+                acl_pointer,
+                ACL_REVISION,
+                CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE,
+                FILE_ALL_ACCESS.0,
+                sid,
+            )
+            .map_err(|_| CacheError::Io)?;
+        }
+        InitializeSecurityDescriptor(descriptor, SECURITY_DESCRIPTOR_REVISION)
+            .map_err(|_| CacheError::Io)?;
+        SetSecurityDescriptorDacl(descriptor, true, Some(acl_pointer), false)
+            .map_err(|_| CacheError::Io)?;
+        SetSecurityDescriptorControl(descriptor, SE_DACL_PROTECTED, SE_DACL_PROTECTED)
+            .map_err(|_| CacheError::Io)?;
+        let attributes = SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: descriptor.0,
+            bInheritHandle: false.into(),
+        };
+        CreateDirectoryW(PCWSTR(path.as_ptr()), Some(&raw const attributes))
+            .map_err(|_| CacheError::Io)
+    }
+}
+
+/// The user this process runs as, with the token that names them.
+#[cfg(target_os = "windows")]
+struct CurrentUser {
+    token: std::os::windows::io::OwnedHandle,
+    information: Vec<usize>,
+}
+
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+impl CurrentUser {
+    fn read() -> Option<Self> {
+        use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::Security::{
+            GetTokenInformation, IsValidSid, TokenUser, TOKEN_QUERY, TOKEN_USER,
+        };
+        use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+        const MAX_TOKEN_INFORMATION_BYTES: u32 = 64 * 1024;
+
+        let mut token_handle = HANDLE::default();
+        // SAFETY: the pseudo-process handle is valid and the output points to a
+        // live HANDLE slot.
+        if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token_handle) }
+            .is_err()
+            || token_handle.is_invalid()
+        {
+            return None;
+        }
+        // SAFETY: OpenProcessToken returned exclusive ownership of this handle.
+        let token = unsafe { OwnedHandle::from_raw_handle(token_handle.0) };
+        let token_handle = HANDLE(token.as_raw_handle());
+        let mut token_bytes = 0u32;
+        // SAFETY: the null-buffer call is the documented size query.
+        let _ =
+            unsafe { GetTokenInformation(token_handle, TokenUser, None, 0, &raw mut token_bytes) };
+        if token_bytes < u32::try_from(std::mem::size_of::<TOKEN_USER>()).unwrap_or(u32::MAX)
+            || token_bytes > MAX_TOKEN_INFORMATION_BYTES
+        {
+            return None;
+        }
+        let token_words = usize::try_from(token_bytes)
+            .ok()?
+            .div_ceil(std::mem::size_of::<usize>());
+        let mut information = vec![0usize; token_words];
+        // SAFETY: the aligned token buffer has the exact capacity reported by
+        // GetTokenInformation.
+        unsafe {
+            GetTokenInformation(
+                token_handle,
+                TokenUser,
+                Some(information.as_mut_ptr().cast()),
+                token_bytes,
+                &raw mut token_bytes,
+            )
+        }
+        .ok()?;
+        let user = Self { token, information };
+        // SAFETY: the SID points into the live buffer of the query above.
+        unsafe { IsValidSid(user.sid()).as_bool() }.then_some(user)
+    }
+
+    /// Valid for as long as this value lives.
+    fn sid(&self) -> windows::Win32::Security::PSID {
+        // SAFETY: the successful TokenUser query returned at least TOKEN_USER.
+        unsafe {
+            &*self
+                .information
+                .as_ptr()
+                .cast::<windows::Win32::Security::TOKEN_USER>()
+        }
+        .User
+        .Sid
+    }
+
+    fn token(&self) -> windows::Win32::Foundation::HANDLE {
+        use std::os::windows::io::AsRawHandle;
+        windows::Win32::Foundation::HANDLE(self.token.as_raw_handle())
+    }
 }
 
 fn validate_directory_chain(path: &Path, private_leaf: bool) -> Result<(), CacheError> {
@@ -1121,23 +1281,19 @@ fn validate_directory_security(
 fn windows_private_directory_acl(path: &Path) -> bool {
     use std::ffi::c_void;
     use std::os::windows::ffi::OsStrExt;
-    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use windows::core::{BOOL, PCWSTR};
-    use windows::Win32::Foundation::{GENERIC_ALL, GENERIC_WRITE, HANDLE};
+    use windows::Win32::Foundation::{GENERIC_ALL, GENERIC_WRITE};
     use windows::Win32::Security::{
         GetAce, GetFileSecurityW, GetLengthSid, GetSecurityDescriptorDacl,
-        GetSecurityDescriptorOwner, GetTokenInformation, IsValidSid, TokenUser, ACCESS_ALLOWED_ACE,
-        ACE_HEADER, ACL, DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
-        PSECURITY_DESCRIPTOR, PSID, TOKEN_QUERY, TOKEN_USER,
+        GetSecurityDescriptorOwner, IsValidSid, ACCESS_ALLOWED_ACE, ACE_HEADER, ACL,
+        DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
     };
     use windows::Win32::Storage::FileSystem::{
         DELETE, FILE_APPEND_DATA, FILE_DELETE_CHILD, FILE_WRITE_ATTRIBUTES, FILE_WRITE_DATA,
         FILE_WRITE_EA, WRITE_DAC, WRITE_OWNER,
     };
-    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     const MAX_SECURITY_DESCRIPTOR_BYTES: u32 = 128 * 1024;
-    const MAX_TOKEN_INFORMATION_BYTES: u32 = 64 * 1024;
     const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
     const ACCESS_DENIED_ACE_TYPE: u8 = 1;
 
@@ -1182,55 +1338,11 @@ fn windows_private_directory_acl(path: &Path) -> bool {
         return false;
     }
 
-    let mut token_handle = HANDLE::default();
-    // SAFETY: the pseudo-process handle is valid and the output points to a
-    // live HANDLE slot.
-    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token_handle) }.is_err()
-        || token_handle.is_invalid()
-    {
-        return false;
-    }
-    // SAFETY: OpenProcessToken returned exclusive ownership of this handle.
-    let token = unsafe { OwnedHandle::from_raw_handle(token_handle.0) };
-    let token_handle = HANDLE(token.as_raw_handle());
-    let mut token_bytes = 0u32;
-    // SAFETY: the null-buffer call is the documented size query.
-    let _ = unsafe { GetTokenInformation(token_handle, TokenUser, None, 0, &raw mut token_bytes) };
-    if token_bytes < u32::try_from(std::mem::size_of::<TOKEN_USER>()).unwrap_or(u32::MAX)
-        || token_bytes > MAX_TOKEN_INFORMATION_BYTES
-    {
-        return false;
-    }
-    let token_words = usize::try_from(token_bytes)
-        .ok()
-        .and_then(|bytes| bytes.checked_add(std::mem::size_of::<usize>() - 1))
-        .map(|bytes| bytes / std::mem::size_of::<usize>());
-    let Some(token_words) = token_words else {
+    let Some(user) = CurrentUser::read() else {
         return false;
     };
-    let mut token_information = vec![0usize; token_words];
-    // SAFETY: the aligned token buffer has the exact capacity reported by
-    // GetTokenInformation and remains live while its SID pointer is used.
-    if unsafe {
-        GetTokenInformation(
-            token_handle,
-            TokenUser,
-            Some(token_information.as_mut_ptr().cast()),
-            token_bytes,
-            &raw mut token_bytes,
-        )
-    }
-    .is_err()
-    {
-        return false;
-    }
-    // SAFETY: the successful TokenUser query returned at least TOKEN_USER.
-    let current_user = unsafe { &*token_information.as_ptr().cast::<TOKEN_USER>() }
-        .User
-        .Sid;
-    if !unsafe { IsValidSid(current_user).as_bool() } {
-        return false;
-    }
+    let current_user = user.sid();
+    let token_handle = user.token();
 
     let mut owner = PSID::default();
     let mut owner_defaulted = BOOL::default();
@@ -1946,6 +2058,38 @@ mod tests {
             )
             .as_bool());
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_cache_is_private_below_a_folder_others_may_write() {
+        let parent = private_root();
+        set_windows_root_security(parent.path(), false, true);
+
+        let created = parent.path().join("created");
+        let config = CompiledArtifactCacheConfig::new(&created).unwrap();
+        drop(PersistentArtifactCache::open(&config).unwrap());
+        assert!(windows_private_directory_acl(&created));
+
+        // An empty folder that earlier versions left with its parent's
+        // writers holds nothing to distrust and is made anew.
+        let inherited = parent.path().join("inherited");
+        fs::create_dir(&inherited).unwrap();
+        assert!(!windows_private_directory_acl(&inherited));
+        let config = CompiledArtifactCacheConfig::new(&inherited).unwrap();
+        drop(PersistentArtifactCache::open(&config).unwrap());
+        assert!(windows_private_directory_acl(&inherited));
+
+        // One with anything in it may have been written by them.
+        let planted = parent.path().join("planted");
+        fs::create_dir(&planted).unwrap();
+        fs::write(planted.join(CURRENT_FILE), b"planted").unwrap();
+        let config = CompiledArtifactCacheConfig::new(&planted).unwrap();
+        assert!(matches!(
+            PersistentArtifactCache::open(&config),
+            Err(CacheError::Unsafe)
+        ));
+        assert!(planted.join(CURRENT_FILE).exists());
     }
 
     #[cfg(windows)]
