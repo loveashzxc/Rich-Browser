@@ -431,7 +431,7 @@ impl EngineHost {
         &mut self,
         profile: ProfileId,
         environment: ICoreWebView2Environment,
-        work_deadline: Option<std::time::Instant>,
+        settle_until: Option<std::time::Instant>,
     ) -> windows_core::Result<(u32, crate::platform::imp::BrowserProcessGeneration)> {
         let process = match crate::platform::imp::browser_process_for_environment(&environment) {
             Ok(process) => process,
@@ -447,13 +447,8 @@ impl EngineHost {
             }
         };
         let process_id = process.id();
-        if let Some(deadline) = work_deadline {
-            self.settle_idle_windows_work_generation(
-                profile,
-                &environment,
-                Some(process_id),
-                deadline,
-            );
+        if let Some(deadline) = settle_until {
+            self.settle_idle_windows_generation(profile, &environment, Some(process_id), deadline);
         }
         if let Some(existing) = self.browser_processes.get(&profile) {
             let observer = self.browser_process_exit_observers.get(&profile);
@@ -625,7 +620,7 @@ impl EngineHost {
     }
 
     #[cfg(target_os = "windows")]
-    pub(super) fn settle_idle_windows_work_generation(
+    pub(super) fn settle_idle_windows_generation(
         &mut self,
         profile: ProfileId,
         environment: &ICoreWebView2Environment,

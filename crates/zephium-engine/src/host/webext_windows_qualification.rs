@@ -174,6 +174,135 @@ fn package(root: &Path, index: u128) -> WebExtensionLoad {
     }
 }
 
+struct Shutdown(bool);
+impl Shutdown {
+    /// Whether every browser process was proven gone.
+    fn finish(&mut self) -> bool {
+        if self.0 {
+            return true;
+        }
+        self.0 = true;
+        let (tx, rx) = mpsc::channel();
+        super::super::dispatch::shutdown(Box::new(move |clean| {
+            let _ = tx.send(clean);
+        }));
+        let deadline = Instant::now() + Duration::from_secs(8);
+        let clean = loop {
+            if let Ok(clean) = rx.try_recv() {
+                break clean;
+            }
+            if Instant::now() >= deadline {
+                break false;
+            }
+            pump();
+        };
+        // Drop apartment-bound observers while the test thread's TLS and
+        // Win32 host are still alive, after the production shutdown barrier.
+        super::super::dispatch::make_unavailable_for_test();
+        clean
+    }
+}
+impl Drop for Shutdown {
+    fn drop(&mut self) {
+        self.finish();
+    }
+}
+
+/// A page of the profile closes, and its browser process exits with it, while
+/// this thread is too busy to hear so. The next page then starts another
+/// process in the same environment: it opens, once, and so do later ones.
+#[test]
+#[ignore = "requires an interactive Windows desktop and installed WebView2; uses a disposable profile"]
+fn native_page_opens_while_the_profiles_last_browser_exits() {
+    unsafe {
+        windows::Win32::System::Com::CoInitializeEx(
+            None,
+            windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+        )
+        .ok()
+        .unwrap();
+    }
+    let window = Host::new();
+    let root = tempfile::tempdir().unwrap();
+    let (tx, rx) = mpsc::channel::<Box<dyn FnOnce() + Send>>();
+    TASKS.with(|slot| *slot.borrow_mut() = Some(rx));
+    let dispatch: crate::MainThreadDispatch = Arc::new(move |task| tx.send(task).is_ok());
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let recorded = events.clone();
+    super::super::dispatch::install(
+        window.window_handle().unwrap().as_raw(),
+        root.path().join("engine"),
+        dispatch.clone(),
+        UserContentGeneration::new(1).unwrap(),
+        UserContent::default(),
+        Arc::new(crate::NativeOpenAuthority {
+            retirement: Default::default(),
+            dispatch,
+            fatal: Arc::new(|reason| panic!("{reason}")),
+        }),
+        Arc::new(move |event| recorded.lock().unwrap().push(event.event)),
+        Arc::new(|reason| panic!("{reason}")),
+    )
+    .unwrap();
+    let mut shutdown = Shutdown(false);
+    let profile = ProfileId::generate();
+    host(move |h| {
+        h.install_content_rules(
+            profile,
+            ContentPolicyGeneration::new(1).unwrap(),
+            ContentRules::allow_all(ContentRuleDigest::from_bytes([0; 32])),
+        );
+    });
+    let open = move |tab: ItemId| {
+        host(move |h| {
+            h.create_view(
+                tab,
+                Partition::Persistent(profile),
+                "about:blank",
+                Rect::new(0.0, 0.0, 600.0, 400.0),
+                live_token(),
+            );
+            h.views.contains_key(&tab)
+        })
+    };
+    let browser = move || host(move |h| h.browser_processes[&profile].id());
+    let mut replaced = 0;
+    for turn in 0..4u128 {
+        let first = ItemId::from(100 + 2 * turn);
+        assert!(open(first), "turn {turn}");
+        let exiting = browser();
+        host(move |h| h.close(first));
+        std::thread::sleep(Duration::from_millis(1500));
+        assert!(
+            host(move |h| h.environments.contains_key(&profile)),
+            "the exit must still be unheard"
+        );
+        let second = ItemId::from(101 + 2 * turn);
+        assert!(
+            open(second),
+            "turn {turn}: the page was refused with its profile's exited browser"
+        );
+        replaced += usize::from(browser() != exiting);
+        host(move |h| {
+            assert!(!h.windows_view_admission_blocked(profile));
+            assert_eq!(h.views.len(), 1);
+            h.close(second);
+        });
+        until(|| host(move |h| !h.environments.contains_key(&profile)), 15);
+    }
+    assert_eq!(replaced, 4, "every turn must meet a new browser process");
+    assert!(!events
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|event| matches!(event, EngineEvent::ViewCreationFailed { .. })));
+    host(|h| h.begin_content_policy_shutdown());
+    assert!(
+        shutdown.finish(),
+        "native shutdown must prove process-group exit"
+    );
+}
+
 #[test]
 #[ignore = "requires an interactive Windows desktop and installed WebView2; disposable native runtime qualification"]
 fn native_windows_runtime_recovery() {
@@ -223,38 +352,6 @@ fn native_windows_runtime_recovery() {
         Arc::new(|reason| panic!("{reason}")),
     )
     .unwrap();
-    struct Shutdown(bool);
-    impl Shutdown {
-        fn finish(&mut self) -> bool {
-            if self.0 {
-                return true;
-            }
-            self.0 = true;
-            let (tx, rx) = mpsc::channel();
-            super::super::dispatch::shutdown(Box::new(move |clean| {
-                let _ = tx.send(clean);
-            }));
-            let deadline = Instant::now() + Duration::from_secs(8);
-            let clean = loop {
-                if let Ok(clean) = rx.try_recv() {
-                    break clean;
-                }
-                if Instant::now() >= deadline {
-                    break false;
-                }
-                pump();
-            };
-            // Drop apartment-bound observers while the test thread's TLS and
-            // Win32 host are still alive, after the production shutdown barrier.
-            super::super::dispatch::make_unavailable_for_test();
-            clean
-        }
-    }
-    impl Drop for Shutdown {
-        fn drop(&mut self) {
-            self.finish();
-        }
-    }
     let mut shutdown = Shutdown(false);
     let profile = if restart.is_some() {
         ProfileId::parse(&std::env::var("ZEPHIUM_QUALIFICATION_RESTART_PROFILE").unwrap()).unwrap()

@@ -263,6 +263,46 @@ fn a_webview2_origin_that_is_no_site_is_unknown_rather_than_the_tab() {
 }
 
 #[test]
+fn a_page_outlives_the_exit_of_the_browser_its_environment_named() {
+    let construction = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/src/host/construction.rs"
+    ));
+    let tabs = construction
+        .split_once("fn build_view_inner(")
+        .expect("construction lost build_view_inner")
+        .1
+        .split_once("/// Why a profile's WebView2 environment could not be established.")
+        .expect("construction lost build_view_inner's end")
+        .0;
+    // The profile's last controller closed, its browser process is exiting,
+    // and the page's controller starts the next one in the same environment.
+    // Without a deadline the capture refuses that process and the page.
+    let built = tabs
+        .find("builder.build_as_child(")
+        .expect("construction lost its native build");
+    let captured = tabs
+        .find("self.capture_windows_environment_impl(profile, environment, settle_until)")
+        .expect("a page must let its profile's exited browser settle first");
+    assert!(built < captured);
+    // A private browser has to be expected on disk before it may start.
+    assert!(tabs.contains("let settle_until = (!matches!(partition, Partition::Ephemeral(_)))"));
+
+    let profiles = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/host/profiles.rs"));
+    let capture = profiles
+        .split_once("fn capture_windows_environment_impl(")
+        .expect("profiles lost the environment capture")
+        .1;
+    let settled = capture
+        .find("self.settle_idle_windows_generation(")
+        .expect("the capture must settle an exited browser");
+    let refused = capture
+        .find("failed_provenance(")
+        .expect("the capture must still refuse an unexplained browser");
+    assert!(settled < refused);
+}
+
+#[test]
 fn a_new_browser_keeps_its_bootstrap_until_the_first_controller_is_proven() {
     let construction = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),

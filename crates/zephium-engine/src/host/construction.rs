@@ -1701,7 +1701,15 @@ impl EngineHost {
                 }
                 return None;
             };
-            let captured = self.capture_windows_environment(profile, environment);
+            // The profile's last controller may have closed a moment ago. Its
+            // browser process then exits while this controller starts the next
+            // one in the same environment, so that exit settles first. A
+            // private browser must be expected on disk before it starts and
+            // keeps the strict check.
+            let settle_until = (!matches!(partition, Partition::Ephemeral(_)))
+                .then(|| std::time::Instant::now() + std::time::Duration::from_secs(5));
+            let captured =
+                self.capture_windows_environment_impl(profile, environment, settle_until);
             // From this point, successful capture is represented by the exact
             // environment/process/observer maps; failed capture is represented
             // by sticky unproven/unverifiable obligations. The temporary marker
@@ -2525,7 +2533,7 @@ impl EngineHost {
                 return Ok(None);
             }
             let prior_exit_settled =
-                self.settle_idle_windows_work_generation(profile, environment, None, deadline);
+                self.settle_idle_windows_generation(profile, environment, None, deadline);
             // An empty controller cohort need not appear in GetProcessInfos.
             // Rejoin only the retained running HANDLE and exact pending exit
             // generation; the new bootstrap must then recapture that identity.
