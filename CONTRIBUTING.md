@@ -47,6 +47,8 @@ pnpm build
 
 `dev` launches a development browser using `desktop/tauri.dev.conf.json`
 (`app.zephium.dev`). `build` packages the browser; it is not a frontend check.
+On Windows, `pnpm build:setup` wraps the NSIS installer in the setup window
+(`crates/rich-setup`) and prints the path and digest of the unsigned result.
 Signing and publication belong to the maintainer's
 [release procedure](.github/RELEASE.md). The macOS Cargo runner can sign selected
 native development executables; inspect [the runner](scripts/dev-sign-run.sh)

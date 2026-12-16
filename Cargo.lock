@@ -4220,6 +4220,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rich-setup"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tauri-winres",
+ "windows",
+ "windows-numerics",
+]
+
+[[package]]
 name = "rig-core"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

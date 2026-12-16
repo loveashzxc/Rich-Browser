@@ -47,6 +47,7 @@ These groups locate work; they do not define a dependency graph.
 | Voice | `zephium-voice`, desktop adapters |
 | Search map | `zephium-map` (pure logic, depends only on `zephium-core`), `zephium-public-fetch` (anonymous public reads and the public-address guard), `zephium-map-driver` (runs one search session over a results source and the anonymous reader, and projects it for the interface) |
 | External protocol integration | `zephium-mcp` |
+| Windows setup window | `rich-setup` (runs the NSIS installer built from `desktop/windows/`), `scripts/build-setup.mjs` |
 | Development and qualification | `xtask`, `scripts/`, `zephium-terra-macos-probe` |
 
 Read manifests and module headers before moving behavior across boundaries.

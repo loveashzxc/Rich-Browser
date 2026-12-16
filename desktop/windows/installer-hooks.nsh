@@ -3,6 +3,8 @@
 ; these hooks delete the profile instead: the first takes the job from the
 ; template, the second does it once the browser is closed and its files are
 ; gone. An uninstall that stops before that leaves the profile whole.
+; A silent uninstall has no checkbox and keeps the profile. The window that
+; asks instead (crates/rich-setup) passes the answer as /DELETEDATA.
 ; One entry at a time, because the profile folder may itself be a link, and
 ; then its content has to go too.
 !macro RICH_DELETE_PROFILE path
@@ -32,6 +34,14 @@
 
 !define RICH_PROFILE_TAKEN 2
 !macro NSIS_HOOK_PREUNINSTALL
+  Push $0
+  ClearErrors
+  ${GetOptions} $CMDLINE "/DELETEDATA" $0
+  ${IfNot} ${Errors}
+    StrCpy $DeleteAppDataCheckboxState 1
+  ${EndIf}
+  ClearErrors
+  Pop $0
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1
     StrCpy $DeleteAppDataCheckboxState ${RICH_PROFILE_TAKEN}
@@ -74,8 +84,29 @@
 
 ; A silent install skips the page that stores the language, and an uninstaller
 ; that finds none stored asks for it in a window of its own.
+;
+; The window around this installer (crates/rich-setup) runs it silently. /NS
+; leaves out every shortcut; with /STARTMENU only the desktop stays without one.
+; When the window itself was packed with the browser (scripts/build-setup.mjs),
+; Windows opens it to uninstall, and uninstall.exe /S stays the quiet way.
+!define RICH_REMOVE_WINDOW "$INSTDIR\RichBrowser-Remove.exe"
 !macro NSIS_HOOK_POSTINSTALL
   WriteRegStr HKCU "${MANUPRODUCTKEY}" "Installer Language" $LANGUAGE
+  Push $0
+  ClearErrors
+  ${GetOptions} $CMDLINE "/STARTMENU" $0
+  ${IfNot} ${Errors}
+  ${AndIf} $NoShortcutMode = 1
+    StrCpy $NoShortcutMode 0
+    Call CreateOrUpdateStartMenuShortcut
+    StrCpy $NoShortcutMode 1
+  ${EndIf}
+  ClearErrors
+  Pop $0
+  ${If} ${FileExists} "${RICH_REMOVE_WINDOW}"
+    WriteRegStr SHCTX "${UNINSTKEY}" "UninstallString" "$\"${RICH_REMOVE_WINDOW}$\""
+    WriteRegStr SHCTX "${UNINSTKEY}" "QuietUninstallString" "$\"$INSTDIR\uninstall.exe$\" /S"
+  ${EndIf}
 !macroend
 
 ; Over an older version the wizard offers to uninstall it first, and the
