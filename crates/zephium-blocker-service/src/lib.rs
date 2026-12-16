@@ -91,10 +91,10 @@ pub struct ManagedBlocker {
     /// panic, so a marker left at launch names a list that crashed the
     /// browser; it is refused instead of compiled again on every start.
     compile_marker: Option<std::path::PathBuf>,
-    /// A downloaded list still waiting at launch is compiled and checked only
-    /// after the first enabled profile policy, or this long after launch.
-    /// They share one compiler thread and WebKit's compile queue, and the
-    /// profile's policy is what holds the first pages.
+    /// A downloaded list is compiled and checked only after the first enabled
+    /// profile policy, or this long after launch, whether it already waited
+    /// at launch or the check due then brought it. They share one compiler
+    /// thread, and the profile's policy is what holds the first pages.
     startup_candidate_yield: Option<(Instant, Arc<AtomicBool>)>,
     /// A downloaded list then waits until no page has been loading for a
     /// moment, so its compile never competes with one. The wait for the list
@@ -421,11 +421,8 @@ impl ManagedBlocker {
             native_retry: None,
             official_verification: None,
         };
-        let mut startup_candidate_yield = None;
         if let Some(candidate) = candidate {
-            if state.admit_startup_candidate(candidate, crashed_compile.as_deref()) {
-                startup_candidate_yield = Some((Instant::now(), Arc::new(AtomicBool::new(false))));
-            }
+            state.admit_startup_candidate(candidate, crashed_compile.as_deref());
         }
         state.recompute_schedule(&initial_status, now_unix());
         state.publish_with_supply(
@@ -448,7 +445,7 @@ impl ManagedBlocker {
             shutdown_result: Mutex::new(None),
             sealed: AtomicBool::new(false),
             compile_marker: Some(compile_marker),
-            startup_candidate_yield,
+            startup_candidate_yield: Some((Instant::now(), Arc::new(AtomicBool::new(false)))),
             page_activity: PageActivity::shared(),
             candidate_quiet_wait: Mutex::new(None),
         }))
@@ -3617,6 +3614,76 @@ mod tests {
         for service in [&service, &relaunched, &unrelated] {
             let _ = service.shutdown_until(Instant::now() + Duration::from_secs(5));
         }
+    }
+
+    #[cfg(feature = "official-https")]
+    #[test]
+    fn a_list_downloaded_before_the_first_profile_policy_waits_for_it() {
+        use zephium_blocker::{PolicySource, SourceFormat, SourceId};
+        let root = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let mut current = identity(1, 1);
+        current.created_unix = now_unix();
+        current.expires_unix = now_unix() + 86400;
+        let catalog = |hash| {
+            PolicyCatalog::authenticated(
+                [hash; 32],
+                StaticPolicyCatalog::new(vec![PolicySource::new(
+                    SourceId::new("test").unwrap(),
+                    SourceFormat::Standard,
+                    Arc::from("||ads.example.invalid^"),
+                )])
+                .unwrap(),
+            )
+        };
+        // No list waits on disk at this launch; the check that is due then
+        // downloads one before the window has asked for its first page.
+        let service = ManagedBlocker::with_official_updates(
+            ReleaseCatalogSeed {
+                identity: current.clone(),
+                catalog: catalog(1),
+            },
+            CompiledArtifactCacheConfig::new(root.path().join("compiled")).unwrap(),
+            root.path().join("official"),
+            Arc::new(|_, _| {}),
+        )
+        .unwrap();
+        let mut candidate = current;
+        candidate.revision = 2;
+        candidate.manifest_sha256 = [2; 32];
+        service.lock_state().admit_activation(
+            ActivatedCatalog {
+                identity: candidate.clone(),
+                catalog: catalog(2),
+            },
+            now_unix(),
+        );
+        service.drive_locked(false);
+        assert!(
+            service.lock_state().transition.is_none(),
+            "the one compiler must stay free for the policy the first page waits for"
+        );
+
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        let profile = ProfileId::generate();
+        assert_eq!(
+            service.compile(
+                profile,
+                ContentPolicyGeneration::new(1).unwrap(),
+                BlockerConfig { enabled: true },
+                Box::new(move |outcome| tx.send(outcome).unwrap()),
+            ),
+            BlockerDispatch::Scheduled
+        );
+        assert!(matches!(
+            rx.recv_timeout(CANDIDATE_COMPILED).unwrap(),
+            BlockerCompileOutcome::Compiled(_)
+        ));
+        service.drive_locked(false);
+        assert!(matches!(
+            service.lock_state().transition,
+            Some(CatalogTransition::Preparing(ref preparing)) if *preparing == candidate
+        ));
+        let _ = service.shutdown_until(Instant::now() + Duration::from_secs(5));
     }
 
     #[cfg(feature = "official-https")]
