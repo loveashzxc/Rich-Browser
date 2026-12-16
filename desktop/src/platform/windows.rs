@@ -644,7 +644,7 @@ pub fn apply_material(window: &WebviewWindow, dark: bool) -> bool {
     set_dark_frame(window, dark);
     caption::set_dark(window, dark);
     if window.label() == crate::MAIN_LABEL {
-        // Windows keeps shortcut icons in its own cache. Only change the live HWND.
+        // The live window only; shortcut_icons changes the shortcuts.
         let bytes: &[u8] = if dark {
             include_bytes!("../../icons/icon.ico")
         } else {

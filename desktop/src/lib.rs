@@ -78,6 +78,8 @@ mod relaunch;
 mod renderer_recovery;
 mod resource_close;
 mod search_providers;
+#[cfg(target_os = "windows")]
+mod shortcut_icons;
 mod spaces;
 mod startup_alert;
 mod startup_recovery;
@@ -4044,6 +4046,9 @@ fn apply_native_materials(app: &tauri::AppHandle, mode: &str) {
         if let Some(window) = app.get_webview_window(label) {
             let dark = matches!(resolved_native_theme(&window, mode), tauri::Theme::Dark);
             platform::imp::apply_material(&window, dark);
+            if label == MAIN_LABEL {
+                shortcut_icons::follow(dark);
+            }
         }
     }
 }

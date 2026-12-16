@@ -16,6 +16,9 @@
     ]
   },
   "bundle": {
+    "resources": {
+      "icons/light.ico": "icons/light.ico"
+    },
     "windows": {
       "allowDowngrades": false,
       "nsis": {
