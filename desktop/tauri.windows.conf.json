@@ -20,7 +20,15 @@
       "allowDowngrades": false,
       "nsis": {
         "installerHooks": "windows/installer-hooks.nsh",
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "languages": ["English", "Russian"],
+        "customLanguageFiles": {
+          "English": "windows/installer-languages/English.nsh",
+          "Russian": "windows/installer-languages/Russian.nsh"
+        },
+        "displayLanguageSelector": false
       },
       "wix": {
         "upgradeCode": "8E590F91-C612-4AF3-81A6-22C1875159F0"

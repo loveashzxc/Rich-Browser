@@ -1,0 +1,33 @@
+; What Setup says beyond the standard pages. Based on the Tauri bundler's file;
+; every string it defines has to stay. The bundler adds the byte order mark
+; makensis needs, so this file has none.
+!insertmacro RICH_KEEP_INSTALLED
+
+LangString addOrReinstall ${LANG_ENGLISH} "Reinstall"
+LangString alreadyInstalled ${LANG_ENGLISH} "Already Installed"
+LangString alreadyInstalledLong ${LANG_ENGLISH} "${PRODUCTNAME} ${VERSION} is already installed. Select the operation you want to perform and click Next to continue."
+LangString appRunning ${LANG_ENGLISH} "{{product_name}} is open. Close it and try again."
+LangString noPermissionToCloseApp ${LANG_ENGLISH} "Setup has no permission to close {{product_name}}. Close it and try again."
+LangString appRunningOkKill ${LANG_ENGLISH} "{{product_name}} is open.$\nClick OK to close it and continue. Open tabs come back the next time it starts; private tabs and unfinished downloads do not."
+LangString chooseMaintenanceOption ${LANG_ENGLISH} "Choose the maintenance option to perform."
+LangString chooseHowToInstall ${LANG_ENGLISH} "Choose how you want to install ${PRODUCTNAME}."
+LangString createDesktop ${LANG_ENGLISH} "Create desktop shortcut"
+LangString dontUninstall ${LANG_ENGLISH} "Update and keep shortcuts and settings"
+LangString dontUninstallDowngrade ${LANG_ENGLISH} "Keep the installed version (an older one cannot be installed over it)"
+LangString failedToKillApp ${LANG_ENGLISH} "{{product_name}} did not close. Close it and try again."
+LangString installingWebview2 ${LANG_ENGLISH} "Installing WebView2..."
+LangString newerVersionInstalled ${LANG_ENGLISH} "A newer version of ${PRODUCTNAME} is already installed. An older one can be installed only after the newer one is uninstalled. Select what to do and click Next to continue."
+LangString older ${LANG_ENGLISH} "older"
+LangString olderOrUnknownVersionInstalled ${LANG_ENGLISH} "An $R4 version of ${PRODUCTNAME} is installed. The update goes over it. Select what to do and click Next to continue."
+LangString silentDowngrades ${LANG_ENGLISH} "A newer version of ${PRODUCTNAME} is already installed, so this one was not installed.$\n"
+LangString unableToUninstall ${LANG_ENGLISH} "${PRODUCTNAME} could not be uninstalled."
+LangString uninstallApp ${LANG_ENGLISH} "Uninstall ${PRODUCTNAME}"
+LangString uninstallBeforeInstalling ${LANG_ENGLISH} "Uninstall the installed version first"
+LangString unknown ${LANG_ENGLISH} "unknown"
+LangString webview2AbortError ${LANG_ENGLISH} "Failed to install WebView2! The app can't run without it. Try restarting the installer."
+LangString webview2DownloadError ${LANG_ENGLISH} "Error: Downloading WebView2 Failed - $0"
+LangString webview2DownloadSuccess ${LANG_ENGLISH} "WebView2 bootstrapper downloaded successfully"
+LangString webview2Downloading ${LANG_ENGLISH} "Downloading WebView2 bootstrapper..."
+LangString webview2InstallError ${LANG_ENGLISH} "Error: Installing WebView2 failed with exit code $1"
+LangString webview2InstallSuccess ${LANG_ENGLISH} "WebView2 installed successfully"
+LangString deleteAppData ${LANG_ENGLISH} "Also delete my profile: tabs, history, site data"
