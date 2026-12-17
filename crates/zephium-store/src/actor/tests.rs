@@ -38,6 +38,7 @@ fn tab(id: u128, space: SpaceId, url: &str) -> PersistedItem {
             title: "T".into(),
             zoom: 1.0,
             last_active_ms: None,
+            custom_title: None,
         },
     }
 }
@@ -318,6 +319,7 @@ fn sample() -> SessionState {
                     title: "Docs".into(),
                     zoom: 1.5,
                     last_active_ms: None,
+                    custom_title: None,
                 },
             },
             tab(10, space, "https://example.com/"),
@@ -1088,6 +1090,7 @@ fn recently_closed_tabs_roundtrip_in_the_authoritative_bounded_snapshot() {
         zoom: 1.25,
         session_id: Some(zephium_core::ids::ClosedSessionId::from(42)),
         closed_at_ms: Some(1_700_000_000_123),
+        custom_title: None,
         folder: None,
         position: None,
     });
@@ -3301,6 +3304,7 @@ fn maximum_valid_session_fits_snapshot_budget() {
                 title: "\\".repeat(zephium_core::item::MAX_PAGE_TITLE_CHARS),
                 zoom: 1.0,
                 last_active_ms: None,
+                custom_title: None,
             },
         })
         .collect();

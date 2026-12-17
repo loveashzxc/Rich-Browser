@@ -150,6 +150,7 @@ export const commands = {
 	tabsSetEssential: (id: string, essential: boolean, before: string | null) => __TAURI_INVOKE<OperationAdmission>("tabs_set_essential", { id, essential, before }),
 	tabsSetPinned: (id: string, pinned: boolean, before: string | null) => __TAURI_INVOKE<OperationAdmission>("tabs_set_pinned", { id, pinned, before }),
 	tabsFolder: (request: TabFolderRequest) => __TAURI_INVOKE<OperationAdmission>("tabs_folder", { request }),
+	tabRename: (id: string, title: string | null) => __TAURI_INVOKE<OperationAdmission>("tab_rename", { id, title }),
 	/**
 	 *  Onboarding keeps a site by its catalog id; native owns the address and
 	 *  the mark, so chrome can never pin an arbitrary URL through this path.
@@ -2750,6 +2751,8 @@ export type TabView = {
 	 */
 	projection_revision: string,
 	title: string,
+	/**  Chrome-only label, never the projected page title. */
+	custom_title?: string | null,
 	url: string | null,
 	/**  Explicit content owner. Internal pages never carry a navigable URL. */
 	content?: TabContentView,

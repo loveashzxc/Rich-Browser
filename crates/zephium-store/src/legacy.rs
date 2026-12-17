@@ -344,6 +344,7 @@ fn decode_item(
             title: item.title.unwrap_or_default(),
             zoom: 1.0,
             last_active_ms: None,
+            custom_title: None,
         },
         _ => return None,
     };
@@ -386,6 +387,7 @@ fn decode_v1(v1: V1Session) -> Option<SessionState> {
                 title: t.title,
                 zoom: 1.0,
                 last_active_ms: None,
+                custom_title: None,
             },
         })
         .collect();

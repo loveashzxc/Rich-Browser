@@ -1279,6 +1279,7 @@ fn tracked_operation_command(command: &Command) -> bool {
             | Command::SetTabEssential { .. }
             | Command::SetTabPinned { .. }
             | Command::TabFolder(_)
+            | Command::RenameTab { .. }
             | Command::KeepSite(_)
             | Command::ReleaseSite(_)
             | Command::RenameFocusedProfile(_)

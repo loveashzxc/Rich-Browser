@@ -4,3 +4,4 @@ export const loadSettings = () => import("./components/Settings.svelte");
 export { default as SettingsNavigation } from "./components/SettingsNavigation.svelte";
 export { handleNativeSection } from "./lib/settings-state.svelte";
 export const loadClearSiteData = () => import("./components/ClearSiteData.svelte");
+export { default as ChromeDialog } from "./components/account/AccountDialog.svelte";

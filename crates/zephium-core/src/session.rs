@@ -8,7 +8,8 @@ use url::Url;
 
 use crate::ids::{ClosedSessionId, ItemId, ProfileId, SpaceId};
 use crate::item::{
-    sanitize_page_title, BrowserOwnedTab, Item, ItemKind, Placement, TabContent, TabState,
+    sanitize_custom_tab_title, sanitize_page_title, BrowserOwnedTab, Item, ItemKind, Placement,
+    TabContent, TabState,
 };
 use crate::items::Items;
 use crate::navigation;
@@ -78,6 +79,8 @@ pub enum PersistedKind {
         /// Absent on legacy snapshots and for tabs never in front.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         last_active_ms: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        custom_title: Option<String>,
     },
     /// Browser-owned pages have no navigable URL or native content view.
     BrowserTab { page: BrowserOwnedTab },
@@ -92,6 +95,8 @@ pub struct PersistedClosedTab {
     pub space: SpaceId,
     pub url: String,
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_title: Option<String>,
     pub zoom: f64,
     /// Absent on legacy snapshots. Never manufacture historical metadata.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -135,6 +140,8 @@ pub enum ArchivedFolderKind {
     Tab {
         url: Option<String>,
         title: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        custom_title: Option<String>,
         zoom: f64,
     },
 }
@@ -148,9 +155,15 @@ impl ArchivedTabFolder {
         self.nodes.iter().fold(0usize, |total, node| {
             let text = match &node.kind {
                 ArchivedFolderKind::Folder { name, .. } => name.len(),
-                ArchivedFolderKind::Tab { url, title, .. } => title
+                ArchivedFolderKind::Tab {
+                    url,
+                    title,
+                    custom_title,
+                    ..
+                } => title
                     .len()
-                    .saturating_add(url.as_ref().map_or(0, String::len)),
+                    .saturating_add(url.as_ref().map_or(0, String::len))
+                    .saturating_add(custom_title.as_ref().map_or(0, String::len)),
             };
             total
                 .saturating_add(128)
@@ -187,7 +200,12 @@ impl ArchivedTabFolder {
                     name: bounded_name(name, "Folder"),
                     collapsed: *collapsed,
                 },
-                ArchivedFolderKind::Tab { url, title, zoom } => {
+                ArchivedFolderKind::Tab {
+                    url,
+                    title,
+                    custom_title,
+                    zoom,
+                } => {
                     let url = match url {
                         Some(value) => {
                             let url = Url::parse(value)
@@ -198,6 +216,10 @@ impl ArchivedTabFolder {
                         None => None,
                     };
                     ArchivedFolderKind::Tab {
+                        custom_title: url
+                            .as_ref()
+                            .and(custom_title.as_deref())
+                            .and_then(sanitize_custom_tab_title),
                         url,
                         title: sanitize_page_title(title),
                         zoom: if zoom.is_finite() {
@@ -261,11 +283,13 @@ pub fn capture_closed_folder(items: &Items, folder: ItemId) -> Option<ArchivedTa
                 ArchivedFolderKind::Tab {
                     url: tab.url.as_ref().map(ToString::to_string),
                     title: tab.title.clone(),
+                    custom_title: tab.custom_title.clone(),
                     zoom: tab.zoom,
                 },
                 tab.title
                     .len()
-                    .saturating_add(tab.url.as_ref().map_or(0, |url| url.as_str().len())),
+                    .saturating_add(tab.url.as_ref().map_or(0, |url| url.as_str().len()))
+                    .saturating_add(tab.custom_title.as_ref().map_or(0, String::len)),
             ),
             ItemKind::Tab(_) => return None,
         };
@@ -316,10 +340,16 @@ pub fn reopen_closed_folder(
         let id = ids[index];
         let kind = match node.kind {
             ArchivedFolderKind::Folder { name, collapsed } => ItemKind::Folder { name, collapsed },
-            ArchivedFolderKind::Tab { url, title, zoom } => {
+            ArchivedFolderKind::Tab {
+                url,
+                title,
+                custom_title,
+                zoom,
+            } => {
                 let mut tab = TabState::new();
                 tab.url = url.and_then(|url| Url::parse(&url).ok());
                 tab.title = title;
+                tab.custom_title = custom_title;
                 tab.zoom = zoom;
                 first.get_or_insert(id);
                 ItemKind::Tab(tab)
@@ -457,6 +487,7 @@ fn collect(items: &Items, placement: Placement, out: &mut Vec<PersistedItem>) {
                         title: tab.title.clone(),
                         zoom: tab.zoom,
                         last_active_ms: tab.last_active_ms,
+                        custom_title: tab.custom_title.clone(),
                     },
                 },
             },
@@ -548,6 +579,7 @@ pub fn restore(state: SessionState) -> Restored {
                 title,
                 zoom,
                 last_active_ms,
+                custom_title,
             } => {
                 let Ok(url) = Url::parse(&url) else {
                     continue;
@@ -558,6 +590,7 @@ pub fn restore(state: SessionState) -> Restored {
                 let mut tab = TabState::new();
                 tab.url = Some(url);
                 tab.title = sanitize_page_title(&title);
+                tab.custom_title = custom_title.as_deref().and_then(sanitize_custom_tab_title);
                 tab.zoom = if zoom.is_finite() {
                     zoom.clamp(0.3, 3.0)
                 } else {
@@ -671,6 +704,14 @@ fn canonical_recently_closed(
                 space: entry.space,
                 url,
                 title,
+                custom_title: if folder.is_none() {
+                    entry
+                        .custom_title
+                        .as_deref()
+                        .and_then(sanitize_custom_tab_title)
+                } else {
+                    None
+                },
                 zoom: if entry.zoom.is_finite() {
                     entry.zoom.clamp(0.3, 3.0)
                 } else {
@@ -940,6 +981,7 @@ mod tests {
             closed_at_ms: Some(10_000),
             position: None,
             folder: capture_closed_folder(&items, folder),
+            custom_title: None,
         };
         items.remove(folder);
 
@@ -1032,6 +1074,7 @@ mod tests {
                 title: "Mail".into(),
                 zoom: 1.0,
                 last_active_ms: None,
+                custom_title: None,
             },
         });
 
@@ -1051,6 +1094,7 @@ mod tests {
                 session_id: None,
                 closed_at_ms: None,
                 folder: None,
+                custom_title: None,
                 position: None,
             })
             .collect::<Vec<_>>();
@@ -1063,6 +1107,7 @@ mod tests {
             session_id: None,
             closed_at_ms: None,
             folder: None,
+            custom_title: None,
             position: None,
         });
         recent.push(PersistedClosedTab {
@@ -1074,6 +1119,7 @@ mod tests {
             session_id: None,
             closed_at_ms: None,
             folder: None,
+            custom_title: None,
             position: None,
         });
 
@@ -1111,6 +1157,7 @@ mod tests {
             session_id: Some(ClosedSessionId::from(11)),
             closed_at_ms: Some(1_700_000_000_000),
             folder: None,
+            custom_title: None,
             position,
         };
         let state = snapshot_with_recently_closed(
@@ -1152,6 +1199,7 @@ mod tests {
             session_id,
             closed_at_ms,
             folder: None,
+            custom_title: None,
             position: None,
         };
         let same_id = ClosedSessionId::from(7);
@@ -1329,6 +1377,7 @@ mod tests {
                 title: "E".into(),
                 zoom: 1.0,
                 last_active_ms,
+                custom_title: None,
             },
         };
         let state = SessionState {
@@ -1369,6 +1418,50 @@ mod tests {
     }
 
     #[test]
+    fn custom_tab_title_is_distinct_from_the_page_and_survives_both_restores() {
+        let (profiles, spaces, mut items, _profile, space) = seed();
+        let id = ItemId::from(20);
+        let blank = ItemId::from(21);
+        let placement = today(space);
+        assert!(items.insert_tab(id, placement));
+        assert!(items.insert_tab(blank, placement));
+        assert!(!items.set_custom_tab_title(blank, Some("cannot persist yet")));
+        navigate_and_commit(&mut items, id, "https://example.test/");
+        assert!(items.set_title(id, "Page One".into()));
+        let mut old = snapshot(&profiles, &spaces, &items, Some(space), Some(id), None);
+        let json = serde_json::to_string(&old).unwrap();
+        assert!(!json.contains("custom_title"));
+        old = serde_json::from_str(&json).unwrap();
+        assert_eq!(restore(old).items.tab(id).unwrap().custom_title, None);
+        assert!(!items.set_custom_tab_title(id, Some("   ")));
+        assert!(items.set_custom_tab_title(id, Some("  My\u{202e} name  ")));
+        assert!(items.set_title(id, "Page Two".into()));
+        let folder = ItemId::from(30);
+        assert!(items.group_tabs(folder, "Example", &[id]));
+        let snapshot = snapshot(&profiles, &spaces, &items, Some(space), Some(id), None);
+        let mut restored =
+            restore(serde_json::from_slice(&serde_json::to_vec(&snapshot).unwrap()).unwrap());
+        let tab = restored.items.tab(id).unwrap();
+        assert_eq!(tab.title, "Page Two");
+        assert_eq!(tab.custom_title.as_deref(), Some("My name"));
+        let archive = capture_closed_folder(&restored.items, folder).unwrap();
+        let mut next = 60u128;
+        let (_, new_id) = reopen_closed_folder(&mut restored.items, &archive, placement, || {
+            next += 1;
+            ItemId::from(next)
+        })
+        .unwrap();
+        let new_id = new_id.unwrap();
+        assert_eq!(
+            restored.items.tab(new_id).unwrap().custom_title.as_deref(),
+            Some("My name")
+        );
+        assert!(restored.items.set_custom_tab_title(new_id, None));
+        assert_eq!(restored.items.tab(new_id).unwrap().title, "Page Two");
+        assert_eq!(restored.items.tab(new_id).unwrap().custom_title, None);
+    }
+
+    #[test]
     fn restore_drops_dangling_references() {
         let state = SessionState {
             profiles: vec![],
@@ -1387,6 +1480,7 @@ mod tests {
                     title: "E".into(),
                     zoom: 1.0,
                     last_active_ms: None,
+                    custom_title: None,
                 },
             }],
             active_space: Some(SpaceId::from(2)),
@@ -1447,6 +1541,7 @@ mod tests {
                         title: format!("\u{202e}Example\0{}", "y".repeat(600)),
                         zoom: f64::INFINITY,
                         last_active_ms: None,
+                        custom_title: None,
                     },
                 },
                 PersistedItem {
@@ -1458,6 +1553,7 @@ mod tests {
                         title: "Local file".into(),
                         zoom: 1.0,
                         last_active_ms: None,
+                        custom_title: None,
                     },
                 },
                 PersistedItem {
@@ -1469,6 +1565,7 @@ mod tests {
                         title: "Private".into(),
                         zoom: 1.0,
                         last_active_ms: None,
+                        custom_title: None,
                     },
                 },
             ],

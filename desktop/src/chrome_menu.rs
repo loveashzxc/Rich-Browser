@@ -538,7 +538,7 @@ fn glyph(id: &str, submenu: bool) -> Option<Glyph> {
         | "tabmenu.groupSelection"
         | "tabmenu.removeFromFolder"
         | "tabmenu.folderDissolve" => Glyph::Folder,
-        "tabmenu.folderRename" => Glyph::Rename,
+        "tabmenu.folderRename" | "tabmenu.renameTab" => Glyph::Rename,
         "tabmenu.split" | "split.choose" => Glyph::Split,
         "tabmenu.close" | super::WINDOW_CLOSE => Glyph::Close,
         "tabmenu.closeOthers" | "tabmenu.closeBelow" | "tabmenu.folderClose" => Glyph::CloseMany,

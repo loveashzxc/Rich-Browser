@@ -78,6 +78,8 @@ struct BoundedClosedTab {
     space: SpaceId,
     url: String,
     title: String,
+    #[serde(default)]
+    custom_title: Option<String>,
     zoom: f64,
     #[serde(default)]
     session_id: Option<zephium_core::ids::ClosedSessionId>,
@@ -95,6 +97,10 @@ struct BoundedArchivedFolder {
     nodes: Vec<core_session::ArchivedFolderNode>,
 }
 
+fn bounded_custom_title(title: Option<&str>) -> bool {
+    title.is_none_or(|name| name.len() <= zephium_core::item::MAX_CUSTOM_TAB_TITLE_CHARS * 4)
+}
+
 fn deserialize_bounded_folder_nodes<'de, D>(
     deserializer: D,
 ) -> Result<Vec<core_session::ArchivedFolderNode>, D::Error>
@@ -105,10 +111,16 @@ where
     bounded_json::deserialize_bounded_vec(deserializer, MAX_SESSION_ITEMS, |node| {
         match &node.kind {
             Folder { name, .. } => name.len() <= MAX_NAME_BYTES,
-            Tab { url, title, zoom } => {
+            Tab {
+                url,
+                title,
+                custom_title,
+                zoom,
+            } => {
                 url.as_ref()
                     .is_none_or(|url| url.len() <= MAX_SESSION_URL_BYTES)
                     && title.len() <= MAX_TITLE_BYTES
+                    && bounded_custom_title(custom_title.as_deref())
                     && zoom.is_finite()
                     && (0.3..=3.0).contains(zoom)
             }
@@ -146,6 +158,8 @@ enum BoundedKind {
         zoom: f64,
         #[serde(default)]
         last_active_ms: Option<u64>,
+        #[serde(default)]
+        custom_title: Option<String>,
     },
     BrowserTab {
         page: zephium_core::item::BrowserOwnedTab,
@@ -178,10 +192,15 @@ where
         match &item.kind {
             BoundedKind::Folder { name, .. } => name.len() <= MAX_NAME_BYTES,
             BoundedKind::Tab {
-                url, title, zoom, ..
+                url,
+                title,
+                custom_title,
+                zoom,
+                ..
             } => {
                 url.len() <= MAX_SESSION_URL_BYTES
                     && title.len() <= MAX_TITLE_BYTES
+                    && bounded_custom_title(custom_title.as_deref())
                     && zoom.is_finite()
                     && (0.3..=3.0).contains(zoom)
             }
@@ -199,6 +218,7 @@ where
     bounded_json::deserialize_bounded_vec(deserializer, MAX_RECENTLY_CLOSED_TABS, |entry| {
         entry.url.len() <= MAX_SESSION_URL_BYTES
             && entry.title.len() <= MAX_TITLE_BYTES
+            && bounded_custom_title(entry.custom_title.as_deref())
             && entry.zoom.is_finite()
             && (0.3..=3.0).contains(&entry.zoom)
             && (entry.session_id.is_some() == entry.closed_at_ms.is_some())
@@ -266,11 +286,13 @@ impl BoundedSessionState {
                         title,
                         zoom,
                         last_active_ms,
+                        custom_title,
                     } => PersistedKind::Tab {
                         url,
                         title,
                         zoom,
                         last_active_ms,
+                        custom_title,
                     },
                     BoundedKind::BrowserTab { page } => PersistedKind::BrowserTab { page },
                 },
@@ -302,6 +324,7 @@ impl BoundedSessionState {
                     space: entry.space,
                     url: entry.url,
                     title: entry.title,
+                    custom_title: entry.custom_title,
                     zoom: entry.zoom,
                     session_id: entry.session_id,
                     closed_at_ms: entry.closed_at_ms,
@@ -621,6 +644,7 @@ mod qa_settings_recovery_tests {
                         title: "Example".into(),
                         zoom: 1.0,
                         last_active_ms: None,
+                        custom_title: None,
                     },
                 },
                 PersistedItem {
@@ -686,15 +710,25 @@ mod qa_settings_recovery_tests {
     fn archived_folder_roundtrips_as_one_closed_record() {
         use core_session::{ArchivedFolderKind, ArchivedFolderNode, ArchivedTabFolder};
         let mut state = saved_qa_session();
+        let open_name = state
+            .items
+            .iter_mut()
+            .find_map(|item| match &mut item.kind {
+                PersistedKind::Tab { custom_title, .. } => Some(custom_title),
+                _ => None,
+            })
+            .unwrap();
+        *open_name = Some("Open name".into());
         state.recently_closed.push(PersistedClosedTab {
             profile: state.profiles[0].id,
             space: state.spaces[0].id,
-            url: String::new(),
+            url: "https://example.test/closed".into(),
             title: "Study".into(),
             zoom: 1.0,
             session_id: Some(zephium_core::ids::ClosedSessionId::from(1)),
             closed_at_ms: Some(10_000),
             position: None,
+            custom_title: None,
             folder: Some(ArchivedTabFolder {
                 section: SpaceSection::Today,
                 nodes: vec![
@@ -708,7 +742,8 @@ mod qa_settings_recovery_tests {
                     ArchivedFolderNode {
                         parent: Some(0),
                         kind: ArchivedFolderKind::Tab {
-                            url: None,
+                            custom_title: Some("Archived name".into()),
+                            url: Some("https://example.test/closed".into()),
                             title: "Untitled".into(),
                             zoom: 1.0,
                         },
@@ -727,6 +762,10 @@ mod qa_settings_recovery_tests {
             .unwrap()
             .unwrap();
         assert_eq!(restored.recently_closed, state.recently_closed);
+        assert!(restored.items.iter().any(|item| matches!(
+            &item.kind,
+            PersistedKind::Tab { custom_title: Some(name), .. } if name == "Open name"
+        )));
     }
 
     #[test]
@@ -748,6 +787,7 @@ mod qa_settings_recovery_tests {
                 zoom: 1.0,
                 session_id: None,
                 closed_at_ms: None,
+                custom_title: None,
                 folder: None,
                 position: None,
             });
@@ -2061,6 +2101,7 @@ mod space_look_wire_tests {
                 title: "Mini page".into(),
                 zoom: 1.0,
                 last_active_ms: None,
+                custom_title: None,
             },
         }];
         let mut value = serde_json::to_value(&state).unwrap();
@@ -2082,6 +2123,7 @@ mod space_look_wire_tests {
                 title: "Mini page".into(),
                 zoom: 1.0,
                 last_active_ms: None,
+                custom_title: None,
             }
         );
     }
@@ -2940,6 +2982,7 @@ mod essentials_per_space_tests {
                 title: url.into(),
                 zoom: 1.0,
                 last_active_ms: None,
+                custom_title: None,
             },
         }
     }

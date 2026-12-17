@@ -115,3 +115,25 @@ test("a middle-click leaves a pinned row open", async () => {
   });
   expect(props.onClose).not.toHaveBeenCalled();
 });
+
+test("uses a personal tab name without changing the native page-title sentinel", async () => {
+  const tab = tabFixture({ title: "Website Title", custom_title: "My Personal Tab" });
+  const screen = await render(TabRow, {
+    tab,
+    active: true,
+    splitCandidate: false,
+    onSelect: vi.fn(),
+    onClose: vi.fn(),
+    onContextMenu: vi.fn(),
+    onPointerDown: vi.fn(),
+    onPointerMove: vi.fn(),
+    onPointerUp: vi.fn(),
+    onPointerCancel: vi.fn(),
+  });
+  const label = screen.container.querySelector("[data-zephium-tab-label]")!;
+  expect(label.textContent).toBe("Website Title");
+  await expect
+    .element(screen.getByRole("button", { name: "My Personal Tab", exact: true }))
+    .toBeVisible();
+  expect(screen.container.querySelector(".tab-label")?.textContent).toBe("My Personal Tab");
+});

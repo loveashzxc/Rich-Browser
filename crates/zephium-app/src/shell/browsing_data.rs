@@ -93,7 +93,7 @@ fn failure(failure: EngineDataFailure) -> BrowsingDataError {
 
 /// The site a host belongs to: its registrable domain, or the host itself
 /// for an address or a name with no known suffix.
-fn site_of_host(host: &str) -> String {
+pub(super) fn site_of_host(host: &str) -> String {
     let host = host.trim_end_matches('.').to_ascii_lowercase();
     if host.parse::<std::net::IpAddr>().is_ok() || host.starts_with('[') {
         return host;

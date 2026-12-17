@@ -1895,6 +1895,7 @@ fn admissible_session(session: &SessionState) -> bool {
     const MAX_NAME_BYTES: usize = MAX_SESSION_NAME_CHARS * 4;
     const MAX_URL_BYTES: usize = 8 * 1024;
     const MAX_TITLE_BYTES: usize = zephium_core::item::MAX_PAGE_TITLE_CHARS * 4;
+    const MAX_CUSTOM_TITLE_BYTES: usize = zephium_core::item::MAX_CUSTOM_TAB_TITLE_CHARS * 4;
 
     session.profiles.len() <= MAX_SESSION_PROFILES
         && session.spaces.len() <= MAX_SESSION_SPACES
@@ -1909,10 +1910,17 @@ fn admissible_session(session: &SessionState) -> bool {
         && session.items.iter().all(|item| match &item.kind {
             PersistedKind::Folder { name, .. } => name.len() <= MAX_NAME_BYTES,
             PersistedKind::Tab {
-                url, title, zoom, ..
+                url,
+                title,
+                custom_title,
+                zoom,
+                ..
             } => {
                 url.len() <= MAX_URL_BYTES
                     && title.len() <= MAX_TITLE_BYTES
+                    && custom_title
+                        .as_ref()
+                        .is_none_or(|name| name.len() <= MAX_CUSTOM_TITLE_BYTES)
                     && zoom.is_finite()
                     && (0.3..=3.0).contains(zoom)
             }
@@ -1922,6 +1930,10 @@ fn admissible_session(session: &SessionState) -> bool {
         && session.recently_closed.iter().all(|entry| {
             entry.url.len() <= MAX_URL_BYTES
                 && entry.title.len() <= MAX_TITLE_BYTES
+                && entry
+                    .custom_title
+                    .as_ref()
+                    .is_none_or(|name| name.len() <= MAX_CUSTOM_TITLE_BYTES)
                 && entry.zoom.is_finite()
                 && (0.3..=3.0).contains(&entry.zoom)
                 && entry.folder.as_ref().is_none_or(|folder| {

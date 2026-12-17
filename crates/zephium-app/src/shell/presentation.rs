@@ -468,9 +468,13 @@ impl Shell {
                 self.presentation
                     .presented_navigations
                     .insert(id, (navigation, pending.url.clone()));
-                self.presentation.deferred_first_content_layout.remove(&id);
+                let was_first_presentation =
+                    self.presentation.deferred_first_content_layout.remove(&id);
                 self.cancel_exact_pending_presentation(id, navigation);
                 self.activate_presented_native_tab(id);
+                if was_first_presentation {
+                    self.auto_folder_new_tab(id);
+                }
             }
             NativeDispatch::Rejected => {
                 self.schedule_exact_presentation_retry(

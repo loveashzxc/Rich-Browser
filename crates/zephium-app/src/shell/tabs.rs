@@ -81,6 +81,7 @@ pub(super) struct TabPreferences {
     /// Opening an address already open in this space goes to that tab.
     pub(super) switch_to_open: bool,
     pub(super) automatic_pip: bool,
+    pub(super) auto_site_folders: bool,
     /// Launch puts a new tab in front instead of the one left there.
     pub(super) start_with_new_tab: bool,
     /// Launch opens these pages instead, when there are any.
@@ -101,6 +102,7 @@ impl Default for TabPreferences {
             after_close: AfterClose::default(),
             switch_to_open: true,
             automatic_pip: true,
+            auto_site_folders: false,
             start_with_new_tab: true,
             start_with_pages: false,
             startup_pages: Vec::new(),
@@ -123,6 +125,7 @@ impl TabPreferences {
             "tabs.after-close",
             "tabs.switch-to-open",
             "tabs.automatic-pip",
+            "tabs.auto-folders",
             "tabs.startup",
             "tabs.startup-pages",
             "tabs.home",
@@ -149,6 +152,7 @@ impl TabPreferences {
             ("tabs.after-close", "recent") => self.after_close = AfterClose::Recent,
             ("tabs.switch-to-open", value) => self.switch_to_open = value == "true",
             ("tabs.automatic-pip", value) => self.automatic_pip = value == "true",
+            ("tabs.auto-folders", value) => self.auto_site_folders = value == "true",
             ("tabs.startup", value) => {
                 self.start_with_new_tab = value == "new-tab";
                 self.start_with_pages = value == "pages";
@@ -412,6 +416,75 @@ impl Shell {
 
     /// Closes a scoped folder as one user-facing action, retiring each tab
     /// through the existing close path. Private groups are never recorded.
+    pub(super) fn auto_folder_new_tab(&mut self, id: ItemId) {
+        use zephium_core::item::{ItemKind, TabContent};
+        if !self.tab_preferences.auto_site_folders || !self.item_in_focused_scope(id) {
+            return;
+        }
+        let Some(win) = self.windows.focused() else {
+            return;
+        };
+        let split = win.splits.as_ref();
+        if split.is_some_and(|tree| tree.contains(id)) {
+            return;
+        }
+        let Some(item) = self.items.get(id).filter(|item| item.parent.is_none()) else {
+            return;
+        };
+        let placement = item.placement;
+        if !matches!(
+            placement,
+            Placement::Space {
+                section: SpaceSection::Today,
+                ..
+            }
+        ) {
+            return;
+        }
+        let Some(url) = item.tab().and_then(|tab| tab.url.as_ref()) else {
+            return;
+        };
+        if !matches!(url.scheme(), "http" | "https") {
+            return;
+        }
+        let Some(site) = url.host_str().map(super::browsing_data::site_of_host) else {
+            return;
+        };
+        let same_site = |other| {
+            self.items
+                .tab(other)
+                .filter(|tab| tab.content == TabContent::Web)
+                .and_then(|tab| tab.url.as_ref())
+                .filter(|url| matches!(url.scheme(), "http" | "https"))
+                .and_then(|url| url.host_str())
+                .is_some_and(|host| super::browsing_data::site_of_host(host) == site)
+        };
+        let roots = self.items.roots(placement);
+        let matching_folder = roots.iter().copied().find(|folder| {
+            matches!(
+                self.items.get(*folder).map(|item| &item.kind),
+                Some(ItemKind::Folder { name, .. }) if name == &site
+            ) && !self.items.children(*folder).is_empty()
+                && self.items.children(*folder).iter().copied().all(same_site)
+        });
+        let changed = if let Some(folder) = matching_folder {
+            self.items.move_tab_to_folder(id, folder)
+        } else {
+            let peers: Vec<_> = roots
+                .iter()
+                .copied()
+                .filter(|other| {
+                    !split.is_some_and(|tree| tree.contains(*other)) && same_site(*other)
+                })
+                .collect();
+            peers.len() >= 2 && self.items.group_tabs(ItemId::generate(), &site, &peers)
+        };
+        if changed {
+            // Moving tree nodes changes no URL and never opens hidden views.
+            let _ = self.commit(Vec::new());
+        }
+    }
+
     pub(super) fn close_tab_folder(&mut self, folder: ItemId) -> Option<NativeWork> {
         use zephium_core::session::{capture_closed_folder, PersistedClosedTab};
 
@@ -442,6 +515,7 @@ impl Shell {
             space,
             url: archive.first_url().unwrap_or_default().to_owned(),
             title,
+            custom_title: None,
             zoom: 1.0,
             session_id: now.map(|_| zephium_core::ids::ClosedSessionId::generate()),
             closed_at_ms: now,
@@ -746,6 +820,7 @@ impl Shell {
             space,
             url: tab.url.as_ref()?.to_string(),
             title: tab.title.clone(),
+            custom_title: tab.custom_title.clone(),
             zoom: tab.zoom,
             session_id: now.map(|_| zephium_core::ids::ClosedSessionId::generate()),
             closed_at_ms: now,
@@ -863,6 +938,8 @@ impl Shell {
             return None;
         }
         self.items.set_title(id, entry.title.clone());
+        self.items
+            .set_custom_tab_title(id, entry.custom_title.as_deref());
         self.recently_closed.remove(position);
         self.extension_sessions_changed(profile);
         if let Some(before) = entry

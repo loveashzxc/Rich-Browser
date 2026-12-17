@@ -1994,6 +1994,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             tabs_set_essential,
             tabs_set_pinned,
             tabs_folder,
+            tab_rename,
             essentials_keep,
             essentials_release,
             profile_rename,
@@ -3243,6 +3244,32 @@ fn tabs_folder(
         return rejected_operation();
     };
     dispatch_operation(caller.app_handle(), &shell, Command::TabFolder(change))
+}
+
+#[tauri::command]
+#[specta::specta]
+fn tab_rename(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    id: String,
+    title: Option<String>,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "tab_rename")
+        || !bounded(&id, MAX_ITEM_ID_BYTES)
+        || title
+            .as_ref()
+            .is_some_and(|name| !bounded(name, zephium_core::item::MAX_CUSTOM_TAB_TITLE_CHARS * 4))
+    {
+        return rejected_operation();
+    }
+    let Some(id) = ItemId::parse(&id) else {
+        return rejected_operation();
+    };
+    dispatch_operation(
+        caller.app_handle(),
+        &shell,
+        Command::RenameTab { id, title },
+    )
 }
 
 /// Onboarding keeps a site by its catalog id; native owns the address and
@@ -4518,6 +4545,18 @@ fn execute_tab_menu_action(
         // The clipboard write stays in privileged chrome, which already holds
         // the authoritative URL for this tab. Native never handles page text.
         return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &TAB_MENU_COPY_LINK_COMMAND) {
+            accepted_ui_operation()
+        } else {
+            rejected_operation()
+        };
+    }
+    if action == "renameTab" {
+        return if try_emit_to_privileged(
+            app,
+            MAIN_LABEL,
+            EVENT_UI,
+            &format!("tab.name.rename:{id}"),
+        ) {
             accepted_ui_operation()
         } else {
             rejected_operation()
@@ -7114,7 +7153,7 @@ const BOOKMARK_MENU_ACTION_IDS: [&str; 6] = [
     "bookmarkmenu.removeFolder",
 ];
 
-const TAB_MENU_ACTION_IDS: [&str; 19] = [
+const TAB_MENU_ACTION_IDS: [&str; 20] = [
     "tabmenu.reload",
     "tabmenu.duplicate",
     "tabmenu.copyLink",
@@ -7134,7 +7173,9 @@ const TAB_MENU_ACTION_IDS: [&str; 19] = [
     "tabmenu.newFolder",
     "tabmenu.removeFromFolder",
     "tabmenu.groupSelection",
+    "tabmenu.renameTab",
 ];
+const TAB_MENU_RENAME_TAB: usize = 19;
 const TAB_MENU_GROUP_SELECTION: usize = 18;
 const TAB_MENU_CLEAR_SITE_DATA: usize = 13;
 const TAB_MENU_NEW_FOLDER: usize = 16;
@@ -7438,6 +7479,12 @@ fn build_tab_menu(
         return Menu::with_items(handle, &items);
     }
     let second = PredefinedMenuItem::separator(handle)?;
+    let rename = MenuItemBuilder::with_id(
+        TAB_MENU_ACTION_IDS[TAB_MENU_RENAME_TAB],
+        menu_text::message("tab_custom_name", "Rename Tab"),
+    )
+    .enabled(context.page)
+    .build(handle)?;
     let close = item(7, "Close Tab", true)?;
     let others = item(8, "Close Other Tabs", context.others)?;
     let below = if context.horizontal {
@@ -7475,6 +7522,7 @@ fn build_tab_menu(
         &duplicate,
         &copy_link,
         &bookmark,
+        &rename,
         &clear_site_data,
         &first,
         &keep,
@@ -9959,6 +10007,7 @@ mod tests {
                 "tabmenu.newFolder",
                 "tabmenu.removeFromFolder",
                 "tabmenu.groupSelection",
+                "tabmenu.renameTab",
             ]
         );
         assert_eq!(

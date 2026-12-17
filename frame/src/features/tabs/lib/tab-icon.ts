@@ -25,8 +25,9 @@ export const isNewTab = (tab: Pick<TabView, "url" | "failure" | "content">) =>
 
 /** What a tab is called on screen. The projected title stays the one native
  *  verifies; a new tab is named in the interface's own language. */
-export const tabTitle = (tab: Pick<TabView, "title" | "url" | "failure" | "content">) =>
-  isNewTab(tab) ? m.new_tab() : tab.title;
+export const tabTitle = (
+  tab: Pick<TabView, "title" | "url" | "failure" | "content" | "custom_title">,
+) => tab.custom_title || (isNewTab(tab) ? m.new_tab() : tab.title);
 
 /** What a tab wears while its site supplies no icon of its own. */
 function tabFallbackIcon(content: TabContentView | undefined) {

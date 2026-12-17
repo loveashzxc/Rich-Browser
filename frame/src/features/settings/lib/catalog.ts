@@ -277,6 +277,12 @@ export const fields = {
     description: m.pref_tabs_duplicates_help,
     initial: true,
   },
+  "tabs.auto-folders": {
+    section: "tabs",
+    label: m.pref_tabs_auto_folders,
+    description: m.pref_tabs_auto_folders_help,
+    initial: false,
+  },
   "tabs.automatic-pip": {
     section: "tabs",
     label: m.pref_tabs_automatic_pip,

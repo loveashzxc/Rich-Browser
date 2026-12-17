@@ -441,6 +441,10 @@ pub enum Command {
         before: Option<ItemId>,
     },
     TabFolder(TabFolderCommand),
+    RenameTab {
+        id: ItemId,
+        title: Option<String>,
+    },
     /// Keeps one of onboarding's catalog sites, named by its catalog id.
     KeepSite(String),
     /// Lets go of a catalog site onboarding kept, named by its catalog id.

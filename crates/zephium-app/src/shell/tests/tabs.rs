@@ -40,6 +40,57 @@ fn automatic_pip_follows_tab_selection_and_respects_split_visibility_and_prefere
 }
 
 #[test]
+fn automatic_site_folders_start_off_and_group_only_on_first_presentation() {
+    let (mut shell, _engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    assert!(!shell.tab_preferences.auto_site_folders);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "https://docs.example.com/one");
+    shell.handle(Command::Open);
+    let second = active_id(&screen);
+    navigate_and_commit(&mut shell, second, "https://www.example.com/two");
+    assert_eq!(shell.items.get(first).unwrap().parent, None);
+    assert_eq!(shell.items.get(second).unwrap().parent, None);
+    shell.operation_set_app_setting("tabs.auto-folders".into(), "true".into());
+    assert_eq!(shell.items.get(second).unwrap().parent, None);
+
+    shell.handle(Command::Open);
+    let third = active_id(&screen);
+    navigate_and_commit(&mut shell, third, "https://news.example.com/three");
+    let folder = shell
+        .items
+        .get(third)
+        .unwrap()
+        .parent
+        .expect("first page groups by site");
+    assert_eq!(shell.items.children(folder), &[first, second, third]);
+    assert!(matches!(
+        &shell.items.get(folder).unwrap().kind,
+        zephium_core::item::ItemKind::Folder { name, .. } if name == "example.com"
+    ));
+
+    let placement = shell.items.get(third).unwrap().placement;
+    assert!(shell.items.move_tab_to_root(third, placement, None));
+    navigate_and_commit(&mut shell, third, "https://help.example.com/another");
+    assert_eq!(
+        shell.items.get(third).unwrap().parent,
+        None,
+        "later navigations do not move tabs"
+    );
+
+    shell.handle(Command::Open);
+    let fourth = active_id(&screen);
+    navigate_and_commit(&mut shell, fourth, "https://example.com/four");
+    assert_eq!(shell.items.get(fourth).unwrap().parent, Some(folder));
+    assert_eq!(
+        shell.items.get(third).unwrap().parent,
+        None,
+        "does not move the manually detached tab"
+    );
+    assert_eq!(shell.windows.focused().unwrap().active, Some(fourth));
+}
+
+#[test]
 fn switching_tabs_shows_only_active() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);

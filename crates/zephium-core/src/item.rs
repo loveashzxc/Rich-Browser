@@ -6,6 +6,18 @@ use url::Url;
 use crate::ids::{ItemId, SpaceId};
 
 pub const MAX_PAGE_TITLE_CHARS: usize = 512;
+pub const MAX_CUSTOM_TAB_TITLE_CHARS: usize = 160;
+
+pub fn sanitize_custom_tab_title(value: &str) -> Option<String> {
+    let clean: String = value
+        .trim()
+        .chars()
+        .filter(|c| page_title_char_is_allowed(*c))
+        .take(MAX_CUSTOM_TAB_TITLE_CHARS)
+        .collect();
+    let clean = clean.trim();
+    (!clean.is_empty()).then(|| clean.to_owned())
+}
 
 fn page_title_char_is_allowed(c: char) -> bool {
     !c.is_control()
@@ -116,6 +128,8 @@ pub enum Placement {
 pub struct TabState {
     pub content: TabContent,
     pub title: String,
+    /// A personal label in chrome; it never replaces the page title.
+    pub custom_title: Option<String>,
     pub url: Option<Url>,
     pub loading: bool,
     /// Something the page asked for that waits on the person. Runtime only,
@@ -190,6 +204,7 @@ impl TabState {
         Self {
             content: TabContent::Web,
             title: "New Tab".into(),
+            custom_title: None,
             url: None,
             loading: false,
             page_request: None,

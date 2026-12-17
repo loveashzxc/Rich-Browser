@@ -7,8 +7,8 @@ use url::Url;
 
 use crate::ids::ItemId;
 use crate::item::{
-    sanitize_page_title, BrowserOwnedTab, Item, ItemKind, Lifecycle, Placement, TabContent,
-    TabState,
+    sanitize_custom_tab_title, sanitize_page_title, BrowserOwnedTab, Item, ItemKind, Lifecycle,
+    Placement, TabContent, TabState,
 };
 use crate::navigation;
 use crate::ports::engine::NavigationRequestId;
@@ -852,6 +852,25 @@ impl Items {
             return false;
         }
         tab.title = title;
+        true
+    }
+
+    /// A tab's personal name is independent of every later page title event.
+    pub fn set_custom_tab_title(&mut self, id: ItemId, title: Option<&str>) -> bool {
+        let Some(tab) = self
+            .tab_mut(id)
+            .filter(|tab| tab.content == TabContent::Web && tab.url.is_some())
+        else {
+            return false;
+        };
+        let next = match title {
+            None => None,
+            Some(title) => match sanitize_custom_tab_title(title) {
+                Some(title) => Some(title),
+                None => return false,
+            },
+        };
+        tab.custom_title = next;
         true
     }
 

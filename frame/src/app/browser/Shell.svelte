@@ -333,6 +333,28 @@
       void loadClearSiteData().then((module) => (ClearSiteData = module.default));
   });
 
+  let tabNameTarget = $state<string | null>(null);
+  let TabNameDialog = $state.raw<Component<{ id: string | null; ondismiss: () => void }> | null>(
+    null,
+  );
+  let loadingTabName = false;
+  function openTabName(id: string) {
+    const tab = tabs.tabs().find((tab) => tab.id === id);
+    if (!tab?.url || (tab.content ?? "web") !== "web") return false;
+    tabNameTarget = id;
+    if (!TabNameDialog && !loadingTabName) {
+      loadingTabName = true;
+      void import("./TabNameDialog.svelte")
+        .then((module) => (TabNameDialog = module.default))
+        .catch(() => {
+          tabNameTarget = null;
+          notices.show(m.surface_render_failed());
+        })
+        .finally(() => (loadingTabName = false));
+    }
+    return true;
+  }
+
   let handledCommand = 0;
   $effect(() => {
     const command = ui.uiCommand();
@@ -342,6 +364,9 @@
       if (command.id === "split.choose") chooseSplit();
       if (command.id === "tab.copyLink") void tabs.copyMenuTargetLink().then(linkCopied);
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
+      if (command.id.startsWith("tab.name.rename:")) {
+        openTabName(command.id.slice("tab.name.rename:".length));
+      }
       if (command.id === "tab.clearSiteData") clearRequest.ask(tabs.takeMenuTargetUrl());
       if (command.id === "page.clearSiteData") clearRequest.ask(tabs.activeTab()?.url);
       if (command.id === "find.show") findInPage.show(tabs.activeId());
@@ -661,6 +686,21 @@
 
 <svelte:window
   onkeydowncapture={(event) => {
+    if (
+      event.key === "F2" &&
+      !event.defaultPrevented &&
+      !event.isComposing &&
+      event.target instanceof Element
+    ) {
+      const row = event.target
+        .closest("button.tab-open, button.rail-item")
+        ?.closest<HTMLElement>("[data-zephium-tab-id]");
+      if (row?.dataset.zephiumTabId && openTabName(row.dataset.zephiumTabId)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+    }
     const wasSplit = splitting || pendingSplit !== null;
     escapeSplit(event);
     if (!wasSplit) escapePanel(event);
@@ -870,6 +910,7 @@
               {#if compact}
                 <TabRail
                   entries={besideRail && !inWork ? railCurrent : railTabs}
+                  treeEntries={!inWork && !besideRail ? [...tree.pinned, ...tree.today] : undefined}
                   closable={railClosable}
                   onSelect={selectTab}
                   switcher={besideRail && !inWork ? openSwitcher : undefined}
@@ -1218,6 +1259,10 @@
       {/if}
     </div>{/key}{/if}
 {#if ClearSiteData}<ClearSiteData />{/if}
+{#if TabNameDialog}<TabNameDialog
+    id={tabNameTarget}
+    ondismiss={() => (tabNameTarget = null)}
+  />{/if}
 
 <style>
   .body-row {

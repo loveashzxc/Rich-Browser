@@ -25,6 +25,7 @@ impl Shell {
                 self.operation_set_tab_pinned(id, pinned, before)
             }
             Command::TabFolder(change) => self.operation_tab_folder(change),
+            Command::RenameTab { id, title } => self.operation_rename_tab(id, title.as_deref()),
             Command::KeepSite(id) => self.operation_keep_site(&id),
             Command::ReleaseSite(id) => self.operation_release_site(&id),
             Command::RenameFocusedProfile(name) => self.operation_rename_focused_profile(&name),
@@ -275,6 +276,24 @@ impl Shell {
         };
         if !applied {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        }
+        mutation_result(self.commit(Vec::new()))
+    }
+
+    pub(super) fn operation_rename_tab(
+        &mut self,
+        id: ItemId,
+        title: Option<&str>,
+    ) -> OperationDisposition {
+        if !self.item_in_focused_scope(id) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+        }
+        let prior = self.items.tab(id).and_then(|tab| tab.custom_title.clone());
+        if !self.items.set_custom_tab_title(id, title) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        }
+        if self.items.tab(id).and_then(|tab| tab.custom_title.as_ref()) == prior.as_ref() {
+            return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         }
         mutation_result(self.commit(Vec::new()))
     }

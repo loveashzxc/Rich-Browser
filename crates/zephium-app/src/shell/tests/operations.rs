@@ -946,6 +946,56 @@ fn essential_move_preserves_the_active_native_tab_and_can_be_reversed() {
 }
 
 #[test]
+fn tab_custom_title_projects_without_altering_the_page_title_or_waking_tabs() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let id = active_id(&screen);
+    assert_eq!(
+        shell
+            .handle_operation(Command::RenameTab {
+                id,
+                title: Some("Too soon".into())
+            })
+            .outcome,
+        OperationOutcome::Rejected,
+    );
+    navigate_and_commit(&mut shell, id, "https://example.test/");
+    shell.items.set_title(id, "Page Name".into());
+    let before = engine.calls().len();
+    let result = shell.handle_operation(Command::RenameTab {
+        id,
+        title: Some("Personal".into()),
+    });
+    assert!(matches!(
+        result.outcome,
+        OperationOutcome::Applied | OperationOutcome::Deferred
+    ));
+    let snapshot = shell.items_snapshot().unwrap();
+    let tab = snapshot
+        .tabs
+        .iter()
+        .find(|row| row.id == id.to_string())
+        .unwrap();
+    assert_eq!(tab.title, "Page Name");
+    assert_eq!(tab.custom_title.as_deref(), Some("Personal"));
+    let calls = engine.calls();
+    assert!(
+        !calls[before..].iter().any(|call| {
+            call.starts_with("create ")
+                || call.starts_with("navigate ")
+                || call.starts_with("close ")
+        }),
+        "renaming must not wake, close or navigate any view: {:?}",
+        &calls[before..],
+    );
+    let missing = shell.handle_operation(Command::RenameTab {
+        id: ItemId::from(47),
+        title: Some("Not allowed".into()),
+    });
+    assert_eq!(missing.outcome, OperationOutcome::Rejected);
+}
+
+#[test]
 fn tab_folder_command_projects_authoritative_state() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
@@ -1526,6 +1576,7 @@ fn keyboard_selection_walks_the_sidebar_from_favorites_through_pinned_folders() 
         title: host.into(),
         zoom: 1.0,
         last_active_ms: None,
+        custom_title: None,
     };
     let pinned = Placement::Space {
         space,

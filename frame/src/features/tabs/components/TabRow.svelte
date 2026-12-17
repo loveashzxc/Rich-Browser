@@ -64,7 +64,8 @@
   // A tab with no page yet is a different thing from a page whose site simply
   // supplies no icon, and the row should say which.
   let fallback = $derived(tabMark(tab));
-  let labelClass = $derived(isNewTab(tab) ? "sr-only" : "tab-label");
+  const useDisplayTitle = $derived(isNewTab(tab) || !!tab.custom_title);
+  let labelClass = $derived(useDisplayTitle ? "sr-only" : "tab-label");
   let indent = $derived(grouped ? 8 : 8 + Math.min(depth, 8) * 13);
 </script>
 
@@ -106,7 +107,7 @@
       {fallback}
       notched={!!tab.audio}
     />
-    <span data-zephium-tab-label class={labelClass}>{tab.title}</span>{#if isNewTab(tab)}<span
+    <span data-zephium-tab-label class={labelClass}>{tab.title}</span>{#if useDisplayTitle}<span
         class="tab-label"
         aria-hidden="true">{tabTitle(tab)}</span
       >{/if}
@@ -131,7 +132,7 @@
   {#if closable}
     <button
       type="button"
-      aria-label={m.close_named_tab({ title: tab.title || m.untitled_tab() })}
+      aria-label={m.close_named_tab({ title: tabTitle(tab) || m.untitled_tab() })}
       title={m.close_tab()}
       class="tab-close"
       onclick={closeTab}

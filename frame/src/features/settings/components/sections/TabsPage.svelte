@@ -13,9 +13,9 @@
     id="tabs.external"
     preference="tabs.external-position"
   /><PreferenceSwitch id="tabs.duplicates" preference="tabs.switch-to-open" /><PreferenceSwitch
-    id="tabs.automatic-pip"
-    preference="tabs.automatic-pip"
-  /></SettingsGroup
+    id="tabs.auto-folders"
+    preference="tabs.auto-folders"
+  /><PreferenceSwitch id="tabs.automatic-pip" preference="tabs.automatic-pip" /></SettingsGroup
 >
 <SettingsGroup title={m.tabs_group_closing()}
   ><PreferenceSelect id="tabs.close" preference="tabs.after-close" /><PreferenceSelect

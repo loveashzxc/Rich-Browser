@@ -937,6 +937,9 @@ impl Shell {
             Command::TabFolder(change) => {
                 let _ = self.operation_tab_folder(change);
             }
+            Command::RenameTab { id, title } => {
+                let _ = self.operation_rename_tab(id, title.as_deref());
+            }
             Command::KeepSite(id) => {
                 let _ = self.operation_keep_site(&id);
             }

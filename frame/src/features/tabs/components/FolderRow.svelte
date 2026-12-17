@@ -10,6 +10,7 @@
     id,
     count,
     compact = false,
+    iconOnly = false,
     depth,
     expanded = true,
     editable = true,
@@ -22,6 +23,7 @@
     id?: string;
     count?: number;
     compact?: boolean;
+    iconOnly?: boolean;
     depth: number;
     expanded?: boolean;
     editable?: boolean;
@@ -29,6 +31,7 @@
     class?: string;
   } = $props();
 
+  const displayName = $derived(!expanded && count !== undefined ? `${name} · ${count}` : name);
   let editing = $state(false);
   let draft = $state("");
   let saving = $state(false);
@@ -117,7 +120,7 @@
       type="text"
       maxlength={256}
       readonly={saving}
-      class={["folder-row", "rename-field", compact && "compact"]}
+      class={["folder-row", "rename-field", compact && "compact", iconOnly && "rail-editor"]}
       onkeydown={editKey}
       oninput={() => (invalid = false)}
     />
@@ -125,20 +128,23 @@
     <button
       bind:this={row}
       type="button"
-      class={["folder-row", compact && "compact"]}
+      class={iconOnly ? "rail-item" : ["folder-row", compact && "compact"]}
       data-tab-folder-id={id}
-      style:padding-inline-start={`${8 + Math.min(depth, 8) * 13}px`}
+      style:padding-inline-start={iconOnly ? undefined : `${8 + Math.min(depth, 8) * 13}px`}
       aria-expanded={expanded}
+      title={iconOnly ? displayName : undefined}
+      aria-label={iconOnly ? displayName : undefined}
       onclick={ontoggle}
       oncontextmenu={folderMenu}
       onkeydown={handleFolderKey}
-      ><Icon icon={Folder01Icon} size={15} /><span
-        >{name}{#if !expanded && count !== undefined}
-          · {count}{/if}</span
-      ><span class="folder-chevron" data-expanded={expanded}
-        ><Icon icon={ArrowRight01Icon} size={12} /></span
-      ></button
-    >
+      ><Icon icon={Folder01Icon} size={15} />
+      {#if !iconOnly}
+        <span>{displayName}</span>
+        <span class="folder-chevron" data-expanded={expanded}
+          ><Icon icon={ArrowRight01Icon} size={12} /></span
+        >
+      {/if}
+    </button>
   {/if}
 </li>
 
@@ -152,6 +158,11 @@
   }
   .rename-field[aria-invalid="true"] {
     outline: 1px solid var(--color-accent);
+  }
+
+  .rail-editor {
+    inline-size: var(--row-sidebar);
+    padding-inline: 3px;
   }
 
   .compact {

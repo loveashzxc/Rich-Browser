@@ -21,6 +21,10 @@ pub struct TabView {
     /// after a newer presentation barrier has applied.
     pub projection_revision: String,
     pub title: String,
+    /// Chrome-only label, never the projected page title.
+    #[serde(default)]
+    #[specta(optional)]
+    pub custom_title: Option<String>,
     pub url: Option<String>,
     /// Explicit content owner. Internal pages never carry a navigable URL.
     #[serde(default)]

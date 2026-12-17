@@ -10,9 +10,11 @@ import { surface } from "$domain/surface";
 import * as sidebar from "$session/sidebar-mode.svelte";
 import TabRail from "../components/TabRail.svelte";
 import * as requests from "../lib/space-requests.svelte";
+import { sidebarTree } from "../lib/sidebar-model";
 
 const switched = vi.hoisted((): string[] => []);
 const openTab = vi.hoisted(() => vi.fn());
+const changeFolder = vi.hoisted(() => vi.fn());
 
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -20,6 +22,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   return mockBindings({
     tabsBootstrap: async () => {},
     tabsOpen: openTab.mockImplementation(ok),
+    tabsFolder: changeFolder.mockImplementation(ok),
     sidebarSetHidden: async () => {},
     sidebarPeek: async () => {},
     sidebarSetWidth: async () => {},
@@ -36,6 +39,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 
 afterEach(() => {
   openTab.mockClear();
+  changeFolder.mockClear();
   switched.length = 0;
   sidebar.setMode("default");
   tabs.dispose();
@@ -73,6 +77,41 @@ test("the spaces button leads the rail and the new tab button follows the last t
   const rows = [...screen.container.querySelectorAll(".rail-list > li")];
   expect(rows.at(-1)!.querySelector(".rail-new")).not.toBeNull();
   expect(rows).toHaveLength(2);
+});
+
+test("the compact Browse rail keeps folders and hides their inactive descendants", async () => {
+  const child = tabFixture({ id: "c", title: "Hidden tab" });
+  const other = tabFixture({ id: "o", title: "Outside" });
+  const entries = [child, other];
+  const tree = sidebarTree(
+    [
+      {
+        id: "folder",
+        parent_id: null,
+        section: "today",
+        kind: { type: "folder", name: "Study", collapsed: true },
+      },
+      { id: "c", parent_id: "folder", section: "today", kind: { type: "tab", tab_id: "c" } },
+      { id: "o", parent_id: null, section: "today", kind: { type: "tab", tab_id: "o" } },
+    ],
+    entries,
+  );
+  const screen = await render(TabRail, { entries, treeEntries: tree.today, onSelect: () => {} });
+  await expect
+    .element(screen.getByRole("button", { name: "Study · 1" }))
+    .toHaveAttribute("aria-expanded", "false");
+  await expect
+    .element(screen.getByRole("button", { name: "Hidden tab", exact: true }))
+    .not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Study · 1" }).click();
+  expect(changeFolder).toHaveBeenCalledExactlyOnceWith({
+    action: "set_collapsed",
+    folder: "folder",
+    collapsed: false,
+  });
+  await expect
+    .element(screen.getByRole("button", { name: "Study · 1" }))
+    .toHaveAttribute("aria-expanded", "false");
 });
 
 test("middle-click opens a tab below the compact rail without activating its controls", async () => {

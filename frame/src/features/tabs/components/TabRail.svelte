@@ -22,9 +22,13 @@
   import * as requests from "../lib/space-requests.svelte";
   import { arrive, spaceSwipe, stepSpace } from "../lib/space-swipe";
   import { closeOnMiddleClick, openOnBackgroundMiddleClick } from "../lib/middle-click";
+  import { folderTabCounts, visibleFolderEntries, type SidebarEntry } from "../lib/sidebar-model";
+  import { dropOnTabFolder } from "../lib/tab-folder-drop";
+  import FolderRow from "./FolderRow.svelte";
 
   let {
     entries,
+    treeEntries,
     closable = new Set<string>(),
     onSelect,
     switcher,
@@ -32,6 +36,8 @@
     roomy = false,
   }: {
     entries: TabView[];
+    /** The normal Browse rail follows the same folders as the expanded sidebar. */
+    treeEntries?: SidebarEntry[];
     /** Tabs the expanded list shows a close button for. */
     closable?: ReadonlySet<string>;
     onSelect: (id: string) => void;
@@ -58,6 +64,7 @@
     list: () => list,
     region: () => scroller,
     reorder: () => ({ essential: false }),
+    specialDrop: (drop) => treeEntries !== undefined && dropOnTabFolder(drop, "y"),
     drop: ({ id, x, y, over, before, page }) => {
       const essential = !!over?.closest("[data-essentials-drop]");
       // A tab that cannot be kept goes back where it was.
@@ -112,7 +119,13 @@
       requests.openInColumn(command.id === "space.new" ? "new" : "edit");
     });
   });
-  let shape = $derived(entries.map((tab) => tab.id).join(" "));
+  const folderCounts = $derived(folderTabCounts(treeEntries ?? []));
+  const displayEntries = $derived(
+    treeEntries
+      ? visibleFolderEntries(treeEntries, tabs.activeId())
+      : entries.map((tab) => ({ kind: "tab" as const, key: tab.id, tab })),
+  );
+  let shape = $derived(displayEntries.map((entry) => entry.key).join(" "));
   $effect.pre(() => {
     void shape;
     untrack(() => {
@@ -162,69 +175,89 @@
         role="list"
         aria-label={m.open_tabs()}
       >
-        {#each entries as tab, index (tab.id)}
-          {@const active = tab.id === tabs.activeId()}
-          <li
-            data-cascade
-            style:--cascade={index + 1}
-            data-motion-key={`tab:${tab.id}`}
-            data-zephium-tab-id={tab.id}
-            data-zephium-tab-url={tab.url ?? ""}
-            data-zephium-projection-revision={tab.projection_revision}
-            data-audio-host
-          >
-            <button
-              type="button"
-              class="rail-item"
-              data-plate
-              title={tabTitle(tab) || m.untitled_tab()}
-              aria-current={active ? "page" : undefined}
-              aria-label={tabTitle(tab) || m.untitled_tab()}
-              oncontextmenu={(event) => handleContextMenu(event, tab)}
-              onpointerdown={(event) => drag.down(event, tab.id)}
-              onpointermove={(event) => drag.move(event)}
-              onpointerup={(event) => drag.up(event)}
-              onpointercancel={(event) => drag.cancel(event)}
-              onclick={() => !drag.swallowClick() && onSelect(tab.id)}
-              {...closable.has(tab.id) ? closeOnMiddleClick(() => tabs.close(tab.id)) : {}}
+        {#each displayEntries as entry, index (entry.key)}
+          {#if entry.kind === "folder"}
+            <FolderRow
+              id={entry.node.id}
+              name={entry.node.kind.name}
+              count={folderCounts.get(entry.key)}
+              depth={entry.depth}
+              expanded={!entry.node.kind.collapsed}
+              ontoggle={() =>
+                void tabs.changeFolder({
+                  action: "set_collapsed",
+                  folder: entry.node.id,
+                  collapsed: !entry.node.kind.collapsed,
+                })}
+              class="rail-folder"
+              motionKey={`folder:${entry.node.id}`}
+              iconOnly
+            />
+          {:else}
+            {@const tab = entry.tab}
+            {@const active = tab.id === tabs.activeId()}
+            <li
+              data-cascade
+              style:--cascade={index + 1}
+              data-motion-key={`tab:${tab.id}`}
+              data-zephium-tab-id={tab.id}
+              data-zephium-tab-url={tab.url ?? ""}
+              data-zephium-projection-revision={tab.projection_revision}
+              data-audio-host
             >
-              <FavIcon
-                image={favicons.image(tab.icon)}
-                tone={favicons.tone(tab.icon)}
-                loading={tab.loading}
-                lit={active}
-                size={16}
-                fallback={tabMark(tab)}
-                notched={!!tab.audio}
-              />
-              <span data-zephium-tab-label class="sr-only">{tab.title}</span>
-            </button>
-            {#if tab.capture}<span class="rail-capture"
-                ><CaptureControl
-                  badge
-                  site={tab.url ?? tab.title}
-                  capture={tab.capture}
-                  onOpen={(x, y) => tabs.openMediaMenu(tab.id, x, y)}
-                /></span
-              >{/if}
-            {#if tab.audio}<AudioControl
-                audio={tab.audio}
-                size={16}
-                onToggle={(muted) => void tabs.setMuted(tab.id, muted)}
-              />{/if}
-            <!-- A rail has no row to put a close control in, so it rides the
-             mark's corner, the way a notification's does. -->
-            {#if !tabs.loneNewTab(tab.id)}<button
+              <button
                 type="button"
-                class="rail-close"
-                title={m.close_tab()}
-                aria-label={m.close_named_tab({ title: tab.title || m.untitled_tab() })}
-                onclick={() => tabs.close(tab.id)}
-                ><Icon icon={Cancel01Icon} size={9} strokeWidth={2.4} /></button
-              >{/if}
-          </li>
+                class="rail-item"
+                data-plate
+                title={tabTitle(tab) || m.untitled_tab()}
+                aria-current={active ? "page" : undefined}
+                aria-label={tabTitle(tab) || m.untitled_tab()}
+                oncontextmenu={(event) => handleContextMenu(event, tab)}
+                onpointerdown={(event) => drag.down(event, tab.id)}
+                onpointermove={(event) => drag.move(event)}
+                onpointerup={(event) => drag.up(event)}
+                onpointercancel={(event) => drag.cancel(event)}
+                onclick={() => !drag.swallowClick() && onSelect(tab.id)}
+                {...closable.has(tab.id) ? closeOnMiddleClick(() => tabs.close(tab.id)) : {}}
+              >
+                <FavIcon
+                  image={favicons.image(tab.icon)}
+                  tone={favicons.tone(tab.icon)}
+                  loading={tab.loading}
+                  lit={active}
+                  size={16}
+                  fallback={tabMark(tab)}
+                  notched={!!tab.audio}
+                />
+                <span data-zephium-tab-label class="sr-only">{tab.title}</span>
+              </button>
+              {#if tab.capture}<span class="rail-capture"
+                  ><CaptureControl
+                    badge
+                    site={tab.url ?? tab.title}
+                    capture={tab.capture}
+                    onOpen={(x, y) => tabs.openMediaMenu(tab.id, x, y)}
+                  /></span
+                >{/if}
+              {#if tab.audio}<AudioControl
+                  audio={tab.audio}
+                  size={16}
+                  onToggle={(muted) => void tabs.setMuted(tab.id, muted)}
+                />{/if}
+              <!-- A rail has no row to put a close control in, so it rides the
+             mark's corner, the way a notification's does. -->
+              {#if !tabs.loneNewTab(tab.id)}<button
+                  type="button"
+                  class="rail-close"
+                  title={m.close_tab()}
+                  aria-label={m.close_named_tab({ title: tabTitle(tab) || m.untitled_tab() })}
+                  onclick={() => tabs.close(tab.id)}
+                  ><Icon icon={Cancel01Icon} size={9} strokeWidth={2.4} /></button
+                >{/if}
+            </li>
+          {/if}
         {/each}
-        <li data-cascade style:--cascade={entries.length + 1}>
+        <li data-cascade style:--cascade={displayEntries.length + 1}>
           {#if switcher}{@const label = m.tab_switcher_all({ count: tabs.tabs().length })}<button
               type="button"
               class="rail-item rail-new"
