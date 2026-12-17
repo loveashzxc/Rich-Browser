@@ -189,6 +189,57 @@ describe("Svelte tab state lifecycle", () => {
     );
   });
 
+  it("offers only folders in the tab's own section, excluding its current folder", async () => {
+    const state = await import("../tabs.svelte");
+    const { commands } = await import("$shared/ipc/bindings");
+    await state.init();
+
+    harness.listeners.items?.({
+      payload: {
+        projection_revision: revision(2),
+        profile: { id: "profile-a", name: "Personal", kind: "default" },
+        spaces: [spaceFixture("space-a", "Main")],
+        active_space_id: "space-a",
+        nodes: [
+          {
+            id: "current",
+            parent_id: null,
+            section: "today",
+            kind: { type: "folder", name: "Study", collapsed: false },
+          },
+          { id: "a", parent_id: "current", section: "today", kind: { type: "tab", tab_id: "a" } },
+          {
+            id: "other",
+            parent_id: null,
+            section: "today",
+            kind: { type: "folder", name: "Archive", collapsed: false },
+          },
+          {
+            id: "pinned",
+            parent_id: null,
+            section: "pinned",
+            kind: { type: "folder", name: "Pinned", collapsed: false },
+          },
+        ],
+        tabs: [tab("a", 2)],
+        active: "a",
+        split_group: null,
+      },
+    });
+    state.openTabMenu("a", 10, 20);
+
+    expect(commands.tabMenuPopup).toHaveBeenLastCalledWith(
+      "a",
+      10,
+      20,
+      expect.objectContaining({
+        folder_actions: true,
+        inside_folder: true,
+        folders: [{ id: "other", name: "Archive" }],
+      }),
+    );
+  });
+
   it("publishes presentation state inside the synchronous Svelte flush", async () => {
     const state = await import("../tabs.svelte");
     await state.init();

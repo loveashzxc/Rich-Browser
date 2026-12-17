@@ -498,6 +498,9 @@ fn dangerous(id: &str) -> bool {
 
 /// What a row is about, for the mark chrome draws before it.
 fn glyph(id: &str, submenu: bool) -> Option<Glyph> {
+    if id == super::TAB_MENU_FOLDER_CHOICES || id.starts_with("tabmenu.folder=") {
+        return Some(Glyph::Folder);
+    }
     if submenu || id.starts_with("space.") || id.starts_with("tabmenu.space=") {
         return Some(Glyph::Space);
     }
@@ -527,6 +530,7 @@ fn glyph(id: &str, submenu: bool) -> Option<Glyph> {
         "tabmenu.keep" | "tabmenu.unkeep" => Glyph::Essential,
         "tabmenu.pin" => Glyph::Pin,
         "tabmenu.unpin" => Glyph::Unpin,
+        "tabmenu.newFolder" | "tabmenu.removeFromFolder" => Glyph::Folder,
         "tabmenu.split" | "split.choose" => Glyph::Split,
         "tabmenu.close" | super::WINDOW_CLOSE => Glyph::Close,
         "tabmenu.closeOthers" | "tabmenu.closeBelow" => Glyph::CloseMany,
@@ -661,6 +665,8 @@ mod tests {
             .chain(super::super::SIDEBAR_MENU_COMMAND_IDS)
             .chain([
                 "tabmenu.space=x",
+                "tabmenu.folder=x",
+                "tabmenu.folder-choices",
                 "tab.new",
                 "tab.reopen",
                 "window.newPrivate",

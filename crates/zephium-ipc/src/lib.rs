@@ -506,6 +506,7 @@ pub enum ChromeMenuGlyphView {
     CopyLink,
     BookmarkAdd,
     Bookmarks,
+    Folder,
     Essential,
     Pin,
     Unpin,

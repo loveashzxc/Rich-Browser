@@ -4552,6 +4552,33 @@ fn execute_tab_menu_action(
                 axis: Axis::Row,
             },
         ),
+        "newFolder" => dispatch_operation(
+            app,
+            &shell,
+            Command::TabFolder(zephium_app::TabFolderCommand::Group {
+                tabs: vec![id],
+                name: menu_text::message("tab_folder_default_name", "New folder"),
+            }),
+        ),
+        "removeFromFolder" => dispatch_operation(
+            app,
+            &shell,
+            Command::TabFolder(zephium_app::TabFolderCommand::MoveOut(id)),
+        ),
+        action if action.starts_with(TAB_MENU_FOLDER_MOVE) => {
+            let folder = &action[TAB_MENU_FOLDER_MOVE.len()..];
+            let Some(folder) = bounded(folder, MAX_ITEM_ID_BYTES)
+                .then(|| ItemId::parse(folder))
+                .flatten()
+            else {
+                return rejected_operation();
+            };
+            dispatch_operation(
+                app,
+                &shell,
+                Command::TabFolder(zephium_app::TabFolderCommand::MoveIn { id, folder }),
+            )
+        }
         action if action.starts_with(spaces::TAB_MENU_MOVE) => {
             spaces::move_tab(app, id, &action[spaces::TAB_MENU_MOVE.len()..])
         }
@@ -6946,7 +6973,7 @@ const BOOKMARK_MENU_ACTION_IDS: [&str; 6] = [
     "bookmarkmenu.removeFolder",
 ];
 
-const TAB_MENU_ACTION_IDS: [&str; 16] = [
+const TAB_MENU_ACTION_IDS: [&str; 18] = [
     "tabmenu.reload",
     "tabmenu.duplicate",
     "tabmenu.copyLink",
@@ -6963,8 +6990,20 @@ const TAB_MENU_ACTION_IDS: [&str; 16] = [
     "tabmenu.clearSiteData",
     "tabmenu.pin",
     "tabmenu.unpin",
+    "tabmenu.newFolder",
+    "tabmenu.removeFromFolder",
 ];
 const TAB_MENU_CLEAR_SITE_DATA: usize = 13;
+const TAB_MENU_NEW_FOLDER: usize = 16;
+const TAB_MENU_REMOVE_FROM_FOLDER: usize = 17;
+const TAB_MENU_FOLDER_MOVE: &str = "folder=";
+const TAB_MENU_FOLDER_CHOICES: &str = "tabmenu.folder-choices";
+
+#[derive(Clone, Debug, Deserialize, specta::Type)]
+struct TabMenuFolderView {
+    id: String,
+    name: String,
+}
 
 /// What the tab menu can offer for the tab it opens on, as the sidebar sees
 /// it. Only availability: the shell checks every action again.
@@ -6989,6 +7028,9 @@ struct TabMenuContext {
     /// Only what acts on the page's camera, microphone and sound, for the
     /// in-use indicator.
     media_only: bool,
+    folder_actions: bool,
+    inside_folder: bool,
+    folders: Vec<TabMenuFolderView>,
 }
 
 /// `site_protected` is the page's protection standing, absent where site
@@ -7144,6 +7186,53 @@ fn build_chrome_menu(
     Menu::with_items(handle, &items)
 }
 
+fn tab_folder_choices(
+    handle: &tauri::AppHandle,
+    folders: &[TabMenuFolderView],
+) -> tauri::Result<Option<tauri::menu::Submenu<tauri::Wry>>> {
+    use tauri::menu::{IsMenuItem, MenuItemBuilder, Submenu};
+    let mut seen = std::collections::HashSet::new();
+    let mut destinations = Vec::new();
+    for folder in folders
+        .iter()
+        .take(zephium_core::session::MAX_SESSION_ITEMS)
+    {
+        if !bounded(&folder.id, MAX_ITEM_ID_BYTES)
+            || ItemId::parse(&folder.id).is_none()
+            || !seen.insert(folder.id.as_str())
+            || !bounded(
+                &folder.name,
+                zephium_core::session::MAX_SESSION_NAME_CHARS * 4,
+            )
+        {
+            continue;
+        }
+        let name = zephium_core::item::sanitize_page_title(&folder.name).replace('&', "&&");
+        if name.trim().is_empty() {
+            continue;
+        }
+        destinations.push(
+            MenuItemBuilder::with_id(format!("tabmenu.{TAB_MENU_FOLDER_MOVE}{}", folder.id), name)
+                .build(handle)?,
+        );
+    }
+    if destinations.is_empty() {
+        return Ok(None);
+    }
+    let items = destinations
+        .iter()
+        .map(|entry| entry as &dyn IsMenuItem<tauri::Wry>)
+        .collect::<Vec<_>>();
+    Submenu::with_id_and_items(
+        handle,
+        TAB_MENU_FOLDER_CHOICES,
+        menu_text::message("tab_folder_move_to", "Move to Folder"),
+        true,
+        &items,
+    )
+    .map(Some)
+}
+
 fn build_tab_menu(
     handle: &tauri::AppHandle,
     context: TabMenuContext,
@@ -7203,6 +7292,30 @@ fn build_tab_menu(
         item(9, "Close Tabs Below", context.below)?
     };
     let move_to = spaces::tab_menu_section(handle, &format!("tabmenu.{}", spaces::TAB_MENU_MOVE))?;
+    let new_folder = context
+        .folder_actions
+        .then(|| {
+            MenuItemBuilder::with_id(
+                TAB_MENU_ACTION_IDS[TAB_MENU_NEW_FOLDER],
+                menu_text::message("tab_folder_put_in_new", "Put in New Folder"),
+            )
+            .build(handle)
+        })
+        .transpose()?;
+    let remove_from_folder = (context.folder_actions && context.inside_folder)
+        .then(|| {
+            MenuItemBuilder::with_id(
+                TAB_MENU_ACTION_IDS[TAB_MENU_REMOVE_FROM_FOLDER],
+                menu_text::message("tab_folder_remove_from", "Remove from Folder"),
+            )
+            .build(handle)
+        })
+        .transpose()?;
+    let folder_choices = if context.folder_actions {
+        tab_folder_choices(handle, &context.folders)?
+    } else {
+        None
+    };
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![
         &reload,
         &duplicate,
@@ -7214,6 +7327,15 @@ fn build_tab_menu(
         &pin,
         &split,
     ];
+    if let Some(new_folder) = &new_folder {
+        items.push(new_folder);
+    }
+    if let Some(folder_choices) = &folder_choices {
+        items.push(folder_choices);
+    }
+    if let Some(remove_from_folder) = &remove_from_folder {
+        items.push(remove_from_folder);
+    }
     if let Some(move_to) = &move_to {
         items.push(move_to);
     }
@@ -9679,7 +9801,9 @@ mod tests {
                 "tabmenu.stopCapture",
                 "tabmenu.clearSiteData",
                 "tabmenu.pin",
-                "tabmenu.unpin"
+                "tabmenu.unpin",
+                "tabmenu.newFolder",
+                "tabmenu.removeFromFolder",
             ]
         );
         assert_eq!(

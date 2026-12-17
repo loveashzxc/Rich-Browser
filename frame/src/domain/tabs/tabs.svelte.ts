@@ -176,7 +176,25 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
     .map(tabOf)
     .filter((candidate) => candidate !== null);
   const at = open.indexOf(id);
+  const node = state.nodes.find((entry) => tabOf(entry) === id);
+  const eligible =
+    !mediaOnly &&
+    !!node &&
+    node.section !== "favorites" &&
+    !!tab &&
+    (tab.content ?? "web") === "web";
   return {
+    folder_actions: eligible,
+    inside_folder: eligible && node.parent_id !== null,
+    folders: eligible
+      ? state.nodes.flatMap((entry) =>
+          entry.kind.type === "folder" &&
+          entry.section === node.section &&
+          entry.id !== node.parent_id
+            ? [{ id: entry.id, name: entry.kind.name }]
+            : [],
+        )
+      : [],
     page: (tab?.content ?? "web") === "web" && (tab?.url ?? null) !== null,
     can_split: canSplitWith(id),
     essential: state.nodes.some((node) => tabOf(node) === id && node.section === "favorites"),
