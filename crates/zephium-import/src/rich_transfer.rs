@@ -31,6 +31,7 @@ pub(super) fn profiles(locations: &Locations) -> Vec<Profile> {
         bookmarks: true,
         history: true,
         essentials: false,
+        open_tabs: false,
     }]
 }
 

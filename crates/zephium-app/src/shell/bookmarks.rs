@@ -265,6 +265,10 @@ impl Shell {
             done.finish(Some((self.keep_imported_sites(space, sites), false)));
             return;
         }
+        if let ImportWork::OpenTabs { folder, sites } = work {
+            done.finish(self.keep_imported_open_tabs(profile, space, &folder, sites));
+            return;
+        }
         if self.bookmarks.imports.len() >= MAX_PENDING_BOOKMARK_CALLS {
             done.finish(None);
             return;

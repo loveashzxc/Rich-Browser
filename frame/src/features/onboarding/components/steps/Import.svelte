@@ -41,7 +41,9 @@
       ? m.import_essentials()
       : kind === "bookmarks"
         ? m.onb_import_bookmarks()
-        : m.onb_import_history();
+        : kind === "open_tabs"
+          ? m.import_open_tabs()
+          : m.onb_import_history();
   const number = new Intl.NumberFormat();
   let total = $derived(job ? job.kinds.reduce((sum, entry) => sum + entry.done, 0) : 0);
   let share = $derived.by(() => {
@@ -135,7 +137,9 @@
             ? m.onb_import_permission({ browser: jobBrowser })
             : failure.problem === "storage"
               ? m.onb_import_storage()
-              : m.onb_import_failed({ browser: jobBrowser })}</span
+              : failure.problem === "encrypted"
+                ? m.import_open_tabs_encrypted({ browser: jobBrowser })
+                : m.onb_import_failed({ browser: jobBrowser })}</span
       >
     {:else if job?.finished && job.kinds.some((entry) => entry.state === "partial")}
       <span class="reading">{m.import_kind_partial()}</span>

@@ -160,6 +160,78 @@ impl Shell {
         added
     }
 
+    /// Imported open pages have no active view, credentials or other source state.
+    pub(super) fn keep_imported_open_tabs(
+        &mut self,
+        profile: ProfileId,
+        space: SpaceId,
+        folder: &str,
+        sites: Vec<crate::ImportedSite>,
+    ) -> Option<(u32, bool)> {
+        use std::collections::HashSet;
+        const MAX_BATCH: usize = 500;
+        let placement = Placement::Space {
+            space,
+            section: SpaceSection::Today,
+        };
+        let mut existing = HashSet::new();
+        for entry in self.spaces.iter().filter(|entry| entry.profile == profile) {
+            let space = entry.id;
+            let mut visits: Vec<_> = [
+                Placement::Favorites { space },
+                Placement::Space {
+                    space,
+                    section: SpaceSection::Pinned,
+                },
+                Placement::Space {
+                    space,
+                    section: SpaceSection::Today,
+                },
+            ]
+            .into_iter()
+            .flat_map(|placement| self.items.roots(placement).iter().copied())
+            .collect();
+            while let Some(id) = visits.pop() {
+                if let Some(url) = self.items.tab(id).and_then(|tab| tab.url.clone()) {
+                    existing.insert(url);
+                }
+                visits.extend_from_slice(self.items.children(id));
+            }
+        }
+        let limit = self
+            .items
+            .free_item_slots()
+            .saturating_sub(1)
+            .min(MAX_BATCH);
+        let mut tabs = Vec::new();
+        let mut partial = false;
+        for site in sites {
+            let Some(url) = zephium_core::navigation::external_target(&site.url) else {
+                continue;
+            };
+            if !matches!(url.scheme(), "http" | "https") || !existing.insert(url.clone()) {
+                continue;
+            }
+            if tabs.len() == limit {
+                partial = true;
+                break;
+            }
+            tabs.push((ItemId::generate(), url, site.title));
+        }
+        if tabs.is_empty() {
+            return Some((0, partial));
+        }
+        let count = u32::try_from(tabs.len()).ok()?;
+        if !self
+            .items
+            .insert_sleeping_tab_folder(ItemId::generate(), placement, folder, tabs)
+        {
+            return None;
+        }
+        let _ = self.commit(Vec::new());
+        Some((count, partial))
+    }
+
     /// The mark stands in until the site is opened and supplies its own. An
     /// icon already cached for the origin came from the site and is kept.
     fn seed_kept_site_mark(&mut self, profile: ProfileId, url: &url::Url, mark: &[u8]) {

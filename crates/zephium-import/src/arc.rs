@@ -54,6 +54,7 @@ pub(crate) fn profiles(locations: &Locations) -> Vec<Profile> {
             bookmarks: true,
             history: false,
             essentials: true,
+            open_tabs: false,
         });
     }
     profiles

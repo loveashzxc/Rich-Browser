@@ -164,6 +164,38 @@ test("a profile offers only what it holds", async () => {
   expect(fake.started).toEqual([["chrome", "Profile 1", ["history"]]]);
 });
 
+test("open tabs require an explicit choice and explain an encrypted source", async () => {
+  const fake = importer();
+  fake.adapter.sources = async () => [
+    {
+      id: "comet",
+      browser: "comet",
+      name: "Comet",
+      running: false,
+      profiles: [{ id: "p", name: "Default", kinds: ["open_tabs"] }],
+    },
+  ];
+  browserImport.provide(fake.adapter);
+  const screen = await render(ImportBrowserData);
+  const choice = screen.getByRole("checkbox", { name: "Open tabs" });
+  const button = screen.getByRole("button", { name: "Import", exact: true });
+  await expect.element(choice).not.toBeChecked();
+  await expect.element(button).toBeDisabled();
+  await choice.click();
+  await button.click();
+  expect(fake.started).toEqual([["comet", "p", ["open_tabs"]]]);
+  fake.emit({
+    source: "comet",
+    profile: "p",
+    finished: true,
+    cancelled: false,
+    kinds: [{ kind: "open_tabs", state: "failed", done: 0, total: null, problem: "encrypted" }],
+  });
+  await expect
+    .element(screen.getByText("Comet only has an encrypted session. No open tabs were imported."))
+    .toBeVisible();
+});
+
 test("a source with nothing to bring says so instead of claiming it is already here", async () => {
   const fake = importer();
   browserImport.provide(fake.adapter);

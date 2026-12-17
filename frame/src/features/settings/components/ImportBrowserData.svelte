@@ -17,13 +17,13 @@
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
 
-  const ALL_KINDS: readonly ImportKind[] = ["essentials", "bookmarks", "history"];
+  const DEFAULT_KINDS: readonly ImportKind[] = ["essentials", "bookmarks", "history"];
 
   let found = $derived(browserImport.found());
   let job = $derived(browserImport.current());
   let chosen = $state<string | null>(null);
   let profile = $state<string | null>(null);
-  let kinds = $state<ImportKind[]>([...ALL_KINDS]);
+  let kinds = $state<ImportKind[]>([...DEFAULT_KINDS]);
 
   let source = $derived<ImportSource | null>(
     found?.find((candidate) => candidate.id === chosen) ?? found?.[0] ?? null,
@@ -70,6 +70,7 @@
 
   function kindName(kind: ImportKind) {
     if (kind === "essentials") return m.import_essentials();
+    if (kind === "open_tabs") return m.import_open_tabs();
     return kind === "bookmarks" ? m.onb_import_bookmarks() : m.onb_import_history();
   }
 
@@ -81,6 +82,8 @@
         return m.onb_import_permission({ browser });
       case "storage":
         return m.onb_import_storage();
+      case "encrypted":
+        return m.import_open_tabs_encrypted({ browser });
       default:
         return m.onb_import_failed({ browser });
     }
@@ -217,7 +220,7 @@
     {/if}
     <SettingsRow title={m.import_what()}>
       <div class="kinds">
-        {#each ALL_KINDS.filter((kind) => from.kinds.includes(kind)) as kind (kind)}
+        {#each from.kinds as kind (kind)}
           <Checkbox
             label={kindName(kind)}
             checked={kinds.includes(kind)}

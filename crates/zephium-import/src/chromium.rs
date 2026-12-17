@@ -187,12 +187,14 @@ pub(crate) fn profiles(root: &Path) -> Vec<Profile> {
 fn profile(dir: &Path, id: String, name: String) -> Option<Profile> {
     let bookmarks = BOOKMARK_FILES.iter().any(|file| present(&dir.join(file)));
     let history = present(&dir.join("History"));
-    (bookmarks || history).then_some(Profile {
+    let open_tabs = crate::open_tabs::available(dir, Browser::Chromium);
+    (bookmarks || history || open_tabs).then_some(Profile {
         id,
         name,
         bookmarks,
         history,
         essentials: false,
+        open_tabs,
     })
 }
 

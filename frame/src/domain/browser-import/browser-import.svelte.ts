@@ -1,10 +1,12 @@
 /**
- * Bringing Essentials, bookmarks and history over from another browser. Native owns it;
+ * Bringing Essentials, bookmarks, history and open tabs over from another browser. Native owns it;
  * this module is the contract chrome draws against. Until native provides an adapter the port reports itself
  * unavailable, and nothing is claimed that did not happen.
  */
 
-export type ImportKind = "essentials" | "bookmarks" | "history";
+import type { ImportKindView, ImportProblemView } from "$shared/ipc/bindings";
+
+export type ImportKind = ImportKindView;
 
 type ImportProfile = {
   id: string;
@@ -28,7 +30,7 @@ export type ImportSource = {
 type KindState = "queued" | "running" | "done" | "partial" | "failed" | "skipped";
 
 /** Why a kind failed, when there is something the person can do about it. */
-export type ImportProblem = "busy" | "permission" | "unreadable" | "missing" | "storage";
+export type ImportProblem = ImportProblemView;
 
 type KindProgress = {
   kind: ImportKind;

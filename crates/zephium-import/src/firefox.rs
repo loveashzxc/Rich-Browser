@@ -232,18 +232,21 @@ pub(crate) fn profiles(locations: &Locations, browser: Browser) -> Vec<Profile> 
     let mut profiles: Vec<(bool, Profile)> = roots(locations, browser)
         .iter()
         .flat_map(|root| listed(root))
-        .filter(|listed| crate::present(&listed.dir.join("places.sqlite")))
-        .map(|listed| {
-            (
+        .filter_map(|listed| {
+            let places = crate::present(&listed.dir.join("places.sqlite"));
+            let essentials = browser == Browser::Zen && crate::zen::has_session(&listed.dir);
+            let open_tabs = crate::open_tabs::available(&listed.dir, browser);
+            (places || essentials || open_tabs).then_some((
                 listed.default,
                 Profile {
-                    essentials: browser == Browser::Zen && crate::zen::has_session(&listed.dir),
+                    essentials,
+                    open_tabs,
                     id: listed.path,
                     name: listed.name,
-                    bookmarks: true,
-                    history: true,
+                    bookmarks: places,
+                    history: places,
                 },
-            )
+            ))
         })
         .collect();
     profiles.sort_by_key(|(default, _)| !*default);

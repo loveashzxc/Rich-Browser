@@ -1490,12 +1490,12 @@ export type ImportKindProgressView = {
 
 export type ImportKindView =
 /**  Sites kept at the top of the other browser's sidebar. */
-"essentials" | "bookmarks" | "history";
+"essentials" | "bookmarks" | "history" | "open_tabs";
 
 /**  Why a kind failed, when chrome can say something useful about it. */
 export type ImportProblemView =
 /**  The browser holds its files locked; quitting it lets the import run. */
-"busy" | "permission" | "unreadable" | "missing" |
+"busy" | "permission" | "unreadable" | "missing" | "encrypted" |
 /**  Zephium could not keep what was read. */
 "storage";
 

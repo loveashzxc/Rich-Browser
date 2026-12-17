@@ -13,6 +13,7 @@ mod chromium;
 mod firefox;
 mod icons;
 mod mozlz4;
+mod open_tabs;
 mod rich_transfer;
 mod snapshot;
 mod zen;
@@ -20,6 +21,7 @@ mod zen;
 use std::path::{Path, PathBuf};
 
 pub use icons::{https_origin, SourceIcon, MAX_ICONS};
+pub use open_tabs::{OpenTab, OpenTabs, MAX_OPEN_TABS};
 pub use zephium_core::bookmarks::ImportNode;
 pub use zephium_core::ports::store::ImportedVisit;
 
@@ -228,6 +230,7 @@ pub struct Profile {
     pub history: bool,
     /// Sites kept in the sidebar, which Zephium calls Essentials.
     pub essentials: bool,
+    pub open_tabs: bool,
 }
 
 /// A site another browser keeps pinned at the top of its sidebar.
@@ -253,6 +256,8 @@ pub enum ImportError {
     Busy,
     /// The file is not in the shape this browser writes.
     Unreadable,
+    /// A browser stores its current session encrypted.
+    Encrypted,
 }
 
 impl From<std::io::Error> for ImportError {
@@ -380,6 +385,18 @@ pub fn icons(
         }
         browser => icons::chromium(&profile_dir(locations, browser, profile)?, wanted),
     }
+}
+
+/// Currently open regular web tabs from one explicitly selected browser profile.
+pub fn open_tabs(
+    locations: &Locations,
+    browser: Browser,
+    profile: &str,
+) -> Result<OpenTabs, ImportError> {
+    if browser == Browser::Zephium {
+        return Err(ImportError::Missing);
+    }
+    open_tabs::read(&profile_dir(locations, browser, profile)?, browser)
 }
 
 /// Sites one profile keeps at the top of its sidebar, in its order. Only

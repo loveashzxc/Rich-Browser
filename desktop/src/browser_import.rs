@@ -1,4 +1,4 @@
-//! Bringing bookmarks and history over from another browser. Reading happens
+//! Bringing bookmarks, history and open tabs over from another browser. Reading happens
 //! on a blocking worker from fresh discovery, never from a path chrome named;
 //! writing goes through the shell into one admitted destination. Progress reaches
 //! chrome as whole snapshots of the one job that may run at a time.
@@ -19,13 +19,15 @@ pub(crate) enum ImportKindView {
     Essentials,
     Bookmarks,
     History,
+    OpenTabs,
 }
 
 /// Kinds in the order an import runs them: what is seen first lands first.
-const KIND_ORDER: [ImportKindView; 3] = [
+const KIND_ORDER: [ImportKindView; 4] = [
     ImportKindView::Essentials,
     ImportKindView::Bookmarks,
     ImportKindView::History,
+    ImportKindView::OpenTabs,
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
@@ -54,6 +56,7 @@ fn holds(profile: &zephium_import::Profile, kind: ImportKindView) -> bool {
         ImportKindView::Essentials => profile.essentials,
         ImportKindView::Bookmarks => profile.bookmarks,
         ImportKindView::History => profile.history,
+        ImportKindView::OpenTabs => profile.open_tabs,
     }
 }
 
@@ -85,6 +88,7 @@ pub(crate) enum ImportProblemView {
     Permission,
     Unreadable,
     Missing,
+    Encrypted,
     /// Zephium could not keep what was read.
     Storage,
 }
@@ -139,6 +143,7 @@ fn problem(error: &ImportError) -> ImportProblemView {
         ImportError::Permission => ImportProblemView::Permission,
         ImportError::Unreadable => ImportProblemView::Unreadable,
         ImportError::Missing => ImportProblemView::Missing,
+        ImportError::Encrypted => ImportProblemView::Encrypted,
     }
 }
 
@@ -376,7 +381,7 @@ impl ImportedOrigins {
                     }
                 }
             }
-            zephium_app::ImportWork::Icons(_) => {}
+            zephium_app::ImportWork::Icons(_) | zephium_app::ImportWork::OpenTabs { .. } => {}
         }
     }
 
@@ -554,6 +559,25 @@ fn read_from(
             let total = u32::try_from(visits.len()).unwrap_or(u32::MAX);
             (zephium_app::ImportWork::History(visits), total, false)
         }
+        ImportKindView::OpenTabs => {
+            let zephium_import::OpenTabs { sites, partial } =
+                zephium_import::open_tabs(locations, browser, profile)?;
+            let folder = menu_text::message("import_open_tabs_folder", "From {browser}")
+                .replace("{browser}", browser.name());
+            let total = u32::try_from(sites.len()).unwrap_or(u32::MAX);
+            let sites = sites
+                .into_iter()
+                .map(|tab| zephium_app::ImportedSite {
+                    url: tab.url,
+                    title: tab.title,
+                })
+                .collect();
+            (
+                zephium_app::ImportWork::OpenTabs { folder, sites },
+                total,
+                partial,
+            )
+        }
     }))
 }
 
@@ -688,6 +712,35 @@ mod tests {
             read("Profile 9", ImportKindView::History),
             Err(ImportError::Missing)
         ));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn encrypted_only_open_tabs_are_offered_but_report_the_specific_refusal() {
+        let home = tempfile::tempdir().unwrap();
+        let locations = two_profiles(home.path());
+        let local = home.path().join("Local/Google/Chrome/User Data/Profile 1");
+        std::fs::create_dir_all(local.join("Sessions_Encrypted")).unwrap();
+        let source = zephium_import::source(&locations, Browser::Chrome).unwrap();
+        let isolated: ImportProfileView = source
+            .profiles
+            .into_iter()
+            .find(|profile| profile.id == "Profile 1")
+            .unwrap()
+            .into();
+        assert_eq!(
+            isolated.kinds,
+            [ImportKindView::History, ImportKindView::OpenTabs]
+        );
+        let request = read_from(
+            &locations,
+            Browser::Chrome,
+            "Profile 1",
+            ImportKindView::OpenTabs,
+        );
+        assert!(
+            matches!(request, Err(ref reason) if problem(reason) == ImportProblemView::Encrypted)
+        );
     }
 
     #[test]

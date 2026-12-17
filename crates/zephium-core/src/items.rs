@@ -160,6 +160,75 @@ impl Items {
         self.items.len().saturating_add(additional) <= crate::session::MAX_SESSION_ITEMS
     }
 
+    pub fn free_item_slots(&self) -> usize {
+        crate::session::MAX_SESSION_ITEMS.saturating_sub(self.items.len())
+    }
+
+    /// Appends a complete imported folder after validating every member. No
+    /// active view is installed, and a failed import never leaves loose tabs.
+    pub fn insert_sleeping_tab_folder(
+        &mut self,
+        folder: ItemId,
+        placement: Placement,
+        name: &str,
+        tabs: Vec<(ItemId, Url, String)>,
+    ) -> bool {
+        let Some(name) = Self::folder_name(name) else {
+            return false;
+        };
+        if !matches!(placement, Placement::Space { .. })
+            || tabs.is_empty()
+            || !self.can_insert_count(tabs.len().saturating_add(1))
+            || self.items.contains_key(&folder)
+        {
+            return false;
+        }
+        let mut ids = HashSet::with_capacity(tabs.len());
+        if tabs.iter().any(|(id, url, _)| {
+            *id == folder
+                || self.items.contains_key(id)
+                || !ids.insert(*id)
+                || !matches!(url.scheme(), "http" | "https")
+                || !navigation::is_allowed(url)
+        }) {
+            return false;
+        }
+        // A new root and its one level of children meet all insertion invariants.
+        self.roots.entry(placement).or_default().push(folder);
+        self.items.insert(
+            folder,
+            Item {
+                id: folder,
+                parent: None,
+                placement,
+                kind: ItemKind::Folder {
+                    name,
+                    collapsed: true,
+                },
+            },
+        );
+        let mut children = Vec::with_capacity(tabs.len());
+        for (id, url, title) in tabs {
+            children.push(id);
+            self.items.insert(
+                id,
+                Item {
+                    id,
+                    parent: Some(folder),
+                    placement,
+                    kind: ItemKind::Tab(TabState {
+                        url: Some(url),
+                        title: sanitize_page_title(&title),
+                        lifecycle: Lifecycle::Hibernated,
+                        ..TabState::new()
+                    }),
+                },
+            );
+        }
+        self.children.insert(folder, children);
+        true
+    }
+
     pub fn roots(&self, placement: Placement) -> &[ItemId] {
         self.roots.get(&placement).map(Vec::as_slice).unwrap_or(&[])
     }

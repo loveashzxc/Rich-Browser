@@ -115,6 +115,41 @@ test.each([false, true])(
   },
 );
 
+test("onboarding offers open tabs without selecting them by default", async () => {
+  const fake = importer();
+  const started: unknown[] = [];
+  fake.adapter.sources = async () => [
+    {
+      id: "chrome",
+      browser: "chrome",
+      name: "Chrome",
+      running: false,
+      profiles: [{ id: "Default", name: "Default", kinds: ["open_tabs"] }],
+    },
+  ];
+  fake.adapter.start = async (...args) => {
+    started.push(args);
+    return true;
+  };
+  browserImport.provide(fake.adapter);
+  await browserImport.detect();
+  const screen = await render(Import);
+  await screen.getByRole("radio", { name: "Chrome" }).click();
+  const option = screen.getByRole("button", { name: "Open tabs" });
+  const start = screen.getByRole("button", { name: "Import", exact: true });
+  await expect.element(option).toHaveAttribute("aria-pressed", "false");
+  await expect.element(start).toBeDisabled();
+  await option.click();
+  await start.click();
+  expect(started).toEqual([["chrome", "Default", ["open_tabs"]]]);
+  fake.emit(
+    finished([{ kind: "open_tabs", state: "failed", done: 0, total: null, problem: "encrypted" }]),
+  );
+  await expect
+    .element(screen.getByText("Chrome only has an encrypted session. No open tabs were imported."))
+    .toBeVisible();
+});
+
 test("an import that found nothing says so instead of counting zero items brought over", async () => {
   const fake = importer();
   browserImport.provide(fake.adapter);

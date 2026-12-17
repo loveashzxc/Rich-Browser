@@ -331,6 +331,114 @@ fn essentials_from_another_browser_join_the_kept_sites_once_each_unloaded() {
 }
 
 #[test]
+fn import_open_tabs_creates_one_collapsed_sleeping_folder_and_is_idempotent() {
+    use zephium_core::item::{ItemKind, Lifecycle, SpaceSection};
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let active = active_id(&screen);
+    let dest = shell.import_destination().unwrap();
+    let placement = Placement::Space {
+        space: dest.space,
+        section: SpaceSection::Today,
+    };
+    let site = |url: &str, title: &str| crate::ImportedSite {
+        url: url.into(),
+        title: title.into(),
+    };
+    let count_before = engine
+        .calls()
+        .iter()
+        .filter(|call| call.starts_with("create "))
+        .count();
+    for added in [2, 0] {
+        shell.handle(Command::Import {
+            destination: dest,
+            work: Box::new(crate::ImportWork::OpenTabs {
+                folder: "From Comet".into(),
+                sites: vec![
+                    site("https://alpha.example", "Alpha"),
+                    site("https://alpha.example/", "Duplicate"),
+                    site("http://beta.example", "Beta"),
+                    site("file:///private.txt", "Private"),
+                ],
+            }),
+            done: crate::ImportCompletion::new(move |value| {
+                assert_eq!(value, Some((added, false)))
+            }),
+        });
+    }
+    let folders: Vec<_> = shell.items.roots(placement).iter().filter(|id| {
+        matches!(shell.items.get(**id).map(|item| &item.kind), Some(ItemKind::Folder { name, collapsed }) if name == "From Comet" && *collapsed)
+    }).copied().collect();
+    assert_eq!(folders.len(), 1);
+    let children = shell.items.children(folders[0]).to_vec();
+    let rows: Vec<_> = children
+        .iter()
+        .map(|id| shell.items.tab(*id).unwrap())
+        .collect();
+    assert_eq!(
+        rows.iter()
+            .map(|tab| tab.title.as_str())
+            .collect::<Vec<_>>(),
+        ["Alpha", "Beta"]
+    );
+    assert!(rows
+        .iter()
+        .all(|tab| tab.lifecycle == Lifecycle::Hibernated && !tab.has_view()));
+    assert_eq!(active_id(&screen), active);
+    assert_eq!(
+        engine
+            .calls()
+            .iter()
+            .filter(|call| call.starts_with("create "))
+            .count(),
+        count_before
+    );
+    shell.persist();
+    let (mut restored, engine, _) = setup_with(store);
+    restored.handle(Command::Bootstrap);
+    assert_eq!(restored.items.children(folders[0]), children);
+    assert!(children
+        .iter()
+        .all(|id| !restored.items.tab(*id).unwrap().has_view()));
+    assert!(!engine
+        .calls()
+        .iter()
+        .any(|call| call.contains("alpha.example") || call.contains("beta.example")));
+}
+
+#[test]
+fn import_open_tabs_at_capacity_never_leaves_a_loose_tab() {
+    use zephium_core::item::SpaceSection;
+    let (mut shell, _, _) = setup();
+    shell.handle(Command::Bootstrap);
+    let dest = shell.import_destination().unwrap();
+    let placement = Placement::Space {
+        space: dest.space,
+        section: SpaceSection::Today,
+    };
+    for value in 0..shell.items.free_item_slots().saturating_sub(1) {
+        assert!(shell
+            .items
+            .insert_tab(ItemId::from(685_000 + value as u128), placement));
+    }
+    let prior = shell.items.roots(placement).to_vec();
+    shell.handle(Command::Import {
+        destination: dest,
+        work: Box::new(crate::ImportWork::OpenTabs {
+            folder: "From Zen".into(),
+            sites: vec![crate::ImportedSite {
+                url: "https://would-not-fit.example/".into(),
+                title: "Test".into(),
+            }],
+        }),
+        done: crate::ImportCompletion::new(|value| assert_eq!(value, Some((0, true)))),
+    });
+    assert_eq!(shell.items.roots(placement), prior);
+}
+
+#[test]
 fn data_safety_import_retains_its_admitted_profile_across_focus_changes() {
     let (mut shell, _engine, _screen) = setup();
     shell.handle(Command::Bootstrap);
