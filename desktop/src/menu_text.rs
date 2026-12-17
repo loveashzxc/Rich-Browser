@@ -69,6 +69,11 @@ pub(crate) fn set_language(preference: Option<&str>) -> bool {
         let (_, text) = DICTIONARIES.iter().find(|(known, _)| *known == locale)?;
         Some((locale, serde_json::from_str(text).ok()?))
     });
+    #[cfg(target_os = "windows")]
+    {
+        drop(shown);
+        zephium_engine::set_split_drop_hint(&text("tab_split_drop", "Drop to open side by side"));
+    }
     true
 }
 

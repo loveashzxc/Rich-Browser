@@ -2,8 +2,10 @@
   import * as m from "$shared/i18n/messages";
   import { Add01Icon } from "@hugeicons/core-free-icons";
   import {
+    combineSidebarSplit,
     folderTabCounts,
-    visibleFolderEntries,
+    visibleSidebarDisplayUnits,
+    type SidebarDisplayUnit,
     type SidebarEntry,
     type SidebarFolderEntry,
   } from "../lib/sidebar-model";
@@ -21,6 +23,7 @@
   import { untrack, type Snippet } from "svelte";
   import type { TabTileProps } from "../lib/tab-tile";
   import TabChip from "./TabChip.svelte";
+  import SplitGroupRow from "./SplitGroupRow.svelte";
   import FolderRow from "./FolderRow.svelte";
   import RailSpaces from "./RailSpaces.svelte";
   import * as requests from "../lib/space-requests.svelte";
@@ -57,8 +60,19 @@
   let pinnedTabs = $derived(tabsOf(pinned));
   let favoriteTabs = $derived(tabsOf(favorites));
   let todayTabs = $derived(tabsOf(today));
-  const visiblePinned = $derived(visibleFolderEntries(pinned, tabs.activeId()));
-  const visibleToday = $derived(visibleFolderEntries(today, tabs.activeId()));
+  const splitGroup = $derived(tabs.splitGroup());
+  const shown = $derived(combineSidebarSplit(pinned, today, splitGroup));
+  const visiblePinned = $derived(
+    visibleSidebarDisplayUnits("pinned", shown.pinned, splitGroup, tabs.activeId()),
+  );
+  const visibleToday = $derived(
+    visibleSidebarDisplayUnits("today", shown.today, splitGroup, tabs.activeId()),
+  );
+  const tabsIn = (units: SidebarDisplayUnit[]) =>
+    units.flatMap((unit) => {
+      if (unit.kind === "split") return unit.tabs.map((entry) => entry.tab);
+      return unit.kind === "tab" ? [unit.tab] : [];
+    });
   const pinnedFolderCounts = $derived(folderTabCounts(pinned));
   const todayFolderCounts = $derived(folderTabCounts(today));
   const visibleTodayFolders = $derived(
@@ -67,7 +81,7 @@
 
   let rail = $state<HTMLElement>();
   const selection = new TabSelection();
-  const selectionOrder = $derived(tabsOf([...visiblePinned, ...visibleToday]).map((tab) => tab.id));
+  const selectionOrder = $derived(tabsIn([...visiblePinned, ...visibleToday]).map((tab) => tab.id));
   const selectedIds = $derived(
     splitting ? [] : selectionOrder.filter((id) => selection.value.ids.includes(id)),
   );
@@ -302,6 +316,23 @@
             compact
             class="strip-folder"
           />
+        {:else if entry.kind === "split"}
+          <SplitGroupRow
+            motionKey={entry.key}
+            tabs={entry.tabs.map((row) => row.tab)}
+            activeId={tabs.activeId()}
+            {selectedIds}
+            {splitting}
+            class="strip-split"
+            horizontal
+            onSelect={selectTile}
+            onClose={tabs.close}
+            onContextMenu={handleContextMenu}
+            onPointerDown={down(tileDrag)}
+            onPointerMove={move(tileDrag)}
+            onPointerUp={up(tileDrag)}
+            onPointerCancel={cancel(tileDrag)}
+          />
         {:else}
           {@const tab = entry.tab}
           <TabChip
@@ -364,7 +395,7 @@
   <div
     bind:this={todayScroller}
     class="strip-scroller"
-    style:--tab-count={visibleToday.length - visibleTodayFolders}
+    style:--tab-count={tabsIn(visibleToday).length}
     style:--folder-count={visibleTodayFolders}
     data-tauri-drag-region
     data-tabs-drop
@@ -382,6 +413,23 @@
             ontoggle={() => toggleFolder(entry)}
             compact
             class="strip-folder"
+          />
+        {:else if entry.kind === "split"}
+          <SplitGroupRow
+            motionKey={entry.key}
+            tabs={entry.tabs.map((row) => row.tab)}
+            activeId={tabs.activeId()}
+            {selectedIds}
+            {splitting}
+            class="strip-split"
+            horizontal
+            onSelect={selectToday}
+            onClose={tabs.close}
+            onContextMenu={handleContextMenu}
+            onPointerDown={down(todayDrag)}
+            onPointerMove={move(todayDrag)}
+            onPointerUp={up(todayDrag)}
+            onPointerCancel={cancel(todayDrag)}
           />
         {:else}
           {@const tab = entry.tab}
@@ -558,6 +606,11 @@
   .strip-tabs > :global(li) {
     flex: 0 1 173px;
     min-width: 77px;
+  }
+
+  .strip-tabs > :global(.strip-split) {
+    flex: 0 1 349px;
+    min-inline-size: 110px;
   }
 
   .strip-tabs > :global(.strip-folder),

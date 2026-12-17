@@ -4,7 +4,7 @@
   import { Add01Icon } from "@hugeicons/core-free-icons";
   import { tabs } from "$domain/tabs";
   import Icon from "$shared/ui/Icon";
-  import type { SidebarEntry } from "../lib/sidebar-model";
+  import { combineSidebarSplit, type SidebarEntry } from "../lib/sidebar-model";
   import TabList from "./TabList.svelte";
   import TabSelectionBar from "./TabSelectionBar.svelte";
   import { TabSelection } from "../lib/tab-selection.svelte";
@@ -31,6 +31,7 @@
   } = $props();
 
   const selection = new TabSelection();
+  const shown = $derived(combineSidebarSplit(pinned, today, tabs.splitGroup()));
   const backgroundClick = openOnBackgroundMiddleClick(tabs.open);
   export function clearSelection() {
     selection.clear();
@@ -113,7 +114,7 @@
         {rangeOrder}
         onVisibleOrder={(order) => (pinnedOrder = order)}
         selectionEscapeBlocked={spacePanelOpen}
-        entries={pinned}
+        entries={shown.pinned}
         section="pinned"
         label={m.pinned_tabs()}
         cascadeFrom={1}
@@ -126,10 +127,10 @@
         {rangeOrder}
         onVisibleOrder={(order) => (todayOrder = order)}
         selectionEscapeBlocked={spacePanelOpen}
-        entries={today}
+        entries={shown.today}
         section="today"
         label={m.open_tabs()}
-        cascadeFrom={pinned.length + 1}
+        cascadeFrom={shown.pinned.length + 1}
         {splitting}
         {onSelect}
       />

@@ -950,6 +950,9 @@ impl Shell {
             Command::UndoTabArrangement => {
                 let _ = self.operation_undo_tab_arrangement();
             }
+            Command::SwapSplitPair { first, second } => {
+                let _ = self.operation_swap_split_pair(first, second);
+            }
             Command::TabBatch { tabs, action } => {
                 let _ = self.operation_tab_batch(tabs, action);
             }

@@ -319,6 +319,52 @@ fn linked_tab_shows_alone_and_split_group_survives() {
 }
 
 #[test]
+fn split_swap_actor_keeps_current_tab_and_refuses_a_stale_pair() {
+    let (mut shell, _engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "https://example.test/first");
+    shell.handle(Command::Open);
+    let second = active_id(&screen);
+    navigate_and_commit(&mut shell, second, "https://example.test/second");
+    shell.handle_operation(Command::TabBatch {
+        tabs: vec![first, second],
+        action: crate::api::TabBatchAction::OpenSplit,
+    });
+    let front = shell.windows.focused().unwrap().active;
+    let result = shell.handle_operation(Command::SwapSplitPair { first, second });
+    assert!(matches!(
+        result.outcome,
+        OperationOutcome::Applied | OperationOutcome::Deferred
+    ));
+    assert_eq!(shell.windows.focused().unwrap().active, front);
+    assert_eq!(
+        shell
+            .windows
+            .focused()
+            .unwrap()
+            .splits
+            .as_ref()
+            .unwrap()
+            .tabs(),
+        vec![second, first]
+    );
+    let stale = shell.handle_operation(Command::SwapSplitPair { first, second });
+    assert_eq!(stale.outcome, OperationOutcome::NoOp);
+    assert_eq!(
+        shell
+            .windows
+            .focused()
+            .unwrap()
+            .splits
+            .as_ref()
+            .unwrap()
+            .tabs(),
+        vec![second, first]
+    );
+}
+
+#[test]
 fn dragging_over_a_pane_edge_previews_the_split_and_dropping_clears_it() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);

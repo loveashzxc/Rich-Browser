@@ -175,6 +175,46 @@ export function sidebarDisplayUnits(
   return output;
 }
 
+/**
+ * A split can span the pinned and open sections. Draw that pair together
+ * without changing the owner or actual placement of any tab.
+ */
+export function combineSidebarSplit(
+  pinned: SidebarEntry[],
+  today: SidebarEntry[],
+  split: SplitGroupView | null,
+): { pinned: SidebarEntry[]; today: SidebarEntry[] } {
+  const members = new Set(split?.members ?? []);
+  const includes = (entry: SidebarEntry): entry is SidebarTabEntry =>
+    entry.kind === "tab" && members.has(entry.tab.id);
+  const a = pinned.filter(includes);
+  const t = today.filter(includes);
+  if (!members.size || !a.length || !t.length || a.length + t.length !== members.size) {
+    return { pinned, today };
+  }
+  const first = today.findIndex(includes);
+  const depth = today[first]!.depth;
+  return {
+    pinned: pinned.filter((entry) => !includes(entry)),
+    today: [
+      ...today.slice(0, first),
+      ...a.map((entry) => ({ ...entry, depth })),
+      ...today.slice(first),
+    ],
+  };
+}
+
+export function visibleSidebarDisplayUnits(
+  section: SidebarSectionView,
+  entries: SidebarEntry[],
+  split: SplitGroupView | null,
+  active: string | null,
+): SidebarDisplayUnit[] {
+  const units = sidebarDisplayUnits(section, entries, split);
+  const hidden = collapsedSidebarUnits(units, projectedFoldedFolders(units), active);
+  return units.filter((unit) => !hidden.has(unit.key));
+}
+
 /** Read the persistent fold flags from the same projection in both layouts. */
 export function projectedFoldedFolders(
   entries: readonly SidebarDisplayUnit[],

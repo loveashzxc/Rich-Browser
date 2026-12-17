@@ -88,6 +88,20 @@ impl Pane {
         }
     }
 
+    /// Give an existing pair the other leaf's position without changing the divider.
+    pub fn swap_pair(&mut self, first: ItemId, second: ItemId) -> bool {
+        let Pane::Branch { a, b, .. } = self else {
+            return false;
+        };
+        if first == second
+            || !matches!((&**a, &**b), (Pane::Leaf(x), Pane::Leaf(y)) if *x == first && *y == second)
+        {
+            return false;
+        }
+        std::mem::swap(a, b);
+        true
+    }
+
     pub fn set_ratio(&mut self, path: &[usize], ratio: f64) {
         if !ratio.is_finite() {
             return;
@@ -255,10 +269,12 @@ pub fn drop_target(tree: &Pane, region: Rect, gap: f64, x: f64, y: f64) -> Optio
         ((y - r.y) / r.height, Edge::Top),
         ((r.y + r.height - y) / r.height, Edge::Bottom),
     ];
-    let edge = candidates
-        .iter()
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, e)| *e)?;
+    let (distance, edge) = *candidates.iter().min_by(|a, b| a.0.total_cmp(&b.0))?;
+    // The center still belongs to the page. A strip beside an edge is the
+    // preview target, even on a small pane in a larger split.
+    if distance > 0.20 {
+        return None;
+    }
     let (first, second) = divide(r, edge.axis(), 0.5, gap);
     let zone = if edge.before() { first } else { second };
     let shift = match edge.axis() {
@@ -515,6 +531,36 @@ mod tests {
         assert_ne!(before.rect, after.rect);
         assert_ne!(before.strip, after.strip);
         assert!(divider_at_path(&tree, before.rect, 8.0, &[2]).is_none());
+    }
+
+    #[test]
+    fn split_drop_only_uses_the_edges() {
+        let leaf = Pane::leaf(id(5));
+        let region = Rect::new(0.0, 0.0, 1000.0, 800.0);
+        assert!(drop_target(&leaf, region, 8.0, 500.0, 400.0).is_none());
+        assert_eq!(
+            drop_target(&leaf, region, 8.0, 900.0, 400.0).unwrap().edge,
+            Edge::Right
+        );
+        assert!(drop_target(&leaf, region, 8.0, 750.0, 400.0).is_none());
+    }
+
+    #[test]
+    fn split_swap_only_applies_to_the_exact_pair_and_keeps_its_divider() {
+        let first = id(4);
+        let second = id(5);
+        let region = Rect::new(0.0, 0.0, 1000.0, 800.0);
+        let mut tree = Pane::leaf(first);
+        assert!(tree.split(first, second, Axis::Row, false));
+        tree.set_ratio(&[], 0.3);
+        let original = layout(&tree, region, 8.0);
+        assert!(!tree.swap_pair(second, first));
+        assert!(tree.swap_pair(first, second));
+        assert_eq!(
+            layout(&tree, region, 8.0),
+            vec![(second, original[0].1), (first, original[1].1)]
+        );
+        assert!(!tree.swap_pair(first, second));
     }
 
     #[test]

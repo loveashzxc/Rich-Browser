@@ -1282,6 +1282,7 @@ fn tracked_operation_command(command: &Command) -> bool {
             | Command::RenameTab { .. }
             | Command::TabArrangement { .. }
             | Command::UndoTabArrangement
+            | Command::SwapSplitPair { .. }
             | Command::TabBatch { .. }
             | Command::KeepSite(_)
             | Command::ReleaseSite(_)

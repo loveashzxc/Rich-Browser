@@ -30,6 +30,9 @@ impl Shell {
                 self.operation_tab_arrangement(tabs, action)
             }
             Command::UndoTabArrangement => self.operation_undo_tab_arrangement(),
+            Command::SwapSplitPair { first, second } => {
+                self.operation_swap_split_pair(first, second)
+            }
             Command::TabBatch { tabs, action } => self.operation_tab_batch(tabs, action),
             Command::KeepSite(id) => self.operation_keep_site(&id),
             Command::ReleaseSite(id) => self.operation_release_site(&id),
@@ -993,6 +996,29 @@ impl Shell {
         } else {
             mutation_result(native)
         }
+    }
+
+    pub(super) fn operation_swap_split_pair(
+        &mut self,
+        first: ItemId,
+        second: ItemId,
+    ) -> OperationDisposition {
+        if !self.item_in_focused_scope(first)
+            || !self.item_in_focused_scope(second)
+            || self.active_browser_page().is_some()
+        {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+        }
+        let swapped = self
+            .windows
+            .focused_mut()
+            .and_then(|window| window.splits.as_mut())
+            .is_some_and(|tree| tree.swap_pair(first, second));
+        if !swapped {
+            return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
+        }
+        self.drop_divider();
+        mutation_result(self.commit(Vec::new()))
     }
 
     pub(super) fn operation_unsplit(&mut self) -> OperationDisposition {

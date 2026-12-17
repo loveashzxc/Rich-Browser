@@ -54,7 +54,7 @@ pub use host::{
 };
 #[cfg(target_os = "windows")]
 pub use platform::windows::{
-    bridge_caption_keys, forget_window_caption_offset, record_middle_click,
+    bridge_caption_keys, forget_window_caption_offset, record_middle_click, set_split_drop_hint,
     set_window_caption_offset, watch_middle_clicks,
 };
 #[cfg(all(feature = "agentic-browser", any(target_os = "windows", test)))]

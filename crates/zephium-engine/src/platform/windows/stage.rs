@@ -20,9 +20,10 @@ use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, S
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, CombineRgn, CreateCompatibleDC, CreateDIBSection, CreateRoundRectRgn,
-    CreateSolidBrush, DeleteDC, DeleteObject, FillRect, GetDC, ReleaseDC, SelectObject,
-    SetWindowRgn, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION,
-    DIB_RGB_COLORS, HDC, RGN_AND,
+    CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, FillRect, GdiFlush, GetDC, GetStockObject,
+    ReleaseDC, SelectObject, SetBkMode, SetTextColor, SetWindowRgn, AC_SRC_ALPHA, AC_SRC_OVER,
+    BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DEFAULT_GUI_FONT, DIB_RGB_COLORS,
+    DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, HDC, RGN_AND, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
@@ -2511,6 +2512,116 @@ fn finish_native_placement(
     }
 }
 
+static SPLIT_DROP_HINT: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+pub fn set_split_drop_hint(label: &str) {
+    if let Ok(mut hint) = SPLIT_DROP_HINT.write() {
+        *hint = Some(
+            label
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(128)
+                .collect(),
+        );
+    }
+}
+
+/// A small, bounded GDI mask drawn over the existing premultiplied indicator.
+fn draw_split_hint(
+    screen: HDC,
+    pixels: &mut [u32],
+    width: i32,
+    height: i32,
+    scale: f64,
+    color: (u8, u8, u8),
+) {
+    let margin = (16.0 * scale).round() as i32;
+    let w = (width - 2 * margin).min((480.0 * scale).round() as i32);
+    let h = (36.0 * scale).round() as i32;
+    if w < 60 || h < 14 || height < h + 2 * margin {
+        return;
+    }
+    let text = SPLIT_DROP_HINT
+        .read()
+        .ok()
+        .and_then(|hint| hint.clone())
+        .unwrap_or_else(|| "Drop to open side by side".into());
+    let mut text: Vec<u16> = text.encode_utf16().collect();
+    if text.is_empty() {
+        return;
+    }
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w,
+            biHeight: -h,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut ptr = std::ptr::null_mut();
+    unsafe {
+        let Ok(mask) = CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut ptr, None, 0)
+        else {
+            return;
+        };
+        let dc = CreateCompatibleDC(Some(screen));
+        if dc.0.is_null() || ptr.is_null() {
+            if !dc.0.is_null() {
+                let _ = DeleteDC(dc);
+            }
+            let _ = DeleteObject(mask.into());
+            return;
+        }
+        let count = (w as usize) * (h as usize);
+        std::ptr::write_bytes(ptr.cast::<u32>(), 0, count);
+        let saved = SelectObject(dc, mask.into());
+        let font = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, COLORREF(0x00ff_ffff));
+        let mut rect = RECT {
+            left: 0,
+            top: 0,
+            right: w,
+            bottom: h,
+        };
+        DrawTextW(
+            dc,
+            &mut text,
+            &mut rect,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
+        );
+        let _ = GdiFlush();
+        let mask_pixels = std::slice::from_raw_parts(ptr.cast::<u32>(), count);
+        let (left, top) = (((width - w) / 2) as usize, ((height - h) / 2) as usize);
+        for (i, &sample) in mask_pixels.iter().enumerate() {
+            let alpha = (sample & 0xff)
+                .max((sample >> 8) & 0xff)
+                .max((sample >> 16) & 0xff);
+            if alpha == 0 {
+                continue;
+            }
+            let pixel =
+                &mut pixels[(top + i / w as usize) * width as usize + left + i % w as usize];
+            let blend = |shift: u32, channel: u8| -> u32 {
+                ((alpha * u32::from(channel) + (255 - alpha) * ((*pixel >> shift) & 0xffu32) + 127)
+                    / 255)
+                    << shift
+            };
+            *pixel = blend(24, 255) | blend(16, color.0) | blend(8, color.1) | blend(0, color.2);
+        }
+        if !font.0.is_null() {
+            SelectObject(dc, font);
+        }
+        SelectObject(dc, saved);
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(mask.into());
+    }
+}
+
 /// Premultiplied BGRA rounded rect pushed through UpdateLayeredWindow:
 /// a faint wash in the label colour with a finer edge, signed-distance antialiasing.
 #[allow(clippy::too_many_arguments)]
@@ -2568,6 +2679,9 @@ fn draw_indicator(
                 let blue = (f64::from(guide.2) * alpha).round() as u32;
                 pixels[row * w as usize + col] = (v << 24) | (red << 16) | (green << 8) | blue;
             }
+        }
+        if !resize {
+            draw_split_hint(screen, pixels, w, h, scale, guide);
         }
         let memory = CreateCompatibleDC(Some(screen));
         let previous = SelectObject(memory, bitmap.into());

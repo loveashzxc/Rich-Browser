@@ -469,6 +469,10 @@ pub enum Command {
         action: TabArrangementAction,
     },
     UndoTabArrangement,
+    SwapSplitPair {
+        first: ItemId,
+        second: ItemId,
+    },
     TabBatch {
         tabs: Vec<ItemId>,
         action: TabBatchAction,

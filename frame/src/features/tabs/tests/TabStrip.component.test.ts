@@ -20,6 +20,7 @@ const native = vi.hoisted(() => ({
   folder: vi.fn(async () => ({ accepted: true, operation_id: null })),
   folderMenu: vi.fn(async () => true),
   tabMenu: vi.fn(async () => true),
+  swap: vi.fn(async () => ({ accepted: true, operation_id: null })),
   dragOver: vi.fn(async () => undefined),
 }));
 
@@ -33,6 +34,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsFolder: native.folder,
     tabFolderMenuPopup: native.folderMenu,
     tabMenuPopup: native.tabMenu,
+    tabsSwapSplitPair: native.swap,
     tabDragOver: native.dragOver,
     tabDrop: async () => ({ accepted: true, operation_id: null }),
   });
@@ -50,6 +52,7 @@ afterEach(() => {
   native.folder.mockClear();
   native.folderMenu.mockClear();
   native.tabMenu.mockClear();
+  native.swap.mockClear();
   native.dragOver.mockClear();
 });
 
@@ -70,6 +73,7 @@ async function strip(
   width = 900,
   more: TabView[] = [],
   withCollapsedFolder = false,
+  split: string[] | null = null,
 ) {
   const open = [
     ...baseTabs,
@@ -107,7 +111,7 @@ async function strip(
     nodes,
     tabs: open,
     active: "a",
-    split_group: null,
+    split_group: split ? { members: split } : null,
   });
   flushSync();
   const tree = sidebarTree(nodes, open);
@@ -200,6 +204,20 @@ test("Ctrl and Shift select chips without activation and arm the group menu", as
     expect.objectContaining({ selection: ["b", "c"] }),
   );
   expect(picked).toEqual([]);
+});
+
+test("a cross-section split is one top row, with exact and non-optimistic pane swapping", async () => {
+  const screen = await strip(() => {}, 0, 900, [], false, ["b", "p1"]);
+  const group = screen.container.querySelector("[data-split-group]")!;
+  const members = () =>
+    [...group.querySelectorAll<HTMLElement>("[data-zephium-tab-id]")].map(
+      (row) => row.dataset.zephiumTabId,
+    );
+  expect(members()).toEqual(["b", "p1"]);
+  expect(screen.container.querySelectorAll('[data-zephium-tab-id="p1"]')).toHaveLength(1);
+  await screen.getByRole("button", { name: "Swap panes" }).click();
+  expect(native.swap).toHaveBeenCalledExactlyOnceWith("b", "p1");
+  expect(members()).toEqual(["b", "p1"]);
 });
 
 test("right clicking a folder opens its own menu", async () => {

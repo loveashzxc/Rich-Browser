@@ -140,6 +140,8 @@ const onActive = (fn: (id: string) => void) => () => {
 export const changeFolder = (request: TabFolderRequest) => settle(commands.tabsFolder(request));
 export const renameTab = (id: string, title: string | null) =>
   settle(commands.tabRename(id, title));
+export const swapSplitPair = (first: string, second: string) =>
+  settle(commands.tabsSwapSplitPair(first, second));
 export const setMuted = (id: string, muted: boolean) => settle(commands.tabSetMuted(id, muted));
 export const reloadActive = onActive((id) => void commands.tabsReload(id));
 export const backActive = onActive((id) => void commands.tabsBack(id));

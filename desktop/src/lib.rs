@@ -1995,6 +1995,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             tabs_set_pinned,
             tabs_folder,
             tab_rename,
+            tabs_swap_split_pair,
             essentials_keep,
             essentials_release,
             profile_rename,
@@ -3269,6 +3270,30 @@ fn tab_rename(
         caller.app_handle(),
         &shell,
         Command::RenameTab { id, title },
+    )
+}
+
+#[tauri::command]
+#[specta::specta]
+fn tabs_swap_split_pair(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    first: String,
+    second: String,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "tabs_swap_split_pair")
+        || !bounded(&first, MAX_ITEM_ID_BYTES)
+        || !bounded(&second, MAX_ITEM_ID_BYTES)
+    {
+        return rejected_operation();
+    }
+    let (Some(first), Some(second)) = (ItemId::parse(&first), ItemId::parse(&second)) else {
+        return rejected_operation();
+    };
+    dispatch_operation(
+        caller.app_handle(),
+        &shell,
+        Command::SwapSplitPair { first, second },
     )
 }
 

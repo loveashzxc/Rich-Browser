@@ -22,6 +22,7 @@ const native = vi.hoisted(() => ({
   move: vi.fn(async (_id: string, _space: string) => ({ accepted: true, operation_id: null })),
   folder: vi.fn(async () => ({ accepted: true, operation_id: null })),
   menu: vi.fn(async () => true),
+  swap: vi.fn(async () => ({ accepted: true, operation_id: null })),
 }));
 
 vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
@@ -34,6 +35,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsSetEssential: native.essential,
     tabsFolder: native.folder,
     tabMenuPopup: native.menu,
+    tabsSwapSplitPair: native.swap,
     tabSetMuted: native.mute,
     spacesMoveTab: native.move,
     tabDragOver: async () => {},
@@ -432,6 +434,24 @@ test("projection removal prunes selection, and switching space clears it even wi
   expect(screen.container.querySelector(".selection-bar")).toBeNull();
   publish({ active_space_id: "work" });
   expect(selected()).toEqual([]);
+});
+
+test("a mixed pinned/open split shares one sidebar row and one swap button", async () => {
+  const nodes: SidebarNodeView[] = ["a", "b", "c", "d"].map((id) => ({
+    id,
+    parent_id: null,
+    section: id === "a" ? "pinned" : "today",
+    kind: { type: "tab", tab_id: id },
+  }));
+  const { screen } = await list({ nodes, split: ["b", "a"] });
+  const group = screen.container.querySelector("[data-split-group]")!;
+  const members = [...group.querySelectorAll<HTMLElement>("[data-zephium-tab-id]")].map(
+    (row) => row.dataset.zephiumTabId,
+  );
+  expect(members).toEqual(["b", "a"]);
+  expect(screen.container.querySelectorAll('[data-zephium-tab-id="a"]')).toHaveLength(1);
+  await screen.getByRole("button", { name: "Swap panes" }).click();
+  expect(native.swap).toHaveBeenCalledExactlyOnceWith("b", "a");
 });
 
 test("pinned rows and split members support selection in displayed order", async () => {

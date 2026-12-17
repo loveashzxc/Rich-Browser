@@ -151,6 +151,7 @@ export const commands = {
 	tabsSetPinned: (id: string, pinned: boolean, before: string | null) => __TAURI_INVOKE<OperationAdmission>("tabs_set_pinned", { id, pinned, before }),
 	tabsFolder: (request: TabFolderRequest) => __TAURI_INVOKE<OperationAdmission>("tabs_folder", { request }),
 	tabRename: (id: string, title: string | null) => __TAURI_INVOKE<OperationAdmission>("tab_rename", { id, title }),
+	tabsSwapSplitPair: (first: string, second: string) => __TAURI_INVOKE<OperationAdmission>("tabs_swap_split_pair", { first, second }),
 	/**
 	 *  Onboarding keeps a site by its catalog id; native owns the address and
 	 *  the mark, so chrome can never pin an arbitrary URL through this path.
