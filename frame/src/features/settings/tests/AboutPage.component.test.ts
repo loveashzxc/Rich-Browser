@@ -74,7 +74,7 @@ test("the publisher is loveashzxc, the legal line is gone, and Licenses opens th
     expect(list.textContent).toContain(text);
   }
   await screen.getByRole("button", { name: "Project source code" }).click();
-  expect(native.openUrl).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\//u), true);
+  expect(native.openUrl).toHaveBeenCalledWith("https://github.com/loveashzxc/Rich-Browser", true);
   expect(screen.getByRole("button", { name: "Full license texts" }).elements()).toHaveLength(3);
 });
 

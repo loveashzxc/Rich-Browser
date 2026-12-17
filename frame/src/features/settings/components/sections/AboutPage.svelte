@@ -31,7 +31,7 @@
     },
     { name: "uAssets", terms: "GPL-3.0", url: "https://www.gnu.org/licenses/gpl-3.0.html" },
   ];
-  const sourceUrl = "https://github.com/zephium-browser/Zephium";
+  const sourceUrl = "https://github.com/loveashzxc/Rich-Browser";
   let copyOutcome = $state<"failed" | "blocked" | null>(null);
 
   onMount(() => {
