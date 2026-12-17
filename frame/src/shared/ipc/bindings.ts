@@ -991,7 +991,7 @@ export type ChromeMenuEventView = {
 };
 
 /**  What a row of an interface menu is about, for the mark drawn before it. */
-export type ChromeMenuGlyphView = "back" | "forward" | "reload" | "duplicate" | "copy_link" | "bookmark_add" | "bookmarks" | "essential" | "pin" | "unpin" | "split" | "close" | "close_many" | "mute" | "unmute" | "stop_capture" | "clear_data" | "open" | "open_new_tab" | "rename" | "delete" | "new_tab" | "reopen" | "private" | "window" | "sidebar" | "protection" | "hide_elements" | "extension" | "options" | "settings" | "notes" | "tasks" | "time" | "history" | "downloads" | "space" | "site" | "minimize" | "maximize";
+export type ChromeMenuGlyphView = "back" | "forward" | "reload" | "duplicate" | "copy_link" | "bookmark_add" | "bookmarks" | "folder" | "essential" | "pin" | "unpin" | "split" | "close" | "close_many" | "mute" | "unmute" | "stop_capture" | "clear_data" | "open" | "open_new_tab" | "rename" | "delete" | "new_tab" | "reopen" | "private" | "window" | "sidebar" | "protection" | "hide_elements" | "extension" | "options" | "settings" | "notes" | "tasks" | "time" | "history" | "downloads" | "space" | "site" | "minimize" | "maximize";
 
 export type ChromeMenuItemView = {
 	kind: ChromeMenuKindView,
@@ -2703,6 +2703,14 @@ export type TabMenuContext = {
 	 *  in-use indicator.
 	 */
 	media_only: boolean,
+	folder_actions: boolean,
+	inside_folder: boolean,
+	folders: TabMenuFolderView[],
+};
+
+export type TabMenuFolderView = {
+	id: string,
+	name: string,
 };
 
 export type TabSwitcherAction = { type: "step"; reverse: boolean } | { type: "select"; index: number } | { type: "commit" } | { type: "cancel" } | { type: "close" } |
