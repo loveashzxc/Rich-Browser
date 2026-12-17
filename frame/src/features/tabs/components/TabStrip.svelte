@@ -1,7 +1,12 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
   import { Add01Icon } from "@hugeicons/core-free-icons";
-  import type { SidebarEntry } from "../lib/sidebar-model";
+  import {
+    folderTabCounts,
+    visibleFolderEntries,
+    type SidebarEntry,
+    type SidebarFolderEntry,
+  } from "../lib/sidebar-model";
   import type { TabView } from "$shared/ipc/bindings";
   import { tabs } from "$domain/tabs";
   import { favicons } from "$domain/favicons";
@@ -16,9 +21,11 @@
   import { untrack, type Snippet } from "svelte";
   import type { TabTileProps } from "../lib/tab-tile";
   import TabChip from "./TabChip.svelte";
+  import FolderRow from "./FolderRow.svelte";
   import RailSpaces from "./RailSpaces.svelte";
   import * as requests from "../lib/space-requests.svelte";
   import { openOnBackgroundMiddleClick } from "../lib/middle-click";
+  import { dropOnTabFolder } from "../lib/tab-folder-drop";
 
   let {
     pinned,
@@ -48,6 +55,21 @@
   let pinnedTabs = $derived(tabsOf(pinned));
   let favoriteTabs = $derived(tabsOf(favorites));
   let todayTabs = $derived(tabsOf(today));
+  const visiblePinned = $derived(visibleFolderEntries(pinned, tabs.activeId()));
+  const visibleToday = $derived(visibleFolderEntries(today, tabs.activeId()));
+  const pinnedFolderCounts = $derived(folderTabCounts(pinned));
+  const todayFolderCounts = $derived(folderTabCounts(today));
+  const visibleTodayFolders = $derived(
+    visibleToday.filter((entry) => entry.kind === "folder").length,
+  );
+
+  function toggleFolder(folder: SidebarFolderEntry) {
+    void tabs.changeFolder({
+      action: "set_collapsed",
+      folder: folder.node.id,
+      collapsed: !folder.node.kind.collapsed,
+    });
+  }
 
   // The rail's spaces, in the strip's head: a short stack under the mark.
   const space = $derived(tabs.profile()?.kind === "incognito" ? undefined : tabs.activeSpace());
@@ -119,6 +141,7 @@
     region: () => todayScroller,
     axis: () => "x",
     reorder: () => ({ essential: false }),
+    specialDrop: (drop) => dropOnTabFolder(drop, "x"),
     drop: ({ id, x, y, over, before, page }) => dropOnStrip(id, x, y, over, before, page),
   });
   // The pinned and kept clusters hold no order of their own to reorder in
@@ -127,6 +150,7 @@
     list: () => todayList,
     axis: () => "x",
     reorder: () => null,
+    specialDrop: (drop) => dropOnTabFolder(drop, "x"),
     drop: ({ id, x, y, over, before, page }) => dropOnStrip(id, x, y, over, before, page),
   });
 
@@ -215,24 +239,38 @@
         onPanelClose={() => tabLayout.hidePanel(spacesPanel)}
       />{/if}
   </div>
-  {#if pinnedTabs.length > 0}
+  {#if visiblePinned.length > 0}
     <ul class="strip-pinned" data-pinned-drop aria-label={m.pinned_tabs()}>
-      {#each pinnedTabs as tab, index (tab.id)}
-        <TabChip
-          cascade={index + 1}
-          {tab}
-          active={tab.id === tabs.activeId()}
-          pinned
-          closable={false}
-          splitCandidate={splitting && tab.id !== tabs.activeId()}
-          onSelect={selectTile}
-          onClose={tabs.close}
-          onContextMenu={handleContextMenu}
-          onPointerDown={down(tileDrag)}
-          onPointerMove={move(tileDrag)}
-          onPointerUp={up(tileDrag)}
-          onPointerCancel={cancel(tileDrag)}
-        />
+      {#each visiblePinned as entry, index (entry.key)}
+        {#if entry.kind === "folder"}
+          <FolderRow
+            name={entry.node.kind.name}
+            id={entry.node.id}
+            count={pinnedFolderCounts.get(entry.key)}
+            depth={entry.depth}
+            expanded={!entry.node.kind.collapsed}
+            ontoggle={() => toggleFolder(entry)}
+            compact
+            class="strip-folder"
+          />
+        {:else}
+          {@const tab = entry.tab}
+          <TabChip
+            cascade={index + 1}
+            {tab}
+            active={tab.id === tabs.activeId()}
+            pinned
+            closable={false}
+            splitCandidate={splitting && tab.id !== tabs.activeId()}
+            onSelect={selectTile}
+            onClose={tabs.close}
+            onContextMenu={handleContextMenu}
+            onPointerDown={down(tileDrag)}
+            onPointerMove={move(tileDrag)}
+            onPointerUp={up(tileDrag)}
+            onPointerCancel={cancel(tileDrag)}
+          />
+        {/if}
       {/each}
     </ul>
   {/if}
@@ -275,27 +313,42 @@
   <div
     bind:this={todayScroller}
     class="strip-scroller"
-    style:--tab-count={todayTabs.length}
+    style:--tab-count={visibleToday.length - visibleTodayFolders}
+    style:--folder-count={visibleTodayFolders}
     data-tauri-drag-region
     data-tabs-drop
     data-tab-list-background
   >
     <ul bind:this={todayList} class="strip-tabs" data-tauri-drag-region role="list">
-      {#each todayTabs as tab, index (tab.id)}
-        <TabChip
-          cascade={index + 1}
-          {tab}
-          active={tab.id === tabs.activeId()}
-          closable={!tabs.loneNewTab(tab.id)}
-          splitCandidate={splitting && tab.id !== tabs.activeId()}
-          onSelect={selectToday}
-          onClose={tabs.close}
-          onContextMenu={handleContextMenu}
-          onPointerDown={down(todayDrag)}
-          onPointerMove={move(todayDrag)}
-          onPointerUp={up(todayDrag)}
-          onPointerCancel={cancel(todayDrag)}
-        />
+      {#each visibleToday as entry, index (entry.key)}
+        {#if entry.kind === "folder"}
+          <FolderRow
+            name={entry.node.kind.name}
+            id={entry.node.id}
+            count={todayFolderCounts.get(entry.key)}
+            depth={entry.depth}
+            expanded={!entry.node.kind.collapsed}
+            ontoggle={() => toggleFolder(entry)}
+            compact
+            class="strip-folder"
+          />
+        {:else}
+          {@const tab = entry.tab}
+          <TabChip
+            cascade={index + 1}
+            {tab}
+            active={tab.id === tabs.activeId()}
+            closable={!tabs.loneNewTab(tab.id)}
+            splitCandidate={splitting && tab.id !== tabs.activeId()}
+            onSelect={selectToday}
+            onClose={tabs.close}
+            onContextMenu={handleContextMenu}
+            onPointerDown={down(todayDrag)}
+            onPointerMove={move(todayDrag)}
+            onPointerUp={up(todayDrag)}
+            onPointerCancel={cancel(todayDrag)}
+          />
+        {/if}
       {/each}
     </ul>
   </div>
@@ -423,7 +476,14 @@
      its right. Sizing the scroller from its contents instead would measure
      titles, not the basis, and crush every tab toward its minimum. */
   .strip-scroller {
-    flex: 0 1 max(0px, calc(var(--tab-count, 0) * 173px + (var(--tab-count, 0) - 1) * 3px));
+    flex: 0 1
+      max(
+        0px,
+        calc(
+          var(--tab-count, 0) * 173px + var(--folder-count, 0) * 132px +
+            (var(--tab-count, 0) + var(--folder-count, 0) - 1) * 3px
+        )
+      );
     min-width: 0;
     overflow: auto hidden;
     scrollbar-width: none;
@@ -445,6 +505,13 @@
   .strip-tabs > :global(li) {
     flex: 0 1 173px;
     min-width: 77px;
+  }
+
+  .strip-tabs > :global(.strip-folder),
+  .strip-pinned > :global(.strip-folder) {
+    flex: 0 1 132px;
+    min-width: 90px;
+    max-width: 132px;
   }
 
   /* Narrower windows give the titles up sooner; the row scrolls rather

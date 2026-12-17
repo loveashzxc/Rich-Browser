@@ -2608,6 +2608,7 @@
   "bookmarks_location": "Pasta",
   "bookmarks_new_folder": "Nova pasta",
   "bookmarks_new_folder_name": "Nova pasta",
+  "tab_folder_default_name": "Nova pasta",
   "bookmarks_empty": "Nenhum favorito ainda",
   "bookmarks_empty_help": "Pressione {keys} em qualquer página para guardá-la aqui.",
   "bookmarks_empty_help_menu": "Use Adicionar aos Favoritos no menu Favoritos para guardar a página aqui.",

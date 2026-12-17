@@ -2688,6 +2688,7 @@
   "bookmarks_location": "Folder",
   "bookmarks_new_folder": "New folder",
   "bookmarks_new_folder_name": "New folder",
+  "tab_folder_default_name": "New folder",
   "bookmarks_empty": "No bookmarks yet",
   "bookmarks_empty_help": "Press {keys} on any page to keep it here.",
   "bookmarks_empty_help_menu": "Use Bookmark this page in the Bookmarks menu to keep it here.",

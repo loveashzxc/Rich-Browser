@@ -106,6 +106,8 @@ enum BoundedPlacement {
 enum BoundedKind {
     Folder {
         name: String,
+        #[serde(default)]
+        collapsed: bool,
     },
     Tab {
         url: String,
@@ -143,7 +145,7 @@ where
 {
     bounded_json::deserialize_bounded_vec(deserializer, MAX_SESSION_ITEMS, |item| {
         match &item.kind {
-            BoundedKind::Folder { name } => name.len() <= MAX_NAME_BYTES,
+            BoundedKind::Folder { name, .. } => name.len() <= MAX_NAME_BYTES,
             BoundedKind::Tab {
                 url, title, zoom, ..
             } => {
@@ -225,7 +227,9 @@ impl BoundedSessionState {
                 parent: item.parent,
                 placement,
                 kind: match item.kind {
-                    BoundedKind::Folder { name } => PersistedKind::Folder { name },
+                    BoundedKind::Folder { name, collapsed } => {
+                        PersistedKind::Folder { name, collapsed }
+                    }
                     BoundedKind::Tab {
                         url,
                         title,
@@ -601,6 +605,46 @@ mod qa_settings_recovery_tests {
             splits: None,
             recently_closed: Vec::new(),
         }
+    }
+
+    #[test]
+    fn version_two_folder_without_fold_metadata_keeps_its_child() {
+        let mut state = saved_qa_session();
+        let folder = ItemId::from(705);
+        let child = state.items[0].id;
+        state.items[0].parent = Some(folder);
+        let placement = state.items[0].placement;
+        let mut wire = serde_json::to_value(state).unwrap();
+        wire["items"].as_array_mut().unwrap().insert(
+            0,
+            serde_json::json!({
+                "id": folder,
+                "parent": null,
+                "placement": placement,
+                "kind": { "Folder": { "name": "Work" } },
+            }),
+        );
+
+        let migrated = decode_snapshot(&wire.to_string(), 2).unwrap();
+        assert_eq!(migrated.items[0].id, folder);
+        assert!(matches!(
+            &migrated.items[0].kind,
+            PersistedKind::Folder { name, collapsed: false } if name == "Work"
+        ));
+        assert_eq!(migrated.items[1].id, child);
+        assert_eq!(migrated.items[1].parent, Some(folder));
+
+        wire["items"][0]["kind"]["Folder"]["collapsed"] = serde_json::json!(true);
+        let current = decode_snapshot(&wire.to_string(), SESSION_SCHEMA_VERSION).unwrap();
+        assert!(matches!(
+            &current.items[0].kind,
+            PersistedKind::Folder {
+                collapsed: true,
+                ..
+            }
+        ));
+        wire["items"][0]["kind"]["Folder"]["collapsed"] = serde_json::json!("true");
+        assert!(decode_snapshot(&wire.to_string(), SESSION_SCHEMA_VERSION).is_none());
     }
 
     #[test]

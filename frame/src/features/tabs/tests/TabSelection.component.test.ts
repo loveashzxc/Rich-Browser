@@ -20,6 +20,7 @@ const native = vi.hoisted(() => ({
   })),
   mute: vi.fn(async (_id: string, _muted: boolean) => ({ accepted: true, operation_id: null })),
   move: vi.fn(async (_id: string, _space: string) => ({ accepted: true, operation_id: null })),
+  folder: vi.fn(async () => ({ accepted: true, operation_id: null })),
 }));
 
 vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
@@ -30,6 +31,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsActivate: native.activate,
     tabsClose: native.close,
     tabsSetEssential: native.essential,
+    tabsFolder: native.folder,
     tabSetMuted: native.mute,
     spacesMoveTab: native.move,
     tabDragOver: async () => {},
@@ -95,14 +97,15 @@ async function list(
     splitting: options.splitting ?? false,
     onSelect: tabs.activate,
   };
-  const screen = options.standalone
-    ? await render(TabList, props)
-    : await render(SidebarBody, {
-        pinned: tree.pinned,
-        today: tree.today,
-        splitting: props.splitting,
-        onSelect: props.onSelect,
-      });
+  const sideProps = {
+    pinned: tree.pinned,
+    today: tree.today,
+    splitting: props.splitting,
+    onSelect: props.onSelect,
+  };
+  const tabList = options.standalone ? await render(TabList, props) : null;
+  const sidebar = options.standalone ? null : await render(SidebarBody, sideProps);
+  const screen = (tabList ?? sidebar)!;
   const row = (id: string) =>
     screen.container.querySelector<HTMLElement>(`[data-zephium-tab-id="${id}"]`)!;
   const button = (id: string) => row(id).querySelector<HTMLButtonElement>(".tab-open")!;
@@ -128,7 +131,13 @@ async function list(
       }),
     );
   };
-  return { screen, row, button, click, selected, publish, snapshot };
+  const publishNodes = async (changed: SidebarNodeView[]) => {
+    publish({ nodes: changed });
+    const updated = sidebarTree(changed, tabs.tabs());
+    await tabList?.rerender({ ...props, entries: updated[section] });
+    await sidebar?.rerender({ ...sideProps, pinned: updated.pinned, today: updated.today });
+  };
+  return { screen, row, button, click, selected, publish, publishNodes, snapshot };
 }
 
 test("Ctrl-click includes the active tab, toggles, and never activates on Windows", async () => {
@@ -410,21 +419,43 @@ test("pinned rows and split members support selection in displayed order", async
 test("collapsing a folder prunes its children from selection and bulk actions", async () => {
   const nodes: SidebarNodeView[] = [
     { id: "a", parent_id: null, section: "today", kind: { type: "tab", tab_id: "a" } },
-    { id: "folder", parent_id: null, section: "today", kind: { type: "folder", name: "Folder" } },
+    {
+      id: "folder",
+      parent_id: null,
+      section: "today",
+      kind: { type: "folder", name: "Folder", collapsed: false },
+    },
     { id: "b", parent_id: "folder", section: "today", kind: { type: "tab", tab_id: "b" } },
     { id: "c", parent_id: null, section: "today", kind: { type: "tab", tab_id: "c" } },
   ];
-  const { click, selected, screen } = await list({ nodes, all: open.slice(0, 3) });
+  const { click, selected, screen, publishNodes } = await list({ nodes, all: open.slice(0, 3) });
+  const folderNodes = (collapsed: boolean): SidebarNodeView[] =>
+    nodes.map((node) =>
+      node.kind.type === "folder" ? { ...node, kind: { ...node.kind, collapsed } } : node,
+    );
   click("c", { shiftKey: true });
   expect(selected()).toEqual(["a", "b", "c"]);
   await screen.getByRole("button", { name: "Folder" }).click();
+  expect(native.folder).toHaveBeenLastCalledWith({
+    action: "set_collapsed",
+    folder: "folder",
+    collapsed: true,
+  });
+  expect(selected()).toEqual(["a", "b", "c"]);
+  await publishNodes(folderNodes(true));
   expect(selected()).toEqual(["a", "c"]);
   expect(screen.container.textContent).toContain("2 tabs selected");
   await screen.getByRole("button", { name: "Close selected tabs" }).click();
   await expect.poll(() => native.close.mock.calls).toEqual([["a"], ["c"]]);
   click("c", { shiftKey: true });
   expect(selected()).toEqual(["a", "c"]);
-  await screen.getByRole("button", { name: "Folder" }).click();
+  await screen.getByRole("button", { name: /^Folder/ }).click();
+  expect(native.folder).toHaveBeenLastCalledWith({
+    action: "set_collapsed",
+    folder: "folder",
+    collapsed: false,
+  });
+  await publishNodes(folderNodes(false));
   expect(selected()).toEqual(["a", "c"]);
 });
 

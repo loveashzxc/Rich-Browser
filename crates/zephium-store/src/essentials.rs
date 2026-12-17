@@ -250,7 +250,10 @@ mod tests {
             id: ItemId::from(41),
             parent: None,
             placement: essentials(1),
-            kind: PersistedKind::Folder { name: "F".into() },
+            kind: PersistedKind::Folder {
+                name: "F".into(),
+                collapsed: false,
+            },
         };
         let items = vec![
             folder,

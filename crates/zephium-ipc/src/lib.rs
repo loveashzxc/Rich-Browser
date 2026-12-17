@@ -774,8 +774,21 @@ pub enum SidebarSectionView {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SidebarNodeKindView {
-    Folder { name: String },
+    Folder { name: String, collapsed: bool },
     Tab { tab_id: String },
+}
+
+/// Edits initiated in the browser chrome. Desktop bounds the payload;
+/// the shell verifies the tab/folder identities in the active space.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum TabFolderRequest {
+    Group { tabs: Vec<String>, name: String },
+    MoveIn { id: String, folder: String },
+    MoveOut { id: String },
+    Rename { folder: String, name: String },
+    SetCollapsed { folder: String, collapsed: bool },
+    Dissolve { folder: String },
 }
 
 /// One pre-order entry in the focused sidebar tree. Parents always precede

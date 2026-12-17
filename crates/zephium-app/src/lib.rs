@@ -150,5 +150,5 @@ pub use api::{
     FaviconProber, FaviconProberAttachment, HistoryCompletion, HistoryListCompletion,
     ImportCompletion, ImportDestination, ImportDestinationCompletion, NoteCompletion,
     NotesAttachment, PageSource, ResourceCompletion, SourceCompletion, SpaceCommand, TabAction,
-    TabCompletion, TimeCompletion, ZoomCompletion,
+    TabCompletion, TabFolderCommand, TimeCompletion, ZoomCompletion,
 };

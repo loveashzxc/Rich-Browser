@@ -2608,6 +2608,7 @@
   "bookmarks_location": "Cartella",
   "bookmarks_new_folder": "Nuova cartella",
   "bookmarks_new_folder_name": "Nuova cartella",
+  "tab_folder_default_name": "Nuova cartella",
   "bookmarks_empty": "Nessun segnalibro per ora",
   "bookmarks_empty_help": "Premi {keys} su una pagina qualsiasi per salvarla qui.",
   "bookmarks_empty_help_menu": "Usa Aggiungi segnalibro nel menu Segnalibri per salvarla qui.",

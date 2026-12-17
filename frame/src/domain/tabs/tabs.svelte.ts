@@ -2,7 +2,13 @@ import { preferences } from "$domain/preferences";
 import { listenAll } from "$shared/lib/lifecycle";
 import { forgetDrafts } from "$shared/lib/drafts";
 import { flushSync } from "svelte";
-import type { ItemsState, SpaceLookInputV1, TabMenuContext, TabView } from "$shared/ipc/bindings";
+import type {
+  ItemsState,
+  SpaceLookInputV1,
+  TabFolderRequest,
+  TabMenuContext,
+  TabView,
+} from "$shared/ipc/bindings";
 import { settle } from "$domain/operations";
 import { commands } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
@@ -131,6 +137,7 @@ const onActive = (fn: (id: string) => void) => () => {
 };
 
 /** Mutes or unmutes a tab; the projected tab says what native applied. */
+export const changeFolder = (request: TabFolderRequest) => settle(commands.tabsFolder(request));
 export const setMuted = (id: string, muted: boolean) => settle(commands.tabSetMuted(id, muted));
 export const reloadActive = onActive((id) => void commands.tabsReload(id));
 export const backActive = onActive((id) => void commands.tabsBack(id));

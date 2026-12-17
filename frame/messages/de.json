@@ -2608,6 +2608,7 @@
   "bookmarks_location": "Ordner",
   "bookmarks_new_folder": "Neuer Ordner",
   "bookmarks_new_folder_name": "Neuer Ordner",
+  "tab_folder_default_name": "Neuer Ordner",
   "bookmarks_empty": "Noch keine Lesezeichen",
   "bookmarks_empty_help": "Drücke {keys} auf einer beliebigen Seite, um sie hier zu speichern.",
   "bookmarks_empty_help_menu": "Verwende im Menü Lesezeichen den Befehl „Diese Seite als Lesezeichen speichern“, um sie hier abzulegen.",

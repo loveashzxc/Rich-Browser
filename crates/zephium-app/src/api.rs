@@ -222,6 +222,17 @@ pub enum TabAction {
     CloseBelow,
 }
 
+/// User-directed edits to the focused space's regular tab folders.
+#[derive(Clone, Debug)]
+pub enum TabFolderCommand {
+    Group { tabs: Vec<ItemId>, name: String },
+    MoveIn { id: ItemId, folder: ItemId },
+    MoveOut(ItemId),
+    Rename { folder: ItemId, name: String },
+    SetCollapsed { folder: ItemId, collapsed: bool },
+    Dissolve(ItemId),
+}
+
 /// Space mutations from chrome, menus and keys. The shell checks each
 /// against the focused profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -428,6 +439,7 @@ pub enum Command {
         pinned: bool,
         before: Option<ItemId>,
     },
+    TabFolder(TabFolderCommand),
     /// Keeps one of onboarding's catalog sites, named by its catalog id.
     KeepSite(String),
     /// Lets go of a catalog site onboarding kept, named by its catalog id.

@@ -1993,6 +1993,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             tabs_close,
             tabs_set_essential,
             tabs_set_pinned,
+            tabs_folder,
             essentials_keep,
             essentials_release,
             profile_rename,
@@ -3157,6 +3158,68 @@ fn tabs_set_pinned(
         &shell,
         Command::SetTabPinned { id, pinned, before },
     )
+}
+
+fn decode_tab_folder_request(
+    request: zephium_ipc::TabFolderRequest,
+) -> Option<zephium_app::TabFolderCommand> {
+    use zephium_app::TabFolderCommand;
+    use zephium_ipc::TabFolderRequest;
+
+    let parse_id = |id: &str| {
+        bounded(id, MAX_ITEM_ID_BYTES)
+            .then(|| ItemId::parse(id))
+            .flatten()
+    };
+    let accepts_name =
+        |name: &str| bounded(name, zephium_core::session::MAX_SESSION_NAME_CHARS * 4);
+    Some(match request {
+        TabFolderRequest::Group { tabs, name } => {
+            if tabs.is_empty()
+                || tabs.len() >= zephium_core::session::MAX_SESSION_ITEMS
+                || !accepts_name(&name)
+            {
+                return None;
+            }
+            TabFolderCommand::Group {
+                tabs: tabs.iter().map(|id| parse_id(id)).collect::<Option<_>>()?,
+                name,
+            }
+        }
+        TabFolderRequest::MoveIn { id, folder } => TabFolderCommand::MoveIn {
+            id: parse_id(&id)?,
+            folder: parse_id(&folder)?,
+        },
+        TabFolderRequest::MoveOut { id } => TabFolderCommand::MoveOut(parse_id(&id)?),
+        TabFolderRequest::Rename { folder, name } if accepts_name(&name) => {
+            TabFolderCommand::Rename {
+                folder: parse_id(&folder)?,
+                name,
+            }
+        }
+        TabFolderRequest::Rename { .. } => return None,
+        TabFolderRequest::SetCollapsed { folder, collapsed } => TabFolderCommand::SetCollapsed {
+            folder: parse_id(&folder)?,
+            collapsed,
+        },
+        TabFolderRequest::Dissolve { folder } => TabFolderCommand::Dissolve(parse_id(&folder)?),
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+fn tabs_folder(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    request: zephium_ipc::TabFolderRequest,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "tabs_folder") {
+        return rejected_operation();
+    }
+    let Some(change) = decode_tab_folder_request(request) else {
+        return rejected_operation();
+    };
+    dispatch_operation(caller.app_handle(), &shell, Command::TabFolder(change))
 }
 
 /// Onboarding keeps a site by its catalog id; native owns the address and

@@ -4,7 +4,7 @@ import { haptic } from "$shared/lib/haptic";
 import { Reorder, type ReorderAxis } from "./reorder";
 
 /** Where a drag was let go, for the list to decide what that means. */
-type Drop = {
+export type RowDrop = {
   id: string;
   x: number;
   y: number;
@@ -12,6 +12,8 @@ type Drop = {
   over: Element | null;
   /** The tab under the pointer, which a placement goes before. */
   before: string | null;
+  /** Stable row under the pointer before any reorder transforms. */
+  originalRow: { element: HTMLElement; rect: DOMRect } | null;
   /** Whether native may read the point as the page: never over a sidebar
    *  that floats above it. */
   page: boolean;
@@ -26,8 +28,10 @@ type Options = {
   region?: () => HTMLElement | undefined;
   /** The list's own axis: down a column, or across the top strip. */
   axis?: () => ReorderAxis;
+  /** A semantic centre drop may take priority over edge-based reordering. */
+  specialDrop?: (drop: RowDrop) => boolean;
   /** A drop anywhere but back into the list's own order. */
-  drop: (drop: Drop) => void;
+  drop: (drop: RowDrop) => void;
 };
 
 /** The tab a drop goes before: the one under the pointer, or the one after it
@@ -236,6 +240,19 @@ export class RowDrag {
     if (!dragged) return;
     this.#swallow = true;
 
+    const drop: RowDrop = {
+      id,
+      x: event.clientX,
+      y: event.clientY,
+      over,
+      before,
+      originalRow: reorder?.originalRowAt(event.clientX, event.clientY) ?? null,
+      page: this.#onPage(event.clientX, event.clientY),
+    };
+    if (this.#options.specialDrop?.(drop)) {
+      reorder?.release();
+      return;
+    }
     const placed = reorder?.target();
     if (reorder && placed?.changed) {
       this.#landing?.clear();
@@ -255,14 +272,7 @@ export class RowDrag {
       return;
     }
     reorder?.release();
-    this.#options.drop({
-      id,
-      x: event.clientX,
-      y: event.clientY,
-      over,
-      before,
-      page: this.#onPage(event.clientX, event.clientY),
-    });
+    this.#options.drop(drop);
   }
 
   #onPage(x: number, y: number) {

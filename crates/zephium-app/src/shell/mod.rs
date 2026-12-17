@@ -934,6 +934,9 @@ impl Shell {
             Command::SetTabPinned { id, pinned, before } => {
                 let _ = self.operation_set_tab_pinned(id, pinned, before);
             }
+            Command::TabFolder(change) => {
+                let _ = self.operation_tab_folder(change);
+            }
             Command::KeepSite(id) => {
                 let _ = self.operation_keep_site(&id);
             }

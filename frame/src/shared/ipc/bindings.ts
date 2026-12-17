@@ -149,6 +149,7 @@ export const commands = {
 	tabsClose: (id: string) => __TAURI_INVOKE<OperationAdmission>("tabs_close", { id }),
 	tabsSetEssential: (id: string, essential: boolean, before: string | null) => __TAURI_INVOKE<OperationAdmission>("tabs_set_essential", { id, essential, before }),
 	tabsSetPinned: (id: string, pinned: boolean, before: string | null) => __TAURI_INVOKE<OperationAdmission>("tabs_set_pinned", { id, pinned, before }),
+	tabsFolder: (request: TabFolderRequest) => __TAURI_INVOKE<OperationAdmission>("tabs_folder", { request }),
 	/**
 	 *  Onboarding keeps a site by its catalog id; native owns the address and
 	 *  the mark, so chrome can never pin an arbitrary URL through this path.
@@ -2470,7 +2471,7 @@ export type SidebarMenuExtension = {
  *  into [`ItemsState::tabs`]. The node id and tab id intentionally match, but
  *  the explicit reference keeps consumers from inferring that invariant.
  */
-export type SidebarNodeKindView = { type: "folder"; name: string } | { type: "tab"; tab_id: string };
+export type SidebarNodeKindView = { type: "folder"; name: string; collapsed: boolean } | { type: "tab"; tab_id: string };
 
 /**
  *  One pre-order entry in the focused sidebar tree. Parents always precede
@@ -2669,6 +2670,12 @@ export type TabFailureReason = "offline" | "host_not_found" | "unreachable" | "t
 "restart_required" |
 /**  The filter lists refused the page; `blocked` says why. */
 "blocked" | "other";
+
+/**
+ *  Edits initiated in the browser chrome. Desktop bounds the payload;
+ *  the shell verifies the tab/folder identities in the active space.
+ */
+export type TabFolderRequest = { action: "group"; tabs: string[]; name: string } | { action: "move_in"; id: string; folder: string } | { action: "move_out"; id: string } | { action: "rename"; folder: string; name: string } | { action: "set_collapsed"; folder: string; collapsed: boolean } | { action: "dissolve"; folder: string };
 
 /**
  *  What the tab menu can offer for the tab it opens on, as the sidebar sees

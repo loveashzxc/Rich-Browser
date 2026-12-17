@@ -2608,6 +2608,7 @@
   "bookmarks_location": "Carpeta",
   "bookmarks_new_folder": "Nueva carpeta",
   "bookmarks_new_folder_name": "Nueva carpeta",
+  "tab_folder_default_name": "Nueva carpeta",
   "bookmarks_empty": "Aún no hay marcadores",
   "bookmarks_empty_help": "Pulsa {keys} en cualquier página para guardarla aquí.",
   "bookmarks_empty_help_menu": "Usa “Añadir marcador a esta página” en el menú Marcadores para guardarla aquí.",

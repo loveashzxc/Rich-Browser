@@ -2608,6 +2608,7 @@
   "bookmarks_location": "フォルダ",
   "bookmarks_new_folder": "新規フォルダ",
   "bookmarks_new_folder_name": "新規フォルダ",
+  "tab_folder_default_name": "新規フォルダ",
   "bookmarks_empty": "ブックマークはまだありません",
   "bookmarks_empty_help": "任意のページで {keys} を押すと、ここに保存されます。",
   "bookmarks_empty_help_menu": "ブックマークメニューの「このページをブックマーク」を使うと、ここに保存されます。",

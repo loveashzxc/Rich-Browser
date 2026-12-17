@@ -303,6 +303,7 @@ fn sample() -> SessionState {
                 },
                 kind: PersistedKind::Folder {
                     name: "Work".into(),
+                    collapsed: false,
                 },
             },
             PersistedItem {

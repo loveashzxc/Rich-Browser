@@ -241,7 +241,7 @@ impl TabState {
 
 #[derive(Clone, Debug)]
 pub enum ItemKind {
-    Folder { name: String },
+    Folder { name: String, collapsed: bool },
     Tab(TabState),
 }
 

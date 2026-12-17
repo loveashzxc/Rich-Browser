@@ -2608,6 +2608,7 @@
   "bookmarks_location": "資料夾",
   "bookmarks_new_folder": "新增資料夾",
   "bookmarks_new_folder_name": "新資料夾",
+  "tab_folder_default_name": "新資料夾",
   "bookmarks_empty": "尚無書籤",
   "bookmarks_empty_help": "在任何網頁上按下 {keys}，即可將其保存在這裡。",
   "bookmarks_empty_help_menu": "使用「書籤」選單中的「為此頁面加入書籤」，即可將它保存在這裡。",

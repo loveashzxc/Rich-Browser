@@ -381,13 +381,9 @@ impl Items {
         else {
             return false;
         };
-        let name: String = sanitize_page_title(name.trim())
-            .chars()
-            .take(crate::session::MAX_SESSION_NAME_CHARS)
-            .collect();
-        if name.trim().is_empty() {
+        let Some(name) = Self::folder_name(name) else {
             return false;
-        }
+        };
 
         let mut leftmost = None;
         for (&id, parent) in tabs.iter().zip(&parents) {
@@ -409,7 +405,10 @@ impl Items {
             id: folder,
             parent: None,
             placement,
-            kind: ItemKind::Folder { name },
+            kind: ItemKind::Folder {
+                name,
+                collapsed: false,
+            },
         }) {
             return false;
         }
@@ -421,6 +420,34 @@ impl Items {
             self.items.get_mut(&id).expect("validated tab").parent = Some(folder);
         }
         self.children.insert(folder, tabs.to_vec());
+        true
+    }
+
+    fn folder_name(input: &str) -> Option<String> {
+        let name = crate::session::bounded_name(input.trim(), "");
+        (!name.trim().is_empty()).then_some(name)
+    }
+
+    pub fn rename_folder(&mut self, id: ItemId, input: &str) -> bool {
+        let Some(new_name) = Self::folder_name(input) else {
+            return false;
+        };
+        let Some(ItemKind::Folder { name, .. }) =
+            self.items.get_mut(&id).map(|item| &mut item.kind)
+        else {
+            return false;
+        };
+        *name = new_name;
+        true
+    }
+
+    pub fn set_folder_collapsed(&mut self, id: ItemId, value: bool) -> bool {
+        let Some(ItemKind::Folder { collapsed, .. }) =
+            self.items.get_mut(&id).map(|item| &mut item.kind)
+        else {
+            return false;
+        };
+        *collapsed = value;
         true
     }
 
@@ -1116,7 +1143,10 @@ mod tests {
             id: fid,
             parent: None,
             placement: today(),
-            kind: ItemKind::Folder { name: "F".into() },
+            kind: ItemKind::Folder {
+                name: "F".into(),
+                collapsed: false
+            },
         }));
         fid
     }
@@ -1178,7 +1208,10 @@ mod tests {
             placement: Placement::Favorites {
                 space: target_space,
             },
-            kind: ItemKind::Folder { name: "F".into() },
+            kind: ItemKind::Folder {
+                name: "F".into(),
+                collapsed: false
+            },
         }));
         assert!(items.insert_tab(
             structurally_foreign_child,
@@ -1241,7 +1274,10 @@ mod tests {
                 id: child,
                 parent: Some(parent),
                 placement: today(),
-                kind: ItemKind::Folder { name: "F".into() },
+                kind: ItemKind::Folder {
+                    name: "F".into(),
+                    collapsed: false
+                },
             }));
             parent = child;
         }
@@ -1656,7 +1692,7 @@ mod tests {
                             id: id(n),
                             parent: None,
                             placement: today(),
-                            kind: ItemKind::Folder { name: "F".into() },
+                            kind: ItemKind::Folder { name: "F".into(), collapsed: false },
                         };
                         if items.insert(item) {
                             ids.push(id(n));

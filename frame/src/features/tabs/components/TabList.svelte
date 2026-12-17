@@ -1,6 +1,5 @@
 <script lang="ts">
   import * as tabDrag from "$session/tab-drag.svelte";
-  import { SvelteSet } from "svelte/reactivity";
   import type { SidebarSectionView, TabView } from "$shared/ipc/bindings";
   import { tabs } from "$domain/tabs";
   import { preferences } from "$domain/preferences";
@@ -10,7 +9,10 @@
   import {
     sidebarDisplayUnits,
     collapsedSidebarUnits,
+    folderTabCounts,
+    projectedFoldedFolders,
     type SidebarEntry,
+    type SidebarFolderEntry,
   } from "../lib/sidebar-model";
   import SplitGroupRow from "./SplitGroupRow.svelte";
   import TabRow from "./TabRow.svelte";
@@ -21,6 +23,7 @@
   import DragMark from "$shared/ui/DragMark";
   import type { TabSelection } from "../lib/tab-selection.svelte";
   import { isSelectionModifier } from "../lib/tab-selection";
+  import { dropOnTabFolder } from "../lib/tab-folder-drop";
 
   let {
     entries,
@@ -55,7 +58,8 @@
   } = $props();
 
   let displayUnits = $derived(sidebarDisplayUnits(section, entries, tabs.splitGroup()));
-  const folded = new SvelteSet<string>();
+  const folded = $derived(projectedFoldedFolders(displayUnits));
+  const counts = $derived(folderTabCounts(entries));
   // Flat pinned tabs stand as a row of tiles rather than as rows.
   let tiled = $derived(
     section === "pinned" &&
@@ -115,6 +119,7 @@
     // Only open tabs reorder in place; native places anything dropped in
     // this list among them.
     reorder: () => (variant === "list" && section === "today" ? { essential: false } : null),
+    specialDrop: (drop) => variant === "list" && dropOnTabFolder(drop, "y"),
     drop: ({ id, x, y, over, before, page }) => {
       // A split's tabs share one row, so they never reorder in place; let go
       // anywhere in the sidebar and the tab leaves its split for there.
@@ -129,9 +134,8 @@
         void tabDrag.move(id, true, before);
         return;
       }
-      // Dropped among the open tabs from anywhere else: it joins them there.
-      // Dropping onto a row does not pair the two; that is Split View's job,
-      // from the menu or by dropping onto the page.
+      // Edge drops place tabs among the other open tabs. A centre drop is
+      // offered to tab folders before ordinary reordering.
       if (over?.closest("[data-tabs-drop]") && section !== "today") {
         void tabDrag.move(id, false, before);
         return;
@@ -176,9 +180,12 @@
   });
   $effect(() => () => drag.abandon());
 
-  function toggleFolder(key: string) {
-    if (folded.has(key)) folded.delete(key);
-    else folded.add(key);
+  function toggleFolder(folder: SidebarFolderEntry) {
+    void tabs.changeFolder({
+      action: "set_collapsed",
+      folder: folder.node.id,
+      collapsed: !folder.node.kind.collapsed,
+    });
   }
 
   function handleContextMenu(event: MouseEvent, tab: TabView) {
@@ -246,8 +253,10 @@
         <FolderRow
           motionKey={unit.key}
           expanded={!folded.has(unit.key) || showsChild(index, unit.depth)}
-          ontoggle={() => toggleFolder(unit.key)}
+          ontoggle={() => toggleFolder(unit)}
           name={unit.node.kind.name}
+          id={unit.node.id}
+          count={counts.get(unit.key)}
           depth={unit.depth}
           class={[
             variant === "essentials" ? "col-span-full" : "",

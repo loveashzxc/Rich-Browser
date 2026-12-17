@@ -946,6 +946,82 @@ fn essential_move_preserves_the_active_native_tab_and_can_be_reversed() {
 }
 
 #[test]
+fn tab_folder_command_projects_authoritative_state() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let id = active_id(&screen);
+    navigate_and_commit(&mut shell, id, "https://example.test/");
+    let before = engine.calls().len();
+
+    let result = shell.handle_operation(Command::TabFolder(crate::api::TabFolderCommand::Group {
+        tabs: vec![id],
+        name: "Study".into(),
+    }));
+    assert!(matches!(
+        result.outcome,
+        OperationOutcome::Applied | OperationOutcome::Deferred
+    ));
+    let folder = shell.items.get(id).unwrap().parent.unwrap();
+    let result = shell.handle_operation(Command::TabFolder(
+        crate::api::TabFolderCommand::SetCollapsed {
+            folder,
+            collapsed: true,
+        },
+    ));
+    assert!(matches!(
+        result.outcome,
+        OperationOutcome::Applied | OperationOutcome::Deferred
+    ));
+
+    let tree = shell.items_snapshot().unwrap();
+    let node = tree
+        .nodes
+        .iter()
+        .find(|node| node.id == folder.to_string())
+        .unwrap();
+    assert!(matches!(
+        &node.kind,
+        zephium_ipc::SidebarNodeKindView::Folder { name, collapsed: true } if name == "Study"
+    ));
+    assert_eq!(tree.active.as_deref(), Some(id.to_string().as_str()));
+    assert!(!engine.calls()[before..]
+        .iter()
+        .any(|call| call.starts_with("close ") || call.starts_with("create ")));
+}
+
+#[test]
+fn tab_folder_command_can_fold_a_legacy_essentials_folder() {
+    let (mut shell, _, _) = setup();
+    shell.handle(Command::Bootstrap);
+    let space = shell.windows.focused().unwrap().space;
+    let folder = ItemId::generate();
+    assert!(shell.items.insert(zephium_core::item::Item {
+        id: folder,
+        parent: None,
+        placement: Placement::Favorites { space },
+        kind: zephium_core::item::ItemKind::Folder {
+            name: "Kept".into(),
+            collapsed: false
+        },
+    }));
+    let outcome = shell.handle_operation(Command::TabFolder(
+        crate::api::TabFolderCommand::SetCollapsed {
+            folder,
+            collapsed: true,
+        },
+    ));
+    assert!(matches!(
+        outcome.outcome,
+        OperationOutcome::Applied | OperationOutcome::Deferred
+    ));
+
+    let refused = shell.handle_operation(Command::TabFolder(
+        crate::api::TabFolderCommand::Dissolve(folder),
+    ));
+    assert_eq!(refused.outcome, OperationOutcome::Rejected);
+}
+
+#[test]
 fn essential_move_rejects_foreign_and_invalid_drop_targets() {
     let (mut shell, _, screen) = setup();
     shell.handle(Command::Bootstrap);
@@ -1401,6 +1477,7 @@ fn keyboard_selection_walks_the_sidebar_from_favorites_through_pinned_folders() 
                     pinned,
                     PersistedKind::Folder {
                         name: "Work".into(),
+                        collapsed: false,
                     },
                 ),
                 item(

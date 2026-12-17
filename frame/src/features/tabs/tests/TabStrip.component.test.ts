@@ -17,6 +17,7 @@ const native = vi.hoisted(() => ({
     operation_id: null,
   })),
   setPinned: vi.fn(async () => ({ accepted: true, operation_id: null })),
+  folder: vi.fn(async () => ({ accepted: true, operation_id: null })),
   dragOver: vi.fn(async () => undefined),
 }));
 
@@ -27,6 +28,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsOpen: native.open,
     tabsSetEssential: native.setEssential,
     tabsSetPinned: native.setPinned,
+    tabsFolder: native.folder,
     tabDragOver: native.dragOver,
     tabDrop: async () => ({ accepted: true, operation_id: null }),
   });
@@ -41,6 +43,7 @@ afterEach(() => {
   native.open.mockClear();
   native.setEssential.mockClear();
   native.setPinned.mockClear();
+  native.folder.mockClear();
   native.dragOver.mockClear();
 });
 
@@ -60,6 +63,7 @@ async function strip(
   extra = 0,
   width = 900,
   more: TabView[] = [],
+  withCollapsedFolder = false,
 ) {
   const open = [
     ...baseTabs,
@@ -73,10 +77,22 @@ async function strip(
   const section = (id: string) => (id === "p1" ? "pinned" : id === "e1" ? "favorites" : "today");
   const nodes: SidebarNodeView[] = open.map((tab) => ({
     id: tab.id,
-    parent_id: null,
+    parent_id: withCollapsedFolder && (tab.id === "b" || tab.id === "c") ? "study" : null,
     section: section(tab.id),
     kind: { type: "tab", tab_id: tab.id },
   }));
+  if (withCollapsedFolder) {
+    nodes.splice(
+      nodes.findIndex((node) => node.parent_id === "study"),
+      0,
+      {
+        id: "study",
+        parent_id: null,
+        section: "today",
+        kind: { type: "folder", name: "Study", collapsed: true },
+      },
+    );
+  }
   emitNativeEvent("itemsChanged", {
     projection_revision: revision(Date.now()),
     profile: null,
@@ -128,6 +144,23 @@ test("every tab stands exactly once, pinned without a close control", async () =
   expect(chip(screen.container, "p1").querySelector(".tab-close")).toBeNull();
   expect(chip(screen.container, "a").querySelector(".tab-close")).not.toBeNull();
   expect(chip(screen.container, "p1").classList.contains("top-tab-pinned")).toBe(true);
+});
+
+test("the top strip shows a collapsed folder instead of its hidden tabs", async () => {
+  const screen = await strip(() => {}, 0, 900, [], true);
+  const folder = screen.getByRole("button", { name: /Study.*2/ });
+  await expect.element(folder).toHaveAttribute("aria-expanded", "false");
+  expect(screen.container.querySelector('[data-zephium-tab-id="b"]')).toBeNull();
+  expect(screen.container.querySelector('[data-zephium-tab-id="c"]')).toBeNull();
+
+  await folder.click();
+  expect(native.folder).toHaveBeenCalledWith({
+    action: "set_collapsed",
+    folder: "study",
+    collapsed: false,
+  });
+  // An admitted request alone must not replace the authoritative projection.
+  await expect.element(folder).toHaveAttribute("aria-expanded", "false");
 });
 
 test("choosing a chip asks for its tab, and the plus opens a new one", async () => {
@@ -207,6 +240,24 @@ test("dragging a tab across the strip reorders it among the open tabs", async ()
   expect(essential).toBe(false);
   expect(["c", null]).toContain(before);
   expect(native.setPinned).not.toHaveBeenCalled();
+});
+
+test("dropping a tab onto the centre of another groups the two tabs", async () => {
+  const screen = await strip();
+  const handle = openButton(screen.container, "a");
+  const target = chip(screen.container, "c").getBoundingClientRect();
+  const point = { x: target.left + target.width / 2, y: target.top + target.height / 2 };
+  const init = dragAcross(handle, point);
+  await frame();
+  handle.dispatchEvent(
+    new PointerEvent("pointerup", { ...init, clientX: point.x, clientY: point.y }),
+  );
+  expect(native.folder).toHaveBeenCalledWith({
+    action: "group",
+    tabs: ["c", "a"],
+    name: "New folder",
+  });
+  expect(native.setEssential).not.toHaveBeenCalled();
 });
 
 test("dropping a tab on the pinned marks pins it at their end", async () => {

@@ -2608,6 +2608,7 @@
   "bookmarks_location": "Папка",
   "bookmarks_new_folder": "Нова папка",
   "bookmarks_new_folder_name": "Нова папка",
+  "tab_folder_default_name": "Нова папка",
   "bookmarks_empty": "Закладок ще немає",
   "bookmarks_empty_help": "Натисніть {keys} на будь-якій сторінці, щоб зберегти її тут.",
   "bookmarks_empty_help_menu": "Щоб зберегти її тут, скористайтеся пунктом «Додати закладку для цієї сторінки» в меню «Закладки».",

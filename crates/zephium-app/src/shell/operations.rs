@@ -24,6 +24,7 @@ impl Shell {
             Command::SetTabPinned { id, pinned, before } => {
                 self.operation_set_tab_pinned(id, pinned, before)
             }
+            Command::TabFolder(change) => self.operation_tab_folder(change),
             Command::KeepSite(id) => self.operation_keep_site(&id),
             Command::ReleaseSite(id) => self.operation_release_site(&id),
             Command::RenameFocusedProfile(name) => self.operation_rename_focused_profile(&name),
@@ -201,6 +202,72 @@ impl Shell {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         }
         if !self.items.move_tab_to_root(id, placement, before) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        }
+        mutation_result(self.commit(Vec::new()))
+    }
+
+    fn tab_folder_in_focused_scope(&self, id: ItemId, allow_essentials: bool) -> bool {
+        let Some(window) = self.windows.focused() else {
+            return false;
+        };
+        !self.profile_deletion_quarantines(window.profile)
+            && self
+                .spaces
+                .get(window.space)
+                .is_some_and(|space| space.profile == window.profile)
+            && self.items.get(id).is_some_and(|item| {
+                matches!(&item.kind, zephium_core::item::ItemKind::Folder { .. })
+                    && match item.placement {
+                        Placement::Space { space, .. } => space == window.space,
+                        Placement::Favorites { space } => allow_essentials && space == window.space,
+                    }
+            })
+    }
+
+    pub(super) fn operation_tab_folder(
+        &mut self,
+        change: crate::api::TabFolderCommand,
+    ) -> OperationDisposition {
+        use crate::api::TabFolderCommand;
+
+        let in_scope = match &change {
+            TabFolderCommand::Group { tabs, .. } => {
+                tabs.iter().all(|id| self.item_in_focused_scope(*id))
+            }
+            TabFolderCommand::MoveIn { id, folder } => {
+                self.item_in_focused_scope(*id) && self.tab_folder_in_focused_scope(*folder, false)
+            }
+            TabFolderCommand::MoveOut(id) => self.item_in_focused_scope(*id),
+            TabFolderCommand::SetCollapsed { folder, .. } => {
+                self.tab_folder_in_focused_scope(*folder, true)
+            }
+            TabFolderCommand::Rename { folder, .. } | TabFolderCommand::Dissolve(folder) => {
+                self.tab_folder_in_focused_scope(*folder, false)
+            }
+        };
+        if !in_scope {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+        }
+        let applied = match change {
+            TabFolderCommand::Group { tabs, name } => {
+                self.items.group_tabs(ItemId::generate(), &name, &tabs)
+            }
+            TabFolderCommand::MoveIn { id, folder } => self.items.move_tab_to_folder(id, folder),
+            TabFolderCommand::MoveOut(id) => {
+                let placement = self
+                    .items
+                    .get(id)
+                    .and_then(|item| item.parent.map(|_| item.placement));
+                placement.is_some_and(|placement| self.items.move_tab_to_root(id, placement, None))
+            }
+            TabFolderCommand::Rename { folder, name } => self.items.rename_folder(folder, &name),
+            TabFolderCommand::SetCollapsed { folder, collapsed } => {
+                self.items.set_folder_collapsed(folder, collapsed)
+            }
+            TabFolderCommand::Dissolve(folder) => self.items.dissolve_folder(folder),
+        };
+        if !applied {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
         }
         mutation_result(self.commit(Vec::new()))

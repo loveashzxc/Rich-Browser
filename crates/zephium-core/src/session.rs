@@ -68,6 +68,8 @@ pub struct PersistedItem {
 pub enum PersistedKind {
     Folder {
         name: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        collapsed: bool,
     },
     Tab {
         url: String,
@@ -78,9 +80,7 @@ pub enum PersistedKind {
         last_active_ms: Option<u64>,
     },
     /// Browser-owned pages have no navigable URL or native content view.
-    BrowserTab {
-        page: BrowserOwnedTab,
-    },
+    BrowserTab { page: BrowserOwnedTab },
 }
 
 /// Bounded browser-owned state for restoring a recently closed regular tab.
@@ -207,7 +207,10 @@ fn collect(items: &Items, placement: Placement, out: &mut Vec<PersistedItem>) {
             return;
         };
         let kind = match &item.kind {
-            ItemKind::Folder { name } => PersistedKind::Folder { name: name.clone() },
+            ItemKind::Folder { name, collapsed } => PersistedKind::Folder {
+                name: name.clone(),
+                collapsed: *collapsed,
+            },
             ItemKind::Tab(tab) => match tab.content {
                 // The document a source tab shows lives in memory only.
                 TabContent::BrowserOwned(BrowserOwnedTab::Source) => return,
@@ -303,8 +306,9 @@ pub fn restore(state: SessionState) -> Restored {
             continue;
         }
         let kind = match i.kind {
-            PersistedKind::Folder { name } => ItemKind::Folder {
+            PersistedKind::Folder { name, collapsed } => ItemKind::Folder {
                 name: bounded_name(&name, "Folder"),
+                collapsed,
             },
             PersistedKind::Tab {
                 url,
@@ -561,6 +565,50 @@ mod tests {
         assert_eq!(restored.active_space, Some(space));
         assert_eq!(restored.splits, Some(tree));
         assert!(!restored.items.tab(a).unwrap().has_view());
+    }
+
+    #[test]
+    fn folders_from_legacy_sessions_stay_open_until_the_person_collapses_them() {
+        let (profiles, spaces, mut items, _profile, space) = seed();
+        let folder = ItemId::from(20);
+        let tab = ItemId::from(21);
+        assert!(items.insert_tab(tab, today(space)));
+        navigate_and_commit(&mut items, tab, "https://example.test/");
+        assert!(items.group_tabs(folder, "Work", &[tab]));
+        let original = snapshot(&profiles, &spaces, &items, Some(space), Some(tab), None);
+
+        let mut legacy = serde_json::to_value(original).unwrap();
+        legacy["items"][0]["kind"] = serde_json::json!({ "Folder": { "name": "Work" } });
+        let mut restored = restore(serde_json::from_value(legacy).unwrap());
+        assert_eq!(restored.items.children(folder), &[tab]);
+        assert_eq!(restored.active_item, Some(tab));
+        assert!(matches!(
+            &restored.items.get(folder).unwrap().kind,
+            ItemKind::Folder { name, collapsed: false } if name == "Work"
+        ));
+
+        assert!(restored.items.rename_folder(folder, "  Archive  "));
+        assert!(restored.items.set_folder_collapsed(folder, true));
+        let resaved = snapshot(
+            &restored.profiles,
+            &restored.spaces,
+            &restored.items,
+            Some(space),
+            Some(tab),
+            None,
+        );
+        let again =
+            restore(serde_json::from_str(&serde_json::to_string(&resaved).unwrap()).unwrap());
+        assert!(matches!(
+            &again.items.get(folder).unwrap().kind,
+            ItemKind::Folder { name, collapsed: true } if name == "Archive"
+        ));
+        assert_eq!(again.items.children(folder), &[tab]);
+        assert_eq!(
+            again.items.tab(tab).unwrap().url.as_ref().unwrap().as_str(),
+            "https://example.test/"
+        );
+        assert!(!again.items.tab(tab).unwrap().has_view());
     }
 
     #[test]

@@ -8,7 +8,7 @@ import type {
 export type SidebarFolderEntry = {
   kind: "folder";
   key: string;
-  node: SidebarNodeView & { kind: { type: "folder"; name: string } };
+  node: SidebarNodeView & { kind: Extract<SidebarNodeView["kind"], { type: "folder" }> };
   depth: number;
 };
 
@@ -173,6 +173,43 @@ export function sidebarDisplayUnits(
     if (entry.kind !== "tab" || !ids.has(entry.tab.id)) output.push(entry);
   });
   return output;
+}
+
+/** Read the persistent fold flags from the same projection in both layouts. */
+export function projectedFoldedFolders(
+  entries: readonly SidebarDisplayUnit[],
+): ReadonlySet<string> {
+  const keys = new Set<string>();
+  for (const entry of entries) {
+    if (entry.kind === "folder" && entry.node.kind.collapsed) keys.add(entry.key);
+  }
+  return keys;
+}
+
+export function visibleFolderEntries(
+  entries: readonly SidebarEntry[],
+  active: string | null,
+): SidebarEntry[] {
+  const hidden = collapsedSidebarUnits(entries, projectedFoldedFolders(entries), active);
+  return entries.filter((entry) => !hidden.has(entry.key));
+}
+
+/** Count all tab descendants, not nested folder rows or filtered-out chips. */
+export function folderTabCounts(entries: readonly SidebarEntry[]): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  const ancestors: SidebarFolderEntry[] = [];
+  for (const entry of entries) {
+    while (ancestors.length && ancestors[ancestors.length - 1]!.depth >= entry.depth) {
+      ancestors.pop();
+    }
+    if (entry.kind === "folder") {
+      counts.set(entry.key, 0);
+      ancestors.push(entry);
+    } else {
+      for (const folder of ancestors) counts.set(folder.key, (counts.get(folder.key) ?? 0) + 1);
+    }
+  }
+  return counts;
 }
 
 /** Keep the real active tab visible even when its parent was folded. */

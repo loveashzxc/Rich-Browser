@@ -2608,6 +2608,7 @@
   "bookmarks_location": "Dossier",
   "bookmarks_new_folder": "Nouveau dossier",
   "bookmarks_new_folder_name": "Nouveau dossier",
+  "tab_folder_default_name": "Nouveau dossier",
   "bookmarks_empty": "Aucun signet pour le moment",
   "bookmarks_empty_help": "Appuyez sur {keys} sur n’importe quelle page pour la conserver ici.",
   "bookmarks_empty_help_menu": "Utilisez Ajouter cette page aux signets dans le menu Signets pour la conserver ici.",

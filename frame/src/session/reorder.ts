@@ -146,6 +146,14 @@ export class Reorder {
   }
 
   /** Where the drop lands: whether anything moved, and the tab it goes before. */
+  originalRowAt(x: number, y: number): Slot | null {
+    return (
+      this.#slots.find(
+        ({ rect }) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom,
+      ) ?? null
+    );
+  }
+
   target(): { changed: boolean; before: string | null } {
     if (!this.#inside || this.#index === this.#from) return { changed: false, before: null };
     // The first tab at or after the slot: a folder has no tab of its own to
