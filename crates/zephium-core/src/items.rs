@@ -256,8 +256,6 @@ impl Items {
         })
     }
 
-    /// Removes an item and its whole subtree. Returns `Close` effects for
-    /// every removed tab that had a live view.
     /// Reparents one existing tab without recreating its native identity or
     /// cancelling navigation. The caller authorizes the profile/space scope.
     pub fn move_tab_to_root(
@@ -315,6 +313,167 @@ impl Items {
         }
         true
     }
+
+    /// Moves a regular tab into a folder in the same section without
+    /// replacing its identity or touching the native view.
+    pub fn move_tab_to_folder(&mut self, id: ItemId, folder: ItemId) -> bool {
+        let Some(item) = self
+            .items
+            .get(&id)
+            .filter(|item| item.tab().is_some_and(|tab| tab.content == TabContent::Web))
+        else {
+            return false;
+        };
+        let placement = item.placement;
+        let parent = item.parent;
+        if !self.items.get(&folder).is_some_and(|target| {
+            target.placement == placement && matches!(&target.kind, ItemKind::Folder { .. })
+        }) {
+            return false;
+        }
+        let mut ancestor = Some(folder);
+        let mut depth = 1;
+        while let Some(ancestor_id) = ancestor {
+            if depth > crate::session::MAX_ITEM_TREE_DEPTH {
+                return false;
+            }
+            ancestor = self.items.get(&ancestor_id).and_then(|item| item.parent);
+            depth += 1;
+        }
+        if parent == Some(folder) {
+            return true;
+        }
+
+        self.unlink_from_container(id, parent, placement);
+        self.children.entry(folder).or_default().push(id);
+        self.items.get_mut(&id).expect("existing tab").parent = Some(folder);
+        true
+    }
+
+    /// Groups the already ordered regular tabs from one section. Validate the
+    /// entire selection before altering the tree so a stale ID cannot produce
+    /// a partly moved selection.
+    pub fn group_tabs(&mut self, folder: ItemId, name: &str, tabs: &[ItemId]) -> bool {
+        let Some(placement @ Placement::Space { .. }) = tabs
+            .first()
+            .and_then(|id| self.items.get(id))
+            .map(|item| item.placement)
+        else {
+            return false;
+        };
+        if tabs.len() >= crate::session::MAX_SESSION_ITEMS {
+            return false;
+        }
+        let mut unique = HashSet::with_capacity(tabs.len());
+        let Some(parents) = tabs
+            .iter()
+            .map(|id| {
+                self.items
+                    .get(id)
+                    .filter(|item| {
+                        item.placement == placement
+                            && item.tab().is_some_and(|tab| tab.content == TabContent::Web)
+                            && unique.insert(*id)
+                    })
+                    .map(|item| item.parent)
+            })
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        let name: String = sanitize_page_title(name.trim())
+            .chars()
+            .take(crate::session::MAX_SESSION_NAME_CHARS)
+            .collect();
+        if name.trim().is_empty() {
+            return false;
+        }
+
+        let mut leftmost = None;
+        for (&id, parent) in tabs.iter().zip(&parents) {
+            let mut root = id;
+            let mut ancestor = *parent;
+            while let Some(id) = ancestor {
+                root = id;
+                ancestor = self.items.get(&id).and_then(|item| item.parent);
+            }
+            if let Some(position) = self.roots(placement).iter().position(|id| *id == root) {
+                leftmost =
+                    Some(leftmost.map_or(position, |previous: usize| previous.min(position)));
+            }
+        }
+        let Some(position) = leftmost else {
+            return false;
+        };
+        if !self.insert(Item {
+            id: folder,
+            parent: None,
+            placement,
+            kind: ItemKind::Folder { name },
+        }) {
+            return false;
+        }
+        let siblings = self.roots.get_mut(&placement).expect("folder inserted");
+        siblings.pop();
+        siblings.insert(position, folder);
+        for (&id, parent) in tabs.iter().zip(parents) {
+            self.unlink_from_container(id, parent, placement);
+            self.items.get_mut(&id).expect("validated tab").parent = Some(folder);
+        }
+        self.children.insert(folder, tabs.to_vec());
+        true
+    }
+
+    /// Removes only the folder node. Its children keep their existing IDs,
+    /// order, and native views, at the folder's position in the same container.
+    pub fn dissolve_folder(&mut self, folder: ItemId) -> bool {
+        let Some(item) = self
+            .items
+            .get(&folder)
+            .filter(|item| matches!(&item.kind, ItemKind::Folder { .. }))
+        else {
+            return false;
+        };
+        let parent = item.parent;
+        let siblings = match parent {
+            Some(parent) => self.children.get_mut(&parent),
+            None => self.roots.get_mut(&item.placement),
+        };
+        let Some(siblings) = siblings else {
+            return false;
+        };
+        let Some(position) = siblings.iter().position(|id| *id == folder) else {
+            return false;
+        };
+        // Finish borrowing the original container before taking the folder's
+        // own child list from the same map.
+        siblings.remove(position);
+        let children = self.children.remove(&folder).unwrap_or_default();
+        let siblings = match parent {
+            Some(parent) => self.children.get_mut(&parent),
+            None => self.roots.get_mut(&item.placement),
+        };
+        siblings
+            .expect("container retained")
+            .splice(position..position, children.iter().copied());
+        for child in children {
+            self.items.get_mut(&child).expect("folder child").parent = parent;
+        }
+        self.items.remove(&folder);
+        true
+    }
+
+    fn unlink_from_container(&mut self, id: ItemId, parent: Option<ItemId>, placement: Placement) {
+        let siblings = match parent {
+            Some(parent) => self.children.get_mut(&parent),
+            None => self.roots.get_mut(&placement),
+        };
+        if let Some(siblings) = siblings {
+            siblings.retain(|candidate| *candidate != id);
+        }
+    }
+
+    /// Removes an item and its whole subtree, closing any live tab views.
 
     pub fn remove(&mut self, id: ItemId) -> Vec<Effect> {
         let Some(item) = self.items.get(&id) else {
@@ -1358,6 +1517,59 @@ mod tests {
             placement: today(),
             kind: ItemKind::Tab(TabState::new()),
         }));
+    }
+
+    #[test]
+    fn putting_an_open_tab_in_a_folder_keeps_its_live_view() {
+        let mut items = Items::default();
+        let f = folder(&mut items, 10);
+        let live = id(11);
+        assert!(items.insert_tab(live, today()));
+        assert!(!items.navigate(live, "https://example.test/").is_empty());
+        assert!(items.tab(live).unwrap().has_view());
+
+        assert!(items.move_tab_to_folder(live, f));
+        assert_eq!(items.roots(today()), &[f]);
+        assert_eq!(items.children(f), &[live]);
+        assert!(items.tab(live).unwrap().has_view());
+        check_invariants(&items);
+    }
+
+    #[test]
+    fn grouping_refuses_a_tab_from_a_different_space_without_partial_moves() {
+        let mut items = Items::default();
+        let local = id(11);
+        let other = id(12);
+        let elsewhere = Placement::Space {
+            space: SpaceId::from(2),
+            section: SpaceSection::Today,
+        };
+        assert!(items.insert_tab(local, today()));
+        assert!(items.insert_tab(other, elsewhere));
+
+        assert!(!items.group_tabs(id(10), "Research", &[local, other]));
+        assert!(items.get(id(10)).is_none());
+        assert_eq!(items.roots(today()), &[local]);
+        assert_eq!(items.roots(elsewhere), &[other]);
+        check_invariants(&items);
+    }
+
+    #[test]
+    fn dissolving_a_folder_promotes_its_children_in_place() {
+        let mut items = Items::default();
+        let (first, left, right, last) = (id(1), id(2), id(3), id(4));
+        for tab in [first, left, right, last] {
+            assert!(items.insert_tab(tab, today()));
+        }
+        let group = id(10);
+
+        assert!(items.group_tabs(group, "Research", &[left, right]));
+        assert_eq!(items.roots(today()), &[first, group, last]);
+        assert_eq!(items.children(group), &[left, right]);
+        assert!(items.dissolve_folder(group));
+        assert_eq!(items.roots(today()), &[first, left, right, last]);
+        assert!(items.get(group).is_none());
+        check_invariants(&items);
     }
 
     #[test]
