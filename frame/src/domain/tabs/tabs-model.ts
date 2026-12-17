@@ -20,6 +20,39 @@ export function initialItemsState(): ItemsState {
   };
 }
 
+/** Scope a native menu snapshot without carrying reactive collections into it. */
+export function selectionMenuDetails(
+  state: ItemsState,
+  ids: readonly string[],
+  context: { pinned: boolean; folder_actions: boolean },
+) {
+  const wanted = new Set(ids);
+  const section = context.pinned ? "pinned" : "today";
+  const eligible = state.nodes.filter(
+    (node) => node.kind.type === "tab" && wanted.has(node.kind.tab_id) && node.section === section,
+  );
+  const web = state.tabs.filter((tab) => wanted.has(tab.id) && (tab.content ?? "web") === "web");
+  const loaded = web.filter((tab) => !!tab.url);
+  const webIds = new Set(web.map((tab) => tab.id));
+  return {
+    folder_actions:
+      context.folder_actions && eligible.length === ids.length && web.length === ids.length,
+    selection_has_links: loaded.length !== 0,
+    selection_can_split: ids.length === 2 && loaded.length === 2 && !state.split_group,
+    selection_close_count: state.nodes.filter(
+      (node) =>
+        node.section === "today" && node.kind.type === "tab" && webIds.has(node.kind.tab_id),
+    ).length,
+  };
+}
+
+export function selectedTabUrls(tabs: readonly TabView[], ids: readonly string[]): string[] {
+  const urls = new Map(
+    tabs.filter((tab) => (tab.content ?? "web") === "web").map((tab) => [tab.id, tab.url]),
+  );
+  return [...new Set(ids.map((id) => urls.get(id)).filter((url): url is string => !!url))];
+}
+
 /**
  * Framework-free projection admission for privileged browser chrome.
  *

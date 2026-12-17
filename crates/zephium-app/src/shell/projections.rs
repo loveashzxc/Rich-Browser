@@ -734,7 +734,7 @@ fn tab_view(
         id: id.to_string(),
         projection_revision: format!("{revision:032x}"),
         title: failed_pane_title(tab).unwrap_or_else(|| tab.title.clone()),
-        custom_title: tab.custom_title.clone(),
+        custom_title: tab.custom_title.as_deref().map(str::to_owned),
         url: tab.url.as_ref().map(ToString::to_string),
         content: match tab.content {
             zephium_core::item::TabContent::Web => zephium_ipc::TabContentView::Web,

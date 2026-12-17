@@ -12,7 +12,7 @@ import type {
 import { settle } from "$domain/operations";
 import { commands } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
-import { TabProjectionModel } from "./tabs-model";
+import { selectedTabUrls, selectionMenuDetails, TabProjectionModel } from "./tabs-model";
 
 const model = new TabProjectionModel();
 let state = $state.raw<ItemsState>(model.value);
@@ -227,28 +227,8 @@ export function openTabMenu(id: string, x: number, y: number) {
 /** Preserve the visible order and pass an immutable snapshot to the native menu. */
 export function openSelectionMenu(id: string, x: number, y: number, ids: readonly string[]) {
   const base = tabMenuContext(id);
-  const wanted = new Set(ids);
-  const section = base.pinned ? "pinned" : "today";
-  const eligible = state.nodes.filter(
-    (node) => node.kind.type === "tab" && wanted.has(node.kind.tab_id) && node.section === section,
-  );
-  const web = state.tabs.filter((tab) => wanted.has(tab.id) && (tab.content ?? "web") === "web");
-  const folder_actions =
-    base.folder_actions && eligible.length === ids.length && web.length === ids.length;
   const selection = [...ids];
-  const loaded = web.filter((tab) => !!tab.url);
-  const webIds = new Set(web.map((tab) => tab.id));
-  const context = {
-    ...base,
-    folder_actions,
-    selection,
-    selection_has_links: loaded.length !== 0,
-    selection_can_split: ids.length === 2 && loaded.length === 2 && !state.split_group,
-    selection_close_count: state.nodes.filter(
-      (node) =>
-        node.section === "today" && node.kind.type === "tab" && webIds.has(node.kind.tab_id),
-    ).length,
-  };
+  const context = { ...base, ...selectionMenuDetails(state, selection, base), selection };
   menuTarget = null;
   menuSelection = selection;
   void commands.tabMenuPopup(id, x, y, context);
@@ -279,11 +259,7 @@ export function copyMenuSelectionLinks(): Promise<boolean> {
   const ids = menuSelection;
   menuSelection = null;
   if (!ids) return Promise.resolve(false);
-  const urls = new Map(
-    state.tabs.filter((tab) => (tab.content ?? "web") === "web").map((tab) => [tab.id, tab.url]),
-  );
-  const lines = [...new Set(ids.map((id) => urls.get(id)).filter((url): url is string => !!url))];
-  return copyLink(lines.join("\n"));
+  return copyLink(selectedTabUrls(state.tabs, ids).join("\n"));
 }
 
 /** The address of the tab the menu was opened on, taken once. */

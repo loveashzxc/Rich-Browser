@@ -129,7 +129,7 @@ pub struct TabState {
     pub content: TabContent,
     pub title: String,
     /// A personal label in chrome; it never replaces the page title.
-    pub custom_title: Option<String>,
+    pub custom_title: Option<Box<str>>,
     pub url: Option<Url>,
     pub loading: bool,
     /// Something the page asked for that waits on the person. Runtime only,

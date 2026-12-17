@@ -820,7 +820,7 @@ impl Shell {
             space,
             url: tab.url.as_ref()?.to_string(),
             title: tab.title.clone(),
-            custom_title: tab.custom_title.clone(),
+            custom_title: tab.custom_title.as_deref().map(str::to_owned),
             zoom: tab.zoom,
             session_id: now.map(|_| zephium_core::ids::ClosedSessionId::generate()),
             closed_at_ms: now,

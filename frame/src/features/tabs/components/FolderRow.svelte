@@ -156,6 +156,7 @@
     background: var(--color-fill);
     color: var(--color-text);
   }
+
   .rename-field[aria-invalid="true"] {
     outline: 1px solid var(--color-accent);
   }

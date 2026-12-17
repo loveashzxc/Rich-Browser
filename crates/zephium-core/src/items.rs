@@ -724,7 +724,6 @@ impl Items {
     }
 
     /// Removes an item and its whole subtree, closing any live tab views.
-
     pub fn remove(&mut self, id: ItemId) -> Vec<Effect> {
         let Some(item) = self.items.get(&id) else {
             return Vec::new();
@@ -1085,7 +1084,7 @@ impl Items {
         let next = match title {
             None => None,
             Some(title) => match sanitize_custom_tab_title(title) {
-                Some(title) => Some(title),
+                Some(title) => Some(title.into_boxed_str()),
                 None => return false,
             },
         };

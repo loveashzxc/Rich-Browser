@@ -1,7 +1,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { tabs } from "$domain/tabs";
-  import { ChromeDialog } from "$features/settings";
+  import { holdChromeModal } from "$domain/surface";
+  import ChromeDialog from "$shared/ui/ChromeDialog";
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
   import Field from "$shared/ui/Field";
@@ -40,6 +41,7 @@
 </script>
 
 <ChromeDialog
+  hold={holdChromeModal}
   bind:open={
     () => id !== null && !!tab,
     (open) => {

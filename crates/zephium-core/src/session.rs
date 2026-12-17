@@ -283,13 +283,13 @@ pub fn capture_closed_folder(items: &Items, folder: ItemId) -> Option<ArchivedTa
                 ArchivedFolderKind::Tab {
                     url: tab.url.as_ref().map(ToString::to_string),
                     title: tab.title.clone(),
-                    custom_title: tab.custom_title.clone(),
+                    custom_title: tab.custom_title.as_deref().map(str::to_owned),
                     zoom: tab.zoom,
                 },
                 tab.title
                     .len()
                     .saturating_add(tab.url.as_ref().map_or(0, |url| url.as_str().len()))
-                    .saturating_add(tab.custom_title.as_ref().map_or(0, String::len)),
+                    .saturating_add(tab.custom_title.as_deref().map_or(0, str::len)),
             ),
             ItemKind::Tab(_) => return None,
         };
@@ -349,7 +349,7 @@ pub fn reopen_closed_folder(
                 let mut tab = TabState::new();
                 tab.url = url.and_then(|url| Url::parse(&url).ok());
                 tab.title = title;
-                tab.custom_title = custom_title;
+                tab.custom_title = custom_title.map(String::into_boxed_str);
                 tab.zoom = zoom;
                 first.get_or_insert(id);
                 ItemKind::Tab(tab)
@@ -487,7 +487,7 @@ fn collect(items: &Items, placement: Placement, out: &mut Vec<PersistedItem>) {
                         title: tab.title.clone(),
                         zoom: tab.zoom,
                         last_active_ms: tab.last_active_ms,
-                        custom_title: tab.custom_title.clone(),
+                        custom_title: tab.custom_title.as_deref().map(str::to_owned),
                     },
                 },
             },
@@ -590,7 +590,10 @@ pub fn restore(state: SessionState) -> Restored {
                 let mut tab = TabState::new();
                 tab.url = Some(url);
                 tab.title = sanitize_page_title(&title);
-                tab.custom_title = custom_title.as_deref().and_then(sanitize_custom_tab_title);
+                tab.custom_title = custom_title
+                    .as_deref()
+                    .and_then(sanitize_custom_tab_title)
+                    .map(String::into_boxed_str);
                 tab.zoom = if zoom.is_finite() {
                     zoom.clamp(0.3, 3.0)
                 } else {
