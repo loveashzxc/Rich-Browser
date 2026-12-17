@@ -1,8 +1,5 @@
-blank_issues_enabled: false
+blank_issues_enabled: true
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/zephium-browser/Zephium/security/advisories/new
+    url: https://github.com/loveashzxc/Rich-Browser/security/advisories/new
     about: Do not open a public issue. Use private vulnerability reporting, or follow SECURITY.md.
-  - name: Questions and ideas
-    url: https://github.com/zephium-browser/Zephium/discussions
-    about: Usage help, design questions and open-ended ideas belong in Discussions.

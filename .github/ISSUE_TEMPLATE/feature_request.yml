@@ -1,11 +1,11 @@
 name: Feature request
-description: Suggest an improvement to Zephium
+description: Suggest an improvement to Rich Browser
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Zephium has a focused product direction, so a clear problem matters more than a proposed solution. Please read [CONTRIBUTING.md](https://github.com/zephium-browser/Zephium/blob/main/CONTRIBUTING.md) before proposing larger changes. For open-ended ideas, start a [Discussion](https://github.com/zephium-browser/Zephium/discussions).
+        Rich Browser has a focused product direction, so a clear problem matters more than a proposed solution. Please read [CONTRIBUTING.md](https://github.com/loveashzxc/Rich-Browser/blob/rich-browser-folio/CONTRIBUTING.md) before proposing larger changes.
 
   - type: textarea
     id: problem
@@ -49,7 +49,7 @@ body:
     attributes:
       label: Before submitting
       options:
-        - label: I searched existing issues and discussions and did not find this request
+        - label: I searched existing issues and did not find this request
           required: true
         - label: This does not require telemetry or collecting user data
           required: true
