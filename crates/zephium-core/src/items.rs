@@ -30,6 +30,20 @@ pub enum Effect {
     },
 }
 
+/// An arrangement is only the ordered shape of one tree, never live tab data.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TabArrangement {
+    placement: Placement,
+    rows: Vec<ArrangementRow>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ArrangementRow {
+    id: ItemId,
+    parent: Option<ItemId>,
+    folder: Option<(String, bool)>,
+}
+
 #[derive(Default)]
 pub struct Items {
     items: HashMap<ItemId, Item>,
@@ -502,6 +516,132 @@ impl Items {
         if let Some(siblings) = siblings {
             siblings.retain(|candidate| *candidate != id);
         }
+    }
+
+    /// Captures the ordering and parent links without copying any tabs or views.
+    pub fn tab_arrangement(&self, placement: Placement) -> Option<TabArrangement> {
+        if !matches!(placement, Placement::Space { .. }) {
+            return None;
+        }
+        let mut rows = Vec::new();
+        let mut seen = HashSet::new();
+        let mut stack: Vec<_> = self.roots(placement).iter().copied().rev().collect();
+        while let Some(id) = stack.pop() {
+            if rows.len() >= crate::session::MAX_SESSION_ITEMS || !seen.insert(id) {
+                return None;
+            }
+            let item = self.get(id).filter(|item| item.placement == placement)?;
+            let folder = match &item.kind {
+                ItemKind::Folder { name, collapsed } => {
+                    stack.extend(self.children(id).iter().copied().rev());
+                    Some((name.clone(), *collapsed))
+                }
+                ItemKind::Tab(_) => None,
+            };
+            rows.push(ArrangementRow {
+                id,
+                parent: item.parent,
+                folder,
+            });
+        }
+        Some(TabArrangement { placement, rows })
+    }
+
+    /// Check all affected trees before reverting any of them.
+    pub fn can_restore_tab_arrangement(
+        &self,
+        before: &TabArrangement,
+        expected: &TabArrangement,
+    ) -> bool {
+        if before.placement != expected.placement
+            || self.tab_arrangement(before.placement).as_ref() != Some(expected)
+        {
+            return false;
+        }
+        let old: HashSet<_> = before.rows.iter().map(|row| row.id).collect();
+        let current: HashSet<_> = expected.rows.iter().map(|row| row.id).collect();
+        old.is_subset(&current)
+            && expected
+                .rows
+                .iter()
+                .all(|row| old.contains(&row.id) || row.folder.is_some())
+    }
+
+    /// Reverts ordering and removes only newly created folders. Active pages,
+    /// labels, URLs and lifecycle state stay exactly as they are now.
+    pub fn restore_tab_arrangement(
+        &mut self,
+        before: &TabArrangement,
+        expected: &TabArrangement,
+    ) -> bool {
+        if !self.can_restore_tab_arrangement(before, expected) {
+            return false;
+        }
+        let old: HashSet<_> = before.rows.iter().map(|row| row.id).collect();
+        for row in &expected.rows {
+            self.children.remove(&row.id);
+            if !old.contains(&row.id) {
+                let item = self.items.remove(&row.id).expect("arrangement folder");
+                debug_assert!(matches!(item.kind, ItemKind::Folder { .. }));
+            }
+        }
+        let mut roots = Vec::new();
+        for row in &before.rows {
+            self.items
+                .get_mut(&row.id)
+                .expect("arrangement item")
+                .parent = row.parent;
+            if let Some(parent) = row.parent {
+                self.children.entry(parent).or_default().push(row.id);
+            } else {
+                roots.push(row.id);
+            }
+        }
+        self.roots.insert(before.placement, roots);
+        true
+    }
+
+    /// Reorders only the supplied tab slots. Unselected siblings and every
+    /// folder keep their places, and a tab stays in its own container.
+    pub fn sort_tab_subset(&mut self, ordered: &[ItemId]) -> bool {
+        if ordered.len() < 2 || ordered.len() > crate::session::MAX_SESSION_ITEMS {
+            return false;
+        }
+        let mut selected = HashSet::with_capacity(ordered.len());
+        let mut groups = HashMap::<(Placement, Option<ItemId>), Vec<ItemId>>::new();
+        for id in ordered.iter().copied() {
+            let Some(item) = self.get(id).filter(|item| {
+                matches!(item.placement, Placement::Space { .. })
+                    && item.tab().is_some_and(|tab| tab.content == TabContent::Web)
+            }) else {
+                return false;
+            };
+            if !selected.insert(id) {
+                return false;
+            }
+            groups
+                .entry((item.placement, item.parent))
+                .or_default()
+                .push(id);
+        }
+        let mut changed = false;
+        for ((placement, parent), group) in groups {
+            if group.len() < 2 {
+                continue;
+            }
+            let siblings = match parent {
+                Some(parent) => self.children.get_mut(&parent),
+                None => self.roots.get_mut(&placement),
+            };
+            let Some(siblings) = siblings else { continue };
+            let mut sorted = group.into_iter();
+            for id in siblings.iter_mut().filter(|id| selected.contains(&**id)) {
+                let next = sorted.next().expect("ranked sibling in group");
+                changed |= *id != next;
+                *id = next;
+            }
+        }
+        changed
     }
 
     /// Removes an item and its whole subtree, closing any live tab views.
@@ -1576,6 +1716,54 @@ mod tests {
             placement: today(),
             kind: ItemKind::Tab(TabState::new()),
         }));
+    }
+
+    #[test]
+    fn selected_tab_arrangement_undo_preserves_titles_and_refuses_new_tree_edits() {
+        let mut items = Items::default();
+        for n in [10, 11, 12, 13] {
+            assert!(items.insert_tab(id(n), today()));
+            assert!(items.set_committed_url_str(id(n), "https://example.test/"));
+        }
+        let existing = folder(&mut items, 50);
+        assert!(items.move_tab_to_folder(id(12), existing));
+        let before = items.tab_arrangement(today()).unwrap();
+        assert!(items.group_tabs(id(60), "Selected", &[id(10), id(12)]));
+        let after = items.tab_arrangement(today()).unwrap();
+        assert!(items.set_title(id(12), "Changed after group".into()));
+        assert!(items.restore_tab_arrangement(&before, &after));
+        assert_eq!(items.tab_arrangement(today()).unwrap(), before);
+        assert_eq!(items.tab(id(12)).unwrap().title, "Changed after group");
+        assert!(items.get(id(60)).is_none());
+
+        assert!(items.group_tabs(id(61), "Second group", &[id(10), id(12)]));
+        let after = items.tab_arrangement(today()).unwrap();
+        assert!(items.insert_tab(id(14), today()));
+        let later = items.tab_arrangement(today()).unwrap();
+        assert!(!items.restore_tab_arrangement(&before, &after));
+        assert_eq!(items.tab_arrangement(today()).unwrap(), later);
+    }
+
+    #[test]
+    fn selected_tab_sort_keeps_other_tabs_and_folders_in_their_slots() {
+        let mut items = Items::default();
+        for n in [10, 11, 12, 13, 14, 15, 16] {
+            assert!(items.insert_tab(id(n), today()));
+        }
+        let keep = folder(&mut items, 50);
+        for n in [14, 15, 16] {
+            assert!(items.move_tab_to_folder(id(n), keep));
+        }
+        assert!(items.sort_tab_subset(&[id(12), id(16), id(10), id(14)]));
+        assert_eq!(
+            items.roots(today()),
+            &[id(12), id(11), id(10), id(13), keep]
+        );
+        assert_eq!(items.children(keep), &[id(16), id(15), id(14)]);
+        let after = items.tab_arrangement(today()).unwrap();
+        assert!(!items.sort_tab_subset(&[id(10), id(10)]));
+        assert!(!items.sort_tab_subset(&[id(10), id(90)]));
+        assert_eq!(items.tab_arrangement(today()).unwrap(), after);
     }
 
     #[test]
