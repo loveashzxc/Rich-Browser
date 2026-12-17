@@ -144,7 +144,7 @@ use zephium_core::extensions::{
 use zephium_core::geometry::{Rect, Size};
 
 use zephium_core::ids::ScriptId;
-use zephium_core::ids::{ExtensionInstallId, ItemId, ProfileId};
+use zephium_core::ids::{ExtensionInstallId, ItemId, ProfileId, SpaceId};
 
 use zephium_core::injection::MatchSet;
 use zephium_core::ports::blocker::{BlockerCompiler as _, BlockerShutdownOutcome};
@@ -4525,21 +4525,72 @@ fn execute_tab_menu_action(
     let Some((id, capture, selection)) = target.take() else {
         return rejected_operation();
     };
+    if action == "undoArrangement" {
+        return app
+            .try_state::<Handle>()
+            .map_or_else(rejected_operation, |shell| {
+                dispatch_operation(app, &shell, Command::UndoTabArrangement)
+            });
+    }
     if !selection.is_empty() {
-        if action != "groupSelection" {
-            return rejected_operation();
+        use zephium_app::{TabArrangementAction, TabBatchAction};
+        if action == "selectionCopy" {
+            return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &"tab.selection.copyLinks")
+            {
+                accepted_ui_operation()
+            } else {
+                rejected_operation()
+            };
         }
+        let arrangement = match action {
+            "groupSelection" => Some(TabArrangementAction::Group(menu_text::message(
+                "tab_folder_default_name",
+                "New folder",
+            ))),
+            "arrangeBySite" => Some(TabArrangementAction::BySite),
+            "arrangeByTitle" => Some(TabArrangementAction::ByTitle),
+            "arrangeRecentFirst" => Some(TabArrangementAction::RecentFirst),
+            _ => None,
+        };
+        let command = if let Some(action) = arrangement {
+            Command::TabArrangement {
+                tabs: selection,
+                action,
+            }
+        } else {
+            let action = match action {
+                "selectionSplit" => TabBatchAction::OpenSplit,
+                "selectionPin" => TabBatchAction::Pin,
+                "selectionBookmark" => TabBatchAction::Bookmark,
+                "selectionReload" => TabBatchAction::Reload,
+                "selectionDuplicate" => TabBatchAction::Duplicate,
+                "selectionMute" => TabBatchAction::Mute,
+                "selectionSleep" => TabBatchAction::Sleep { idle_only: false },
+                "selectionClose" => TabBatchAction::Close,
+                "selectionCloseOthers" => TabBatchAction::CloseOther,
+                "selectionCloseDuplicates" => TabBatchAction::CloseDuplicates,
+                "selectionSleepIdle" => TabBatchAction::Sleep { idle_only: true },
+                action if action.starts_with(TAB_SELECTION_MOVE) => {
+                    let raw = &action[TAB_SELECTION_MOVE.len()..];
+                    let Some(destination) = bounded(raw, MAX_ITEM_ID_BYTES)
+                        .then(|| SpaceId::parse(raw))
+                        .flatten()
+                    else {
+                        return rejected_operation();
+                    };
+                    TabBatchAction::MoveTo(destination)
+                }
+                _ => return rejected_operation(),
+            };
+            Command::TabBatch {
+                tabs: selection,
+                action,
+            }
+        };
         let Some(shell) = app.try_state::<Handle>() else {
             return rejected_operation();
         };
-        return dispatch_operation(
-            app,
-            &shell,
-            Command::TabFolder(zephium_app::TabFolderCommand::Group {
-                tabs: selection,
-                name: menu_text::message("tab_folder_default_name", "New folder"),
-            }),
-        );
+        return dispatch_operation(app, &shell, command);
     }
     if action == "copyLink" {
         // The clipboard write stays in privileged chrome, which already holds
@@ -7181,6 +7232,28 @@ const TAB_MENU_CLEAR_SITE_DATA: usize = 13;
 const TAB_MENU_NEW_FOLDER: usize = 16;
 const TAB_MENU_REMOVE_FROM_FOLDER: usize = 17;
 const TAB_MENU_FOLDER_MOVE: &str = "folder=";
+const TAB_SELECTION_MOVE: &str = "selectionSpace=";
+const TAB_SELECTION_BATCH_IDS: [&str; 12] = [
+    "tabmenu.selectionSplit",
+    "tabmenu.selectionPin",
+    "tabmenu.selectionBookmark",
+    "tabmenu.selectionCopy",
+    "tabmenu.selectionReload",
+    "tabmenu.selectionDuplicate",
+    "tabmenu.selectionMute",
+    "tabmenu.selectionSleep",
+    "tabmenu.selectionClose",
+    "tabmenu.selectionCloseOthers",
+    "tabmenu.selectionCloseDuplicates",
+    "tabmenu.selectionSleepIdle",
+];
+const TAB_SELECTION_ARRANGE_IDS: [&str; 5] = [
+    "tabmenu.arrangeSubmenu",
+    "tabmenu.arrangeBySite",
+    "tabmenu.arrangeByTitle",
+    "tabmenu.arrangeRecentFirst",
+    "tabmenu.undoArrangement",
+];
 const TAB_MENU_FOLDER_CHOICES: &str = "tabmenu.folder-choices";
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
@@ -7217,6 +7290,14 @@ struct TabMenuContext {
     folders: Vec<TabMenuFolderView>,
     #[serde(default)]
     selection: Vec<String>,
+    #[serde(default)]
+    arrangement_undo: bool,
+    #[serde(default)]
+    selection_has_links: bool,
+    #[serde(default)]
+    selection_can_split: bool,
+    #[serde(default)]
+    selection_close_count: u32,
 }
 
 /// `site_protected` is the page's protection standing, absent where site
@@ -7419,19 +7500,155 @@ fn tab_folder_choices(
     .map(Some)
 }
 
+fn build_tab_arrangement_undo(
+    handle: &tauri::AppHandle,
+    available: bool,
+) -> tauri::Result<Option<tauri::menu::MenuItem<tauri::Wry>>> {
+    available
+        .then(|| {
+            tauri::menu::MenuItemBuilder::with_id(
+                TAB_SELECTION_ARRANGE_IDS[4],
+                menu_text::label("Undo"),
+            )
+            .build(handle)
+        })
+        .transpose()
+}
+
+fn build_tab_selection_menu(
+    handle: &tauri::AppHandle,
+    context: TabMenuContext,
+) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{IsMenuItem, Menu, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
+    let batch = |at: usize, title: String, enabled: bool| {
+        MenuItemBuilder::with_id(TAB_SELECTION_BATCH_IDS[at], title)
+            .enabled(enabled)
+            .build(handle)
+    };
+    let label = |index: usize, key: &str, fallback: &str| {
+        MenuItemBuilder::with_id(
+            TAB_SELECTION_ARRANGE_IDS[index],
+            menu_text::message(key, fallback),
+        )
+        .build(handle)
+    };
+    let group = MenuItemBuilder::with_id(
+        TAB_MENU_ACTION_IDS[TAB_MENU_GROUP_SELECTION],
+        menu_text::message("tab_folder_group_selection", "Group into a Folder"),
+    )
+    .enabled(context.folder_actions)
+    .build(handle)?;
+    let site = label(1, "tab_arrange_site", "Group by Website")?;
+    let title = label(2, "tab_arrange_title", "By Name")?;
+    let recent = label(3, "tab_arrange_recent", "Most Recent First")?;
+    let duplicates = batch(
+        10,
+        menu_text::message("tab_batch_duplicates", "Close Duplicate Tabs"),
+        context.selection_has_links,
+    )?;
+    let sleep_idle = batch(
+        11,
+        menu_text::message("tab_batch_sleep_idle", "Put Long-Inactive Tabs to Sleep"),
+        true,
+    )?;
+    let organize_separator = PredefinedMenuItem::separator(handle)?;
+    let organize = SubmenuBuilder::with_id(
+        handle,
+        TAB_SELECTION_ARRANGE_IDS[0],
+        menu_text::message("tab_arrange", "Organize"),
+    )
+    .items(&[
+        &site,
+        &title,
+        &recent,
+        &organize_separator,
+        &duplicates,
+        &sleep_idle,
+    ])
+    .build()?;
+    let split = (context.selection.len() == 2)
+        .then(|| {
+            batch(
+                0,
+                menu_text::message("tab_batch_split", "Open Side by Side"),
+                context.selection_can_split,
+            )
+        })
+        .transpose()?;
+    let pin = batch(1, menu_text::label("Pin Tab"), true)?;
+    let bookmark = batch(
+        2,
+        menu_text::label("Bookmark Tab"),
+        context.selection_has_links,
+    )?;
+    let copy = batch(
+        3,
+        menu_text::message("tab_batch_copy", "Copy Links"),
+        context.selection_has_links,
+    )?;
+    let reload = batch(4, menu_text::label("Refresh"), true)?;
+    let duplicate = batch(
+        5,
+        menu_text::label("Duplicate Tab"),
+        context.selection_has_links,
+    )?;
+    let mute = batch(
+        6,
+        menu_text::message("tab_selection_mute", "Mute selected tabs"),
+        zephium_engine::page_mute_supported(),
+    )?;
+    let sleep = batch(
+        7,
+        menu_text::message("tab_batch_sleep", "Put Tabs to Sleep"),
+        true,
+    )?;
+    let count = (context.selection_close_count as usize).min(context.selection.len());
+    let close_name = menu_text::message("tab_batch_close_count", "Close Tabs: {count}")
+        .replace("{count}", &count.to_string());
+    let close = batch(8, close_name, count > 0)?;
+    let others = batch(9, menu_text::label("Close Other Tabs"), true)?;
+    let move_to = spaces::tab_menu_section(handle, &format!("tabmenu.{TAB_SELECTION_MOVE}"))?;
+    let undo = build_tab_arrangement_undo(handle, context.arrangement_undo)?;
+    let first = PredefinedMenuItem::separator(handle)?;
+    let second = PredefinedMenuItem::separator(handle)?;
+    let third = PredefinedMenuItem::separator(handle)?;
+    let mut items: Vec<&dyn IsMenuItem<tauri::Wry>> = vec![&group];
+    if let Some(split) = &split {
+        items.push(split);
+    }
+    items.extend([
+        &organize as &dyn IsMenuItem<tauri::Wry>,
+        &first,
+        &pin,
+        &bookmark,
+        &copy,
+    ]);
+    if let Some(move_to) = &move_to {
+        items.push(move_to);
+    }
+    items.extend([
+        &second as &dyn IsMenuItem<tauri::Wry>,
+        &reload,
+        &duplicate,
+        &mute,
+        &sleep,
+        &third,
+        &close,
+        &others,
+    ]);
+    if let Some(undo) = &undo {
+        items.push(undo);
+    }
+    Menu::with_items(handle, &items)
+}
+
 fn build_tab_menu(
     handle: &tauri::AppHandle,
     context: TabMenuContext,
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{Menu, MenuItemBuilder, PredefinedMenuItem};
     if !context.selection.is_empty() {
-        let group = MenuItemBuilder::with_id(
-            TAB_MENU_ACTION_IDS[TAB_MENU_GROUP_SELECTION],
-            menu_text::message("tab_folder_group_selection", "Group into a Folder"),
-        )
-        .enabled(context.folder_actions)
-        .build(handle)?;
-        return Menu::with_items(handle, &[&group]);
+        return build_tab_selection_menu(handle, context);
     }
     let item = |index: usize, title: &str, enabled: bool| {
         MenuItemBuilder::with_id(TAB_MENU_ACTION_IDS[index], menu_text::label(title))
@@ -7537,6 +7754,10 @@ fn build_tab_menu(
     }
     if let Some(remove_from_folder) = &remove_from_folder {
         items.push(remove_from_folder);
+    }
+    let undo = build_tab_arrangement_undo(handle, context.arrangement_undo)?;
+    if let Some(undo) = &undo {
+        items.push(undo);
     }
     if let Some(move_to) = &move_to {
         items.push(move_to);

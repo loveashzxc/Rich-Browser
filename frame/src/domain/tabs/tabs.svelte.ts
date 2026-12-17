@@ -167,6 +167,7 @@ export const canSplitActive = () => state.tabs.length > 1 && (activeTab()?.url ?
 // Native holds the authoritative menu target; this mirror exists only so the
 // clipboard action can resolve a URL privileged chrome already projects.
 let menuTarget: string | null = null;
+let menuSelection: readonly string[] | null = null;
 
 /** What the tab menu can offer for one tab; native checks each action again. */
 function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
@@ -188,6 +189,7 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
   return {
     folder_actions: eligible,
     selection: [],
+    arrangement_undo: state.tab_arrangement_undo ?? false,
     inside_folder: eligible && node.parent_id !== null,
     folders: eligible
       ? state.nodes.flatMap((entry) =>
@@ -215,6 +217,7 @@ export const openFolderMenu = (id: string, x: number, y: number) =>
   void commands.tabFolderMenuPopup(id, x, y);
 
 export function openTabMenu(id: string, x: number, y: number) {
+  menuSelection = null;
   menuTarget = id;
   void commands.tabMenuPopup(id, x, y, tabMenuContext(id));
 }
@@ -230,14 +233,29 @@ export function openSelectionMenu(id: string, x: number, y: number, ids: readonl
   const web = state.tabs.filter((tab) => wanted.has(tab.id) && (tab.content ?? "web") === "web");
   const folder_actions =
     base.folder_actions && eligible.length === ids.length && web.length === ids.length;
-  const context = { ...base, folder_actions, selection: [...ids] };
+  const selection = [...ids];
+  const loaded = web.filter((tab) => !!tab.url);
+  const webIds = new Set(web.map((tab) => tab.id));
+  const context = {
+    ...base,
+    folder_actions,
+    selection,
+    selection_has_links: loaded.length !== 0,
+    selection_can_split: ids.length === 2 && loaded.length === 2 && !state.split_group,
+    selection_close_count: state.nodes.filter(
+      (node) =>
+        node.section === "today" && node.kind.type === "tab" && webIds.has(node.kind.tab_id),
+    ).length,
+  };
   menuTarget = null;
+  menuSelection = selection;
   void commands.tabMenuPopup(id, x, y, context);
 }
 
 /** What can be done about a tab's camera, microphone and sound, opened from
  *  its in-use indicator. */
 export function openMediaMenu(id: string, x: number, y: number) {
+  menuSelection = null;
   menuTarget = id;
   void commands.tabMenuPopup(id, x, y, tabMenuContext(id, true));
 }
@@ -252,6 +270,18 @@ export function copyMenuTargetLink(): Promise<boolean> {
   menuTarget = null;
   if (id === null) return Promise.resolve(false);
   return copyLink(state.tabs.find((tab) => tab.id === id)?.url);
+}
+
+/** Only the chosen tab snapshot may send its URLs to the clipboard. */
+export function copyMenuSelectionLinks(): Promise<boolean> {
+  const ids = menuSelection;
+  menuSelection = null;
+  if (!ids) return Promise.resolve(false);
+  const urls = new Map(
+    state.tabs.filter((tab) => (tab.content ?? "web") === "web").map((tab) => [tab.id, tab.url]),
+  );
+  const lines = [...new Set(ids.map((id) => urls.get(id)).filter((url): url is string => !!url))];
+  return copyLink(lines.join("\n"));
 }
 
 /** The address of the tab the menu was opened on, taken once. */

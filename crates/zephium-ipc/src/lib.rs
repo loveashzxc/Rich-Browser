@@ -517,6 +517,7 @@ pub enum ChromeMenuGlyphView {
     Split,
     Close,
     CloseMany,
+    Sleep,
     Mute,
     Unmute,
     StopCapture,
@@ -820,6 +821,9 @@ pub struct ItemsState {
     pub tabs: Vec<TabView>,
     pub active: Option<String>,
     pub split_group: Option<SplitGroupView>,
+    #[serde(default)]
+    #[specta(optional)]
+    pub tab_arrangement_undo: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]

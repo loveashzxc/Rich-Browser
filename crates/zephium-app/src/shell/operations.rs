@@ -26,6 +26,11 @@ impl Shell {
             }
             Command::TabFolder(change) => self.operation_tab_folder(change),
             Command::RenameTab { id, title } => self.operation_rename_tab(id, title.as_deref()),
+            Command::TabArrangement { tabs, action } => {
+                self.operation_tab_arrangement(tabs, action)
+            }
+            Command::UndoTabArrangement => self.operation_undo_tab_arrangement(),
+            Command::TabBatch { tabs, action } => self.operation_tab_batch(tabs, action),
             Command::KeepSite(id) => self.operation_keep_site(&id),
             Command::ReleaseSite(id) => self.operation_release_site(&id),
             Command::RenameFocusedProfile(name) => self.operation_rename_focused_profile(&name),

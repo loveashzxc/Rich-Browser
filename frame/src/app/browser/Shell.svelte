@@ -363,6 +363,8 @@
     untrack(() => {
       if (command.id === "split.choose") chooseSplit();
       if (command.id === "tab.copyLink") void tabs.copyMenuTargetLink().then(linkCopied);
+      if (command.id === "tab.selection.copyLinks")
+        void tabs.copyMenuSelectionLinks().then(linkCopied);
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
       if (command.id.startsWith("tab.name.rename:")) {
         openTabName(command.id.slice("tab.name.rename:".length));

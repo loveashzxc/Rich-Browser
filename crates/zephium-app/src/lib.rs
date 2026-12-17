@@ -35,6 +35,7 @@ mod actor;
 mod api;
 mod lookup;
 mod onboarding;
+pub use api::{TabArrangementAction, TabBatchAction};
 pub mod profile_cleanup;
 mod reply;
 mod shell;

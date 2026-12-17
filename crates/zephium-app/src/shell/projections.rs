@@ -341,6 +341,7 @@ impl Shell {
                 .filter(|id| sidebar.tab_ids.contains(id))
                 .map(|id| id.to_string()),
             split_group,
+            tab_arrangement_undo: self.tab_arrangement_can_undo(),
         })
     }
 

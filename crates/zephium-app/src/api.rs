@@ -234,6 +234,29 @@ pub enum TabFolderCommand {
     Close(ItemId),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TabArrangementAction {
+    Group(String),
+    BySite,
+    ByTitle,
+    RecentFirst,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TabBatchAction {
+    Pin,
+    Bookmark,
+    MoveTo(SpaceId),
+    Reload,
+    Duplicate,
+    Mute,
+    Sleep { idle_only: bool },
+    Close,
+    CloseOther,
+    CloseDuplicates,
+    OpenSplit,
+}
+
 /// Space mutations from chrome, menus and keys. The shell checks each
 /// against the focused profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -441,6 +464,15 @@ pub enum Command {
         before: Option<ItemId>,
     },
     TabFolder(TabFolderCommand),
+    TabArrangement {
+        tabs: Vec<ItemId>,
+        action: TabArrangementAction,
+    },
+    UndoTabArrangement,
+    TabBatch {
+        tabs: Vec<ItemId>,
+        action: TabBatchAction,
+    },
     RenameTab {
         id: ItemId,
         title: Option<String>,

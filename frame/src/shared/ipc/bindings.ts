@@ -993,7 +993,7 @@ export type ChromeMenuEventView = {
 };
 
 /**  What a row of an interface menu is about, for the mark drawn before it. */
-export type ChromeMenuGlyphView = "back" | "forward" | "reload" | "duplicate" | "copy_link" | "bookmark_add" | "bookmarks" | "folder" | "essential" | "pin" | "unpin" | "split" | "close" | "close_many" | "mute" | "unmute" | "stop_capture" | "clear_data" | "open" | "open_new_tab" | "rename" | "delete" | "new_tab" | "reopen" | "private" | "window" | "sidebar" | "protection" | "hide_elements" | "extension" | "options" | "settings" | "notes" | "tasks" | "time" | "history" | "downloads" | "space" | "site" | "minimize" | "maximize";
+export type ChromeMenuGlyphView = "back" | "forward" | "reload" | "duplicate" | "copy_link" | "bookmark_add" | "bookmarks" | "folder" | "essential" | "pin" | "unpin" | "split" | "close" | "close_many" | "sleep" | "mute" | "unmute" | "stop_capture" | "clear_data" | "open" | "open_new_tab" | "rename" | "delete" | "new_tab" | "reopen" | "private" | "window" | "sidebar" | "protection" | "hide_elements" | "extension" | "options" | "settings" | "notes" | "tasks" | "time" | "history" | "downloads" | "space" | "site" | "minimize" | "maximize";
 
 export type ChromeMenuItemView = {
 	kind: ChromeMenuKindView,
@@ -1532,6 +1532,7 @@ export type ItemsState = {
 	tabs: TabView[],
 	active: string | null,
 	split_group: SplitGroupView | null,
+	tab_arrangement_undo?: boolean,
 };
 
 /**  The keymap changed; read it again. */
@@ -2709,6 +2710,10 @@ export type TabMenuContext = {
 	inside_folder: boolean,
 	folders: TabMenuFolderView[],
 	selection?: string[],
+	arrangement_undo?: boolean,
+	selection_has_links?: boolean,
+	selection_can_split?: boolean,
+	selection_close_count?: number,
 };
 
 export type TabMenuFolderView = {

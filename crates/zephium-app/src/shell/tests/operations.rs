@@ -946,6 +946,133 @@ fn essential_move_preserves_the_active_native_tab_and_can_be_reversed() {
 }
 
 #[test]
+fn selection_batch_split_opens_exactly_the_two_selected_tabs() {
+    let (mut shell, _engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "https://example.test/first");
+    shell.handle(Command::Open);
+    let second = active_id(&screen);
+    navigate_and_commit(&mut shell, second, "https://example.test/second");
+    shell.handle(Command::Open);
+    let old_active = active_id(&screen);
+    navigate_and_commit(&mut shell, old_active, "https://example.test/active");
+    let refused = shell.handle_operation(Command::TabBatch {
+        tabs: vec![first, second, old_active],
+        action: crate::api::TabBatchAction::OpenSplit,
+    });
+    assert_eq!(refused.outcome, OperationOutcome::Rejected);
+    assert_eq!(shell.windows.focused().unwrap().active, Some(old_active));
+    let opened = shell.handle_operation(Command::TabBatch {
+        tabs: vec![first, second],
+        action: crate::api::TabBatchAction::OpenSplit,
+    });
+    assert!(matches!(
+        opened.outcome,
+        OperationOutcome::Applied | OperationOutcome::Deferred
+    ));
+    assert_eq!(
+        shell
+            .windows
+            .focused()
+            .unwrap()
+            .splits
+            .as_ref()
+            .unwrap()
+            .tabs(),
+        vec![first, second]
+    );
+    assert!(shell.items.get(old_active).is_some());
+}
+
+#[test]
+fn selection_batch_close_other_keeps_the_whole_selection() {
+    let (mut shell, _engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "https://example.test/first");
+    shell.handle(Command::Open);
+    let second = active_id(&screen);
+    navigate_and_commit(&mut shell, second, "https://example.test/second");
+    shell.handle(Command::Open);
+    let outside = active_id(&screen);
+    navigate_and_commit(&mut shell, outside, "https://example.test/outside");
+    shell.handle_operation(Command::TabBatch {
+        tabs: vec![first, second],
+        action: crate::api::TabBatchAction::CloseOther,
+    });
+    assert!(shell.items.tab(first).is_some());
+    assert!(shell.items.tab(second).is_some());
+    assert!(shell.items.tab(outside).is_none());
+    assert_eq!(shell.windows.focused().unwrap().active, Some(first));
+}
+
+#[test]
+fn selection_batch_sleep_keeps_visible_tabs_and_respects_the_native_refusal() {
+    let (mut shell, _engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let candidate = active_id(&screen);
+    navigate_and_commit(&mut shell, candidate, "https://example.test/background");
+    shell.items.set_loading(candidate, false);
+    shell.handle(Command::Open);
+    let visible = active_id(&screen);
+    navigate_and_commit(&mut shell, visible, "https://example.test/visible");
+    shell.items.set_loading(visible, false);
+    let sleeping = shell.handle_operation(Command::TabBatch {
+        tabs: vec![candidate, visible],
+        action: crate::api::TabBatchAction::Sleep { idle_only: false },
+    });
+    assert_eq!(sleeping.outcome, OperationOutcome::Deferred);
+    let (id, probe) = first_probing_discard(&shell);
+    assert_eq!(id, candidate);
+    shell.handle(Command::Engine(EngineEvent::DiscardSafety {
+        id,
+        probe,
+        can_discard: false,
+    }));
+    assert!(shell.items.tab(candidate).unwrap().has_view());
+    assert!(shell.items.tab(visible).unwrap().has_view());
+}
+
+#[test]
+fn selecting_sort_uses_personal_names_and_can_be_undone_in_the_same_space() {
+    let (mut shell, _engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let a = active_id(&screen);
+    navigate_and_commit(&mut shell, a, "https://example.test/a");
+    shell.handle(Command::Open);
+    let b = active_id(&screen);
+    navigate_and_commit(&mut shell, b, "https://example.test/b");
+    shell.handle(Command::Open);
+    let c = active_id(&screen);
+    navigate_and_commit(&mut shell, c, "https://example.test/c");
+    assert!(shell.items.set_title(a, "Alpha".into()));
+    assert!(shell.items.set_title(c, "Zeta".into()));
+    assert!(shell.items.set_custom_tab_title(c, Some("Aardvark")));
+    let space = shell.windows.focused().unwrap().space;
+    let place = Placement::Space {
+        space,
+        section: SpaceSection::Today,
+    };
+    assert_eq!(shell.items.roots(place), &[a, b, c]);
+    assert!(!shell.items_snapshot().unwrap().tab_arrangement_undo);
+
+    let result = shell.handle_operation(Command::TabArrangement {
+        tabs: vec![a, c],
+        action: crate::api::TabArrangementAction::ByTitle,
+    });
+    assert!(matches!(
+        result.outcome,
+        OperationOutcome::Applied | OperationOutcome::Deferred
+    ));
+    assert_eq!(shell.items.roots(place), &[c, b, a]);
+    assert!(shell.items_snapshot().unwrap().tab_arrangement_undo);
+    shell.handle_operation(Command::UndoTabArrangement);
+    assert_eq!(shell.items.roots(place), &[a, b, c]);
+    assert!(!shell.items_snapshot().unwrap().tab_arrangement_undo);
+}
+
+#[test]
 fn tab_custom_title_projects_without_altering_the_page_title_or_waking_tabs() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
@@ -1703,6 +1830,7 @@ fn find_follows_the_page_in_front_and_answers_only_for_it() {
         tabs: Vec::new(),
         active: None,
         split_group: None,
+        tab_arrangement_undo: false,
     }));
     let (sink, view) = (results.clone(), screen.clone());
     let mut shell = Shell::new_with_failure(

@@ -505,7 +505,14 @@ fn glyph(id: &str, submenu: bool) -> Option<Glyph> {
     if id == super::TAB_MENU_FOLDER_CHOICES || id.starts_with("tabmenu.folder=") {
         return Some(Glyph::Folder);
     }
-    if submenu || id.starts_with("space.") || id.starts_with("tabmenu.space=") {
+    if id == "tabmenu.arrangeSubmenu" {
+        return Some(Glyph::Options);
+    }
+    if submenu
+        || id.starts_with("space.")
+        || id.starts_with("tabmenu.space=")
+        || id.starts_with("tabmenu.selectionSpace=")
+    {
         return Some(Glyph::Space);
     }
     if id.starts_with(super::history_menu::ID_PREFIX) {
@@ -539,6 +546,20 @@ fn glyph(id: &str, submenu: bool) -> Option<Glyph> {
         | "tabmenu.removeFromFolder"
         | "tabmenu.folderDissolve" => Glyph::Folder,
         "tabmenu.folderRename" | "tabmenu.renameTab" => Glyph::Rename,
+        "tabmenu.arrangeByTitle" => Glyph::Options,
+        "tabmenu.selectionSplit" => Glyph::Split,
+        "tabmenu.selectionPin" => Glyph::Pin,
+        "tabmenu.selectionBookmark" => Glyph::BookmarkAdd,
+        "tabmenu.selectionCopy" => Glyph::CopyLink,
+        "tabmenu.selectionReload" => Glyph::Reload,
+        "tabmenu.selectionDuplicate" => Glyph::Duplicate,
+        "tabmenu.selectionMute" => Glyph::Mute,
+        "tabmenu.selectionSleep" | "tabmenu.selectionSleepIdle" => Glyph::Sleep,
+        "tabmenu.selectionClose" => Glyph::Close,
+        "tabmenu.selectionCloseOthers" | "tabmenu.selectionCloseDuplicates" => Glyph::CloseMany,
+        "tabmenu.arrangeBySite" => Glyph::Folder,
+        "tabmenu.arrangeRecentFirst" => Glyph::History,
+        "tabmenu.undoArrangement" => Glyph::Back,
         "tabmenu.split" | "split.choose" => Glyph::Split,
         "tabmenu.close" | super::WINDOW_CLOSE => Glyph::Close,
         "tabmenu.closeOthers" | "tabmenu.closeBelow" | "tabmenu.folderClose" => Glyph::CloseMany,
@@ -671,8 +692,11 @@ mod tests {
             .into_iter()
             .chain(super::super::BOOKMARK_MENU_ACTION_IDS)
             .chain(super::super::SIDEBAR_MENU_COMMAND_IDS)
+            .chain(super::super::TAB_SELECTION_ARRANGE_IDS)
+            .chain(super::super::TAB_SELECTION_BATCH_IDS)
             .chain([
                 "tabmenu.space=x",
+                "tabmenu.selectionSpace=x",
                 "tabmenu.folder=x",
                 "tabmenu.folder-choices",
                 "tabmenu.folderRename",

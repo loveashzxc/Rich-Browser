@@ -327,6 +327,8 @@ pub(super) struct ResidencyState {
     pub(super) live_view_pressure_limit: usize,
     pub(super) next_discard_probe: u64,
     pub(super) discard_probes: std::collections::HashMap<ItemId, PendingDiscardProbe>,
+    manual_discard_queue: std::collections::VecDeque<(ItemId, String, bool)>,
+    manual_discard: std::collections::HashSet<ItemId>,
     pub(super) discard_protected_until: std::collections::HashMap<ItemId, std::time::Instant>,
     /// While a warm spare may be waiting, the last browsing activity.
     pub(super) spare_activity: Option<std::time::Instant>,
@@ -391,6 +393,8 @@ impl Default for ResidencyState {
             live_view_pressure_limit: LIVE_VIEW_PRESSURE_LIMIT,
             next_discard_probe: 0,
             discard_probes: std::collections::HashMap::new(),
+            manual_discard_queue: std::collections::VecDeque::new(),
+            manual_discard: std::collections::HashSet::new(),
             discard_protected_until: std::collections::HashMap::new(),
             spare_activity: None,
             spare_enabled: true,
@@ -1219,13 +1223,21 @@ impl Shell {
         let live_count = self.items.view_ids().len();
         let warm = self.warm_views(&protected);
         self.sample_hidden_page_memory(&shown);
+        self.residency
+            .manual_discard
+            .retain(|id| self.residency.discard_probes.contains_key(id));
         let invalid_probes: Vec<ItemId> = self
             .residency
             .discard_probes
             .iter()
             .filter_map(|(id, state)| match state {
                 PendingDiscardProbe::Probing { committed_url, .. } => {
-                    let valid = self.wants_discard(*id, live_count, &warm)
+                    let allowed = if self.residency.manual_discard.contains(id) {
+                        self.manual_discard_allowed(*id, false, &protected)
+                    } else {
+                        self.wants_discard(*id, live_count, &warm)
+                    };
+                    let valid = allowed
                         && !protected.contains(id)
                         && self.items.tab(*id).is_some_and(|tab| {
                             tab.has_view()
@@ -1259,8 +1271,11 @@ impl Shell {
             .iter()
             .filter_map(|(id, state)| match state {
                 PendingDiscardProbe::Closing { probe, .. }
-                    if !self.wants_discard(*id, live_count, &warm)
-                        || protected.contains(id)
+                    if !(if self.residency.manual_discard.contains(id) {
+                        self.manual_discard_allowed(*id, false, &protected)
+                    } else {
+                        self.wants_discard(*id, live_count, &warm)
+                    }) || protected.contains(id)
                         || self.items.tab(*id).is_some_and(|tab| tab.loading) =>
                 {
                     Some((*id, *probe))
@@ -1270,6 +1285,23 @@ impl Shell {
             .collect();
         for (id, probe) in cancelled_closes {
             self.engine.cancel_discard(id, probe);
+        }
+
+        while self.residency.discard_probes.len() < MAX_CONCURRENT_DISCARD_PROBES {
+            let Some((id, url, idle_only)) = self.residency.manual_discard_queue.pop_front() else {
+                break;
+            };
+            if !self.residency.discard_probes.contains_key(&id)
+                && self.manual_discard_allowed(id, idle_only, &protected)
+                && self
+                    .items
+                    .tab(id)
+                    .and_then(|tab| tab.url.as_ref())
+                    .is_some_and(|target| target.as_str() == url)
+                && self.start_tab_discard_probe(id, url)
+            {
+                self.residency.manual_discard.insert(id);
+            }
         }
 
         // A refusal lasts while the page could sleep; once it no longer may,
@@ -1379,48 +1411,103 @@ impl Shell {
             available
         };
         for id in candidates.into_iter().take(batch_cap) {
-            let Some(next) = self.residency.next_discard_probe.checked_add(1) else {
-                // Reusing a process-local correlation id could accept a very
-                // late callback. Saturation permanently disables new probes.
-                break;
-            };
-            self.residency.next_discard_probe = next;
-            let probe = DiscardProbeId(next);
-            let deadline = std::time::Instant::now() + self.residency.discard_probe_timeout;
-            let Some(committed_url) = self
+            if let Some(url) = self
                 .items
                 .tab(id)
                 .and_then(|tab| tab.url.as_ref())
                 .map(ToString::to_string)
-            else {
-                continue;
-            };
-            self.residency.discard_probes.insert(
-                id,
-                PendingDiscardProbe::Probing {
-                    probe,
-                    committed_url,
-                    deadline,
-                },
-            );
-            // A suspended WebView2 cannot reliably execute the DOM query.
-            // Replace the desired dormant set first; main-thread FIFO then
-            // guarantees resume is requested before the probe evaluation.
-            if self.residency.dormant_sent.contains(&id) {
-                let mut dormant = self.residency.dormant_sent.clone();
-                dormant.retain(|dormant| *dormant != id);
-                self.send_dormant(dormant);
-            }
-            if !self.engine.probe_discard_safety(id, probe) {
-                self.residency.discard_probes.remove(&id);
-                self.protect_discard_candidate(id);
-                continue;
-            }
-            if let Some(queue) = &self.self_queue {
-                queue.schedule_discard_probe(id, probe, deadline);
+            {
+                self.start_tab_discard_probe(id, url);
             }
         }
         false
+    }
+
+    /// Manual sleep never skips the protected-page and native unsaved-data checks.
+    pub(super) fn request_manual_tab_sleep(&mut self, tabs: &[ItemId], idle_only: bool) -> bool {
+        let protected = self.discard_protected_leaves();
+        let mut queued = false;
+        for id in tabs.iter().copied() {
+            if self.residency.manual_discard_queue.len() >= zephium_core::session::MAX_SESSION_ITEMS
+            {
+                break;
+            }
+            if !self.manual_discard_allowed(id, idle_only, &protected)
+                || self.residency.discard_probes.contains_key(&id)
+                || self
+                    .residency
+                    .manual_discard_queue
+                    .iter()
+                    .any(|(pending, _, _)| *pending == id)
+            {
+                continue;
+            }
+            if let Some(url) = self
+                .items
+                .tab(id)
+                .and_then(|tab| tab.url.as_ref())
+                .map(ToString::to_string)
+            {
+                self.residency
+                    .manual_discard_queue
+                    .push_back((id, url, idle_only));
+                queued = true;
+            }
+        }
+        if queued {
+            self.maintain_views();
+        }
+        queued
+    }
+
+    fn manual_discard_allowed(
+        &self,
+        id: ItemId,
+        idle_only: bool,
+        protected: &std::collections::HashSet<ItemId>,
+    ) -> bool {
+        self.item_in_focused_scope(id)
+            && !protected.contains(&id)
+            && !self.site_kept_awake(id, false)
+            && !self.keeps_running(id)
+            && !self.is_pinned_tab(id)
+            && self.items.tab(id).is_some_and(|tab| {
+                tab.has_view() && !tab.loading && tab.url.is_some() && tab.page_request.is_none()
+            })
+            && (!idle_only || self.idle_for(id, self.residency.idle_grace()))
+    }
+
+    fn start_tab_discard_probe(&mut self, id: ItemId, committed_url: String) -> bool {
+        let Some(next) = self.residency.next_discard_probe.checked_add(1) else {
+            // Saturation permanently disables new probes rather than reusing a late callback ID.
+            return false;
+        };
+        self.residency.next_discard_probe = next;
+        let probe = DiscardProbeId(next);
+        let deadline = std::time::Instant::now() + self.residency.discard_probe_timeout;
+        self.residency.discard_probes.insert(
+            id,
+            PendingDiscardProbe::Probing {
+                probe,
+                committed_url,
+                deadline,
+            },
+        );
+        // Resume before the native unsaved-data probe, on the same dispatcher.
+        if self.residency.dormant_sent.contains(&id) {
+            let mut dormant = self.residency.dormant_sent.clone();
+            dormant.retain(|dormant| *dormant != id);
+            self.send_dormant(dormant);
+        }
+        if !self.engine.probe_discard_safety(id, probe) {
+            self.residency.discard_probes.remove(&id);
+            self.protect_discard_candidate(id);
+            return false;
+        }
+        if let Some(queue) = &self.self_queue {
+            queue.schedule_discard_probe(id, probe, deadline);
+        }
+        true
     }
 
     pub(super) fn discard_protected_leaves(&self) -> std::collections::HashSet<ItemId> {
@@ -1468,7 +1555,11 @@ impl Shell {
                         .as_ref()
                         .is_some_and(|url| url.as_str() == committed_url)
             })
-            && self.wants_discard(id, live_count, &self.warm_views(&protected))
+            && if self.residency.manual_discard.contains(&id) {
+                self.manual_discard_allowed(id, false, &protected)
+            } else {
+                self.wants_discard(id, live_count, &self.warm_views(&protected))
+            }
     }
 
     /// Memory is needed now, so idle grace and the warm set no longer apply.

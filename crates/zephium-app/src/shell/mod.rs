@@ -40,6 +40,8 @@ mod recent_tabs;
 mod scope;
 mod search;
 mod site_permissions;
+mod tab_arrangement;
+mod tab_batch;
 mod tab_previews;
 mod tabs;
 mod time;
@@ -249,6 +251,7 @@ pub struct Shell {
     profiles: Profiles,
     spaces: Spaces,
     items: Items,
+    undo_tab_arrangement: Option<tab_arrangement::UndoTabArrangement>,
     recently_closed: Vec<zephium_core::session::PersistedClosedTab>,
     windows: Windows,
     recent_tabs: recent_tabs::RecentTabs,
@@ -531,6 +534,7 @@ impl Shell {
             spaces: Spaces::default(),
             items: Items::default(),
             recently_closed: Vec::new(),
+            undo_tab_arrangement: None,
             windows: Windows::default(),
             pending_size: Size::default(),
             pending_metrics: layout::Metrics::default(),
@@ -939,6 +943,15 @@ impl Shell {
             }
             Command::RenameTab { id, title } => {
                 let _ = self.operation_rename_tab(id, title.as_deref());
+            }
+            Command::TabArrangement { tabs, action } => {
+                let _ = self.operation_tab_arrangement(tabs, action);
+            }
+            Command::UndoTabArrangement => {
+                let _ = self.operation_undo_tab_arrangement();
+            }
+            Command::TabBatch { tabs, action } => {
+                let _ = self.operation_tab_batch(tabs, action);
             }
             Command::KeepSite(id) => {
                 let _ = self.operation_keep_site(&id);

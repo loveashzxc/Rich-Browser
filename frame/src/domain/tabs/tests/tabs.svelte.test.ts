@@ -240,6 +240,39 @@ describe("Svelte tab state lifecycle", () => {
     );
   });
 
+  it("copies only captured selected links, in order, and cannot replay the selection", async () => {
+    const state = await import("../tabs.svelte");
+    await state.init();
+    harness.listeners.items?.({
+      payload: {
+        projection_revision: revision(2),
+        profile: { id: "profile-a", name: "Personal", kind: "default" },
+        spaces: [spaceFixture("space-a", "Main")],
+        active_space_id: "space-a",
+        nodes: ["a", "b", "c"].map((id) => ({
+          id,
+          parent_id: null,
+          section: "today",
+          kind: { type: "tab", tab_id: id },
+        })),
+        tabs: [tab("a", 2), tab("b", 2), tab("c", 2)],
+        active: "a",
+        split_group: null,
+      },
+    });
+    const write = vi.fn(async (_text: string) => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText: write } });
+    try {
+      state.openSelectionMenu("c", 10, 20, ["c", "a"]);
+      expect(await state.copyMenuSelectionLinks()).toBe(true);
+      expect(write).toHaveBeenCalledExactlyOnceWith("https://c.example/\nhttps://a.example/");
+      expect(await state.copyMenuSelectionLinks()).toBe(false);
+      expect(write).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("publishes presentation state inside the synchronous Svelte flush", async () => {
     const state = await import("../tabs.svelte");
     await state.init();
