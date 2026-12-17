@@ -132,6 +132,10 @@ impl Items {
         changed
     }
 
+    pub(crate) fn can_insert_count(&self, additional: usize) -> bool {
+        self.items.len().saturating_add(additional) <= crate::session::MAX_SESSION_ITEMS
+    }
+
     pub fn roots(&self, placement: Placement) -> &[ItemId] {
         self.roots.get(&placement).map(Vec::as_slice).unwrap_or(&[])
     }

@@ -1924,6 +1924,11 @@ fn admissible_session(session: &SessionState) -> bool {
                 && entry.title.len() <= MAX_TITLE_BYTES
                 && entry.zoom.is_finite()
                 && (0.3..=3.0).contains(&entry.zoom)
+                && entry.folder.as_ref().is_none_or(|folder| {
+                    folder.nodes.len() <= MAX_SESSION_ITEMS
+                        && folder.encoded_weight()
+                            <= zephium_core::session::MAX_ARCHIVED_FOLDER_BYTES
+                })
         })
         && session.splits.as_ref().is_none_or(admissible_split)
 }

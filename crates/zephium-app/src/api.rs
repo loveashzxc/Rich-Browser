@@ -231,6 +231,7 @@ pub enum TabFolderCommand {
     Rename { folder: ItemId, name: String },
     SetCollapsed { folder: ItemId, collapsed: bool },
     Dissolve(ItemId),
+    Close(ItemId),
 }
 
 /// Space mutations from chrome, menus and keys. The shell checks each

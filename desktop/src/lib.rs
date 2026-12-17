@@ -2099,6 +2099,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             menu_popup,
             add_menu_popup,
             tab_menu_popup,
+            tab_folder_menu_popup,
             bookmark_menu_popup,
             profile_menu_popup,
             sidebar_menu_popup,
@@ -4560,6 +4561,28 @@ fn execute_tab_menu_action(
                 name: menu_text::message("tab_folder_default_name", "New folder"),
             }),
         ),
+        "folderRename" => {
+            if try_emit_to_privileged(
+                app,
+                MAIN_LABEL,
+                EVENT_UI,
+                &format!("tab.folder.rename:{id}"),
+            ) {
+                accepted_ui_operation()
+            } else {
+                rejected_operation()
+            }
+        }
+        "folderDissolve" => dispatch_operation(
+            app,
+            &shell,
+            Command::TabFolder(zephium_app::TabFolderCommand::Dissolve(id)),
+        ),
+        "folderClose" => dispatch_operation(
+            app,
+            &shell,
+            Command::TabFolder(zephium_app::TabFolderCommand::Close(id)),
+        ),
         "removeFromFolder" => dispatch_operation(
             app,
             &shell,
@@ -5738,6 +5761,80 @@ fn performance_mode_set(
         );
     }
     rejected_operation()
+}
+
+#[tauri::command]
+#[specta::specta]
+fn tab_folder_menu_popup(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    folder: String,
+    x: f64,
+    y: f64,
+) -> bool {
+    use tauri::menu::{Menu, MenuItemBuilder};
+
+    if !authorize(&caller, CallerPolicy::Main, "tab_folder_menu_popup")
+        || !bounded(&folder, MAX_ITEM_ID_BYTES)
+    {
+        return false;
+    }
+    let Some(folder) = ItemId::parse(&folder) else {
+        return false;
+    };
+    let (Ok(size), Ok(scale)) = (caller.inner_size(), caller.scale_factor()) else {
+        return false;
+    };
+    if !scale.is_finite() || scale <= 0.0 {
+        return false;
+    }
+    let Some(anchor) = menu_popup_anchor(
+        x,
+        y,
+        f64::from(size.width) / scale,
+        f64::from(size.height) / scale,
+    ) else {
+        return false;
+    };
+    let Ok(rename) = MenuItemBuilder::with_id(
+        "tabmenu.folderRename",
+        menu_text::message("tab_folder_rename", "Rename Folder"),
+    )
+    .build(&app) else {
+        return false;
+    };
+    let Ok(dissolve) = MenuItemBuilder::with_id(
+        "tabmenu.folderDissolve",
+        menu_text::message("tab_folder_dissolve", "Ungroup Folder"),
+    )
+    .build(&app) else {
+        return false;
+    };
+    let Ok(close) = MenuItemBuilder::with_id(
+        "tabmenu.folderClose",
+        menu_text::message("tab_folder_close_with_tabs", "Close Folder and Tabs"),
+    )
+    .build(&app) else {
+        return false;
+    };
+    let Ok(menu) = Menu::with_items(&app, &[&rename, &dissolve, &close]) else {
+        return false;
+    };
+    let Some(target) = app.try_state::<TabMenuTarget>() else {
+        return false;
+    };
+    if !target.arm(folder, None) {
+        return false;
+    }
+    chrome_menu::popup(
+        &caller,
+        menu,
+        anchor,
+        chrome_menu::Details {
+            owner: chrome_menu::Owner::Tab(folder),
+            ..Default::default()
+        },
+    )
 }
 
 #[tauri::command]

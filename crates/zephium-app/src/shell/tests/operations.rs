@@ -1022,6 +1022,90 @@ fn tab_folder_command_can_fold_a_legacy_essentials_folder() {
 }
 
 #[test]
+fn closing_and_reopening_a_tab_folder_is_one_user_history_action() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "https://one.example/");
+    shell.handle(Command::Open);
+    let second = active_id(&screen);
+    navigate_and_commit(&mut shell, second, "https://two.example/");
+    let grouped = shell.handle_operation(Command::TabFolder(crate::api::TabFolderCommand::Group {
+        tabs: vec![first, second],
+        name: "Study".into(),
+    }));
+    assert!(matches!(
+        grouped.outcome,
+        OperationOutcome::Applied | OperationOutcome::Deferred
+    ));
+    let folder = shell.items.get(first).unwrap().parent.unwrap();
+    let closed = shell.handle_operation(Command::TabFolder(crate::api::TabFolderCommand::Close(
+        folder,
+    )));
+    assert!(matches!(
+        closed.outcome,
+        OperationOutcome::Applied | OperationOutcome::Deferred
+    ));
+    assert!(shell.items.get(folder).is_none());
+    assert!(shell.items.get(first).is_none());
+    assert!(shell.items.get(second).is_none());
+    assert_eq!(shell.recently_closed.len(), 1);
+    assert_eq!(
+        shell.recently_closed[0]
+            .folder
+            .as_ref()
+            .unwrap()
+            .nodes
+            .len(),
+        3
+    );
+
+    let before = engine.calls().len();
+    let reopened = shell.operation_reopen_closed_tab(None);
+    assert!(matches!(
+        reopened.outcome,
+        OperationOutcome::Applied | OperationOutcome::Deferred
+    ));
+    let active = active_id(&screen);
+    let restored = shell.items.get(active).unwrap().parent.unwrap();
+    assert_ne!(restored, folder);
+    assert_ne!(active, first);
+    assert_eq!(shell.items.children(restored).len(), 2);
+    assert_eq!(
+        shell
+            .items
+            .tab(active)
+            .unwrap()
+            .url
+            .as_ref()
+            .unwrap()
+            .as_str(),
+        "https://one.example/"
+    );
+    let other = shell.items.children(restored)[1];
+    assert_eq!(
+        shell
+            .items
+            .tab(other)
+            .unwrap()
+            .url
+            .as_ref()
+            .unwrap()
+            .as_str(),
+        "https://two.example/"
+    );
+    assert!(!shell.items.tab(other).unwrap().has_view());
+    assert!(shell.recently_closed.is_empty());
+    assert_eq!(
+        engine.calls()[before..]
+            .iter()
+            .filter(|call| call.starts_with("create "))
+            .count(),
+        1
+    );
+}
+
+#[test]
 fn essential_move_rejects_foreign_and_invalid_drop_targets() {
     let (mut shell, _, screen) = setup();
     shell.handle(Command::Bootstrap);

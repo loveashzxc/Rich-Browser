@@ -83,6 +83,37 @@ struct BoundedClosedTab {
     session_id: Option<zephium_core::ids::ClosedSessionId>,
     #[serde(default)]
     closed_at_ms: Option<u64>,
+    #[serde(default)]
+    folder: Option<BoundedArchivedFolder>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BoundedArchivedFolder {
+    section: SpaceSection,
+    #[serde(deserialize_with = "deserialize_bounded_folder_nodes")]
+    nodes: Vec<core_session::ArchivedFolderNode>,
+}
+
+fn deserialize_bounded_folder_nodes<'de, D>(
+    deserializer: D,
+) -> Result<Vec<core_session::ArchivedFolderNode>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use core_session::ArchivedFolderKind::{Folder, Tab};
+    bounded_json::deserialize_bounded_vec(deserializer, MAX_SESSION_ITEMS, |node| {
+        match &node.kind {
+            Folder { name, .. } => name.len() <= MAX_NAME_BYTES,
+            Tab { url, title, zoom } => {
+                url.as_ref()
+                    .is_none_or(|url| url.len() <= MAX_SESSION_URL_BYTES)
+                    && title.len() <= MAX_TITLE_BYTES
+                    && zoom.is_finite()
+                    && (0.3..=3.0).contains(zoom)
+            }
+        }
+    })
 }
 
 #[derive(serde::Deserialize)]
@@ -274,6 +305,10 @@ impl BoundedSessionState {
                     zoom: entry.zoom,
                     session_id: entry.session_id,
                     closed_at_ms: entry.closed_at_ms,
+                    folder: entry.folder.map(|folder| core_session::ArchivedTabFolder {
+                        section: folder.section,
+                        nodes: folder.nodes,
+                    }),
                     position: None,
                 })
                 .collect(),
@@ -648,6 +683,53 @@ mod qa_settings_recovery_tests {
     }
 
     #[test]
+    fn archived_folder_roundtrips_as_one_closed_record() {
+        use core_session::{ArchivedFolderKind, ArchivedFolderNode, ArchivedTabFolder};
+        let mut state = saved_qa_session();
+        state.recently_closed.push(PersistedClosedTab {
+            profile: state.profiles[0].id,
+            space: state.spaces[0].id,
+            url: String::new(),
+            title: "Study".into(),
+            zoom: 1.0,
+            session_id: Some(zephium_core::ids::ClosedSessionId::from(1)),
+            closed_at_ms: Some(10_000),
+            position: None,
+            folder: Some(ArchivedTabFolder {
+                section: SpaceSection::Today,
+                nodes: vec![
+                    ArchivedFolderNode {
+                        parent: None,
+                        kind: ArchivedFolderKind::Folder {
+                            name: "Study".into(),
+                            collapsed: true,
+                        },
+                    },
+                    ArchivedFolderNode {
+                        parent: Some(0),
+                        kind: ArchivedFolderKind::Tab {
+                            url: None,
+                            title: "Untitled".into(),
+                            zoom: 1.0,
+                        },
+                    },
+                ],
+            }),
+        });
+        let dir = tempfile::tempdir().unwrap();
+        Hub::open(dir.path().to_path_buf())
+            .unwrap()
+            .save(&state)
+            .unwrap();
+        let restored = Hub::open(dir.path().to_path_buf())
+            .unwrap()
+            .load()
+            .unwrap()
+            .unwrap();
+        assert_eq!(restored.recently_closed, state.recently_closed);
+    }
+
+    #[test]
     fn long_browser_urls_round_trip_in_open_and_closed_tabs_without_quarantining_the_session() {
         let dir = tempfile::tempdir().unwrap();
         let mut state = saved_qa_session();
@@ -666,6 +748,7 @@ mod qa_settings_recovery_tests {
                 zoom: 1.0,
                 session_id: None,
                 closed_at_ms: None,
+                folder: None,
                 position: None,
             });
         assert!(serde_json::to_vec(&state).unwrap().len() < MAX_SESSION_SNAPSHOT_BYTES);

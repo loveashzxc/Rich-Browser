@@ -242,9 +242,9 @@ impl Shell {
             TabFolderCommand::SetCollapsed { folder, .. } => {
                 self.tab_folder_in_focused_scope(*folder, true)
             }
-            TabFolderCommand::Rename { folder, .. } | TabFolderCommand::Dissolve(folder) => {
-                self.tab_folder_in_focused_scope(*folder, false)
-            }
+            TabFolderCommand::Rename { folder, .. }
+            | TabFolderCommand::Dissolve(folder)
+            | TabFolderCommand::Close(folder) => self.tab_folder_in_focused_scope(*folder, false),
         };
         if !in_scope {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
@@ -266,6 +266,12 @@ impl Shell {
                 self.items.set_folder_collapsed(folder, collapsed)
             }
             TabFolderCommand::Dissolve(folder) => self.items.dissolve_folder(folder),
+            TabFolderCommand::Close(folder) => {
+                return self.close_tab_folder(folder).map_or_else(
+                    || operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput),
+                    mutation_result,
+                );
+            }
         };
         if !applied {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);

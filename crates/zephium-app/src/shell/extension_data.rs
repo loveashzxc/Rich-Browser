@@ -170,7 +170,7 @@ impl Shell {
         self.recently_closed
             .iter()
             .rev()
-            .filter(move |entry| entry.profile == profile)
+            .filter(move |entry| entry.profile == profile && entry.folder.is_none())
             .filter_map(|entry| {
                 Some(ClosedTab {
                     session: entry.session_id?.to_string(),
@@ -208,7 +208,14 @@ impl Shell {
         if !focused {
             return ExtensionDataReply::Unavailable;
         }
-        match self.operation_reopen_closed_tab(named).outcome {
+        // A nameless request also restores the exact regular tab selected
+        // by closed_tabs, not a browser-only folder at the head.
+        let Some(named) =
+            named.or_else(|| zephium_core::ids::ClosedSessionId::parse(&closed.session))
+        else {
+            return ExtensionDataReply::Unavailable;
+        };
+        match self.operation_reopen_closed_tab(Some(named)).outcome {
             OperationOutcome::Applied | OperationOutcome::Deferred => {
                 ExtensionDataReply::Restored(closed)
             }

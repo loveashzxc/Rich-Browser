@@ -336,7 +336,11 @@ impl Shell {
     }
 
     pub(super) fn close(&mut self, id: ItemId) -> NativeWork {
-        if !self.item_in_focused_scope(id) || self.is_lone_new_tab(id) {
+        self.close_with_history(id, true)
+    }
+
+    fn close_with_history(&mut self, id: ItemId, remember: bool) -> NativeWork {
+        if !self.item_in_focused_scope(id) || (remember && self.is_lone_new_tab(id)) {
             return NativeWork::default();
         }
         // A stand-in New Tab leaves nothing worth reopening.
@@ -347,7 +351,7 @@ impl Shell {
         self.native_openers.remove(&id);
         // An Essential is kept, not closed: the page ends and the site stays.
         let kept = self.kept_slot(id);
-        let closed = (kept.is_none() && !stand_in)
+        let closed = (remember && kept.is_none() && !stand_in)
             .then(|| self.closed_record(id, unix_millis()))
             .flatten();
         self.cancel_page_permission_for_item(id);
@@ -404,6 +408,60 @@ impl Shell {
             native.merge(ended);
         }
         native
+    }
+
+    /// Closes a scoped folder as one user-facing action, retiring each tab
+    /// through the existing close path. Private groups are never recorded.
+    pub(super) fn close_tab_folder(&mut self, folder: ItemId) -> Option<NativeWork> {
+        use zephium_core::session::{capture_closed_folder, PersistedClosedTab};
+
+        let archive = capture_closed_folder(&self.items, folder)?;
+        let Placement::Space { space, .. } = self.items.get(folder)?.placement else {
+            return None;
+        };
+        let profile = self.spaces.get(space)?.profile;
+        let active = self.windows.focused()?.active;
+        let keep = !self.incognito_profile(profile);
+        let mut pending = vec![folder];
+        let mut members = Vec::new();
+        while let Some(id) = pending.pop() {
+            if self.items.tab(id).is_some() {
+                if !self.item_in_focused_scope(id) {
+                    return None;
+                }
+                members.push(id);
+            } else {
+                pending.extend(self.items.children(id).iter().rev().copied());
+            }
+        }
+
+        let title = archive.name()?.to_owned();
+        let now = unix_millis();
+        let record = keep.then(|| PersistedClosedTab {
+            profile,
+            space,
+            url: archive.first_url().unwrap_or_default().to_owned(),
+            title,
+            zoom: 1.0,
+            session_id: now.map(|_| zephium_core::ids::ClosedSessionId::generate()),
+            closed_at_ms: now,
+            position: None,
+            folder: Some(archive),
+        });
+
+        // Closing the active member last avoids waking another member just
+        // to close it on the next iteration.
+        members.sort_by_key(|id| Some(*id) == active);
+        let mut native = NativeWork::default();
+        for member in members {
+            native.merge(self.close_with_history(member, false));
+        }
+        let effects = self.items.remove(folder);
+        if let Some(record) = record {
+            self.remember_closed(record);
+        }
+        native.merge(self.commit(effects));
+        Some(native)
     }
 
     /// Where an Essential sits, so closing it can leave it there unloaded.
@@ -691,17 +749,48 @@ impl Shell {
             zoom: tab.zoom,
             session_id: now.map(|_| zephium_core::ids::ClosedSessionId::generate()),
             closed_at_ms: now,
+            folder: None,
             position,
         })
     }
 
     pub(super) fn remember_closed(&mut self, record: zephium_core::session::PersistedClosedTab) {
-        if self.recently_closed.len() == zephium_core::session::MAX_RECENTLY_CLOSED_TABS {
-            self.recently_closed.remove(0);
-        }
+        use zephium_core::session::{MAX_RECENTLY_CLOSED_TABS, MAX_RECENT_FOLDER_BYTES};
+
+        let evicted = (self.recently_closed.len() == MAX_RECENTLY_CLOSED_TABS)
+            .then(|| self.recently_closed.remove(0));
         let profile = record.profile;
+        let regular = record.folder.is_none();
+        if let Some(folder) = &record.folder {
+            let budget = MAX_RECENT_FOLDER_BYTES.saturating_sub(folder.encoded_weight());
+            let mut used = self
+                .recently_closed
+                .iter()
+                .filter_map(|entry| entry.folder.as_ref())
+                .map(|folder| folder.encoded_weight())
+                .sum::<usize>();
+            while used > budget {
+                let Some(index) = self
+                    .recently_closed
+                    .iter()
+                    .position(|entry| entry.folder.is_some())
+                else {
+                    break;
+                };
+                if let Some(discarded) = self.recently_closed.remove(index).folder {
+                    used = used.saturating_sub(discarded.encoded_weight());
+                }
+            }
+        }
         self.recently_closed.push(record);
-        self.extension_sessions_changed(profile);
+        if regular {
+            self.extension_sessions_changed(profile);
+        }
+        if let Some(entry) =
+            evicted.filter(|entry| entry.folder.is_none() && (!regular || entry.profile != profile))
+        {
+            self.extension_sessions_changed(entry.profile);
+        }
     }
 
     /// Reopens a closed tab of `profile`: the one named, else the newest, from
@@ -733,6 +822,34 @@ impl Shell {
         } else {
             current
         };
+        if let Some(archive) = &entry.folder {
+            let placement = Placement::Space {
+                space,
+                section: archive.section,
+            };
+            let (folder, focus) = zephium_core::session::reopen_closed_folder(
+                &mut self.items,
+                archive,
+                placement,
+                ItemId::generate,
+            )?;
+            self.recently_closed.remove(position);
+            let mut left = None;
+            let effects = match focus {
+                Some(tab) if space == current => self.focus_tab(tab),
+                Some(tab) => {
+                    let (effects, blank) = self.show_space_at(space, tab);
+                    left = blank;
+                    effects
+                }
+                None => Vec::new(),
+            };
+            let native = self.commit(effects);
+            if let Some(blank) = left {
+                self.close_in_any_space(blank);
+            }
+            return Some((focus.unwrap_or(folder), native));
+        }
         let today = Placement::Space {
             space,
             section: SpaceSection::Today,

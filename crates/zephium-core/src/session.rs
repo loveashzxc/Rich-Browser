@@ -99,11 +99,244 @@ pub struct PersistedClosedTab {
     /// Real Unix close time, bounded to JavaScript's exact integer range.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_at_ms: Option<u64>,
+    /// Grouped browser data belongs to UI history, not to the extension sessions API.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<ArchivedTabFolder>,
     /// Where the tab stood among its space's open tabs, for putting it back.
     /// Kept for this run only: a snapshot that names it could not be read
     /// back by the release before, so a restart restores to the end.
     #[serde(skip)]
     pub position: Option<u32>,
+}
+
+/// Recently closed folders contain only ordinary browsing tabs. Their tree
+/// uses indices, never live item IDs; each restored item gets a fresh ID.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArchivedTabFolder {
+    pub section: crate::item::SpaceSection,
+    pub nodes: Vec<ArchivedFolderNode>,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArchivedFolderNode {
+    pub parent: Option<u16>,
+    pub kind: ArchivedFolderKind,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum ArchivedFolderKind {
+    Folder {
+        name: String,
+        collapsed: bool,
+    },
+    Tab {
+        url: Option<String>,
+        title: String,
+        zoom: f64,
+    },
+}
+
+/// A closed folder should not crowd out open pages in the session snapshot.
+pub const MAX_ARCHIVED_FOLDER_BYTES: usize = 1024 * 1024;
+pub const MAX_RECENT_FOLDER_BYTES: usize = 2 * MAX_ARCHIVED_FOLDER_BYTES;
+
+impl ArchivedTabFolder {
+    pub fn encoded_weight(&self) -> usize {
+        self.nodes.iter().fold(0usize, |total, node| {
+            let text = match &node.kind {
+                ArchivedFolderKind::Folder { name, .. } => name.len(),
+                ArchivedFolderKind::Tab { url, title, .. } => title
+                    .len()
+                    .saturating_add(url.as_ref().map_or(0, String::len)),
+            };
+            total
+                .saturating_add(128)
+                .saturating_add(text.saturating_mul(2))
+        })
+    }
+
+    pub fn canonicalized(&self) -> Option<Self> {
+        if self.nodes.is_empty()
+            || self.nodes.len() > MAX_SESSION_ITEMS
+            || self.encoded_weight() > MAX_ARCHIVED_FOLDER_BYTES
+        {
+            return None;
+        }
+        let mut depths: Vec<usize> = Vec::with_capacity(self.nodes.len());
+        let mut nodes: Vec<ArchivedFolderNode> = Vec::with_capacity(self.nodes.len());
+        for (index, node) in self.nodes.iter().enumerate() {
+            let depth = match node.parent {
+                None if index == 0 && matches!(&node.kind, ArchivedFolderKind::Folder { .. }) => 0,
+                Some(parent) => {
+                    let parent = usize::from(parent);
+                    if !matches!(&nodes.get(parent)?.kind, ArchivedFolderKind::Folder { .. }) {
+                        return None;
+                    }
+                    depths[parent] + 1
+                }
+                _ => return None,
+            };
+            if depth > MAX_ITEM_TREE_DEPTH {
+                return None;
+            }
+            let kind = match &node.kind {
+                ArchivedFolderKind::Folder { name, collapsed } => ArchivedFolderKind::Folder {
+                    name: bounded_name(name, "Folder"),
+                    collapsed: *collapsed,
+                },
+                ArchivedFolderKind::Tab { url, title, zoom } => {
+                    let url = match url {
+                        Some(value) => {
+                            let url = Url::parse(value)
+                                .ok()
+                                .filter(navigation::is_browser_target)?;
+                            Some(url.to_string())
+                        }
+                        None => None,
+                    };
+                    ArchivedFolderKind::Tab {
+                        url,
+                        title: sanitize_page_title(title),
+                        zoom: if zoom.is_finite() {
+                            zoom.clamp(0.3, 3.0)
+                        } else {
+                            1.0
+                        },
+                    }
+                }
+            };
+            depths.push(depth);
+            nodes.push(ArchivedFolderNode {
+                parent: node.parent,
+                kind,
+            });
+        }
+        let checked = Self {
+            section: self.section,
+            nodes,
+        };
+        (checked.encoded_weight() <= MAX_ARCHIVED_FOLDER_BYTES).then_some(checked)
+    }
+
+    pub fn name(&self) -> Option<&str> {
+        match &self.nodes.first()?.kind {
+            ArchivedFolderKind::Folder { name, .. } => Some(name),
+            ArchivedFolderKind::Tab { .. } => None,
+        }
+    }
+
+    pub fn first_url(&self) -> Option<&str> {
+        self.nodes.iter().find_map(|node| match &node.kind {
+            ArchivedFolderKind::Tab { url, .. } => url.as_deref(),
+            _ => None,
+        })
+    }
+}
+
+/// Captures a same-section folder without involving native views or a profile.
+pub fn capture_closed_folder(items: &Items, folder: ItemId) -> Option<ArchivedTabFolder> {
+    let placement @ Placement::Space { section, .. } = items.get(folder)?.placement else {
+        return None;
+    };
+    let mut pending = vec![(folder, None)];
+    let mut nodes = Vec::new();
+    let mut weight = 0usize;
+    while let Some((id, parent)) = pending.pop() {
+        if nodes.len() == MAX_SESSION_ITEMS {
+            return None;
+        }
+        let item = items.get(id).filter(|item| item.placement == placement)?;
+        let (kind, text) = match &item.kind {
+            ItemKind::Folder { name, collapsed } => (
+                ArchivedFolderKind::Folder {
+                    name: name.clone(),
+                    collapsed: *collapsed,
+                },
+                name.len(),
+            ),
+            ItemKind::Tab(tab) if tab.content == TabContent::Web => (
+                ArchivedFolderKind::Tab {
+                    url: tab.url.as_ref().map(ToString::to_string),
+                    title: tab.title.clone(),
+                    zoom: tab.zoom,
+                },
+                tab.title
+                    .len()
+                    .saturating_add(tab.url.as_ref().map_or(0, |url| url.as_str().len())),
+            ),
+            ItemKind::Tab(_) => return None,
+        };
+        weight = weight
+            .saturating_add(128)
+            .saturating_add(text.saturating_mul(2));
+        if weight > MAX_ARCHIVED_FOLDER_BYTES {
+            return None;
+        }
+        let index = u16::try_from(nodes.len()).ok()?;
+        nodes.push(ArchivedFolderNode { parent, kind });
+        pending.extend(
+            items
+                .children(id)
+                .iter()
+                .rev()
+                .map(|child| (*child, Some(index))),
+        );
+    }
+    ArchivedTabFolder { section, nodes }.canonicalized()
+}
+
+/// Recreates the captured tree without opening a native view. The shell
+/// chooses the destination space and wakes at most one restored tab.
+pub fn reopen_closed_folder(
+    items: &mut Items,
+    archive: &ArchivedTabFolder,
+    placement: Placement,
+    mut allocate: impl FnMut() -> ItemId,
+) -> Option<(ItemId, Option<ItemId>)> {
+    if !matches!(placement, Placement::Space { section, .. } if section == archive.section) {
+        return None;
+    }
+    let archive = archive.canonicalized()?;
+    if !items.can_insert_count(archive.nodes.len()) {
+        return None;
+    }
+    let mut used = HashSet::new();
+    let ids = (0..archive.nodes.len())
+        .map(|_| {
+            let id = allocate();
+            (items.get(id).is_none() && used.insert(id)).then_some(id)
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let root = ids[0];
+    let mut first = None;
+    for (index, node) in archive.nodes.into_iter().enumerate() {
+        let id = ids[index];
+        let kind = match node.kind {
+            ArchivedFolderKind::Folder { name, collapsed } => ItemKind::Folder { name, collapsed },
+            ArchivedFolderKind::Tab { url, title, zoom } => {
+                let mut tab = TabState::new();
+                tab.url = url.and_then(|url| Url::parse(&url).ok());
+                tab.title = title;
+                tab.zoom = zoom;
+                first.get_or_insert(id);
+                ItemKind::Tab(tab)
+            }
+        };
+        if !items.insert(Item {
+            id,
+            parent: node.parent.map(|parent| ids[usize::from(parent)]),
+            placement,
+            kind,
+        }) {
+            // All IDs in this tentative tree are fresh and have no native view.
+            let _ = items.remove(root);
+            return None;
+        }
+    }
+    Some((root, first))
 }
 
 pub fn snapshot(
@@ -389,6 +622,7 @@ fn canonical_recently_closed(
     owns_entry: impl Fn(&PersistedClosedTab) -> bool,
 ) -> Vec<PersistedClosedTab> {
     let mut seen = HashSet::new();
+    let mut folder_bytes = 0usize;
     let mut output = input
         .iter()
         .rev()
@@ -403,17 +637,40 @@ fn canonical_recently_closed(
             {
                 return None;
             }
-            let url = Url::parse(&entry.url)
-                .ok()
-                .filter(navigation::is_browser_target)?;
+            let folder = match &entry.folder {
+                Some(archive) => {
+                    let checked = archive.canonicalized()?;
+                    if folder_bytes.saturating_add(checked.encoded_weight())
+                        > MAX_RECENT_FOLDER_BYTES
+                    {
+                        return None;
+                    }
+                    Some(checked)
+                }
+                None => None,
+            };
+            let (url, title) = if let Some(archive) = &folder {
+                (
+                    archive.first_url().unwrap_or_default().to_owned(),
+                    archive.name()?.to_owned(),
+                )
+            } else {
+                let url = Url::parse(&entry.url)
+                    .ok()
+                    .filter(navigation::is_browser_target)?;
+                (url.to_string(), sanitize_page_title(&entry.title))
+            };
             if entry.session_id.is_some_and(|id| !seen.insert(id)) {
                 return None;
+            }
+            if let Some(archive) = &folder {
+                folder_bytes = folder_bytes.saturating_add(archive.encoded_weight());
             }
             Some(PersistedClosedTab {
                 profile: entry.profile,
                 space: entry.space,
-                url: url.to_string(),
-                title: sanitize_page_title(&entry.title),
+                url,
+                title,
                 zoom: if entry.zoom.is_finite() {
                     entry.zoom.clamp(0.3, 3.0)
                 } else {
@@ -421,6 +678,7 @@ fn canonical_recently_closed(
                 },
                 session_id: entry.session_id,
                 closed_at_ms: entry.closed_at_ms,
+                folder,
                 position: entry
                     .position
                     .filter(|position| (*position as usize) < MAX_SESSION_ITEMS),
@@ -612,6 +870,97 @@ mod tests {
     }
 
     #[test]
+    fn archived_folder_keeps_nested_structure_and_reopens_tabs_with_fresh_ids() {
+        let (_, _, mut items, _, space) = seed();
+        let placement = today(space);
+        let folder = ItemId::from(30);
+        let nested = ItemId::from(31);
+        let first = ItemId::from(32);
+        let second = ItemId::from(33);
+        assert!(items.insert(Item {
+            id: folder,
+            parent: None,
+            placement,
+            kind: ItemKind::Folder {
+                name: "Study".into(),
+                collapsed: true
+            },
+        }));
+        assert!(items.insert_tab(first, placement));
+        navigate_and_commit(&mut items, first, "https://one.example/");
+        assert!(items.move_tab_to_folder(first, folder));
+        assert!(items.insert(Item {
+            id: nested,
+            parent: Some(folder),
+            placement,
+            kind: ItemKind::Folder {
+                name: "Nested".into(),
+                collapsed: false
+            },
+        }));
+        assert!(items.insert_tab(second, placement));
+        assert!(items.move_tab_to_folder(second, nested));
+
+        let archive = capture_closed_folder(&items, folder).unwrap();
+        let archive = serde_json::from_str(&serde_json::to_string(&archive).unwrap()).unwrap();
+        items.remove(folder);
+        let mut ids = (40..).map(ItemId::from);
+        let (root, first_new) =
+            reopen_closed_folder(&mut items, &archive, placement, || ids.next().unwrap()).unwrap();
+
+        assert_eq!(root, ItemId::from(40));
+        assert_eq!(first_new, Some(ItemId::from(41)));
+        assert_eq!(items.children(root), &[ItemId::from(41), ItemId::from(42)]);
+        assert_eq!(items.children(ItemId::from(42)), &[ItemId::from(43)]);
+        assert!(
+            matches!(&items.get(root).unwrap().kind, ItemKind::Folder { name, collapsed: true } if name == "Study")
+        );
+        let first = items.tab(ItemId::from(41)).unwrap();
+        assert_eq!(first.url.as_ref().unwrap().as_str(), "https://one.example/");
+        assert!(!first.has_view());
+        let blank = items.tab(ItemId::from(43)).unwrap();
+        assert!(blank.url.is_none());
+        assert!(!blank.has_view());
+    }
+
+    #[test]
+    fn closing_a_blank_folder_makes_one_persistable_recent_entry() {
+        let (profiles, spaces, mut items, profile, space) = seed();
+        let folder = ItemId::from(30);
+        let blank = ItemId::from(31);
+        assert!(items.insert_tab(blank, today(space)));
+        assert!(items.group_tabs(folder, "Study", &[blank]));
+        let record = PersistedClosedTab {
+            profile,
+            space,
+            url: String::new(),
+            title: "Study".into(),
+            zoom: 1.0,
+            session_id: Some(ClosedSessionId::from(123)),
+            closed_at_ms: Some(10_000),
+            position: None,
+            folder: capture_closed_folder(&items, folder),
+        };
+        items.remove(folder);
+
+        let snapshot = snapshot_with_recently_closed(
+            &profiles,
+            &spaces,
+            &items,
+            Some(space),
+            None,
+            None,
+            &[record],
+        );
+        let restored =
+            restore(serde_json::from_str(&serde_json::to_string(&snapshot).unwrap()).unwrap());
+        assert_eq!(restored.recently_closed.len(), 1);
+        let entry = &restored.recently_closed[0];
+        assert_eq!(entry.title, "Study");
+        assert_eq!(entry.folder.as_ref().unwrap().nodes.len(), 2);
+    }
+
+    #[test]
     fn each_space_snapshots_and_restores_its_own_essentials_before_its_tabs() {
         let (profiles, mut spaces, mut items, profile, first) = seed();
         let second = SpaceId::from(3);
@@ -701,6 +1050,7 @@ mod tests {
                 zoom: 2.0,
                 session_id: None,
                 closed_at_ms: None,
+                folder: None,
                 position: None,
             })
             .collect::<Vec<_>>();
@@ -712,6 +1062,7 @@ mod tests {
             zoom: 1.0,
             session_id: None,
             closed_at_ms: None,
+            folder: None,
             position: None,
         });
         recent.push(PersistedClosedTab {
@@ -722,6 +1073,7 @@ mod tests {
             zoom: 1.0,
             session_id: None,
             closed_at_ms: None,
+            folder: None,
             position: None,
         });
 
@@ -758,6 +1110,7 @@ mod tests {
             zoom: 1.0,
             session_id: Some(ClosedSessionId::from(11)),
             closed_at_ms: Some(1_700_000_000_000),
+            folder: None,
             position,
         };
         let state = snapshot_with_recently_closed(
@@ -798,6 +1151,7 @@ mod tests {
             zoom: 1.0,
             session_id,
             closed_at_ms,
+            folder: None,
             position: None,
         };
         let same_id = ClosedSessionId::from(7);

@@ -297,6 +297,10 @@ pub(crate) fn follow(app: &AppHandle, items: &ItemsState) {
         let ended = state.slot().follow(profile, |id| {
             let id = id.to_string();
             items.tabs.iter().any(|tab| tab.id == id)
+                || items.nodes.iter().any(|node| {
+                    node.id == id
+                        && matches!(&node.kind, zephium_ipc::SidebarNodeKindView::Folder { .. })
+                })
         });
         end(app, ended);
     }
@@ -530,10 +534,13 @@ fn glyph(id: &str, submenu: bool) -> Option<Glyph> {
         "tabmenu.keep" | "tabmenu.unkeep" => Glyph::Essential,
         "tabmenu.pin" => Glyph::Pin,
         "tabmenu.unpin" => Glyph::Unpin,
-        "tabmenu.newFolder" | "tabmenu.removeFromFolder" => Glyph::Folder,
+        "tabmenu.newFolder" | "tabmenu.removeFromFolder" | "tabmenu.folderDissolve" => {
+            Glyph::Folder
+        }
+        "tabmenu.folderRename" => Glyph::Rename,
         "tabmenu.split" | "split.choose" => Glyph::Split,
         "tabmenu.close" | super::WINDOW_CLOSE => Glyph::Close,
-        "tabmenu.closeOthers" | "tabmenu.closeBelow" => Glyph::CloseMany,
+        "tabmenu.closeOthers" | "tabmenu.closeBelow" | "tabmenu.folderClose" => Glyph::CloseMany,
         "tabmenu.mute" => Glyph::Mute,
         "tabmenu.unmute" => Glyph::Unmute,
         "tabmenu.stopCapture" => Glyph::StopCapture,
@@ -667,6 +674,9 @@ mod tests {
                 "tabmenu.space=x",
                 "tabmenu.folder=x",
                 "tabmenu.folder-choices",
+                "tabmenu.folderRename",
+                "tabmenu.folderDissolve",
+                "tabmenu.folderClose",
                 "tab.new",
                 "tab.reopen",
                 "window.newPrivate",
