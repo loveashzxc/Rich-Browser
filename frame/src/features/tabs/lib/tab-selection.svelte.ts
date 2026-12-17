@@ -7,7 +7,7 @@ import {
   toggleSelection,
 } from "./tab-selection";
 
-/** Owned by the mounted sidebar, never persisted or mirrored into the domain. */
+/** Owned by the mounted tab surface, never persisted or mirrored into the domain. */
 export class TabSelection {
   value = $state.raw(emptySelection());
   #scope: string | undefined;

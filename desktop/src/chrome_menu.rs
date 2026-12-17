@@ -534,9 +534,10 @@ fn glyph(id: &str, submenu: bool) -> Option<Glyph> {
         "tabmenu.keep" | "tabmenu.unkeep" => Glyph::Essential,
         "tabmenu.pin" => Glyph::Pin,
         "tabmenu.unpin" => Glyph::Unpin,
-        "tabmenu.newFolder" | "tabmenu.removeFromFolder" | "tabmenu.folderDissolve" => {
-            Glyph::Folder
-        }
+        "tabmenu.newFolder"
+        | "tabmenu.groupSelection"
+        | "tabmenu.removeFromFolder"
+        | "tabmenu.folderDissolve" => Glyph::Folder,
         "tabmenu.folderRename" => Glyph::Rename,
         "tabmenu.split" | "split.choose" => Glyph::Split,
         "tabmenu.close" | super::WINDOW_CLOSE => Glyph::Close,

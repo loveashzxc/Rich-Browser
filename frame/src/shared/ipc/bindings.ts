@@ -2707,6 +2707,7 @@ export type TabMenuContext = {
 	folder_actions: boolean,
 	inside_folder: boolean,
 	folders: TabMenuFolderView[],
+	selection?: string[],
 };
 
 export type TabMenuFolderView = {

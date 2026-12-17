@@ -185,6 +185,7 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
     (tab.content ?? "web") === "web";
   return {
     folder_actions: eligible,
+    selection: [],
     inside_folder: eligible && node.parent_id !== null,
     folders: eligible
       ? state.nodes.flatMap((entry) =>
@@ -208,9 +209,28 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
   };
 }
 
+export const openFolderMenu = (id: string, x: number, y: number) =>
+  void commands.tabFolderMenuPopup(id, x, y);
+
 export function openTabMenu(id: string, x: number, y: number) {
   menuTarget = id;
   void commands.tabMenuPopup(id, x, y, tabMenuContext(id));
+}
+
+/** Preserve the visible order and pass an immutable snapshot to the native menu. */
+export function openSelectionMenu(id: string, x: number, y: number, ids: readonly string[]) {
+  const base = tabMenuContext(id);
+  const wanted = new Set(ids);
+  const section = base.pinned ? "pinned" : "today";
+  const eligible = state.nodes.filter(
+    (node) => node.kind.type === "tab" && wanted.has(node.kind.tab_id) && node.section === section,
+  );
+  const web = state.tabs.filter((tab) => wanted.has(tab.id) && (tab.content ?? "web") === "web");
+  const folder_actions =
+    base.folder_actions && eligible.length === ids.length && web.length === ids.length;
+  const context = { ...base, folder_actions, selection: [...ids] };
+  menuTarget = null;
+  void commands.tabMenuPopup(id, x, y, context);
 }
 
 /** What can be done about a tab's camera, microphone and sound, opened from

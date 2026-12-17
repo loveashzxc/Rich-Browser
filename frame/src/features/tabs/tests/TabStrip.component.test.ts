@@ -18,6 +18,8 @@ const native = vi.hoisted(() => ({
   })),
   setPinned: vi.fn(async () => ({ accepted: true, operation_id: null })),
   folder: vi.fn(async () => ({ accepted: true, operation_id: null })),
+  folderMenu: vi.fn(async () => true),
+  tabMenu: vi.fn(async () => true),
   dragOver: vi.fn(async () => undefined),
 }));
 
@@ -29,6 +31,8 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsSetEssential: native.setEssential,
     tabsSetPinned: native.setPinned,
     tabsFolder: native.folder,
+    tabFolderMenuPopup: native.folderMenu,
+    tabMenuPopup: native.tabMenu,
     tabDragOver: native.dragOver,
     tabDrop: async () => ({ accepted: true, operation_id: null }),
   });
@@ -44,6 +48,8 @@ afterEach(() => {
   native.setEssential.mockClear();
   native.setPinned.mockClear();
   native.folder.mockClear();
+  native.folderMenu.mockClear();
+  native.tabMenu.mockClear();
   native.dragOver.mockClear();
 });
 
@@ -161,6 +167,69 @@ test("the top strip shows a collapsed folder instead of its hidden tabs", async 
   });
   // An admitted request alone must not replace the authoritative projection.
   await expect.element(folder).toHaveAttribute("aria-expanded", "false");
+});
+
+test("Ctrl and Shift select chips without activation and arm the group menu", async () => {
+  const picked: string[] = [];
+  const screen = await strip((id) => picked.push(id));
+  openButton(screen.container, "b").dispatchEvent(
+    new MouseEvent("click", { bubbles: true, ctrlKey: true }),
+  );
+  flushSync();
+  expect(picked).toEqual([]);
+  expect(chip(screen.container, "a").getAttribute("data-multi-selected")).toBe("true");
+  expect(chip(screen.container, "b").getAttribute("data-multi-selected")).toBe("true");
+
+  openButton(screen.container, "c").dispatchEvent(
+    new MouseEvent("click", { bubbles: true, shiftKey: true }),
+  );
+  flushSync();
+  expect(chip(screen.container, "c").getAttribute("data-multi-selected")).toBe("true");
+  openButton(screen.container, "c").dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 44,
+      clientY: 28,
+    }),
+  );
+  expect(native.tabMenu).toHaveBeenLastCalledWith(
+    "c",
+    44,
+    28,
+    expect.objectContaining({ selection: ["b", "c"] }),
+  );
+  expect(picked).toEqual([]);
+});
+
+test("right clicking a folder opens its own menu", async () => {
+  const screen = await strip(() => {}, 0, 900, [], true);
+  const folder = screen.getByRole("button", { name: /Study.*2/ });
+  await expect.element(folder).toBeVisible();
+
+  folder.element().dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 34,
+      clientY: 28,
+    }),
+  );
+  expect(native.folderMenu).toHaveBeenCalledWith("study", 34, 28);
+});
+
+test("F2 edits a folder in place and Enter submits its new name", async () => {
+  const screen = await strip(() => {}, 0, 900, [], true);
+  const folder = screen.getByRole("button", { name: /Study.*2/ });
+  await expect.element(folder).toBeVisible();
+
+  folder.element().dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+  const name = screen.getByRole("textbox", { name: "Rename Folder" });
+  await name.fill("Archive");
+  name.element().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await expect
+    .poll(() => native.folder.mock.calls)
+    .toEqual([[{ action: "rename", folder: "study", name: "Archive" }]]);
 });
 
 test("choosing a chip asks for its tab, and the plus opens a new one", async () => {

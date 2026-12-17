@@ -90,7 +90,7 @@
     saving = true;
     try {
       const result = await tabs.changeFolder({ action: "rename", folder: id, name: value });
-      if (result.outcome === "succeeded") await endRename();
+      if (result.outcome === "applied") await endRename();
       else invalid = true;
     } finally {
       saving = false;

@@ -21,6 +21,8 @@
     cascade = 0,
     tab,
     active,
+    selected = false,
+    multiSelecting = false,
     pinned = false,
     closable = true,
     splitCandidate,
@@ -36,6 +38,8 @@
     cascade?: number;
     tab: TabView;
     active: boolean;
+    selected?: boolean;
+    multiSelecting?: boolean;
     /** Pinned tabs stand as their mark alone, with no label or close control. */
     pinned?: boolean;
     closable?: boolean;
@@ -74,6 +78,7 @@
   data-audio-host
   class={["top-tab", pinned && "top-tab-pinned"]}
   data-selected={active}
+  data-multi-selected={selected || undefined}
   data-split-candidate={splitCandidate}
   data-cascade={cascade < CASCADE_ROWS || undefined}
   style:--cascade={cascade}
@@ -83,6 +88,7 @@
     class="tab-open"
     title={pinned ? name : undefined}
     aria-current={active ? "page" : undefined}
+    aria-pressed={multiSelecting ? selected : undefined}
     aria-label={name}
     oncontextmenu={(event) => onContextMenu(event, tab)}
     onpointerdown={(event) => onPointerDown(event, tab)}
@@ -219,6 +225,16 @@
     padding-inline: 0;
   }
 
+  .top-tab[data-multi-selected="true"],
+  .top-tab[data-multi-selected="true"]:hover {
+    background: color-mix(in srgb, var(--color-accent) 16%, var(--color-page));
+    box-shadow: inset 0 0 0 1px var(--color-accent);
+  }
+
+  .top-tab[data-multi-selected="true"][data-selected="true"] {
+    box-shadow: inset 0 0 0 2px var(--color-accent);
+  }
+
   .tab-open:focus-visible {
     outline-offset: -2px;
   }
@@ -309,7 +325,12 @@
   }
 
   @media (forced-colors: active) {
-    .top-tab[data-selected="true"] {
+    .top-tab[data-multi-selected="true"] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .top-tab[data-selected="true"]:not([data-multi-selected="true"]) {
       outline: 1px solid Highlight;
       outline-offset: -1px;
     }

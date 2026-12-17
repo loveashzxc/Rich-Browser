@@ -26,6 +26,8 @@
   import * as requests from "../lib/space-requests.svelte";
   import { openOnBackgroundMiddleClick } from "../lib/middle-click";
   import { dropOnTabFolder } from "../lib/tab-folder-drop";
+  import { TabSelection } from "../lib/tab-selection.svelte";
+  import { isSelectionModifier } from "../lib/tab-selection";
 
   let {
     pinned,
@@ -62,6 +64,38 @@
   const visibleTodayFolders = $derived(
     visibleToday.filter((entry) => entry.kind === "folder").length,
   );
+
+  let rail = $state<HTMLElement>();
+  const selection = new TabSelection();
+  const selectionOrder = $derived(tabsOf([...visiblePinned, ...visibleToday]).map((tab) => tab.id));
+  const selectedIds = $derived(
+    splitting ? [] : selectionOrder.filter((id) => selection.value.ids.includes(id)),
+  );
+
+  $effect(() => {
+    const scope = JSON.stringify([tabs.profile()?.id, tabs.activeSpaceId()]);
+    const ids = selectionOrder;
+    const split = splitting;
+    untrack(() => {
+      selection.reconcile(scope, ids);
+      if (split) selection.clear();
+    });
+  });
+
+  function escapeSelection(event: KeyboardEvent) {
+    if (
+      event.defaultPrevented ||
+      event.key !== "Escape" ||
+      event.isComposing ||
+      event.keyCode === 229 ||
+      !rail?.contains(document.activeElement) ||
+      selectedIds.length === 0
+    )
+      return;
+    selection.clear();
+    event.preventDefault();
+    event.stopPropagation();
+  }
 
   function toggleFolder(folder: SidebarFolderEntry) {
     void tabs.changeFolder({
@@ -169,15 +203,27 @@
     event.preventDefault();
     todayDrag.abandon();
     tileDrag.abandon();
-    tabs.openTabMenu(tab.id, event.clientX, event.clientY);
+    if (selectedIds.length >= 2 && selectedIds.includes(tab.id)) {
+      tabs.openSelectionMenu(tab.id, event.clientX, event.clientY, selectedIds);
+    } else {
+      tabs.openTabMenu(tab.id, event.clientX, event.clientY);
+    }
   }
 
-  const selectToday = (id: string) => {
-    if (!todayDrag.swallowClick()) onSelect(id);
+  const selectTab = (drag: RowDrag) => (id: string, event?: MouseEvent) => {
+    if (!splitting && event && isSelectionModifier(event, false) && selectionOrder.includes(id)) {
+      drag.swallowClick();
+      const active = tabs.activeId();
+      if (event.shiftKey) selection.range(id, active, selectionOrder);
+      else selection.toggle(id, active !== null && selectionOrder.includes(active) ? active : null);
+      return;
+    }
+    if (drag.swallowClick()) return;
+    selection.plain(id);
+    onSelect(id);
   };
-  const selectTile = (id: string) => {
-    if (!tileDrag.swallowClick()) onSelect(id);
-  };
+  const selectToday = selectTab(todayDrag);
+  const selectTile = selectTab(tileDrag);
 
   // Motion follows the open tabs' shape, not their content: a title or a
   // loading state changing moves nothing.
@@ -218,6 +264,8 @@
   const spacesPanel = {};
 </script>
 
+<svelte:window onkeydown={escapeSelection} />
+
 <!--
   The open tabs across the top, as the rail reads them down the column:
   spaces first, then the pinned marks and the kept sites standing apart,
@@ -225,6 +273,7 @@
   more after them. Folders flatten here, as they do in the rail.
 -->
 <nav
+  bind:this={rail}
   class="tab-strip"
   data-caption-row
   aria-label={m.open_tabs()}
@@ -259,6 +308,8 @@
             cascade={index + 1}
             {tab}
             active={tab.id === tabs.activeId()}
+            selected={selectedIds.includes(tab.id)}
+            multiSelecting={selectedIds.length >= 2}
             pinned
             closable={false}
             splitCandidate={splitting && tab.id !== tabs.activeId()}
@@ -338,6 +389,8 @@
             cascade={index + 1}
             {tab}
             active={tab.id === tabs.activeId()}
+            selected={selectedIds.includes(tab.id)}
+            multiSelecting={selectedIds.length >= 2}
             closable={!tabs.loneNewTab(tab.id)}
             splitCandidate={splitting && tab.id !== tabs.activeId()}
             onSelect={selectToday}

@@ -2608,6 +2608,7 @@
   "bookmarks_location": "Ordner",
   "bookmarks_new_folder": "Neuer Ordner",
   "bookmarks_new_folder_name": "Neuer Ordner",
+  "tab_folder_group_selection": "In einem Ordner gruppieren",
   "tab_folder_default_name": "Neuer Ordner",
   "tab_folder_rename": "Ordner umbenennen",
   "tab_folder_dissolve": "Ordner auflösen",

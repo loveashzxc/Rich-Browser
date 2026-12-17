@@ -193,7 +193,17 @@
     // real native popup owned by Rust.
     event.preventDefault();
     drag.abandon();
-    tabs.openTabMenu(tab.id, event.clientX, event.clientY);
+    if (selectedIds.length >= 2 && selectedIds.includes(tab.id)) {
+      const order = rangeOrder ?? visibleOrder;
+      tabs.openSelectionMenu(
+        tab.id,
+        event.clientX,
+        event.clientY,
+        order.filter((id) => selectedIds.includes(id)),
+      );
+    } else {
+      tabs.openTabMenu(tab.id, event.clientX, event.clientY);
+    }
   }
 
   function select(id: string, event?: MouseEvent) {
@@ -256,6 +266,7 @@
           ontoggle={() => toggleFolder(unit)}
           name={unit.node.kind.name}
           id={unit.node.id}
+          editable={variant !== "essentials"}
           count={counts.get(unit.key)}
           depth={unit.depth}
           class={[

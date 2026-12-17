@@ -21,6 +21,7 @@ const native = vi.hoisted(() => ({
   mute: vi.fn(async (_id: string, _muted: boolean) => ({ accepted: true, operation_id: null })),
   move: vi.fn(async (_id: string, _space: string) => ({ accepted: true, operation_id: null })),
   folder: vi.fn(async () => ({ accepted: true, operation_id: null })),
+  menu: vi.fn(async () => true),
 }));
 
 vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
@@ -32,6 +33,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsClose: native.close,
     tabsSetEssential: native.essential,
     tabsFolder: native.folder,
+    tabMenuPopup: native.menu,
     tabSetMuted: native.mute,
     spacesMoveTab: native.move,
     tabDragOver: async () => {},
@@ -139,6 +141,33 @@ async function list(
   };
   return { screen, row, button, click, selected, publish, publishNodes, snapshot };
 }
+
+test("sidebar context menu uses the visible selected order and never includes other tabs", async () => {
+  const { click, button } = await list();
+  click("c", { ctrlKey: true });
+  button("c").dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 24,
+      clientY: 41,
+    }),
+  );
+  expect(native.menu).toHaveBeenLastCalledWith(
+    "c",
+    24,
+    41,
+    expect.objectContaining({ selection: ["a", "c"], folder_actions: true }),
+  );
+  button("d").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  expect(native.menu).toHaveBeenLastCalledWith(
+    "d",
+    0,
+    0,
+    expect.objectContaining({ selection: [] }),
+  );
+  expect(native.activate).not.toHaveBeenCalled();
+});
 
 test("Ctrl-click includes the active tab, toggles, and never activates on Windows", async () => {
   const { click, selected, screen, button } = await list();

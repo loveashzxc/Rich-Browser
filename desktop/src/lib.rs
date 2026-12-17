@@ -2613,17 +2613,39 @@ struct TabMenuTarget(std::sync::Mutex<Option<TabMenuArmed>>);
 type TabMenuArmed = (
     ItemId,
     Option<zephium_core::ports::engine::NavigationPresentationId>,
+    Vec<ItemId>,
 );
+
+fn parse_tab_menu_selection(owner: ItemId, selection: &[String]) -> Option<Vec<ItemId>> {
+    if selection.is_empty() {
+        return Some(Vec::new());
+    }
+    if selection.len() < 2 || selection.len() >= zephium_core::session::MAX_SESSION_ITEMS {
+        return None;
+    }
+    let mut seen = std::collections::HashSet::with_capacity(selection.len());
+    let targets: Vec<_> = selection
+        .iter()
+        .map(|raw| {
+            bounded(raw, MAX_ITEM_ID_BYTES)
+                .then(|| ItemId::parse(raw))
+                .flatten()
+                .filter(|id| seen.insert(*id))
+        })
+        .collect::<Option<_>>()?;
+    seen.contains(&owner).then_some(targets)
+}
 
 impl TabMenuTarget {
     fn arm(
         &self,
         id: ItemId,
         capture: Option<zephium_core::ports::engine::NavigationPresentationId>,
+        selection: Vec<ItemId>,
     ) -> bool {
         match self.0.lock() {
             Ok(mut slot) => {
-                *slot = Some((id, capture));
+                *slot = Some((id, capture, selection));
                 true
             }
             Err(_) => false,
@@ -4473,9 +4495,25 @@ fn execute_tab_menu_action(
     let Some(target) = app.try_state::<TabMenuTarget>() else {
         return rejected_operation();
     };
-    let Some((id, capture)) = target.take() else {
+    let Some((id, capture, selection)) = target.take() else {
         return rejected_operation();
     };
+    if !selection.is_empty() {
+        if action != "groupSelection" {
+            return rejected_operation();
+        }
+        let Some(shell) = app.try_state::<Handle>() else {
+            return rejected_operation();
+        };
+        return dispatch_operation(
+            app,
+            &shell,
+            Command::TabFolder(zephium_app::TabFolderCommand::Group {
+                tabs: selection,
+                name: menu_text::message("tab_folder_default_name", "New folder"),
+            }),
+        );
+    }
     if action == "copyLink" {
         // The clipboard write stays in privileged chrome, which already holds
         // the authoritative URL for this tab. Native never handles page text.
@@ -5823,7 +5861,7 @@ fn tab_folder_menu_popup(
     let Some(target) = app.try_state::<TabMenuTarget>() else {
         return false;
     };
-    if !target.arm(folder, None) {
+    if !target.arm(folder, None, Vec::new()) {
         return false;
     }
     chrome_menu::popup(
@@ -5883,12 +5921,18 @@ fn tab_menu_popup(
     let Some(target) = app.try_state::<TabMenuTarget>() else {
         return false;
     };
-    if !target.arm(item, capture) {
+    let Some(selection) = parse_tab_menu_selection(item, &context.selection) else {
+        return false;
+    };
+    if context.media_only && !selection.is_empty() {
         return false;
     }
     let Ok(menu) = build_tab_menu(&app, context) else {
         return false;
     };
+    if !target.arm(item, capture, selection) {
+        return false;
+    }
     chrome_menu::popup(
         &caller,
         menu,
@@ -7070,7 +7114,7 @@ const BOOKMARK_MENU_ACTION_IDS: [&str; 6] = [
     "bookmarkmenu.removeFolder",
 ];
 
-const TAB_MENU_ACTION_IDS: [&str; 18] = [
+const TAB_MENU_ACTION_IDS: [&str; 19] = [
     "tabmenu.reload",
     "tabmenu.duplicate",
     "tabmenu.copyLink",
@@ -7089,7 +7133,9 @@ const TAB_MENU_ACTION_IDS: [&str; 18] = [
     "tabmenu.unpin",
     "tabmenu.newFolder",
     "tabmenu.removeFromFolder",
+    "tabmenu.groupSelection",
 ];
+const TAB_MENU_GROUP_SELECTION: usize = 18;
 const TAB_MENU_CLEAR_SITE_DATA: usize = 13;
 const TAB_MENU_NEW_FOLDER: usize = 16;
 const TAB_MENU_REMOVE_FROM_FOLDER: usize = 17;
@@ -7128,6 +7174,8 @@ struct TabMenuContext {
     folder_actions: bool,
     inside_folder: bool,
     folders: Vec<TabMenuFolderView>,
+    #[serde(default)]
+    selection: Vec<String>,
 }
 
 /// `site_protected` is the page's protection standing, absent where site
@@ -7335,6 +7383,15 @@ fn build_tab_menu(
     context: TabMenuContext,
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{Menu, MenuItemBuilder, PredefinedMenuItem};
+    if !context.selection.is_empty() {
+        let group = MenuItemBuilder::with_id(
+            TAB_MENU_ACTION_IDS[TAB_MENU_GROUP_SELECTION],
+            menu_text::message("tab_folder_group_selection", "Group into a Folder"),
+        )
+        .enabled(context.folder_actions)
+        .build(handle)?;
+        return Menu::with_items(handle, &[&group]);
+    }
     let item = |index: usize, title: &str, enabled: bool| {
         MenuItemBuilder::with_id(TAB_MENU_ACTION_IDS[index], menu_text::label(title))
             .enabled(enabled)
@@ -9901,6 +9958,7 @@ mod tests {
                 "tabmenu.unpin",
                 "tabmenu.newFolder",
                 "tabmenu.removeFromFolder",
+                "tabmenu.groupSelection",
             ]
         );
         assert_eq!(
@@ -9924,10 +9982,37 @@ mod tests {
 
         let id = zephium_core::ids::ItemId::generate();
         let document = zephium_core::ports::engine::NavigationPresentationId::from_raw(7);
-        assert!(target.arm(id, Some(document)));
-        assert_eq!(target.take(), Some((id, Some(document))));
+        let other = zephium_core::ids::ItemId::generate();
+        assert!(target.arm(id, Some(document), vec![other, id]));
+        assert_eq!(target.take(), Some((id, Some(document), vec![other, id])));
         // A duplicated or delayed menu event cannot replay against a stale tab.
         assert_eq!(target.take(), None);
+    }
+
+    #[test]
+    fn tab_menu_selection_rejects_bad_ids_duplicates_and_a_missing_clicked_tab() {
+        use super::parse_tab_menu_selection;
+        use zephium_core::ids::ItemId;
+        let owner = ItemId::generate();
+        let other = ItemId::generate();
+        let third = ItemId::generate();
+        assert_eq!(parse_tab_menu_selection(owner, &[]), Some(vec![]));
+        let check = |ids: &[ItemId]| {
+            parse_tab_menu_selection(
+                owner,
+                &ids.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(check(&[other, owner]), Some(vec![other, owner]));
+        assert_eq!(check(&[owner]), None);
+        assert_eq!(check(&[owner, owner]), None);
+        assert_eq!(check(&[other, third]), None);
+        assert_eq!(
+            parse_tab_menu_selection(owner, &[owner.to_string(), "unknown".into()]),
+            None,
+        );
+        let oversized = vec![owner.to_string(); zephium_core::session::MAX_SESSION_ITEMS];
+        assert_eq!(parse_tab_menu_selection(owner, &oversized), None);
     }
 
     #[test]
