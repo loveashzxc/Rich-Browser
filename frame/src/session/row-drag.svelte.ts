@@ -3,17 +3,21 @@ import * as tabDrag from "./tab-drag.svelte";
 import { haptic } from "$shared/lib/haptic";
 import { Reorder, type ReorderAxis } from "./reorder";
 
-/** Where a drag was let go, for the list to decide what that means. */
-export type RowDrop = {
+/** The hit-tested pointer during a tab drag. */
+export type RowDropPoint = {
   id: string;
   x: number;
   y: number;
   /** The element under the pointer, resolved before anything moved. */
   over: Element | null;
-  /** The tab under the pointer, which a placement goes before. */
-  before: string | null;
   /** Stable row under the pointer before any reorder transforms. */
   originalRow: { element: HTMLElement; rect: DOMRect } | null;
+};
+
+/** Where a drag was let go, for the list to decide what that means. */
+export type RowDrop = RowDropPoint & {
+  /** The tab under the pointer, which a placement goes before. */
+  before: string | null;
   /** Whether native may read the point as the page: never over a sidebar
    *  that floats above it. */
   page: boolean;
@@ -30,6 +34,8 @@ type Options = {
   axis?: () => ReorderAxis;
   /** A semantic centre drop may take priority over edge-based reordering. */
   specialDrop?: (drop: RowDrop) => boolean;
+  /** The element that would accept a semantic drop at the current pointer. */
+  dropTarget?: (point: RowDropPoint) => HTMLElement | null;
   /** A drop anywhere but back into the list's own order. */
   drop: (drop: RowDrop) => void;
 };
@@ -84,6 +90,7 @@ export class RowDrag {
   #frame = 0;
   #swallow = false;
   #reorder: Reorder | null = null;
+  #dropTarget: HTMLElement | null = null;
   // A drop already committed, held where it was drawn until the reordered
   // list arrives.
   #landing: Reorder | null = null;
@@ -216,6 +223,17 @@ export class RowDrag {
       this.#feel(inPlace, x);
       this.ghost = { id: this.#id, x, y };
       tabDrag.hover(x, y);
+      if (this.#options.dropTarget) {
+        this.#showDropTarget(
+          this.#options.dropTarget({
+            id: this.#id,
+            x,
+            y,
+            over: document.elementFromPoint(x, y),
+            originalRow: this.#reorder?.originalRowAt(x, y) ?? null,
+          }),
+        );
+      }
       if (this.#onPage(x, y)) {
         this.#native = true;
         tabs.dragOver(x, y);
@@ -346,7 +364,15 @@ export class RowDrag {
     }
   }
 
+  #showDropTarget(target: HTMLElement | null) {
+    if (target === this.#dropTarget) return;
+    this.#dropTarget?.removeAttribute("data-tab-drop-target");
+    this.#dropTarget = target;
+    target?.setAttribute("data-tab-drop-target", "");
+  }
+
   #reset() {
+    this.#showDropTarget(null);
     const wasDragging = this.#dragging;
     this.#detachWindowListeners();
     this.#releaseCapture();

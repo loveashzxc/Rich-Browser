@@ -210,6 +210,11 @@
     --folder-ink: var(--folder-color, var(--color-label-secondary));
   }
 
+  .group-button:global([data-tab-drop-target]) {
+    outline: 2px dashed var(--color-accent);
+    outline-offset: -2px;
+  }
+
   .group-button[data-folder-color] {
     color: var(--folder-ink);
   }

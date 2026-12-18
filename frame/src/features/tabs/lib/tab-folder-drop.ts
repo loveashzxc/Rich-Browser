@@ -1,14 +1,14 @@
 import { tabs } from "$domain/tabs";
 import * as tabDrag from "$session/tab-drag.svelte";
 import * as m from "$shared/i18n/messages";
-import type { RowDrop } from "$session/row-drag.svelte";
+import type { RowDrop, RowDropPoint } from "$session/row-drag.svelte";
 
 const rowSelector = "[data-zephium-tab-id]";
 const folderSelector = "[data-tab-folder-id]";
 const sectionSelector = "[data-folder-drop-section]";
 type FolderSection = "pinned" | "today";
 
-function placement(point: RowDrop, rect: DOMRect, horizontal: boolean) {
+function placement(point: RowDropPoint, rect: DOMRect, horizontal: boolean) {
   const size = horizontal ? rect.width : rect.height;
   const offset = horizontal ? point.x - rect.left : point.y - rect.top;
   return {
@@ -17,24 +17,60 @@ function placement(point: RowDrop, rect: DOMRect, horizontal: boolean) {
   };
 }
 
+function webTab(id: string) {
+  const tab = tabs.tabs().find((candidate) => candidate.id === id);
+  return tab !== undefined && (tab.content ?? "web") === "web";
+}
+
+function tabNode(id: string) {
+  return tabs.sidebarNodes().find((node) => node.kind.type === "tab" && node.kind.tab_id === id);
+}
+
+function dragSource(id: string) {
+  const source = tabNode(id);
+  return source && source.section !== "favorites" && webTab(id) && !tabs.inSplit(id)
+    ? source
+    : undefined;
+}
+
+function overFolder(drop: RowDropPoint, axis: "x" | "y") {
+  const original = drop.originalRow?.element;
+  const button = original
+    ? original.querySelector<HTMLElement>(folderSelector)
+    : drop.over?.closest<HTMLElement>(folderSelector);
+  const id = button?.dataset.tabFolderId;
+  if (!button || !id) return undefined;
+  const node = tabs
+    .sidebarNodes()
+    .find((candidate) => candidate.id === id && candidate.kind.type === "folder");
+  if (!node || node.section === "favorites") return null;
+  const section = node.section;
+  const horizontal = axis === "x" || !!(original ?? drop.over)?.closest("[data-tile-row]");
+  return {
+    button,
+    id,
+    section,
+    ...placement(drop, drop.originalRow?.rect ?? button.getBoundingClientRect(), horizontal),
+  };
+}
+
+export function tabFolderDropTarget(drop: RowDropPoint, axis: "x" | "y"): HTMLElement | null {
+  const folder = overFolder(drop, axis);
+  if (!folder?.center) return null;
+  const source = dragSource(drop.id);
+  return source && source.parent_id !== folder.id ? folder.button : null;
+}
+
 /** A centre drop joins or creates a group; an edge stays a reorder. The
  * original slots hold still while the drag preview animates the live rows. */
 export function dropOnTabFolder(drop: RowDrop, axis: "x" | "y"): boolean {
-  const webTab = (id: string) => {
-    const tab = tabs.tabs().find((candidate) => candidate.id === id);
-    return tab !== undefined && (tab.content ?? "web") === "web";
-  };
-  const nodes = tabs.sidebarNodes();
-  const tabNode = (id: string) =>
-    nodes.find((node) => node.kind.type === "tab" && node.kind.tab_id === id);
-  const source = tabNode(drop.id);
-  if (!source || source.section === "favorites" || !webTab(drop.id) || tabs.inSplit(drop.id))
-    return false;
+  const source = dragSource(drop.id);
+  if (!source) return false;
 
+  const nodes = tabs.sidebarNodes();
+  const folder = overFolder(drop, axis);
+  if (folder === null) return false;
   const original = drop.originalRow?.element;
-  const folder = original
-    ? original.querySelector<HTMLElement>(folderSelector)
-    : drop.over?.closest<HTMLElement>(folderSelector);
   const row = original
     ? original.matches(rowSelector)
       ? original
@@ -54,19 +90,13 @@ export function dropOnTabFolder(drop: RowDrop, axis: "x" | "y"): boolean {
     return true;
   }
 
-  if (folder?.dataset.tabFolderId) {
-    const target = nodes.find(
-      (node) => node.id === folder.dataset.tabFolderId && node.kind.type === "folder",
-    );
-    if (!target || target.section === "favorites") return false;
-    const rect = drop.originalRow?.rect ?? folder.getBoundingClientRect();
-    const point = placement(drop, rect, horizontal);
-    if (point.center) {
-      if (target.id !== source.parent_id)
-        void tabs.changeFolder({ action: "move_in", id: drop.id, folder: target.id });
+  if (folder) {
+    if (folder.center) {
+      if (folder.id !== source.parent_id)
+        void tabs.changeFolder({ action: "move_in", id: drop.id, folder: folder.id });
       return true;
     }
-    return moveToRoot(target.section, target.id, point.after);
+    return moveToRoot(folder.section, folder.id, folder.after);
   }
 
   const id = row?.dataset.zephiumTabId;

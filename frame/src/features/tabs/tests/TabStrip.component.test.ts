@@ -568,9 +568,17 @@ test("left dragging enters a closed top-strip group without opening it", async (
   const handle = openButton(screen.container, "a");
   const init = dragAcross(handle, point);
   await frame();
+  expect(group.hasAttribute("data-tab-drop-target")).toBe(true);
+  expect(getComputedStyle(group).outlineStyle).toBe("dashed");
+  if (import.meta.env.VITE_FOLIO_SHOTS) {
+    await page.screenshot({
+      path: import.meta.env.VITE_FOLIO_SHOTS + "/horizontal-folder-drop.png",
+    });
+  }
   handle.dispatchEvent(
     new PointerEvent("pointerup", { ...init, clientX: point.x, clientY: point.y }),
   );
+  expect(group.hasAttribute("data-tab-drop-target")).toBe(false);
   expect(native.folder).toHaveBeenCalledExactlyOnceWith({
     action: "move_in",
     id: "a",

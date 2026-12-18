@@ -28,7 +28,7 @@
   import RailSpaces from "./RailSpaces.svelte";
   import * as requests from "../lib/space-requests.svelte";
   import { openOnBackgroundMiddleClick } from "../lib/middle-click";
-  import { dropOnTabFolder } from "../lib/tab-folder-drop";
+  import { dropOnTabFolder, tabFolderDropTarget } from "../lib/tab-folder-drop";
   import { TabSelection } from "../lib/tab-selection.svelte";
   import {
     clearsSelectionOnClick,
@@ -218,6 +218,7 @@
     axis: () => "x",
     reorder: (id) => (tabs.inSplit(id) ? null : { essential: false }),
     specialDrop: (drop) => dropOnTabFolder(drop, "x"),
+    dropTarget: (point) => tabFolderDropTarget(point, "x"),
     drop: ({ id, x, y, over, before, page }) => dropOnStrip(id, x, y, over, before, page),
   });
   // The pinned and kept clusters hold no order of their own to reorder in
@@ -227,6 +228,7 @@
     axis: () => "x",
     reorder: () => null,
     specialDrop: (drop) => dropOnTabFolder(drop, "x"),
+    dropTarget: (point) => tabFolderDropTarget(point, "x"),
     drop: ({ id, x, y, over, before, page }) => dropOnStrip(id, x, y, over, before, page),
   });
 

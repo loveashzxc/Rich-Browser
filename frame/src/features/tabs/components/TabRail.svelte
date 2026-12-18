@@ -30,7 +30,7 @@
     type SidebarEntry,
   } from "../lib/sidebar-model";
   import SplitGroupRow from "./SplitGroupRow.svelte";
-  import { dropOnTabFolder } from "../lib/tab-folder-drop";
+  import { dropOnTabFolder, tabFolderDropTarget } from "../lib/tab-folder-drop";
   import { isSplitClick } from "../lib/tab-selection";
   import FolderRow from "./FolderRow.svelte";
 
@@ -83,6 +83,7 @@
     region: () => scroller,
     reorder: (id) => (tabs.inSplit(id) ? null : { essential: false }),
     specialDrop: (drop) => treeEntries !== undefined && dropOnTabFolder(drop, "y"),
+    dropTarget: (point) => (treeEntries !== undefined ? tabFolderDropTarget(point, "y") : null),
     drop: ({ id, x, y, over, before, page }) => {
       const essential = !!over?.closest("[data-essentials-drop]");
       // A tab that cannot be kept goes back where it was.

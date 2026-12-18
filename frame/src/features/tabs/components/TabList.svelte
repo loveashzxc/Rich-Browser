@@ -22,7 +22,7 @@
   import DragMark from "$shared/ui/DragMark";
   import type { TabSelection } from "../lib/tab-selection.svelte";
   import { isSelectionModifier, isSplitClick } from "../lib/tab-selection";
-  import { dropOnTabFolder } from "../lib/tab-folder-drop";
+  import { dropOnTabFolder, tabFolderDropTarget } from "../lib/tab-folder-drop";
 
   let {
     entries,
@@ -118,6 +118,7 @@
     reorder: (id) =>
       variant === "list" && section === "today" && !tabs.inSplit(id) ? { essential: false } : null,
     specialDrop: (drop) => variant === "list" && dropOnTabFolder(drop, "y"),
+    dropTarget: (point) => (variant === "list" ? tabFolderDropTarget(point, "y") : null),
     drop: ({ id, x, y, over, before, page }) => {
       // Dropping a split member on the sidebar detaches it before moving it.
       // A tab that cannot be kept goes back where it was.
