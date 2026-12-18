@@ -2614,6 +2614,7 @@
   "tab_split_swap": "Permuter les volets",
   "tab_split_separate": "Séparer les onglets",
   "tab_split_alt_click": "Alt + clic : ouvrir à côté de l’onglet actif",
+  "tab_split_alt_separate": "Alt + clic : séparer les onglets",
   "tab_split_drop": "Déposez pour ouvrir côte à côte",
   "tab_batch_split": "Ouvrir côte à côte",
   "tab_batch_copy": "Copier les liens",

@@ -2662,6 +2662,7 @@
   "tab_split_swap": "Поменять местами",
   "tab_split_separate": "Отдельные вкладки",
   "tab_split_alt_click": "Alt + клик: открыть рядом с активной вкладкой",
+  "tab_split_alt_separate": "Alt + клик: разъединить вкладки",
   "tab_split_drop": "Отпусти, чтобы открыть рядом",
   "tab_batch_split": "Открыть рядом",
   "tab_batch_copy": "Копировать ссылки",

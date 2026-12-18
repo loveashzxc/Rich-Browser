@@ -61,6 +61,8 @@ pub(crate) struct Details {
     pub(crate) icons: HashMap<String, String>,
     /// The site a history entry leads to.
     pub(crate) sites: HashMap<String, String>,
+    /// A newly created folder has editable chrome controls instead of the native fallback rows.
+    pub(crate) folder_editor: Option<ItemId>,
 }
 
 struct Open<M> {
@@ -191,6 +193,7 @@ pub(crate) fn popup(
                         x: anchor.x,
                         y: anchor.y,
                         items,
+                        folder_editor: details.folder_editor.map(|id| id.to_string()),
                     }),
                 },
             );
@@ -422,6 +425,13 @@ fn read_into(
 ) -> tauri::Result<()> {
     for item in items {
         let id = item.id().0.as_str();
+        // Keep the rename/palette rows for the fallback native menu, but do
+        // not repeat the controls when chrome draws the new-folder editor.
+        if details.folder_editor.is_some()
+            && matches!(id, "tabmenu.folderRename" | "tabmenu.folderPalette")
+        {
+            continue;
+        }
         let (label, enabled, checked) = match &item {
             MenuItemKind::MenuItem(item) => (item.text()?, item.is_enabled()?, None),
             MenuItemKind::Check(item) => {

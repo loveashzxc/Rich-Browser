@@ -225,7 +225,12 @@
                 data-selected={active}
                 data-plate
                 title={treeEntries !== undefined && tabs.canSplitByClick(tab.id)
-                  ? [tabTitle(tab) || m.untitled_tab(), m.tab_split_alt_click()].join(" — ")
+                  ? [
+                      tabTitle(tab) || m.untitled_tab(),
+                      tabs.closesSplitByClick(tab.id)
+                        ? m.tab_split_alt_separate()
+                        : m.tab_split_alt_click(),
+                    ].join(" — ")
                   : tabTitle(tab) || m.untitled_tab()}
                 aria-current={active ? "page" : undefined}
                 aria-label={tabTitle(tab) || m.untitled_tab()}

@@ -1044,6 +1044,9 @@ impl Shell {
             Command::UnsplitFrom(id) => {
                 let _ = self.operation_unsplit_from(id);
             }
+            Command::ToggleClickedSplit { active, other } => {
+                let _ = self.operation_toggle_clicked_split(active, other);
+            }
             Command::LeaveSplit(id) => {
                 let _ = self.operation_leave_split(id);
             }

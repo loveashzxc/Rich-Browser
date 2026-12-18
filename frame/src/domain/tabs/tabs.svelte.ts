@@ -149,22 +149,38 @@ export const forwardActive = onActive((id) => void commands.tabsForward(id));
 export const split = (other: string) => void commands.tabsSplit(other);
 export const unsplit = () => settle(commands.tabsUnsplit());
 export const inSplit = (id: string) => state.split_group?.members.includes(id) ?? false;
-/** UI preflight; native owns scope, capacity, and current pane identity. */
-export function canSplitByClick(id: string): boolean {
-  const active = activeTab();
-  const other = state.tabs.find((tab) => tab.id === id);
+/** UI preflight; the shell rechecks the exact focus and topology. */
+export function closesSplitByClick(id: string): boolean {
+  const members = state.split_group?.members;
   return (
-    !!active?.url &&
-    (active.content ?? "web") === "web" &&
-    !!other &&
-    other.id !== active.id &&
-    (other.content ?? "web") === "web" &&
-    !inSplit(other.id)
+    !!state.active &&
+    id !== state.active &&
+    members?.length === 2 &&
+    members.includes(state.active) &&
+    members.includes(id)
   );
 }
 
+export function canSplitByClick(id: string): boolean {
+  const active = activeTab();
+  const other = state.tabs.find((tab) => tab.id === id);
+  if (
+    !active?.url ||
+    !other ||
+    active.id === other.id ||
+    (active.content ?? "web") !== "web" ||
+    (other.content ?? "web") !== "web"
+  )
+    return false;
+  const members = state.split_group?.members;
+  if (!members) return true;
+  if (!members.includes(active.id)) return false;
+  return !members.includes(other.id) || closesSplitByClick(other.id);
+}
+
 export function splitByClick(id: string) {
-  return canSplitByClick(id) ? settle(commands.tabsSplit(id)) : null;
+  const active = state.active;
+  return active && canSplitByClick(id) ? settle(commands.tabsToggleClickedSplit(active, id)) : null;
 }
 
 export const dragOver = (x: number | null, y: number | null) => void commands.tabDragOver(x, y);
@@ -234,13 +250,14 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
   };
 }
 
-export function openFolderMenu(id: string, x: number, y: number) {
+export function openFolderMenu(id: string, x: number, y: number, createEditor = false) {
   const node = state.nodes.find((entry) => entry.id === id);
   if (!node || node.kind.type !== "folder" || node.section === "favorites") return;
   void commands.tabFolderMenuPopup(id, x, y, {
     pinned: node.section === "pinned",
     show_title: node.kind.appearance?.show_title ?? false,
     color: node.kind.appearance?.color ?? null,
+    ...(createEditor ? { create_editor: true } : {}),
   });
 }
 

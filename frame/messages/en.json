@@ -2694,6 +2694,7 @@
   "tab_split_swap": "Swap panes",
   "tab_split_separate": "Separate tabs",
   "tab_split_alt_click": "Alt + click: open beside the active tab",
+  "tab_split_alt_separate": "Alt + click: separate tabs",
   "tab_split_drop": "Drop to open side by side",
   "tab_batch_split": "Open Side by Side",
   "tab_batch_copy": "Copy Links",

@@ -2614,6 +2614,7 @@
   "tab_split_swap": "Trocar os painéis",
   "tab_split_separate": "Separar abas",
   "tab_split_alt_click": "Alt + clique: abrir ao lado da aba ativa",
+  "tab_split_alt_separate": "Alt + clique: separar abas",
   "tab_split_drop": "Solte para abrir lado a lado",
   "tab_batch_split": "Abrir lado a lado",
   "tab_batch_copy": "Copiar links",

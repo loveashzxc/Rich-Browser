@@ -575,6 +575,10 @@ pub struct ChromeMenuView {
     pub x: f64,
     pub y: f64,
     pub items: Vec<ChromeMenuItemView>,
+    /// Exact folder for the editor immediately after a group is created.
+    #[serde(default)]
+    #[specta(optional)]
+    pub folder_editor: Option<String>,
 }
 
 /// `request` has opened with `menu`, or is over.
@@ -797,12 +801,32 @@ pub enum SidebarNodeKindView {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TabFolderRequest {
-    Group { tabs: Vec<String>, name: String },
-    MoveIn { id: String, folder: String },
-    MoveOut { id: String },
-    Rename { folder: String, name: String },
-    SetCollapsed { folder: String, collapsed: bool },
-    Dissolve { folder: String },
+    Group {
+        tabs: Vec<String>,
+        name: String,
+    },
+    MoveIn {
+        id: String,
+        folder: String,
+    },
+    MoveOut {
+        id: String,
+    },
+    Rename {
+        folder: String,
+        name: String,
+    },
+    SetColor {
+        folder: String,
+        color: Option<String>,
+    },
+    SetCollapsed {
+        folder: String,
+        collapsed: bool,
+    },
+    Dissolve {
+        folder: String,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]

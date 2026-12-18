@@ -596,3 +596,79 @@ fn separate_from_live_pane_keeps_active_and_both_open_tabs() {
     assert!(state.tabs.iter().any(|tab| tab.id == first.to_string()));
     assert!(state.tabs.iter().any(|tab| tab.id == second.to_string()));
 }
+
+#[test]
+fn alt_click_only_toggles_the_exact_current_pair() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "first.example");
+    shell.handle(Command::Open);
+    let other = active_id(&screen);
+    navigate_and_commit(&mut shell, other, "second.example");
+    shell.handle(Command::Open);
+    let current = active_id(&screen);
+    navigate_and_commit(&mut shell, current, "current.example");
+
+    let click = |active, other| Command::ToggleClickedSplit { active, other };
+    assert_eq!(
+        shell.handle_operation(click(other, first)).outcome,
+        OperationOutcome::Rejected
+    );
+    assert_eq!(
+        shell.handle_operation(click(current, current)).outcome,
+        OperationOutcome::Rejected
+    );
+    assert!(last(&screen).split_group.is_none());
+
+    assert_ne!(
+        shell.handle_operation(click(current, first)).outcome,
+        OperationOutcome::Rejected
+    );
+    assert_eq!(last(&screen).split_group.unwrap().members.len(), 2);
+    shell.handle(Command::Activate(other));
+    assert_eq!(
+        shell.handle_operation(click(other, first)).outcome,
+        OperationOutcome::NoOp
+    );
+    assert_eq!(
+        shell
+            .windows
+            .focused()
+            .unwrap()
+            .splits
+            .as_ref()
+            .unwrap()
+            .tabs()
+            .len(),
+        2
+    );
+    shell.handle(Command::Activate(current));
+
+    assert_ne!(
+        shell.handle_operation(click(current, first)).outcome,
+        OperationOutcome::Rejected
+    );
+    assert!(last(&screen).split_group.is_none());
+    assert_eq!(active_id(&screen), current);
+    assert_eq!(engine.last_layout(), vec![current.to_string()]);
+    assert!(last(&screen)
+        .tabs
+        .iter()
+        .any(|tab| tab.id == first.to_string()));
+
+    shell.handle(Command::SplitWith {
+        other: first,
+        axis: Axis::Row,
+    });
+    assert_ne!(
+        shell.handle_operation(click(current, other)).outcome,
+        OperationOutcome::Rejected
+    );
+    assert_eq!(last(&screen).split_group.unwrap().members.len(), 3);
+    assert_eq!(
+        shell.handle_operation(click(current, first)).outcome,
+        OperationOutcome::NoOp
+    );
+    assert_eq!(last(&screen).split_group.unwrap().members.len(), 3);
+}

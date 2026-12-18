@@ -204,6 +204,7 @@ export const commands = {
 	workPaneHide: () => __TAURI_INVOKE<OperationAdmission>("work_pane_hide"),
 	tabsSplit: (other: string) => __TAURI_INVOKE<OperationAdmission>("tabs_split", { other }),
 	tabsUnsplit: () => __TAURI_INVOKE<OperationAdmission>("tabs_unsplit"),
+	tabsToggleClickedSplit: (active: string, other: string) => __TAURI_INVOKE<OperationAdmission>("tabs_toggle_clicked_split", { active, other }),
 	tabsLeaveSplit: (id: string) => __TAURI_INVOKE<OperationAdmission>("tabs_leave_split", { id }),
 	/**
 	 *  The menu for the browser's own interface, in place of the engine's menu
@@ -1026,6 +1027,8 @@ export type ChromeMenuView = {
 	x: number | null,
 	y: number | null,
 	items: ChromeMenuItemView[],
+	/**  Exact folder for the editor immediately after a group is created. */
+	folder_editor?: string | null,
 };
 
 /**  A closed tab that can be reopened. */
@@ -2740,13 +2743,14 @@ export type TabFolderMenuContext = {
 	pinned: boolean,
 	show_title: boolean,
 	color: string | null,
+	create_editor?: boolean,
 };
 
 /**
  *  Edits initiated in the browser chrome. Desktop bounds the payload;
  *  the shell verifies the tab/folder identities in the active space.
  */
-export type TabFolderRequest = { action: "group"; tabs: string[]; name: string } | { action: "move_in"; id: string; folder: string } | { action: "move_out"; id: string } | { action: "rename"; folder: string; name: string } | { action: "set_collapsed"; folder: string; collapsed: boolean } | { action: "dissolve"; folder: string };
+export type TabFolderRequest = { action: "group"; tabs: string[]; name: string } | { action: "move_in"; id: string; folder: string } | { action: "move_out"; id: string } | { action: "rename"; folder: string; name: string } | { action: "set_color"; folder: string; color: string | null } | { action: "set_collapsed"; folder: string; collapsed: boolean } | { action: "dissolve"; folder: string };
 
 /**
  *  What the tab menu can offer for the tab it opens on, as the sidebar sees

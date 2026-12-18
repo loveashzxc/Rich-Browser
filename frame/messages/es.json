@@ -2614,6 +2614,7 @@
   "tab_split_swap": "Intercambiar paneles",
   "tab_split_separate": "Separar pestañas",
   "tab_split_alt_click": "Alt + clic: abrir junto a la pestaña activa",
+  "tab_split_alt_separate": "Alt + clic: separar pestañas",
   "tab_split_drop": "Suelta para abrir en paralelo",
   "tab_batch_split": "Abrir en paralelo",
   "tab_batch_copy": "Copiar enlaces",

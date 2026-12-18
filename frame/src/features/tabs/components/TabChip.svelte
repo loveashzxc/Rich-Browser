@@ -90,7 +90,12 @@
     type="button"
     class="tab-open"
     title={tabs.canSplitByClick(tab.id)
-      ? [pinned ? name : null, m.tab_split_alt_click()].filter(Boolean).join(" — ")
+      ? [
+          pinned ? name : null,
+          tabs.closesSplitByClick(tab.id) ? m.tab_split_alt_separate() : m.tab_split_alt_click(),
+        ]
+          .filter(Boolean)
+          .join(" — ")
       : pinned
         ? name
         : undefined}

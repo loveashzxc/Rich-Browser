@@ -95,7 +95,11 @@
   <button
     type="button"
     class="tab-open"
-    title={tabs.canSplitByClick(tab.id) ? m.tab_split_alt_click() : undefined}
+    title={tabs.canSplitByClick(tab.id)
+      ? tabs.closesSplitByClick(tab.id)
+        ? m.tab_split_alt_separate()
+        : m.tab_split_alt_click()
+      : undefined}
     style:padding-inline-start={`${indent}px`}
     aria-current={active ? "page" : undefined}
     aria-pressed={multiSelecting ? selected : undefined}

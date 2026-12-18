@@ -2614,6 +2614,7 @@
   "tab_split_swap": "Поміняти місцями",
   "tab_split_separate": "Розділити вкладки",
   "tab_split_alt_click": "Alt + клік: відкрити поруч із поточною вкладкою",
+  "tab_split_alt_separate": "Alt + клік: роз’єднати вкладки",
   "tab_split_drop": "Відпусти, щоб відкрити поруч",
   "tab_batch_split": "Відкрити поруч",
   "tab_batch_copy": "Копіювати посилання",

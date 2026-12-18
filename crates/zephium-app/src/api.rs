@@ -576,6 +576,11 @@ pub enum Command {
     },
     Unsplit,
     UnsplitFrom(ItemId),
+    /// A browser-chrome gesture tied to the tab that was current at the press.
+    ToggleClickedSplit {
+        active: ItemId,
+        other: ItemId,
+    },
     /// Takes one tab out of the focused split, leaving the rest paired.
     LeaveSplit(ItemId),
     /// Something the tab menu does to the one tab it was opened on.

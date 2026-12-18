@@ -1192,6 +1192,70 @@ fn tab_folder_pin_and_add_preserve_live_ids_and_reject_stale_target() {
 }
 
 #[test]
+fn explicit_folder_creation_emits_one_editor_for_its_projected_id() {
+    use crate::api::TabFolderCommand;
+    let (mut shell, _, screen) = setup();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let recorded = seen.clone();
+    let previous = std::mem::replace(&mut shell.emit, Box::new(|_| {}));
+    shell.emit = Box::new(move |projection| {
+        if let Projection::UiCommand(id) = &projection {
+            if id.starts_with("tab.folder.created:") {
+                assert!(
+                    recorded
+                        .lock()
+                        .unwrap()
+                        .last()
+                        .is_some_and(|last: &String| last == "items")
+                );
+                recorded.lock().unwrap().push(id.clone());
+            }
+        } else if matches!(&projection, Projection::Items(_)) {
+            recorded.lock().unwrap().push("items".to_owned());
+        }
+        previous(projection);
+    });
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "first.example");
+    shell.handle(Command::Open);
+    let second = active_id(&screen);
+    navigate_and_commit(&mut shell, second, "second.example");
+
+    let group = |tabs| {
+        Command::TabFolder(TabFolderCommand::Group {
+            tabs,
+            name: "Study".into(),
+        })
+    };
+    assert_eq!(
+        shell.handle_operation(group(Vec::new())).outcome,
+        OperationOutcome::Rejected
+    );
+    assert!(matches!(
+        shell.handle_operation(group(vec![first])).outcome,
+        OperationOutcome::Applied | OperationOutcome::Deferred
+    ));
+    let folder = shell.items.get(first).unwrap().parent.unwrap();
+    let moved = shell.handle_operation(Command::TabFolder(TabFolderCommand::MoveIn {
+        id: second,
+        folder,
+    }));
+    assert!(matches!(
+        moved.outcome,
+        OperationOutcome::Applied | OperationOutcome::Deferred
+    ));
+    assert_eq!(shell.items.children(folder), &[first, second]);
+    let recorded = seen.lock().unwrap();
+    let created: Vec<_> = recorded
+        .iter()
+        .filter(|id| id.starts_with("tab.folder.created:"))
+        .cloned()
+        .collect();
+    assert_eq!(created, [format!("tab.folder.created:{folder}")]);
+}
+
+#[test]
 fn tab_folder_command_projects_authoritative_state() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);

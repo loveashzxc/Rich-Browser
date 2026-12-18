@@ -2614,6 +2614,7 @@
   "tab_split_swap": "Scambia riquadri",
   "tab_split_separate": "Separa schede",
   "tab_split_alt_click": "Alt + clic: apri accanto alla scheda attiva",
+  "tab_split_alt_separate": "Alt + clic: separa le schede",
   "tab_split_drop": "Rilascia per aprire affiancate",
   "tab_batch_split": "Apri affiancate",
   "tab_batch_copy": "Copia collegamenti",

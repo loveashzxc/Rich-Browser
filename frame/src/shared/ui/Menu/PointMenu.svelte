@@ -2,7 +2,7 @@
   /** A menu opened where the pointer is, with no trigger of its own: the
    *  right click on a page, and any other that names a point. */
   import { DropdownMenu } from "bits-ui";
-  import { tick, untrack } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
   import MenuRows from "./MenuRows.svelte";
   import MenuStep from "./MenuStep.svelte";
   import type { MenuEntry } from "./entries";
@@ -14,6 +14,7 @@
     entries,
     at,
     material,
+    head,
     onselect,
     onclose,
     onplace,
@@ -22,6 +23,7 @@
     entries: MenuEntry[];
     at: MenuPoint;
     material?: "opaque";
+    head?: Snippet;
     onselect: (id: string) => void;
     /** The menu is over without a choice. `refocus` is false when the person
      *  has already taken the keyboard somewhere else. */
@@ -45,6 +47,43 @@
     settle();
   }
   const close = (refocus: boolean) => finish(() => onclose(refocus));
+
+  // Optional chrome editor, not normal point menus. Bits first puts focus on
+  // its list root; wait for its mount, then select the native-projected name.
+  $effect(() => {
+    const root = panel;
+    const input = root?.querySelector<HTMLInputElement>("[data-menu-initial-focus]");
+    if (!input) return;
+    const initial = requestAnimationFrame(() => {
+      if (!input.isConnected || over) return;
+      input.focus({ preventScroll: true });
+      input.select();
+    });
+    return () => cancelAnimationFrame(initial);
+  });
+
+  function menuKey(event: KeyboardEvent) {
+    if (event.key !== "Tab" || !panel?.querySelector("[data-menu-editor]")) {
+      toggled(event);
+      return;
+    }
+    const controls = Array.from(
+      panel.querySelectorAll<HTMLElement>(
+        "[data-menu-editor] input:not([disabled]), [data-menu-editor] button:not([disabled]), [role^=menuitem]:not([aria-disabled=true])",
+      ),
+    ).filter((control) => control.getClientRects().length > 0);
+    if (!controls.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const current = controls.indexOf(document.activeElement as HTMLElement);
+    const next =
+      current < 0
+        ? event.shiftKey
+          ? controls.length - 1
+          : 0
+        : (current + (event.shiftKey ? -1 : 1) + controls.length) % controls.length;
+    controls[next]?.focus();
+  }
 
   // Measured and placed before the first paint: what carries the panel over
   // a page is cut to it, so the panel never travels or fades in.
@@ -135,11 +174,12 @@
       data-menu-material={material}
       class="ui-menu ui-menu-scroll"
       aria-label={label}
-      onkeydown={toggled}
+      onkeydown={menuKey}
       onkeyup={toggled}
       onCloseAutoFocus={(event) => event.preventDefault()}
     >
       <MenuStep dir="up" />
+      {@render head?.()}
       <MenuRows
         {entries}
         nested="within"

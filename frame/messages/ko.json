@@ -2614,6 +2614,7 @@
   "tab_split_swap": "창 위치 바꾸기",
   "tab_split_separate": "탭 분리",
   "tab_split_alt_click": "Alt + 클릭: 활성 탭 옆에 열기",
+  "tab_split_alt_separate": "Alt + 클릭: 탭 분리",
   "tab_split_drop": "놓아서 나란히 열기",
   "tab_batch_split": "나란히 열기",
   "tab_batch_copy": "링크 복사",

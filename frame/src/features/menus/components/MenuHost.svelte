@@ -1,6 +1,6 @@
 <script lang="ts" generics="Menu extends { request: number; x: number | null; y: number | null }">
   /** Draws one menu at a time from whoever asks for it, over the page. */
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, untrack, type Snippet } from "svelte";
   import * as attention from "$session/attention.svelte";
   import { hideMenu, showMenu } from "$session/menu-overlay";
   import type { MenuEntry } from "$shared/ui/Menu";
@@ -10,6 +10,7 @@
     label,
     shown,
     entries,
+    head,
     onselect,
     onclose,
     onfail,
@@ -17,6 +18,7 @@
     label: string;
     shown: Menu | null;
     entries: (menu: Menu) => MenuEntry[];
+    head?: Snippet<[Menu]>;
     onselect: (menu: Menu, id: string) => void;
     onclose: (menu: Menu, refocus: boolean) => void;
     /** The menu cannot be drawn. */
@@ -56,6 +58,8 @@
   });
 </script>
 
+{#snippet menuHead(open: Menu)}{@render head?.(open)}{/snippet}
+
 <svelte:boundary
   onerror={() => {
     hideMenu(owner);
@@ -74,7 +78,9 @@
           // One that is already over must not lift the page's cut again.
           if (shown?.request === open.request) showMenu(owner, panel);
         }}
-      />
+      >
+        {#snippet head()}{@render menuHead(open)}{/snippet}
+      </PointMenu>
     {/key}{/if}
   {#snippet failed()}{/snippet}
 </svelte:boundary>

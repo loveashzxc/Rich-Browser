@@ -33,7 +33,14 @@ export function isSelectionModifier(
 
 /** Alt-click never borrows Ctrl, Shift or Meta gestures. */
 export function isSplitClick(event: MouseEvent): boolean {
-  return event.button === 0 && event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey;
+  return (
+    event.button === 0 &&
+    event.altKey &&
+    !event.getModifierState("AltGraph") &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.metaKey
+  );
 }
 
 /** Menus and the selection toolbar own their click until dispatch.

@@ -7,6 +7,7 @@ import type { SidebarNodeView, TabView } from "$shared/ipc/bindings";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { revision, spaceFixture, tabFixture } from "$shared/testing/fixtures";
 import { tabs } from "$domain/tabs";
+import { uiCommands } from "$domain/ui-commands";
 import TabStrip from "../components/TabStrip.svelte";
 import { sidebarTree } from "../lib/sidebar-model";
 
@@ -23,6 +24,10 @@ const native = vi.hoisted(() => ({
   split: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
   unsplit: vi.fn(async () => ({ accepted: true, operation_id: null })),
   swap: vi.fn(async () => ({ accepted: true, operation_id: null })),
+  toggle: vi.fn(async (_active: string, _other: string) => ({
+    accepted: true,
+    operation_id: null,
+  })),
   dragOver: vi.fn(async () => undefined),
 }));
 
@@ -37,6 +42,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabFolderMenuPopup: native.folderMenu,
     tabMenuPopup: native.tabMenu,
     tabsSplit: native.split,
+    tabsToggleClickedSplit: native.toggle,
     tabsUnsplit: native.unsplit,
     tabsSwapSplitPair: native.swap,
     tabDragOver: native.dragOver,
@@ -50,6 +56,7 @@ vi.mock("$domain/operations", () => ({
 
 afterEach(() => {
   tabs.dispose();
+  uiCommands.dispose();
   native.open.mockClear();
   native.setEssential.mockClear();
   native.setPinned.mockClear();
@@ -59,6 +66,7 @@ afterEach(() => {
   native.swap.mockClear();
   native.split.mockClear();
   native.unsplit.mockClear();
+  native.toggle.mockClear();
   native.dragOver.mockClear();
 });
 
@@ -399,18 +407,18 @@ test("Alt-only clicks request a split from the current tab without activating th
   openButton(screen.container, "b").dispatchEvent(
     new MouseEvent("click", { bubbles: true, altKey: true }),
   );
-  expect(native.split).toHaveBeenCalledExactlyOnceWith("b");
+  expect(native.toggle).toHaveBeenCalledExactlyOnceWith("a", "b");
   expect(selected).toEqual([]);
 
   openButton(screen.container, "a").dispatchEvent(
     new MouseEvent("click", { bubbles: true, altKey: true }),
   );
-  expect(native.split).toHaveBeenCalledTimes(1);
+  expect(native.toggle).toHaveBeenCalledTimes(1);
 
   openButton(screen.container, "c").dispatchEvent(
     new MouseEvent("click", { bubbles: true, altKey: true, ctrlKey: true }),
   );
-  expect(native.split).toHaveBeenCalledTimes(1);
+  expect(native.toggle).toHaveBeenCalledTimes(1);
   expect(selected).toEqual([]);
 
   openButton(screen.container, "b").dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -570,4 +578,55 @@ test("a collapsed folder occupies just its visible width before the next top tab
   expect(folder.width).toBeLessThan(62);
   expect(slot.width - folder.width).toBeLessThan(2);
   expect(Math.abs(next.left - folder.right - 3)).toBeLessThan(2);
+});
+
+test("Alt-clicking the partner asks native to separate the current top-strip pair", async () => {
+  const screen = await strip(undefined, 0, 900, [], false, ["a", "b"]);
+  const partner = openButton(screen.container, "b");
+  expect(partner.title).toContain("separate");
+  partner.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
+  expect(native.toggle).toHaveBeenCalledExactlyOnceWith("a", "b");
+  expect(native.unsplit).not.toHaveBeenCalled();
+  const rightAlt = new MouseEvent("click", { bubbles: true, altKey: true });
+  Object.defineProperty(rightAlt, "getModifierState", {
+    value: (key: string) => key === "AltGraph",
+  });
+  partner.dispatchEvent(rightAlt);
+  expect(native.toggle).toHaveBeenCalledTimes(1);
+  window.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Alt", code: "AltLeft", bubbles: true }),
+  );
+  expect(native.toggle).toHaveBeenCalledTimes(1);
+});
+
+test("the top strip anchors an editor only to the newly created folder, including when projected before its first mount", async () => {
+  await uiCommands.init();
+  emitNativeEvent("uiCommand", "tab.folder.created:study");
+  const subject = await strip(undefined, 0, 900, [], true, null, undefined, false);
+  const group = subject.getByRole("button", { name: "Study" }).element();
+  const box = group.getBoundingClientRect();
+  await expect
+    .poll(() => native.folderMenu.mock.calls)
+    .toEqual([
+      [
+        "study",
+        box.left + Math.min(box.width / 2, 12),
+        box.bottom,
+        {
+          pinned: false,
+          show_title: false,
+          color: null,
+          create_editor: true,
+        },
+      ],
+    ]);
+  emitNativeEvent("uiCommand", "tab.folder.created:not-this-group");
+  flushSync();
+  expect(native.folderMenu).toHaveBeenCalledTimes(1);
+});
+
+test("restoring a regular group does not open its editor", async () => {
+  await uiCommands.init();
+  await strip(undefined, 0, 900, [], true);
+  expect(native.folderMenu).not.toHaveBeenCalled();
 });

@@ -6,6 +6,7 @@
   import { borrowFocus, type Borrowed } from "$shared/lib/borrow-focus";
   import { chromeEntries } from "../lib/chrome-entries";
   import MenuHost from "./MenuHost.svelte";
+  import FolderCreateEditor from "./FolderCreateEditor.svelte";
 
   let borrowed: Borrowed | null = null;
   const giveBack = (back: boolean) => {
@@ -53,4 +54,10 @@
     giveBack(true);
     chromeMenu.dispose();
   }}
-/>
+>
+  {#snippet head(menu)}
+    {#if menu.folder_editor}
+      <FolderCreateEditor folder={menu.folder_editor} />
+    {/if}
+  {/snippet}
+</MenuHost>

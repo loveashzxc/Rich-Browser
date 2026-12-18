@@ -2614,6 +2614,7 @@
   "tab_split_swap": "Bölmelerin yerini değiştir",
   "tab_split_separate": "Sekmeleri ayır",
   "tab_split_alt_click": "Alt + tık: etkin sekmenin yanında aç",
+  "tab_split_alt_separate": "Alt + tık: sekmeleri ayır",
   "tab_split_drop": "Yan yana açmak için bırak",
   "tab_batch_split": "Yan yana aç",
   "tab_batch_copy": "Bağlantıları kopyala",

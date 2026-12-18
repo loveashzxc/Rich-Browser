@@ -63,6 +63,28 @@
     }
   });
 
+  $effect(() => {
+    const button = row;
+    if (!editable || id === undefined || uiCommands.createdFolder() !== id || !button) return;
+    if (
+      !tabs
+        .sidebarNodes()
+        .some(
+          (node) => node.id === id && node.kind.type === "folder" && node.section !== "favorites",
+        )
+    )
+      return;
+    const clipped = button.getBoundingClientRect();
+    if (clipped.width <= 0 || !uiCommands.claimCreatedFolder(id)) return;
+    const x = Math.max(
+      0,
+      Math.min(window.innerWidth - 1, clipped.left + Math.min(12, clipped.width / 2)),
+    );
+    const y = Math.max(0, Math.min(window.innerHeight - 1, clipped.bottom));
+    button.focus({ preventScroll: true });
+    tabs.openFolderMenu(id, x, y, true);
+  });
+
   async function endRename() {
     editing = false;
     await tick();

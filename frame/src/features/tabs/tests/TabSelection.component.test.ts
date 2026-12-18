@@ -7,6 +7,7 @@ import type { ItemsState, SidebarNodeView, TabView } from "$shared/ipc/bindings"
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { revision, spaceFixture, tabFixture } from "$shared/testing/fixtures";
 import { tabs } from "$domain/tabs";
+import { uiCommands } from "$domain/ui-commands";
 import TabList from "../components/TabList.svelte";
 import SidebarBody from "../components/SidebarBody.svelte";
 import { sidebarTree } from "../lib/sidebar-model";
@@ -22,9 +23,14 @@ const native = vi.hoisted(() => ({
   move: vi.fn(async (_id: string, _space: string) => ({ accepted: true, operation_id: null })),
   folder: vi.fn(async () => ({ accepted: true, operation_id: null })),
   menu: vi.fn(async () => true),
+  folderMenu: vi.fn(async () => true),
   split: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
   unsplit: vi.fn(async () => ({ accepted: true, operation_id: null })),
   swap: vi.fn(async () => ({ accepted: true, operation_id: null })),
+  toggle: vi.fn(async (_active: string, _other: string) => ({
+    accepted: true,
+    operation_id: null,
+  })),
 }));
 
 vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
@@ -37,7 +43,9 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsSetEssential: native.essential,
     tabsFolder: native.folder,
     tabMenuPopup: native.menu,
+    tabFolderMenuPopup: native.folderMenu,
     tabsSplit: native.split,
+    tabsToggleClickedSplit: native.toggle,
     tabsUnsplit: native.unsplit,
     tabsSwapSplitPair: native.swap,
     tabSetMuted: native.mute,
@@ -49,6 +57,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 
 afterEach(() => {
   tabs.dispose();
+  uiCommands.dispose();
   vi.clearAllMocks();
 });
 
@@ -574,22 +583,25 @@ test("Alt-only clicks split from the active sidebar tab without resetting an exi
   const internal = tabFixture({ id: "internal", content: "settings" });
   const { click, publish, snapshot, selected } = await list({ all: [...open, internal] });
   click("b", { altKey: true });
-  expect(native.split).toHaveBeenCalledExactlyOnceWith("b");
+  expect(native.toggle).toHaveBeenCalledExactlyOnceWith("a", "b");
   expect(native.activate).not.toHaveBeenCalled();
 
   click("a", { altKey: true });
   click("internal", { altKey: true });
-  expect(native.split).toHaveBeenCalledTimes(1);
+  expect(native.toggle).toHaveBeenCalledTimes(1);
 
   publish({ ...snapshot, split_group: { members: ["a", "b"] } });
   click("b", { altKey: true });
-  expect(native.split).toHaveBeenCalledTimes(1);
+  expect(native.toggle.mock.calls).toEqual([
+    ["a", "b"],
+    ["a", "b"],
+  ]);
   click("c", { altKey: true });
-  expect(native.split).toHaveBeenLastCalledWith("c");
+  expect(native.toggle).toHaveBeenLastCalledWith("a", "c");
   expect(native.unsplit).not.toHaveBeenCalled();
 
   click("d", { shiftKey: true, altKey: true });
-  expect(native.split).toHaveBeenCalledTimes(2);
+  expect(native.toggle).toHaveBeenCalledTimes(3);
   expect(selected()).toEqual(["a", "b", "c", "d"]);
 });
 
@@ -716,4 +728,45 @@ test("a native page-surface click clears the multi-selection without changing ta
   flushSync();
   expect(screen.container.querySelectorAll('[data-multi-selected="true"]')).toHaveLength(0);
   expect(document.activeElement).toBe(item);
+});
+
+test("the sidebar opens and anchors the editor for an explicitly created group only once", async () => {
+  await uiCommands.init();
+  const { screen, snapshot, publishNodes } = await list();
+  const folder: SidebarNodeView = {
+    id: "fresh",
+    section: "today",
+    parent_id: null,
+    kind: {
+      type: "folder",
+      name: "Study",
+      collapsed: false,
+      appearance: { color: "red", show_title: true },
+    },
+  };
+  await publishNodes([
+    folder,
+    ...snapshot.nodes.map((item) => (item.id === "a" ? { ...item, parent_id: "fresh" } : item)),
+  ]);
+  expect(native.folderMenu).not.toHaveBeenCalled();
+  emitNativeEvent("uiCommand", "tab.folder.created:fresh");
+  const button = screen.getByRole("button", { name: "Study" }).element();
+  const box = button.getBoundingClientRect();
+  await expect
+    .poll(() => native.folderMenu.mock.calls)
+    .toEqual([
+      [
+        "fresh",
+        box.left + Math.min(box.width / 2, 12),
+        box.bottom,
+        {
+          pinned: false,
+          show_title: true,
+          color: "red",
+          create_editor: true,
+        },
+      ],
+    ]);
+  await publishNodes([folder, ...snapshot.nodes.map((item) => ({ ...item, parent_id: "fresh" }))]);
+  expect(native.folderMenu).toHaveBeenCalledTimes(1);
 });

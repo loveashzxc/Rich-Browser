@@ -3,18 +3,33 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import type { ChromeMenuItemView, ChromeMenuView } from "$shared/ipc/bindings";
+import { tabs } from "$domain/tabs";
+import { revision, spaceFixture } from "$shared/testing/fixtures";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import ChromeMenu from "../components/ChromeMenu.svelte";
 
-const native = vi.hoisted(() => ({ host: vi.fn(), answer: vi.fn(), overlay: vi.fn() }));
+const native = vi.hoisted(() => ({
+  host: vi.fn(),
+  answer: vi.fn(),
+  overlay: vi.fn(),
+  folder: vi.fn(),
+}));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
     chromeMenuHost: native.host,
     chromeMenuAnswer: native.answer,
     menuOverlaySet: native.overlay,
+    tabsFolder: native.folder,
   });
 });
+
+vi.mock("$domain/operations", () => ({
+  settle: async (operation: Promise<unknown>) => {
+    await operation;
+    return { outcome: "applied" };
+  },
+}));
 
 const item = (label: string, rest: Partial<ChromeMenuItemView> = {}): ChromeMenuItemView => ({
   kind: "item",
@@ -293,3 +308,79 @@ for (const mode of ["light", "dark"] as const)
         delete root.dataset.density;
       }
     });
+
+async function newFolder() {
+  const prior = field().input;
+  const space = spaceFixture("space-1", "Today");
+  await tabs.init();
+  emitNativeEvent("itemsChanged", {
+    projection_revision: revision(Date.now()),
+    profile: null,
+    spaces: [space],
+    active_space_id: space.id,
+    nodes: [
+      {
+        id: "study",
+        section: "today",
+        parent_id: null,
+        kind: { type: "folder", name: "New folder", collapsed: false },
+      },
+    ],
+    tabs: [],
+    active: null,
+    split_group: null,
+  });
+  const { request } = await opened({
+    folder_editor: "study",
+    items: [item("New Tab in Group", { glyph: "new_tab" })],
+  });
+  return { request, prior, name: page.getByRole("textbox", { name: "Rename Folder" }) };
+}
+
+test("the new group menu starts in the selected name and offers colors without closing", async () => {
+  try {
+    const { request, prior, name } = await newFolder();
+    await expect.element(name).toHaveFocus();
+    expect((name.element() as HTMLInputElement).selectionEnd).toBe("New folder".length);
+    await userEvent.keyboard("{Tab}");
+    await expect.element(page.getByRole("button", { name: "Default", exact: true })).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    await expect.element(name).toHaveFocus();
+    await name.fill("Archive");
+    await userEvent.keyboard("{Enter}");
+    await expect
+      .poll(() => native.folder.mock.calls)
+      .toEqual([[{ action: "rename", folder: "study", name: "Archive" }]]);
+    await page.getByRole("button", { name: "Blue", exact: true }).click();
+    await expect
+      .poll(() => native.folder.mock.calls.at(-1))
+      .toEqual([{ action: "set_color", folder: "study", color: "blue" }]);
+    await expect.element(menu()).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(menu()).not.toBeInTheDocument();
+    await expect.poll(() => document.activeElement).toBe(prior);
+    expect(native.answer.mock.calls).toEqual([[request, null]]);
+  } finally {
+    tabs.dispose();
+  }
+});
+
+test("unsaved group name is discarded by clicking outside", async () => {
+  try {
+    const { name, request } = await newFolder();
+    await name.fill("Discard me");
+    document.documentElement.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        button: 0,
+        clientX: 880,
+        clientY: 20,
+      }),
+    );
+    await expect.element(menu()).not.toBeInTheDocument();
+    expect(native.folder).not.toHaveBeenCalled();
+    expect(native.answer.mock.calls).toEqual([[request, null]]);
+  } finally {
+    tabs.dispose();
+  }
+});

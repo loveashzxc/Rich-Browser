@@ -2017,6 +2017,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             work_pane_hide,
             tabs_split,
             tabs_unsplit,
+            tabs_toggle_clicked_split,
             tabs_leave_split,
             chrome_menu_popup,
             extension_action_invoke,
@@ -3223,6 +3224,13 @@ fn decode_tab_folder_request(
             }
         }
         TabFolderRequest::Rename { .. } => return None,
+        TabFolderRequest::SetColor { folder, color } => TabFolderCommand::SetColor {
+            folder: parse_id(&folder)?,
+            color: match color {
+                None => None,
+                Some(color) => Some(zephium_core::item::FolderColor::from_id(&color)?),
+            },
+        },
         TabFolderRequest::SetCollapsed { folder, collapsed } => TabFolderCommand::SetCollapsed {
             folder: parse_id(&folder)?,
             collapsed,
@@ -3666,6 +3674,40 @@ fn tabs_split(
     })
 }
 
+#[tauri::command]
+#[specta::specta]
+fn tabs_toggle_clicked_split(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    active: String,
+    other: String,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "tabs_toggle_clicked_split")
+        || !bounded(&active, MAX_ITEM_ID_BYTES)
+        || !bounded(&other, MAX_ITEM_ID_BYTES)
+    {
+        return rejected_operation();
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LMENU, VK_RMENU};
+        // Read only the two Alt modifier bits. Do not intercept or dispatch a bare Alt.
+        if unsafe {
+            GetAsyncKeyState(i32::from(VK_RMENU.0)) < 0
+                && GetAsyncKeyState(i32::from(VK_LMENU.0)) >= 0
+        } {
+            return rejected_operation();
+        }
+    }
+    let (Some(active), Some(other)) = (ItemId::parse(&active), ItemId::parse(&other)) else {
+        return rejected_operation();
+    };
+    dispatch_operation(
+        caller.app_handle(),
+        &shell,
+        Command::ToggleClickedSplit { active, other },
+    )
+}
 #[tauri::command]
 #[specta::specta]
 fn tabs_unsplit(
@@ -5955,6 +5997,9 @@ pub struct TabFolderMenuContext {
     pinned: bool,
     show_title: bool,
     color: Option<String>,
+    #[serde(default)]
+    #[specta(optional)]
+    create_editor: bool,
 }
 
 fn folder_swatch(color: zephium_core::item::FolderColor) -> String {
@@ -6107,6 +6152,9 @@ fn tab_folder_menu_popup(
         owner: chrome_menu::Owner::Tab(folder),
         ..Default::default()
     };
+    if context.create_editor {
+        details.folder_editor = Some(folder);
+    }
     let Ok(menu) = build_tab_folder_menu(&app, context, &mut details) else {
         return false;
     };

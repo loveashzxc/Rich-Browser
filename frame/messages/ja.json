@@ -2614,6 +2614,7 @@
   "tab_split_swap": "ペインを入れ替え",
   "tab_split_separate": "タブを分離",
   "tab_split_alt_click": "Alt + クリックでアクティブなタブの横に開く",
+  "tab_split_alt_separate": "Alt + クリックでタブを分離",
   "tab_split_drop": "ドロップして並べて開く",
   "tab_batch_split": "並べて開く",
   "tab_batch_copy": "リンクをコピー",

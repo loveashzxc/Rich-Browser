@@ -75,6 +75,9 @@ impl Shell {
             Command::SplitWith { other, axis } => self.operation_split(other, axis),
             Command::Unsplit => self.operation_unsplit(),
             Command::UnsplitFrom(id) => self.operation_unsplit_from(id),
+            Command::ToggleClickedSplit { active, other } => {
+                self.operation_toggle_clicked_split(active, other)
+            }
             Command::LeaveSplit(id) => self.operation_leave_split(id),
             Command::TabAction { id, action } => self.operation_tab_action(id, action),
             Command::Space(command) => self.operation_space(*command),
@@ -265,7 +268,23 @@ impl Shell {
         }
         let applied = match change {
             TabFolderCommand::Group { tabs, name } => {
-                self.items.group_tabs(ItemId::generate(), &name, &tabs)
+                let folder = ItemId::generate();
+                if !self.items.group_tabs(folder, &name, &tabs) {
+                    return operation_result(
+                        OperationOutcome::Rejected,
+                        OperationReason::InvalidInput,
+                    );
+                }
+                let result = mutation_result(self.commit(Vec::new()));
+                if matches!(
+                    result.outcome,
+                    OperationOutcome::Applied | OperationOutcome::Deferred
+                ) {
+                    (self.emit)(Projection::UiCommand(format!(
+                        "tab.folder.created:{folder}"
+                    )));
+                }
+                return result;
             }
             TabFolderCommand::MoveIn { id, folder } => self.items.move_tab_to_folder(id, folder),
             TabFolderCommand::MoveOut(id) => {
@@ -1053,6 +1072,49 @@ impl Shell {
         mutation_result(self.commit(Vec::new()))
     }
 
+    pub(super) fn operation_toggle_clicked_split(
+        &mut self,
+        active: ItemId,
+        other: ItemId,
+    ) -> OperationDisposition {
+        use zephium_core::item::TabContent;
+        let Some(window) = self.windows.focused() else {
+            return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
+        };
+        if window.active != Some(active)
+            || !self.item_in_focused_scope(active)
+            || !self.item_in_focused_scope(other)
+        {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+        }
+        if active == other
+            || !self
+                .items
+                .tab(active)
+                .is_some_and(|tab| tab.url.is_some() && tab.content == TabContent::Web)
+            || !self
+                .items
+                .tab(other)
+                .is_some_and(|tab| tab.content == TabContent::Web)
+        {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        }
+        if let Some(tree) = window.splits.as_ref() {
+            if !tree.contains(active) {
+                // A retained split belonging to another active tab must not be replaced.
+                return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
+            }
+            if tree.contains(other) {
+                // Only a two-pane split can be separated by clicking its partner.
+                return if tree.tabs().len() == 2 {
+                    self.operation_unsplit()
+                } else {
+                    operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged)
+                };
+            }
+        }
+        self.operation_split(other, Axis::Row)
+    }
     pub(super) fn operation_unsplit_from(&mut self, id: ItemId) -> OperationDisposition {
         if !self.item_in_focused_scope(id)
             || !self

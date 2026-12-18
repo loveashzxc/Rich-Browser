@@ -2614,6 +2614,7 @@
   "tab_split_swap": "交換窗格位置",
   "tab_split_separate": "拆分為獨立分頁",
   "tab_split_alt_click": "Alt + 點擊：在目前分頁旁開啟",
+  "tab_split_alt_separate": "Alt + 點擊：分開分頁",
   "tab_split_drop": "放開以並排開啟",
   "tab_batch_split": "並排開啟",
   "tab_batch_copy": "複製連結",
