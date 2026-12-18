@@ -122,7 +122,11 @@
   }
 </script>
 
-<li class={className} data-motion-key={motionKey}>
+<li
+  class={className}
+  data-motion-key={motionKey}
+  data-compact-folder={(compact && !expanded && !showTitle) || undefined}
+>
   {#if editing}
     <input
       bind:this={field}

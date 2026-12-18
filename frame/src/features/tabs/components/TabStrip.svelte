@@ -85,6 +85,23 @@
     visibleToday.filter((entry) => entry.kind === "folder").length,
   );
 
+  const compactTodayFolders = $derived(
+    visibleToday.filter(
+      (entry) =>
+        entry.kind === "folder" &&
+        entry.node.kind.collapsed &&
+        !entry.node.kind.appearance?.show_title,
+    ),
+  );
+  // Reserve only the badge's measured single-digit width and additional
+  // count digits, not the former title slot. Ordinary tab bases stay fixed.
+  const compactFolderWidth = $derived(
+    compactTodayFolders.reduce(
+      (width, folder) =>
+        width + 34 + 7 * (String(todayFolderCounts.get(folder.key) ?? 0).length - 1),
+      0,
+    ),
+  );
   let rail = $state<HTMLElement>();
   const selection = new TabSelection();
   $effect(() => onNativePageClick(() => selection.clear()));
@@ -433,7 +450,9 @@
     bind:this={todayScroller}
     class="strip-scroller"
     style:--tab-count={tabsIn(visibleToday).length}
-    style:--folder-count={visibleTodayFolders}
+    style:--folder-count={visibleTodayFolders - compactTodayFolders.length}
+    style:--compact-folder-count={compactTodayFolders.length}
+    style:--compact-folder-width={compactFolderWidth + "px"}
     data-tauri-drag-region
     data-tabs-drop
     data-folder-drop-section="today"
@@ -624,7 +643,9 @@
         0px,
         calc(
           var(--tab-count, 0) * 173px + var(--folder-count, 0) * 132px +
-            (var(--tab-count, 0) + var(--folder-count, 0) - 1) * 3px
+            var(--compact-folder-width, 0px) +
+            (var(--tab-count, 0) + var(--folder-count, 0) + var(--compact-folder-count, 0) - 1) *
+            3px
         )
       );
     min-width: 0;
@@ -662,6 +683,11 @@
     max-width: 132px;
   }
 
+  .strip-tabs > :global(.strip-folder[data-compact-folder]),
+  .strip-pinned > :global(.strip-folder[data-compact-folder]) {
+    flex: 0 0 max-content;
+    min-inline-size: 0;
+  }
   /* Narrower windows give the titles up sooner; the row scrolls rather
      than crushing the marks it exists to show. */
   @media (width <= 1450px) {

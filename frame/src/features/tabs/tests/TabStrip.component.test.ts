@@ -560,3 +560,14 @@ test("an always-name group stays compact with its chosen name in the collapsed s
   expect(button.querySelector(".group-title")?.textContent).toBe("Study");
   expect(button.querySelector(".group-count")?.textContent).toBe("2");
 });
+
+test("a collapsed folder occupies just its visible width before the next top tab", async () => {
+  const subject = await strip(undefined, 1, 675, [], true);
+  const group = subject.getByRole("button", { name: /Study/ }).element() as HTMLButtonElement;
+  const folder = group.getBoundingClientRect();
+  const slot = group.closest("li")!.getBoundingClientRect();
+  const next = chip(subject.container, "x0").getBoundingClientRect();
+  expect(folder.width).toBeLessThan(62);
+  expect(slot.width - folder.width).toBeLessThan(2);
+  expect(Math.abs(next.left - folder.right - 3)).toBeLessThan(2);
+});
