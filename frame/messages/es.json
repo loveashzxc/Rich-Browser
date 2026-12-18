@@ -2612,6 +2612,7 @@
   "bookmarks_new_folder_name": "Nueva carpeta",
   "tab_split_group": "Vista dividida",
   "tab_split_swap": "Intercambiar paneles",
+  "tab_split_separate": "Separar pestañas",
   "tab_split_drop": "Suelta para abrir en paralelo",
   "tab_batch_split": "Abrir en paralelo",
   "tab_batch_copy": "Copiar enlaces",

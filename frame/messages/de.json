@@ -2612,6 +2612,7 @@
   "bookmarks_new_folder_name": "Neuer Ordner",
   "tab_split_group": "Geteilte Ansicht",
   "tab_split_swap": "Bereiche tauschen",
+  "tab_split_separate": "Tabs trennen",
   "tab_split_drop": "Loslassen, um nebeneinander zu öffnen",
   "tab_batch_split": "Nebeneinander öffnen",
   "tab_batch_copy": "Links kopieren",

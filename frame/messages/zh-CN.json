@@ -2612,6 +2612,7 @@
   "bookmarks_new_folder_name": "新建文件夹",
   "tab_split_group": "分屏组合",
   "tab_split_swap": "交换窗格位置",
+  "tab_split_separate": "拆分为独立标签页",
   "tab_split_drop": "松开以并排打开",
   "tab_batch_split": "并排打开",
   "tab_batch_copy": "复制链接",

@@ -20,6 +20,7 @@ const native = vi.hoisted(() => ({
   folder: vi.fn(async () => ({ accepted: true, operation_id: null })),
   folderMenu: vi.fn(async () => true),
   tabMenu: vi.fn(async () => true),
+  unsplit: vi.fn(async () => ({ accepted: true, operation_id: null })),
   swap: vi.fn(async () => ({ accepted: true, operation_id: null })),
   dragOver: vi.fn(async () => undefined),
 }));
@@ -34,6 +35,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsFolder: native.folder,
     tabFolderMenuPopup: native.folderMenu,
     tabMenuPopup: native.tabMenu,
+    tabsUnsplit: native.unsplit,
     tabsSwapSplitPair: native.swap,
     tabDragOver: native.dragOver,
     tabDrop: async () => ({ accepted: true, operation_id: null }),
@@ -363,4 +365,15 @@ test("dropping a tab on the pinned marks pins it at their end", async () => {
   await expect.poll(() => native.setPinned.mock.calls.length).toBe(1);
   expect(native.setPinned).toHaveBeenCalledWith("a", true, null);
   expect(native.setEssential).not.toHaveBeenCalled();
+});
+
+test("Separate tabs is visible beside Swap panes and preserves both until native settles", async () => {
+  const screen = await strip(() => {}, 0, 900, [], false, ["a", "b"]);
+  const group = screen.container.querySelector("[data-split-group]")!;
+  const separate = screen.getByRole("button", { name: "Separate tabs" });
+  await expect.element(separate).toBeVisible();
+  expect(group.contains(separate.element())).toBe(true);
+  await separate.click();
+  expect(native.unsplit).toHaveBeenCalledExactlyOnceWith();
+  expect(group.querySelectorAll("[data-zephium-tab-id]")).toHaveLength(2);
 });

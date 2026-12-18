@@ -3,7 +3,8 @@
   import TabRow from "./TabRow.svelte";
   import TabChip from "./TabChip.svelte";
   import * as m from "$shared/i18n/messages";
-  import { ArrowDataTransferHorizontalIcon } from "@hugeicons/core-free-icons";
+  import { ArrowDataTransferHorizontalIcon, ArrowExpand01Icon } from "@hugeicons/core-free-icons";
+  import { onDestroy, tick } from "svelte";
   import IconButton from "$shared/ui/IconButton";
   import { tabs as tabDomain } from "$domain/tabs";
 
@@ -52,9 +53,34 @@
     ),
   );
   let swapping = $state(false);
+  let separating = $state(false);
+  let restoreFocus: string | null = null;
+  async function separate(event: MouseEvent) {
+    if (swapping || separating || tabs.length < 2) return;
+    if (event.detail === 0) restoreFocus = activeId;
+    separating = true;
+    try {
+      const result = await tabDomain.unsplit();
+      if (result.outcome === "failed" || result.outcome === "rejected") restoreFocus = null;
+    } finally {
+      separating = false;
+    }
+  }
+
+  onDestroy(() => {
+    const id = restoreFocus;
+    if (id === null) return;
+    void tick().then(() => {
+      if (document.activeElement !== document.body) return;
+      document
+        .querySelector<HTMLButtonElement>(`[data-zephium-tab-id="${CSS.escape(id)}"] .tab-open`)
+        ?.focus({ preventScroll: true });
+    });
+  });
+
   async function swap() {
     const [first, second] = tabs;
-    if (swapping || tabs.length !== 2 || !first || !second) return;
+    if (swapping || separating || tabs.length !== 2 || !first || !second) return;
     swapping = true;
     try {
       await tabDomain.swapSplitPair(first.id, second.id);
@@ -125,8 +151,19 @@
       label={m.tab_split_swap()}
       size={14}
       buttonSize={24}
-      disabled={swapping}
+      disabled={swapping || separating}
       onclick={() => void swap()}
+    />
+  {/if}
+  {#if tabs.length >= 2}
+    <IconButton
+      icon={ArrowExpand01Icon}
+      label={m.tab_split_separate()}
+      size={14}
+      buttonSize={24}
+      disabled={swapping}
+      pending={separating}
+      onclick={(event) => void separate(event)}
     />
   {/if}
 </li>

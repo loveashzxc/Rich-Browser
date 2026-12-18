@@ -22,6 +22,7 @@ const native = vi.hoisted(() => ({
   move: vi.fn(async (_id: string, _space: string) => ({ accepted: true, operation_id: null })),
   folder: vi.fn(async () => ({ accepted: true, operation_id: null })),
   menu: vi.fn(async () => true),
+  unsplit: vi.fn(async () => ({ accepted: true, operation_id: null })),
   swap: vi.fn(async () => ({ accepted: true, operation_id: null })),
 }));
 
@@ -35,6 +36,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsSetEssential: native.essential,
     tabsFolder: native.folder,
     tabMenuPopup: native.menu,
+    tabsUnsplit: native.unsplit,
     tabsSwapSplitPair: native.swap,
     tabSetMuted: native.mute,
     spacesMoveTab: native.move,
@@ -549,4 +551,18 @@ test("a rejected close does not prevent closing the other selected tabs", async 
   await screen.getByRole("button", { name: "Close selected tabs" }).click();
   await expect.poll(() => native.close.mock.calls).toEqual([["a"], ["b"]]);
   await expect.poll(() => notice()?.text).toContain("Could not apply an action");
+});
+
+test("Separate tabs is available in the sidebar without closing or activating tabs", async () => {
+  const { screen, row, publish } = await list({ split: ["a", "b"] });
+  const separate = screen.getByRole("button", { name: "Separate tabs" });
+  await expect.element(separate).toBeVisible();
+  await separate.click();
+  expect(native.unsplit).toHaveBeenCalledExactlyOnceWith();
+  expect(native.close).not.toHaveBeenCalled();
+  expect(native.activate).not.toHaveBeenCalled();
+  expect(row("a").closest("[data-split-group]")).not.toBeNull();
+  publish({ split_group: null });
+  expect(row("a").closest("[data-split-group]")).toBeNull();
+  expect(row("b")).not.toBeNull();
 });

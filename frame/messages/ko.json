@@ -2612,6 +2612,7 @@
   "bookmarks_new_folder_name": "새 폴더",
   "tab_split_group": "분할 보기",
   "tab_split_swap": "창 위치 바꾸기",
+  "tab_split_separate": "탭 분리",
   "tab_split_drop": "놓아서 나란히 열기",
   "tab_batch_split": "나란히 열기",
   "tab_batch_copy": "링크 복사",

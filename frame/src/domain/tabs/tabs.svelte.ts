@@ -147,7 +147,7 @@ export const reloadActive = onActive((id) => void commands.tabsReload(id));
 export const backActive = onActive((id) => void commands.tabsBack(id));
 export const forwardActive = onActive((id) => void commands.tabsForward(id));
 export const split = (other: string) => void commands.tabsSplit(other);
-export const unsplit = () => void commands.tabsUnsplit();
+export const unsplit = () => settle(commands.tabsUnsplit());
 export const inSplit = (id: string) => state.split_group?.members.includes(id) ?? false;
 export const dragOver = (x: number | null, y: number | null) => void commands.tabDragOver(x, y);
 export const dropTab = (id: string, x: number, y: number) => void commands.tabDrop(id, x, y);
