@@ -111,21 +111,25 @@
     margin-block-end: 4px;
     border-block-end: 1px solid var(--color-menu-separator);
   }
+
   .folder-name {
     display: flex;
     align-items: center;
     gap: 4px;
     padding-inline: 5px;
     border: 1px solid var(--color-menu-separator);
-    border-radius: 7px;
+    border-radius: var(--radius-inset);
     background: var(--color-fill);
   }
+
   .folder-name:focus-within {
     border-color: var(--color-accent);
   }
+
   .folder-name:has([aria-invalid="true"]) {
-    border-color: var(--color-danger, #c44);
+    border-color: var(--color-danger);
   }
+
   .folder-name input {
     flex: 1;
     min-inline-size: 0;
@@ -137,6 +141,7 @@
     color: inherit;
     font: inherit;
   }
+
   .save-name,
   .swatch {
     display: grid;
@@ -147,24 +152,29 @@
     color: inherit;
     background: transparent;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-control-compact);
   }
+
   .save-name:disabled {
     opacity: 0.45;
   }
-  .save-name:not(:disabled):hover,
-  .swatch:hover {
-    background: var(--color-fill);
-  }
+
   .save-name:focus-visible,
   .swatch:focus-visible {
     outline: 1px solid var(--color-accent);
     outline-offset: -1px;
   }
+
+  .save-name:not(:disabled):hover,
+  .swatch:hover {
+    background: var(--color-fill);
+  }
+
   .swatches {
     display: flex;
     justify-content: space-between;
   }
+
   .swatch span {
     display: block;
     inline-size: 13px;
@@ -174,6 +184,7 @@
     border-radius: 100%;
     background: var(--folder-color, var(--color-text-secondary, var(--color-text)));
   }
+
   .swatch[aria-pressed="true"] span {
     outline: 1px solid var(--folder-color, currentColor);
     outline-offset: 2px;

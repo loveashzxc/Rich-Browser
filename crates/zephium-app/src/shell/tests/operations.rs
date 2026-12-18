@@ -1201,13 +1201,11 @@ fn explicit_folder_creation_emits_one_editor_for_its_projected_id() {
     shell.emit = Box::new(move |projection| {
         if let Projection::UiCommand(id) = &projection {
             if id.starts_with("tab.folder.created:") {
-                assert!(
-                    recorded
-                        .lock()
-                        .unwrap()
-                        .last()
-                        .is_some_and(|last: &String| last == "items")
-                );
+                assert!(recorded
+                    .lock()
+                    .unwrap()
+                    .last()
+                    .is_some_and(|last: &String| last == "items"));
                 recorded.lock().unwrap().push(id.clone());
             }
         } else if matches!(&projection, Projection::Items(_)) {

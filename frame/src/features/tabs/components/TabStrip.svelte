@@ -688,6 +688,7 @@
     flex: 0 0 max-content;
     min-inline-size: 0;
   }
+
   /* Narrower windows give the titles up sooner; the row scrolls rather
      than crushing the marks it exists to show. */
   @media (width <= 1450px) {
