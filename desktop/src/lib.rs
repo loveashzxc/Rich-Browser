@@ -11179,7 +11179,11 @@ mod tests {
         assert!(row.contains("data-zephium-projection-revision={tab.projection_revision}"));
         assert!(list.contains("{#each displayUnits as unit, index (unit.key)}"));
         assert!(list.contains("<SplitGroupRow"));
-        assert!(split_group.contains("<TabRow"));
+        // A script may query a member's sentinel to restore focus. Only a
+        // binding in the wrapper's template would duplicate that sentinel.
+        let split_template = markup(split_group);
+        assert!(split_template.contains("<TabRow"));
+        assert!(split_template.contains("<TabChip"));
         for sentinel in [
             "data-zephium-tab-id",
             "data-zephium-tab-url",
@@ -11187,7 +11191,7 @@ mod tests {
             "data-zephium-tab-label",
         ] {
             assert!(
-                !split_group.contains(sentinel),
+                !split_template.contains(sentinel),
                 "split wrapper must not duplicate the member-owned {sentinel}"
             );
         }
