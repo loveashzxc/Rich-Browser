@@ -18,6 +18,7 @@ export type SidebarTabEntry = {
   node: SidebarNodeView & { kind: { type: "tab"; tab_id: string } };
   tab: TabView;
   depth: number;
+  folderColor?: string;
 };
 
 export type SidebarEntry = SidebarFolderEntry | SidebarTabEntry;
@@ -57,6 +58,7 @@ function tabEntry(
   tab: TabView,
   depth: number,
   next: Map<string, SidebarTabEntry>,
+  folderColor?: string,
 ): SidebarTabEntry {
   const key = `tab:${tab.id}`;
   const previous = previousTabEntries.get(key);
@@ -66,9 +68,10 @@ function tabEntry(
     previous.depth === depth &&
     previous.node.id === node.id &&
     previous.node.parent_id === node.parent_id &&
-    previous.node.section === node.section
+    previous.node.section === node.section &&
+    previous.folderColor === folderColor
       ? previous
-      : { kind: "tab" as const, key, node, tab, depth };
+      : { kind: "tab" as const, key, node, tab, depth, folderColor };
   next.set(key, entry);
   return entry;
 }
@@ -83,17 +86,19 @@ export function sidebarTree(
   const admittedTabs = new Set<string>();
   const admittedNodes = new Map<
     string,
-    { depth: number; section: SidebarSectionView; folder: boolean }
+    { depth: number; section: SidebarSectionView; folder: boolean; color?: string }
   >();
 
   for (const node of nodes) {
     if (admittedNodes.has(node.id)) continue;
 
     let depth = 0;
+    let color: string | undefined;
     if (node.parent_id !== null) {
       const parent = admittedNodes.get(node.parent_id);
       if (parent === undefined || !parent.folder || parent.section !== node.section) continue;
       depth = parent.depth + 1;
+      color = parent.color;
       if (depth > 64) continue;
     }
 
@@ -104,14 +109,19 @@ export function sidebarTree(
         node: node as SidebarFolderEntry["node"],
         depth,
       };
-      admittedNodes.set(node.id, { depth, section: node.section, folder: true });
+      admittedNodes.set(node.id, {
+        depth,
+        section: node.section,
+        folder: true,
+        color: node.kind.appearance?.color ?? color,
+      });
       tree[node.section].push(entry);
       continue;
     }
 
     const tab = tabsById.get(node.kind.tab_id);
     if (tab === undefined || admittedTabs.has(tab.id)) continue;
-    const entry = tabEntry(node as SidebarTabEntry["node"], tab, depth, entries);
+    const entry = tabEntry(node as SidebarTabEntry["node"], tab, depth, entries, color);
     admittedNodes.set(node.id, { depth, section: node.section, folder: false });
     admittedTabs.add(tab.id);
     tree[node.section].push(entry);

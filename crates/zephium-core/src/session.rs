@@ -8,8 +8,8 @@ use url::Url;
 
 use crate::ids::{ClosedSessionId, ItemId, ProfileId, SpaceId};
 use crate::item::{
-    sanitize_custom_tab_title, sanitize_page_title, BrowserOwnedTab, Item, ItemKind, Placement,
-    TabContent, TabState,
+    sanitize_custom_tab_title, sanitize_page_title, BrowserOwnedTab, FolderAppearance, Item,
+    ItemKind, Placement, TabContent, TabState,
 };
 use crate::items::Items;
 use crate::navigation;
@@ -71,6 +71,8 @@ pub enum PersistedKind {
         name: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         collapsed: bool,
+        #[serde(default, skip_serializing_if = "FolderAppearance::is_default")]
+        appearance: FolderAppearance,
     },
     Tab {
         url: String,
@@ -136,6 +138,8 @@ pub enum ArchivedFolderKind {
     Folder {
         name: String,
         collapsed: bool,
+        #[serde(default, skip_serializing_if = "FolderAppearance::is_default")]
+        appearance: FolderAppearance,
     },
     Tab {
         url: Option<String>,
@@ -196,9 +200,14 @@ impl ArchivedTabFolder {
                 return None;
             }
             let kind = match &node.kind {
-                ArchivedFolderKind::Folder { name, collapsed } => ArchivedFolderKind::Folder {
+                ArchivedFolderKind::Folder {
+                    name,
+                    collapsed,
+                    appearance,
+                } => ArchivedFolderKind::Folder {
                     name: bounded_name(name, "Folder"),
                     collapsed: *collapsed,
+                    appearance: *appearance,
                 },
                 ArchivedFolderKind::Tab {
                     url,
@@ -272,10 +281,15 @@ pub fn capture_closed_folder(items: &Items, folder: ItemId) -> Option<ArchivedTa
         }
         let item = items.get(id).filter(|item| item.placement == placement)?;
         let (kind, text) = match &item.kind {
-            ItemKind::Folder { name, collapsed } => (
+            ItemKind::Folder {
+                name,
+                collapsed,
+                appearance,
+            } => (
                 ArchivedFolderKind::Folder {
                     name: name.clone(),
                     collapsed: *collapsed,
+                    appearance: *appearance,
                 },
                 name.len(),
             ),
@@ -339,7 +353,15 @@ pub fn reopen_closed_folder(
     for (index, node) in archive.nodes.into_iter().enumerate() {
         let id = ids[index];
         let kind = match node.kind {
-            ArchivedFolderKind::Folder { name, collapsed } => ItemKind::Folder { name, collapsed },
+            ArchivedFolderKind::Folder {
+                name,
+                collapsed,
+                appearance,
+            } => ItemKind::Folder {
+                name,
+                collapsed,
+                appearance,
+            },
             ArchivedFolderKind::Tab {
                 url,
                 title,
@@ -470,9 +492,14 @@ fn collect(items: &Items, placement: Placement, out: &mut Vec<PersistedItem>) {
             return;
         };
         let kind = match &item.kind {
-            ItemKind::Folder { name, collapsed } => PersistedKind::Folder {
+            ItemKind::Folder {
+                name,
+                collapsed,
+                appearance,
+            } => PersistedKind::Folder {
                 name: name.clone(),
                 collapsed: *collapsed,
+                appearance: *appearance,
             },
             ItemKind::Tab(tab) => match tab.content {
                 // The document a source tab shows lives in memory only.
@@ -570,9 +597,14 @@ pub fn restore(state: SessionState) -> Restored {
             continue;
         }
         let kind = match i.kind {
-            PersistedKind::Folder { name, collapsed } => ItemKind::Folder {
+            PersistedKind::Folder {
+                name,
+                collapsed,
+                appearance,
+            } => ItemKind::Folder {
                 name: bounded_name(&name, "Folder"),
                 collapsed,
+                appearance,
             },
             PersistedKind::Tab {
                 url,
@@ -870,6 +902,39 @@ mod tests {
     }
 
     #[test]
+    fn folder_appearance_survives_reload_and_close_undo() {
+        let (profiles, spaces, mut items, _profile, space) = seed();
+        let folder = ItemId::from(20);
+        let tab = ItemId::from(21);
+        assert!(items.insert_tab(tab, today(space)));
+        navigate_and_commit(&mut items, tab, "https://example.test/");
+        assert!(items.group_tabs(folder, "Design", &[tab]));
+        assert_eq!(items.folder_appearance(folder), Some(Default::default()));
+        assert!(items.set_folder_color(folder, Some(crate::item::FolderColor::Blue)));
+        assert!(items.set_folder_title_visible(folder, true));
+        let appearance = items.folder_appearance(folder).unwrap();
+        let snapshot = snapshot(&profiles, &spaces, &items, Some(space), Some(tab), None);
+        let restored =
+            restore(serde_json::from_str(&serde_json::to_string(&snapshot).unwrap()).unwrap());
+        assert_eq!(restored.items.folder_appearance(folder), Some(appearance));
+        let mut malformed = serde_json::to_value(snapshot).unwrap();
+        malformed["items"][0]["kind"]["Folder"]["appearance"]["color"] = serde_json::json!("<bad>");
+        let repaired = restore(serde_json::from_value(malformed).unwrap());
+        assert_eq!(
+            repaired.items.folder_appearance(folder).unwrap().color,
+            None
+        );
+        assert_eq!(repaired.items.children(folder), &[tab]);
+
+        let archived = capture_closed_folder(&restored.items, folder).unwrap();
+        let mut opened = Items::default();
+        let mut ids = (40..).map(ItemId::from);
+        let (new_folder, _) =
+            reopen_closed_folder(&mut opened, &archived, today(space), || ids.next().unwrap())
+                .unwrap();
+        assert_eq!(opened.folder_appearance(new_folder), Some(appearance));
+    }
+    #[test]
     fn folders_from_legacy_sessions_stay_open_until_the_person_collapses_them() {
         let (profiles, spaces, mut items, _profile, space) = seed();
         let folder = ItemId::from(20);
@@ -886,7 +951,7 @@ mod tests {
         assert_eq!(restored.active_item, Some(tab));
         assert!(matches!(
             &restored.items.get(folder).unwrap().kind,
-            ItemKind::Folder { name, collapsed: false } if name == "Work"
+            ItemKind::Folder { name, collapsed: false, .. } if name == "Work"
         ));
 
         assert!(restored.items.rename_folder(folder, "  Archive  "));
@@ -903,7 +968,7 @@ mod tests {
             restore(serde_json::from_str(&serde_json::to_string(&resaved).unwrap()).unwrap());
         assert!(matches!(
             &again.items.get(folder).unwrap().kind,
-            ItemKind::Folder { name, collapsed: true } if name == "Archive"
+            ItemKind::Folder { name, collapsed: true, .. } if name == "Archive"
         ));
         assert_eq!(again.items.children(folder), &[tab]);
         assert_eq!(
@@ -927,7 +992,8 @@ mod tests {
             placement,
             kind: ItemKind::Folder {
                 name: "Study".into(),
-                collapsed: true
+                collapsed: true,
+                appearance: FolderAppearance::default(),
             },
         }));
         assert!(items.insert_tab(first, placement));
@@ -939,7 +1005,8 @@ mod tests {
             placement,
             kind: ItemKind::Folder {
                 name: "Nested".into(),
-                collapsed: false
+                collapsed: false,
+                appearance: FolderAppearance::default(),
             },
         }));
         assert!(items.insert_tab(second, placement));
@@ -957,7 +1024,7 @@ mod tests {
         assert_eq!(items.children(root), &[ItemId::from(41), ItemId::from(42)]);
         assert_eq!(items.children(ItemId::from(42)), &[ItemId::from(43)]);
         assert!(
-            matches!(&items.get(root).unwrap().kind, ItemKind::Folder { name, collapsed: true } if name == "Study")
+            matches!(&items.get(root).unwrap().kind, ItemKind::Folder { name, collapsed: true, .. } if name == "Study")
         );
         let first = items.tab(ItemId::from(41)).unwrap();
         assert_eq!(first.url.as_ref().unwrap().as_str(), "https://one.example/");

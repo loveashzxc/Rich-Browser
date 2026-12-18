@@ -1041,6 +1041,9 @@ impl Shell {
             Command::Unsplit => {
                 let _ = self.operation_unsplit();
             }
+            Command::UnsplitFrom(id) => {
+                let _ = self.operation_unsplit_from(id);
+            }
             Command::LeaveSplit(id) => {
                 let _ = self.operation_leave_split(id);
             }

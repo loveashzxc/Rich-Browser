@@ -318,6 +318,27 @@ pub(crate) fn follow_window(front: Option<windows::Win32::Foundation::HWND>) {
     }
 }
 
+/// Forward just the selection signal, not the mouse point or any page data,
+/// and only to the same privileged main window.
+#[cfg(target_os = "windows")]
+pub(crate) fn page_selection_click(owner: windows::Win32::Foundation::HWND) {
+    if RAISED.load(Ordering::Relaxed) {
+        return;
+    }
+    let Some(app) = APP.get() else { return };
+    let own = app
+        .get_webview_window(super::MAIN_LABEL)
+        .and_then(|window| window.hwnd().ok());
+    if own == Some(owner) {
+        super::emit_to_privileged(
+            app,
+            super::MAIN_LABEL,
+            super::EVENT_UI,
+            &"tab.selection.pageClick",
+        );
+    }
+}
+
 /// The wheel turned. Over a page chrome cannot hear it.
 #[cfg(target_os = "windows")]
 pub(crate) fn wheel_turned() {
@@ -546,6 +567,9 @@ fn glyph(id: &str, submenu: bool) -> Option<Glyph> {
         | "tabmenu.removeFromFolder"
         | "tabmenu.folderDissolve" => Glyph::Folder,
         "tabmenu.folderRename" | "tabmenu.renameTab" => Glyph::Rename,
+        "tabmenu.folderAddTab" => Glyph::NewTab,
+        "tabmenu.folderPin" => Glyph::Pin,
+        "tabmenu.folderUnpin" => Glyph::Unpin,
         "tabmenu.arrangeByTitle" => Glyph::Options,
         "tabmenu.selectionSplit" => Glyph::Split,
         "tabmenu.selectionPin" => Glyph::Pin,
@@ -560,7 +584,7 @@ fn glyph(id: &str, submenu: bool) -> Option<Glyph> {
         "tabmenu.arrangeBySite" => Glyph::Folder,
         "tabmenu.arrangeRecentFirst" => Glyph::History,
         "tabmenu.undoArrangement" => Glyph::Back,
-        "tabmenu.split" | "split.choose" => Glyph::Split,
+        "tabmenu.split" | "tabmenu.unsplit" | "split.choose" => Glyph::Split,
         "tabmenu.close" | super::WINDOW_CLOSE => Glyph::Close,
         "tabmenu.closeOthers" | "tabmenu.closeBelow" | "tabmenu.folderClose" => Glyph::CloseMany,
         "tabmenu.mute" => Glyph::Mute,

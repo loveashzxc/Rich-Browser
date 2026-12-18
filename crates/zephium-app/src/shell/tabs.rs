@@ -206,6 +206,11 @@ impl Shell {
     /// tab allocated for a link, duplicate, extension page or explicit URL.
     pub(super) fn open_new_tab_with_id(&mut self) -> Option<(ItemId, Vec<Effect>)> {
         let (id, mut effects) = self.open_tab_with_id()?;
+        self.apply_new_tab_destination(id, &mut effects);
+        Some((id, effects))
+    }
+
+    pub(super) fn apply_new_tab_destination(&mut self, id: ItemId, effects: &mut Vec<Effect>) {
         if let Some(page) = self.tab_preferences.new_page.clone().filter(|_| {
             self.windows
                 .focused()
@@ -214,7 +219,6 @@ impl Shell {
             effects.extend(self.items.navigate(id, page.as_str()));
             self.new_tab_destinations.insert(id, page);
         }
-        Some((id, effects))
     }
 
     pub(super) fn open_tab_with_id(&mut self) -> Option<(ItemId, Vec<Effect>)> {

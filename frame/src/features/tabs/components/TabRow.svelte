@@ -20,6 +20,7 @@
   let {
     cascade = 0,
     tab,
+    folderColor,
     active,
     grouped = false,
     selected = false,
@@ -39,6 +40,7 @@
     /** This row's place in the launch cascade. */
     cascade?: number;
     tab: TabView;
+    folderColor?: string;
     active: boolean;
     grouped?: boolean;
     selected?: boolean;
@@ -76,7 +78,14 @@
   data-zephium-tab-url={tab.url ?? ""}
   data-zephium-projection-revision={tab.projection_revision}
   data-audio-host
-  class={["browse-tab", grouped && "browse-tab-grouped", className]}
+  class={[
+    "browse-tab",
+    "rich-folder-hue",
+    "rich-folder-tab",
+    grouped && "browse-tab-grouped",
+    className,
+  ]}
+  data-folder-color={folderColor}
   data-selected={active}
   data-multi-selected={selected || undefined}
   data-split-candidate={splitCandidate}
@@ -86,6 +95,7 @@
   <button
     type="button"
     class="tab-open"
+    title={tabs.canSplitByClick(tab.id) ? m.tab_split_alt_click() : undefined}
     style:padding-inline-start={`${indent}px`}
     aria-current={active ? "page" : undefined}
     aria-pressed={multiSelecting ? selected : undefined}

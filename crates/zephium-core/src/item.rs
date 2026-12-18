@@ -254,9 +254,82 @@ impl TabState {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FolderColor {
+    Red,
+    Orange,
+    Yellow,
+    Green,
+    Blue,
+    Purple,
+}
+
+impl FolderColor {
+    pub const PALETTE: [Self; 6] = [
+        Self::Red,
+        Self::Orange,
+        Self::Yellow,
+        Self::Green,
+        Self::Blue,
+        Self::Purple,
+    ];
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Red => "red",
+            Self::Orange => "orange",
+            Self::Yellow => "yellow",
+            Self::Green => "green",
+            Self::Blue => "blue",
+            Self::Purple => "purple",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::PALETTE.into_iter().find(|color| color.id() == id)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct FolderAppearance {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<FolderColor>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub show_title: bool,
+}
+
+impl FolderAppearance {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+// A damaged or obsolete palette token must not discard
+// the tab tree, focus or windows when restoring an older/partially bad file.
+impl<'de> serde::Deserialize<'de> for FolderAppearance {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Wire {
+            color: Option<String>,
+            #[serde(default)]
+            show_title: bool,
+        }
+        let wire = <Wire as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(Self {
+            color: wire.color.as_deref().and_then(FolderColor::from_id),
+            show_title: wire.show_title,
+        })
+    }
+}
 #[derive(Clone, Debug)]
 pub enum ItemKind {
-    Folder { name: String, collapsed: bool },
+    Folder {
+        name: String,
+        collapsed: bool,
+        appearance: FolderAppearance,
+    },
     Tab(TabState),
 }
 

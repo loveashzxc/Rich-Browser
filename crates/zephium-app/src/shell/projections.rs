@@ -368,9 +368,17 @@ impl Shell {
 
         let id_string = id.to_string();
         let kind = match &item.kind {
-            ItemKind::Folder { name, collapsed } => SidebarNodeKindView::Folder {
+            ItemKind::Folder {
+                name,
+                collapsed,
+                appearance,
+            } => SidebarNodeKindView::Folder {
                 name: name.clone(),
                 collapsed: *collapsed,
+                appearance: (!appearance.is_default()).then(|| zephium_ipc::FolderAppearanceView {
+                    color: appearance.color.map(|color| color.id().to_owned()),
+                    show_title: appearance.show_title,
+                }),
             },
             ItemKind::Tab(tab) => {
                 projection.tab_ids.insert(id);

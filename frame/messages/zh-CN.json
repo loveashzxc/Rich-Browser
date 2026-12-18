@@ -2613,6 +2613,7 @@
   "tab_split_group": "分屏组合",
   "tab_split_swap": "交换窗格位置",
   "tab_split_separate": "拆分为独立标签页",
+  "tab_split_alt_click": "Alt + 单击：在当前标签页旁打开",
   "tab_split_drop": "松开以并排打开",
   "tab_batch_split": "并排打开",
   "tab_batch_copy": "复制链接",
@@ -3430,5 +3431,17 @@
   "page_menu_loop": "循环播放",
   "page_menu_show_controls": "显示控件",
   "page_menu_paste_plain": "粘贴为纯文本",
-  "page_menu_inspect": "检查元素"
+  "page_menu_inspect": "检查元素",
+  "tab_folder_color": "分组颜色",
+  "tab_folder_color_default": "默认",
+  "tab_folder_color_red": "红色",
+  "tab_folder_color_orange": "橙色",
+  "tab_folder_color_yellow": "黄色",
+  "tab_folder_color_green": "绿色",
+  "tab_folder_color_blue": "蓝色",
+  "tab_folder_color_purple": "紫色",
+  "tab_folder_add_tab": "在分组中新建标签页",
+  "tab_folder_pin": "固定分组",
+  "tab_folder_unpin": "取消固定分组",
+  "tab_folder_always_title": "始终显示分组名称"
 }

@@ -519,13 +519,23 @@ pub fn close_page_menu_on_scroll() {
 /// or a panel may have brought above one.
 pub fn pointer_over_page() -> bool {
     let mut point = POINT::default();
-    // SAFETY: reads the pointer and window ownership on the UI thread.
-    let target = unsafe {
-        if GetCursorPos(&mut point).is_err() {
-            return false;
-        }
-        WindowFromPoint(point)
-    };
+    // SAFETY: reads the pointer on the UI thread.
+    if unsafe { GetCursorPos(&mut point) }.is_err() {
+        return false;
+    }
+    pointer_over_page_at(None, point)
+}
+
+/// Native pointer delivery already knows the message's exact point. Restrict
+/// the hit to the foreground owner and an actual page HWND, not chrome.
+pub fn pointer_over_page_at(owner: Option<HWND>, point: POINT) -> bool {
+    // SAFETY: live handle queries only, no reads of the site's DOM or data.
+    let target = unsafe { WindowFromPoint(point) };
+    if target.0.is_null()
+        || owner.is_some_and(|hwnd| unsafe { GetAncestor(target, GA_ROOT) } != hwnd)
+    {
+        return false;
+    }
     let over = Rc::new(Cell::new(false));
     let found = over.clone();
     super::dispatch::try_with(move |host| {

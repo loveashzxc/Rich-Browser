@@ -2613,6 +2613,7 @@
   "tab_split_group": "Група розділеного екрана",
   "tab_split_swap": "Поміняти місцями",
   "tab_split_separate": "Розділити вкладки",
+  "tab_split_alt_click": "Alt + клік: відкрити поруч із поточною вкладкою",
   "tab_split_drop": "Відпусти, щоб відкрити поруч",
   "tab_batch_split": "Відкрити поруч",
   "tab_batch_copy": "Копіювати посилання",
@@ -3430,5 +3431,17 @@
   "page_menu_loop": "Повторювати",
   "page_menu_show_controls": "Показувати елементи керування",
   "page_menu_paste_plain": "Вставити без форматування",
-  "page_menu_inspect": "Перевірити елемент"
+  "page_menu_inspect": "Перевірити елемент",
+  "tab_folder_color": "Колір групи",
+  "tab_folder_color_default": "Типовий",
+  "tab_folder_color_red": "Червоний",
+  "tab_folder_color_orange": "Помаранчевий",
+  "tab_folder_color_yellow": "Жовтий",
+  "tab_folder_color_green": "Зелений",
+  "tab_folder_color_blue": "Синій",
+  "tab_folder_color_purple": "Фіолетовий",
+  "tab_folder_add_tab": "Додати вкладку до групи",
+  "tab_folder_pin": "Закріпити групу",
+  "tab_folder_unpin": "Відкріпити групу",
+  "tab_folder_always_title": "Завжди показувати назву групи"
 }

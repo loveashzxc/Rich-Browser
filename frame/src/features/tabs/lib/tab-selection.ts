@@ -1,3 +1,22 @@
+import { events } from "$shared/ipc/native-events";
+
+/** Native pages are separate WebViews: their pointer cannot bubble to the frame. */
+export function onNativePageClick(clear: () => void): () => void {
+  let stop: (() => void) | null = null;
+  let alive = true;
+  void events.uiCommand
+    .listen(({ payload }) => {
+      if (alive && payload === "tab.selection.pageClick") clear();
+    })
+    .then((listener) => {
+      if (alive) stop = listener;
+      else listener();
+    });
+  return () => {
+    alive = false;
+    stop?.();
+  };
+}
 export type TabSelectionState = {
   readonly ids: readonly string[];
   readonly anchor: string | null;
@@ -10,6 +29,45 @@ export function isSelectionModifier(
   mac: boolean,
 ): boolean {
   return event.shiftKey || (mac ? event.metaKey : event.ctrlKey);
+}
+
+/** Alt-click never borrows Ctrl, Shift or Meta gestures. */
+export function isSplitClick(event: MouseEvent): boolean {
+  return event.button === 0 && event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey;
+}
+
+/** Menus and the selection toolbar own their click until dispatch.
+ *  Normal tab buttons set the anchor themselves before activation. */
+export function clearsSelectionOnClick(event: MouseEvent): boolean {
+  return (
+    event.button === 0 &&
+    event.detail > 0 && // Keyboard activation is not a left mouse click.
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    !event
+      .composedPath()
+      .some(
+        (element) =>
+          element instanceof Element &&
+          element.matches(".ui-menu-point, [data-tab-selection-controls], .tab-open"),
+      )
+  );
+}
+
+export function isSelectAllTabs(event: KeyboardEvent): boolean {
+  return (
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.ctrlKey &&
+    !event.metaKey &&
+    event.key.toLowerCase() === "a" &&
+    event.target instanceof Element &&
+    event.target.closest(".tab-open") !== null
+  );
 }
 
 export function plainSelection(id: string): TabSelectionState {

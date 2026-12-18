@@ -254,6 +254,7 @@ mod tests {
             kind: PersistedKind::Folder {
                 name: "F".into(),
                 collapsed: false,
+                appearance: Default::default(),
             },
         };
         let items = vec![

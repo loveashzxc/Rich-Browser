@@ -22,6 +22,7 @@ const native = vi.hoisted(() => ({
   move: vi.fn(async (_id: string, _space: string) => ({ accepted: true, operation_id: null })),
   folder: vi.fn(async () => ({ accepted: true, operation_id: null })),
   menu: vi.fn(async () => true),
+  split: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
   unsplit: vi.fn(async () => ({ accepted: true, operation_id: null })),
   swap: vi.fn(async () => ({ accepted: true, operation_id: null })),
 }));
@@ -36,6 +37,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsSetEssential: native.essential,
     tabsFolder: native.folder,
     tabMenuPopup: native.menu,
+    tabsSplit: native.split,
     tabsUnsplit: native.unsplit,
     tabsSwapSplitPair: native.swap,
     tabSetMuted: native.mute,
@@ -486,7 +488,8 @@ test("collapsing a folder prunes its children from selection and bulk actions", 
     );
   click("c", { shiftKey: true });
   expect(selected()).toEqual(["a", "b", "c"]);
-  await screen.getByRole("button", { name: "Folder" }).click();
+  // Keyboard-activated folder toggle; a pointer click instead clears the selection.
+  (screen.getByRole("button", { name: "Folder" }).element() as HTMLButtonElement).click();
   expect(native.folder).toHaveBeenLastCalledWith({
     action: "set_collapsed",
     folder: "folder",
@@ -500,7 +503,7 @@ test("collapsing a folder prunes its children from selection and bulk actions", 
   await expect.poll(() => native.close.mock.calls).toEqual([["a"], ["c"]]);
   click("c", { shiftKey: true });
   expect(selected()).toEqual(["a", "c"]);
-  await screen.getByRole("button", { name: /^Folder/ }).click();
+  (screen.getByRole("button", { name: /^Folder/ }).element() as HTMLButtonElement).click();
   expect(native.folder).toHaveBeenLastCalledWith({
     action: "set_collapsed",
     folder: "folder",
@@ -565,4 +568,152 @@ test("Separate tabs is available in the sidebar without closing or activating ta
   publish({ split_group: null });
   expect(row("a").closest("[data-split-group]")).toBeNull();
   expect(row("b")).not.toBeNull();
+});
+
+test("Alt-only clicks split from the active sidebar tab without resetting an existing split", async () => {
+  const internal = tabFixture({ id: "internal", content: "settings" });
+  const { click, publish, snapshot, selected } = await list({ all: [...open, internal] });
+  click("b", { altKey: true });
+  expect(native.split).toHaveBeenCalledExactlyOnceWith("b");
+  expect(native.activate).not.toHaveBeenCalled();
+
+  click("a", { altKey: true });
+  click("internal", { altKey: true });
+  expect(native.split).toHaveBeenCalledTimes(1);
+
+  publish({ ...snapshot, split_group: { members: ["a", "b"] } });
+  click("b", { altKey: true });
+  expect(native.split).toHaveBeenCalledTimes(1);
+  click("c", { altKey: true });
+  expect(native.split).toHaveBeenLastCalledWith("c");
+  expect(native.unsplit).not.toHaveBeenCalled();
+
+  click("d", { shiftKey: true, altKey: true });
+  expect(native.split).toHaveBeenCalledTimes(2);
+  expect(selected()).toEqual(["a", "b", "c", "d"]);
+});
+
+test("Plain Chrome click drops the whole multi-selection; a menu click keeps its targets (sidebar)", async () => {
+  const subject = await list();
+  const get = (id: string) =>
+    subject.screen.container.querySelector<HTMLButtonElement>(
+      `[data-zephium-tab-id="${id}"] .tab-open`,
+    )!;
+  const keys = (element: HTMLElement, key: string, ctrlKey = false) =>
+    element.dispatchEvent(
+      new KeyboardEvent("keydown", { key, ctrlKey, bubbles: true, cancelable: true }),
+    );
+  const selected = () =>
+    [...subject.screen.container.querySelectorAll<HTMLElement>('[data-multi-selected="true"]')].map(
+      (item) => item.dataset.zephiumTabId,
+    );
+  const external = document.createElement("button");
+  const keep = document.createElement("div");
+  const menu = document.createElement("button");
+  keep.className = "ui-menu-point";
+  keep.append(menu);
+  document.body.append(external, keep);
+  try {
+    let acted = 0;
+    external.addEventListener("click", () => {
+      acted += 1;
+    });
+    get("b").focus();
+    keys(get("b"), "a", true);
+    flushSync();
+    expect(selected()).toEqual(["a", "b", "c", "d"]);
+    menu.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
+    expect(selected()).toEqual(["a", "b", "c", "d"]);
+    external.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
+    expect(acted).toBe(1);
+    expect(selected()).toEqual([]);
+
+    get("b").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    flushSync();
+    expect(selected()).toEqual(["a", "b"]);
+    get("b").click();
+    flushSync();
+    expect(selected()).toEqual([]);
+  } finally {
+    external.remove();
+    keep.remove();
+  }
+});
+
+test("sidebar reflects group color changes and pointer drops enter and leave the exact group", async () => {
+  const make = (collapsed: boolean, color: string): SidebarNodeView[] => [
+    { id: "a", parent_id: null, section: "today", kind: { type: "tab", tab_id: "a" } },
+    {
+      id: "group",
+      parent_id: null,
+      section: "today",
+      kind: {
+        type: "folder",
+        name: "Study",
+        collapsed,
+        appearance: { color, show_title: true },
+      } as SidebarNodeView["kind"],
+    },
+    { id: "b", parent_id: "group", section: "today", kind: { type: "tab", tab_id: "b" } },
+    { id: "c", parent_id: null, section: "today", kind: { type: "tab", tab_id: "c" } },
+  ];
+  const { screen, row, button, publishNodes } = await list({
+    nodes: make(true, "blue"),
+    all: open.slice(0, 3),
+  });
+  const mouse = async (handle: HTMLButtonElement, x: number, y: number) => {
+    const from = handle.getBoundingClientRect();
+    const start = { clientX: from.left + from.width / 2, clientY: from.top + from.height / 2 };
+    const init = { bubbles: true, pointerId: 1, button: 0, isPrimary: true };
+    handle.dispatchEvent(new PointerEvent("pointerdown", { ...init, ...start }));
+    handle.dispatchEvent(
+      new PointerEvent("pointermove", { ...init, ...start, clientY: start.clientY + 9 }),
+    );
+    handle.dispatchEvent(new PointerEvent("pointermove", { ...init, clientX: x, clientY: y }));
+    await new Promise<void>((done) => requestAnimationFrame(() => done()));
+    handle.dispatchEvent(new PointerEvent("pointerup", { ...init, clientX: x, clientY: y }));
+    flushSync();
+  };
+  const group = screen.getByRole("button", { name: /Study/ }).element() as HTMLButtonElement;
+  const gr = group.getBoundingClientRect();
+  await mouse(button("c"), gr.left + gr.width / 2, gr.top + gr.height / 2);
+  expect(native.folder).toHaveBeenCalledExactlyOnceWith({
+    action: "move_in",
+    id: "c",
+    folder: "group",
+  });
+  expect(group.getAttribute("aria-expanded")).toBe("false");
+
+  await publishNodes(make(false, "blue"));
+  expect(row("b").dataset.folderColor).toBe("blue");
+  const oldColor = getComputedStyle(row("b")).backgroundColor;
+  await publishNodes(make(false, "orange"));
+  expect(row("b").dataset.folderColor).toBe("orange");
+  expect(getComputedStyle(row("b")).backgroundColor).not.toBe(oldColor);
+  expect(row("a").dataset.folderColor).toBeUndefined();
+
+  const dest = row("a").getBoundingClientRect();
+  await mouse(button("b"), dest.left + dest.width / 2, dest.top + 2);
+  await expect.poll(() => native.essential.mock.calls).toEqual([["b", false, "a"]]);
+  expect(native.folder).toHaveBeenCalledTimes(1);
+});
+test("a native page-surface click clears the multi-selection without changing tab focus", async () => {
+  const { screen } = await list();
+  const item = screen.container.querySelector<HTMLButtonElement>(
+    '[data-zephium-tab-id="b"] .tab-open',
+  )!;
+  item.focus();
+  item.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "a", ctrlKey: true, bubbles: true, cancelable: true }),
+  );
+  flushSync();
+  expect(screen.container.querySelectorAll('[data-multi-selected="true"]').length).toBeGreaterThan(
+    1,
+  );
+  emitNativeEvent("uiCommand", "tab.selection.pageClick");
+  flushSync();
+  expect(screen.container.querySelectorAll('[data-multi-selected="true"]')).toHaveLength(0);
+  expect(document.activeElement).toBe(item);
 });

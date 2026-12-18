@@ -225,11 +225,36 @@ pub enum TabAction {
 /// User-directed edits to the focused space's regular tab folders.
 #[derive(Clone, Debug)]
 pub enum TabFolderCommand {
-    Group { tabs: Vec<ItemId>, name: String },
-    MoveIn { id: ItemId, folder: ItemId },
+    Group {
+        tabs: Vec<ItemId>,
+        name: String,
+    },
+    MoveIn {
+        id: ItemId,
+        folder: ItemId,
+    },
     MoveOut(ItemId),
-    Rename { folder: ItemId, name: String },
-    SetCollapsed { folder: ItemId, collapsed: bool },
+    Rename {
+        folder: ItemId,
+        name: String,
+    },
+    SetCollapsed {
+        folder: ItemId,
+        collapsed: bool,
+    },
+    SetColor {
+        folder: ItemId,
+        color: Option<zephium_core::item::FolderColor>,
+    },
+    SetTitleVisible {
+        folder: ItemId,
+        visible: bool,
+    },
+    SetPinned {
+        folder: ItemId,
+        pinned: bool,
+    },
+    AddTab(ItemId),
     Dissolve(ItemId),
     Close(ItemId),
 }
@@ -550,6 +575,7 @@ pub enum Command {
         axis: Axis,
     },
     Unsplit,
+    UnsplitFrom(ItemId),
     /// Takes one tab out of the focused split, leaving the rest paired.
     LeaveSplit(ItemId),
     /// Something the tab menu does to the one tab it was opened on.

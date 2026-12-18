@@ -1305,6 +1305,7 @@ fn tracked_operation_command(command: &Command) -> bool {
             | Command::GoToHistoryEntry { .. }
             | Command::SplitWith { .. }
             | Command::Unsplit
+            | Command::UnsplitFrom(_)
             | Command::LeaveSplit(_)
             | Command::TabAction { .. }
             | Command::Space(_)

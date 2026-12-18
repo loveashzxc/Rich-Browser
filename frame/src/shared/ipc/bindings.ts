@@ -463,7 +463,7 @@ export const commands = {
 	menuPopup: (x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("menu_popup", { x, y }),
 	addMenuPopup: (x: number | null, y: number | null, canSplit: boolean) => __TAURI_INVOKE<boolean>("add_menu_popup", { x, y, canSplit }),
 	tabMenuPopup: (id: string, x: number | null, y: number | null, context: TabMenuContext) => __TAURI_INVOKE<boolean>("tab_menu_popup", { id, x, y, context }),
-	tabFolderMenuPopup: (folder: string, x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("tab_folder_menu_popup", { folder, x, y }),
+	tabFolderMenuPopup: (folder: string, x: number | null, y: number | null, context: TabFolderMenuContext) => __TAURI_INVOKE<boolean>("tab_folder_menu_popup", { folder, x, y, context }),
 	bookmarkMenuPopup: (x: number | null, y: number | null, folder: boolean) => __TAURI_INVOKE<boolean>("bookmark_menu_popup", { x, y, folder }),
 	profileMenuPopup: (x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("profile_menu_popup", { x, y }),
 	sidebarMenuPopup: (x: number | null, y: number | null, siteProtected: boolean | null, canHide: boolean, canClearData: boolean, extensions: SidebarMenuExtension[], manageExtensions: boolean) => __TAURI_INVOKE<boolean>("sidebar_menu_popup", { x, y, siteProtected, canHide, canClearData, extensions, manageExtensions }),
@@ -668,7 +668,7 @@ export const events = {
 	faviconsChanged: makeEvent<FaviconsChanged>("favicons-changed"),
 	findChanged: makeEvent<FindChanged>("find-changed"),
 	focusChanged: makeEvent<FocusChanged>("focus-changed"),
-	itemsChanged: makeEvent<ItemsChanged>("items-changed"),
+	itemsChanged: makeEvent<ItemsChanged_Deserialize>("items-changed"),
 	layoutChanged: makeEvent<LayoutChanged>("layout-changed"),
 	mediaPlayerChanged: makeEvent<MediaPlayerChanged>("media-player-changed"),
 	noteOpenRequested: makeEvent<NoteOpenRequested>("note-open-requested"),
@@ -1409,6 +1409,11 @@ export type FocusView = {
 	allowed: string[],
 };
 
+export type FolderAppearanceView = {
+	color: string | null,
+	show_title: boolean,
+};
+
 export type HapticKind = "align" | "level";
 
 /**
@@ -1517,9 +1522,15 @@ export type ImportStateView = "queued" | "running" | "done" | "partial" | "faile
 
 export type ItemId = string;
 
-export type ItemsChanged = ItemsState;
+export type ItemsChanged = ItemsChanged_Serialize | ItemsChanged_Deserialize;
 
-export type ItemsState = {
+export type ItemsChanged_Deserialize = ItemsState_Deserialize;
+
+export type ItemsChanged_Serialize = ItemsState_Serialize;
+
+export type ItemsState = ItemsState_Serialize | ItemsState_Deserialize;
+
+export type ItemsState_Deserialize = {
 	projection_revision: string,
 	/**
 	 *  `None` is reserved for the frame's cold pre-bootstrap state. Native
@@ -1528,7 +1539,24 @@ export type ItemsState = {
 	profile: ProfileView | null,
 	spaces: SpaceView[],
 	active_space_id: string | null,
-	nodes: SidebarNodeView[],
+	nodes: SidebarNodeView_Deserialize[],
+	/**  Every tab referenced by `nodes`, in the same pre-order traversal. */
+	tabs: TabView[],
+	active: string | null,
+	split_group: SplitGroupView | null,
+	tab_arrangement_undo?: boolean,
+};
+
+export type ItemsState_Serialize = {
+	projection_revision: string,
+	/**
+	 *  `None` is reserved for the frame's cold pre-bootstrap state. Native
+	 *  snapshots are emitted only with an exact focused profile and space.
+	 */
+	profile: ProfileView | null,
+	spaces: SpaceView[],
+	active_space_id: string | null,
+	nodes: SidebarNodeView_Serialize[],
 	/**  Every tab referenced by `nodes`, in the same pre-order traversal. */
 	tabs: TabView[],
 	active: string | null,
@@ -2475,18 +2503,51 @@ export type SidebarMenuExtension = {
  *  into [`ItemsState::tabs`]. The node id and tab id intentionally match, but
  *  the explicit reference keeps consumers from inferring that invariant.
  */
-export type SidebarNodeKindView = { type: "folder"; name: string; collapsed: boolean } | { type: "tab"; tab_id: string };
+export type SidebarNodeKindView = SidebarNodeKindView_Serialize | SidebarNodeKindView_Deserialize;
+
+/**
+ *  A folder carries bounded display metadata; a tab is a normalized reference
+ *  into [`ItemsState::tabs`]. The node id and tab id intentionally match, but
+ *  the explicit reference keeps consumers from inferring that invariant.
+ */
+export type SidebarNodeKindView_Deserialize = ({ type: "folder"; name: string; collapsed: boolean; appearance?: FolderAppearanceView | null }) & { tab_id?: never } | ({ type: "tab"; tab_id: string }) & { appearance?: never; collapsed?: never; name?: never };
+
+/**
+ *  A folder carries bounded display metadata; a tab is a normalized reference
+ *  into [`ItemsState::tabs`]. The node id and tab id intentionally match, but
+ *  the explicit reference keeps consumers from inferring that invariant.
+ */
+export type SidebarNodeKindView_Serialize = ({ type: "folder"; name: string; collapsed: boolean; appearance?: FolderAppearanceView | null }) & { tab_id?: never } | ({ type: "tab"; tab_id: string }) & { appearance?: never; collapsed?: never; name?: never };
 
 /**
  *  One pre-order entry in the focused sidebar tree. Parents always precede
  *  descendants, sibling order is native aggregate order, and `parent_id` is
  *  `None` only for a section root.
  */
-export type SidebarNodeView = {
+export type SidebarNodeView = SidebarNodeView_Serialize | SidebarNodeView_Deserialize;
+
+/**
+ *  One pre-order entry in the focused sidebar tree. Parents always precede
+ *  descendants, sibling order is native aggregate order, and `parent_id` is
+ *  `None` only for a section root.
+ */
+export type SidebarNodeView_Deserialize = {
 	id: string,
 	parent_id: string | null,
 	section: SidebarSectionView,
-	kind: SidebarNodeKindView,
+	kind: SidebarNodeKindView_Deserialize,
+};
+
+/**
+ *  One pre-order entry in the focused sidebar tree. Parents always precede
+ *  descendants, sibling order is native aggregate order, and `parent_id` is
+ *  `None` only for a section root.
+ */
+export type SidebarNodeView_Serialize = {
+	id: string,
+	parent_id: string | null,
+	section: SidebarSectionView,
+	kind: SidebarNodeKindView_Serialize,
 };
 
 /**
@@ -2675,6 +2736,12 @@ export type TabFailureReason = "offline" | "host_not_found" | "unreachable" | "t
 /**  The filter lists refused the page; `blocked` says why. */
 "blocked" | "other";
 
+export type TabFolderMenuContext = {
+	pinned: boolean,
+	show_title: boolean,
+	color: string | null,
+};
+
 /**
  *  Edits initiated in the browser chrome. Desktop bounds the payload;
  *  the shell verifies the tab/folder identities in the active space.
@@ -2689,6 +2756,7 @@ export type TabMenuContext = {
 	/**  A web page is loaded, so it can be copied, duplicated or bookmarked. */
 	page: boolean,
 	can_split: boolean,
+	in_split?: boolean,
 	essential: boolean,
 	/**  The tab already stands in its space's pinned section. */
 	pinned: boolean,

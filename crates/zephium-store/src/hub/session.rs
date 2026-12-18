@@ -151,6 +151,8 @@ enum BoundedKind {
         name: String,
         #[serde(default)]
         collapsed: bool,
+        #[serde(default)]
+        appearance: zephium_core::item::FolderAppearance,
     },
     Tab {
         url: String,
@@ -278,9 +280,15 @@ impl BoundedSessionState {
                 parent: item.parent,
                 placement,
                 kind: match item.kind {
-                    BoundedKind::Folder { name, collapsed } => {
-                        PersistedKind::Folder { name, collapsed }
-                    }
+                    BoundedKind::Folder {
+                        name,
+                        collapsed,
+                        appearance,
+                    } => PersistedKind::Folder {
+                        name,
+                        collapsed,
+                        appearance,
+                    },
                     BoundedKind::Tab {
                         url,
                         title,
@@ -688,7 +696,7 @@ mod qa_settings_recovery_tests {
         assert_eq!(migrated.items[0].id, folder);
         assert!(matches!(
             &migrated.items[0].kind,
-            PersistedKind::Folder { name, collapsed: false } if name == "Work"
+            PersistedKind::Folder { name, collapsed: false, .. } if name == "Work"
         ));
         assert_eq!(migrated.items[1].id, child);
         assert_eq!(migrated.items[1].parent, Some(folder));
@@ -702,6 +710,33 @@ mod qa_settings_recovery_tests {
                 ..
             }
         ));
+        wire["items"][0]["kind"]["Folder"]["appearance"] =
+            serde_json::json!({"color":"blue","show_title":true});
+        let styled = decode_snapshot(&wire.to_string(), SESSION_SCHEMA_VERSION).unwrap();
+        assert!(matches!(
+            &styled.items[0].kind,
+            PersistedKind::Folder {
+                appearance: zephium_core::item::FolderAppearance {
+                    color: Some(zephium_core::item::FolderColor::Blue),
+                    show_title: true
+                },
+                ..
+            }
+        ));
+        wire["items"][0]["kind"]["Folder"]["appearance"]["color"] =
+            serde_json::json!("unrecognized");
+        let repaired = decode_snapshot(&wire.to_string(), SESSION_SCHEMA_VERSION).unwrap();
+        assert!(matches!(
+            &repaired.items[0].kind,
+            PersistedKind::Folder {
+                appearance: zephium_core::item::FolderAppearance {
+                    color: None,
+                    show_title: true
+                },
+                ..
+            }
+        ));
+        assert_eq!(repaired.items[1].parent, Some(folder));
         wire["items"][0]["kind"]["Folder"]["collapsed"] = serde_json::json!("true");
         assert!(decode_snapshot(&wire.to_string(), SESSION_SCHEMA_VERSION).is_none());
     }
@@ -737,6 +772,7 @@ mod qa_settings_recovery_tests {
                         kind: ArchivedFolderKind::Folder {
                             name: "Study".into(),
                             collapsed: true,
+                            appearance: Default::default(),
                         },
                     },
                     ArchivedFolderNode {

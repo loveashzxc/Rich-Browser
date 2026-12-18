@@ -30,7 +30,13 @@
   import { openOnBackgroundMiddleClick } from "../lib/middle-click";
   import { dropOnTabFolder } from "../lib/tab-folder-drop";
   import { TabSelection } from "../lib/tab-selection.svelte";
-  import { isSelectionModifier } from "../lib/tab-selection";
+  import {
+    clearsSelectionOnClick,
+    isSelectAllTabs,
+    onNativePageClick,
+    isSelectionModifier,
+    isSplitClick,
+  } from "../lib/tab-selection";
 
   let {
     pinned,
@@ -81,6 +87,7 @@
 
   let rail = $state<HTMLElement>();
   const selection = new TabSelection();
+  $effect(() => onNativePageClick(() => selection.clear()));
   const selectionOrder = $derived(tabsIn([...visiblePinned, ...visibleToday]).map((tab) => tab.id));
   const selectedIds = $derived(
     splitting ? [] : selectionOrder.filter((id) => selection.value.ids.includes(id)),
@@ -95,6 +102,19 @@
       if (split) selection.clear();
     });
   });
+
+  function clearOnClick(event: MouseEvent) {
+    if (selection.value.ids.length > 0 && clearsSelectionOnClick(event)) selection.clear();
+  }
+
+  function keydown(event: KeyboardEvent) {
+    if (!splitting && isSelectAllTabs(event) && rail?.contains(document.activeElement)) {
+      event.preventDefault();
+      selection.all(selectionOrder, tabs.activeId());
+      return;
+    }
+    escapeSelection(event);
+  }
 
   function escapeSelection(event: KeyboardEvent) {
     if (
@@ -225,6 +245,15 @@
   }
 
   const selectTab = (drag: RowDrag) => (id: string, event?: MouseEvent) => {
+    if (event && !splitting && isSplitClick(event)) {
+      if (!drag.swallowClick()) {
+        event.preventDefault();
+        void tabs.splitByClick(id)?.then((result) => {
+          if (result.outcome === "applied") selection.clear();
+        });
+      }
+      return;
+    }
     if (!splitting && event && isSelectionModifier(event, false) && selectionOrder.includes(id)) {
       drag.swallowClick();
       const active = tabs.activeId();
@@ -278,7 +307,7 @@
   const spacesPanel = {};
 </script>
 
-<svelte:window onkeydown={escapeSelection} />
+<svelte:window onkeydown={keydown} onclickcapture={clearOnClick} />
 
 <!--
   The open tabs across the top, as the rail reads them down the column:
@@ -303,11 +332,17 @@
       />{/if}
   </div>
   {#if visiblePinned.length > 0}
-    <ul class="strip-pinned" data-pinned-drop aria-label={m.pinned_tabs()}>
+    <ul
+      class="strip-pinned"
+      data-pinned-drop
+      data-folder-drop-section="pinned"
+      aria-label={m.pinned_tabs()}
+    >
       {#each visiblePinned as entry, index (entry.key)}
         {#if entry.kind === "folder"}
           <FolderRow
             name={entry.node.kind.name}
+            appearance={entry.node.kind.appearance}
             id={entry.node.id}
             count={pinnedFolderCounts.get(entry.key)}
             depth={entry.depth}
@@ -320,6 +355,7 @@
           <SplitGroupRow
             motionKey={entry.key}
             tabs={entry.tabs.map((row) => row.tab)}
+            folderColors={new Map(entry.tabs.map((row) => [row.tab.id, row.folderColor]))}
             activeId={tabs.activeId()}
             {selectedIds}
             {splitting}
@@ -338,6 +374,7 @@
           <TabChip
             cascade={index + 1}
             {tab}
+            folderColor={entry.folderColor}
             active={tab.id === tabs.activeId()}
             selected={selectedIds.includes(tab.id)}
             multiSelecting={selectedIds.length >= 2}
@@ -399,6 +436,7 @@
     style:--folder-count={visibleTodayFolders}
     data-tauri-drag-region
     data-tabs-drop
+    data-folder-drop-section="today"
     data-tab-list-background
   >
     <ul bind:this={todayList} class="strip-tabs" data-tauri-drag-region role="list">
@@ -406,6 +444,7 @@
         {#if entry.kind === "folder"}
           <FolderRow
             name={entry.node.kind.name}
+            appearance={entry.node.kind.appearance}
             id={entry.node.id}
             count={todayFolderCounts.get(entry.key)}
             depth={entry.depth}
@@ -418,6 +457,7 @@
           <SplitGroupRow
             motionKey={entry.key}
             tabs={entry.tabs.map((row) => row.tab)}
+            folderColors={new Map(entry.tabs.map((row) => [row.tab.id, row.folderColor]))}
             activeId={tabs.activeId()}
             {selectedIds}
             {splitting}
@@ -436,6 +476,7 @@
           <TabChip
             cascade={index + 1}
             {tab}
+            folderColor={entry.folderColor}
             active={tab.id === tabs.activeId()}
             selected={selectedIds.includes(tab.id)}
             multiSelecting={selectedIds.length >= 2}
@@ -465,6 +506,7 @@
   <div
     class="strip-space"
     data-tabs-drop
+    data-folder-drop-section="today"
     data-tab-list-background
     data-tauri-drag-region
     aria-hidden="true"

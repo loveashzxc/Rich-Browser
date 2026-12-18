@@ -4698,6 +4698,7 @@ fn execute_tab_menu_action(
             },
         ),
         "unkeep" => dispatch_operation(app, &shell, keep(false)),
+        "unsplit" => dispatch_operation(app, &shell, Command::UnsplitFrom(id)),
         "split" => dispatch_operation(
             app,
             &shell,
@@ -4725,6 +4726,39 @@ fn execute_tab_menu_action(
             } else {
                 rejected_operation()
             }
+        }
+        "folderAddTab" => dispatch_operation(
+            app,
+            &shell,
+            Command::TabFolder(zephium_app::TabFolderCommand::AddTab(id)),
+        ),
+        "folderPin" | "folderUnpin" => dispatch_operation(
+            app,
+            &shell,
+            Command::TabFolder(zephium_app::TabFolderCommand::SetPinned {
+                folder: id,
+                pinned: action == "folderPin",
+            }),
+        ),
+        "folderTitleShow" | "folderTitleHide" => dispatch_operation(
+            app,
+            &shell,
+            Command::TabFolder(zephium_app::TabFolderCommand::SetTitleVisible {
+                folder: id,
+                visible: action == "folderTitleShow",
+            }),
+        ),
+        action if action.starts_with("folderColor=") => {
+            let token = &action["folderColor=".len()..];
+            let color = zephium_core::item::FolderColor::from_id(token);
+            if token != "default" && color.is_none() {
+                return rejected_operation();
+            }
+            dispatch_operation(
+                app,
+                &shell,
+                Command::TabFolder(zephium_app::TabFolderCommand::SetColor { folder: id, color }),
+            )
         }
         "folderDissolve" => dispatch_operation(
             app,
@@ -5916,6 +5950,127 @@ fn performance_mode_set(
     rejected_operation()
 }
 
+#[derive(Debug, Default, serde::Deserialize, specta::Type)]
+pub struct TabFolderMenuContext {
+    pinned: bool,
+    show_title: bool,
+    color: Option<String>,
+}
+
+fn folder_swatch(color: zephium_core::item::FolderColor) -> String {
+    use base64::Engine as _;
+    use zephium_core::item::FolderColor;
+    let rgb = match color {
+        FolderColor::Red => [214, 70, 96],
+        FolderColor::Orange => [216, 119, 53],
+        FolderColor::Yellow => [190, 149, 29],
+        FolderColor::Green => [52, 150, 100],
+        FolderColor::Blue => [79, 120, 209],
+        FolderColor::Purple => [149, 111, 201],
+    };
+    let mut image = Vec::with_capacity(32 * 32 * 4);
+    for y in 0i32..32 {
+        for x in 0i32..32 {
+            let d2 = (2 * x - 31).pow(2) + (2 * y - 31).pow(2);
+            let coverage = ((625 - d2) * 255 / 100).clamp(0, 255) as u8;
+            image.extend_from_slice(&[rgb[0], rgb[1], rgb[2], coverage]);
+        }
+    }
+    base64::engine::general_purpose::STANDARD.encode(image)
+}
+
+fn build_tab_folder_menu(
+    app: &tauri::AppHandle,
+    context: TabFolderMenuContext,
+    details: &mut chrome_menu::Details,
+) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{
+        CheckMenuItemBuilder, IsMenuItem, Menu, MenuItemBuilder, PredefinedMenuItem, Submenu,
+    };
+    use zephium_core::item::FolderColor;
+    let rename = MenuItemBuilder::with_id(
+        "tabmenu.folderRename",
+        menu_text::message("tab_folder_rename", "Rename Folder"),
+    )
+    .build(app)?;
+    let color = context.color.as_deref().and_then(FolderColor::from_id);
+    let mut swatches = Vec::new();
+    for choice in std::iter::once(None).chain(FolderColor::PALETTE.into_iter().map(Some)) {
+        let (key, fallback) = match choice {
+            None => ("tab_folder_color_default", "Default"),
+            Some(FolderColor::Red) => ("tab_folder_color_red", "Red"),
+            Some(FolderColor::Orange) => ("tab_folder_color_orange", "Orange"),
+            Some(FolderColor::Yellow) => ("tab_folder_color_yellow", "Yellow"),
+            Some(FolderColor::Green) => ("tab_folder_color_green", "Green"),
+            Some(FolderColor::Blue) => ("tab_folder_color_blue", "Blue"),
+            Some(FolderColor::Purple) => ("tab_folder_color_purple", "Purple"),
+        };
+        let id = format!(
+            "tabmenu.folderColor={}",
+            choice.map_or("default", FolderColor::id)
+        );
+        if let Some(choice) = choice {
+            details.icons.insert(id.clone(), folder_swatch(choice));
+        }
+        swatches.push(
+            CheckMenuItemBuilder::with_id(id, menu_text::message(key, fallback))
+                .checked(choice == color)
+                .build(app)?,
+        );
+    }
+    let entries: Vec<&dyn IsMenuItem<tauri::Wry>> = swatches
+        .iter()
+        .map(|item| item as &dyn IsMenuItem<tauri::Wry>)
+        .collect();
+    let palette = Submenu::with_id_and_items(
+        app,
+        "tabmenu.folderPalette",
+        menu_text::message("tab_folder_color", "Group color"),
+        true,
+        &entries,
+    )?;
+    let add = MenuItemBuilder::with_id(
+        "tabmenu.folderAddTab",
+        menu_text::message("tab_folder_add_tab", "New Tab in Group"),
+    )
+    .build(app)?;
+    let (pin_id, pin_key, pin_fallback) = if context.pinned {
+        ("tabmenu.folderUnpin", "tab_folder_unpin", "Unpin Group")
+    } else {
+        ("tabmenu.folderPin", "tab_folder_pin", "Pin Group")
+    };
+    let pin =
+        MenuItemBuilder::with_id(pin_id, menu_text::message(pin_key, pin_fallback)).build(app)?;
+    let flag = if context.show_title {
+        "tabmenu.folderTitleHide"
+    } else {
+        "tabmenu.folderTitleShow"
+    };
+    let title = CheckMenuItemBuilder::with_id(
+        flag,
+        menu_text::message("tab_folder_always_title", "Always Show Group Name"),
+    )
+    .checked(context.show_title)
+    .build(app)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let close = MenuItemBuilder::with_id(
+        "tabmenu.folderClose",
+        menu_text::message("tab_folder_close_with_tabs", "Close Folder and Tabs"),
+    )
+    .build(app)?;
+    let dissolve = MenuItemBuilder::with_id(
+        "tabmenu.folderDissolve",
+        menu_text::message("tab_folder_dissolve", "Ungroup Folder"),
+    )
+    .build(app)?;
+    Menu::with_items(
+        app,
+        &[
+            &rename, &palette, &add, &pin, &title, &separator, &close, &dissolve,
+        ],
+    )
+}
+
 #[tauri::command]
 #[specta::specta]
 fn tab_folder_menu_popup(
@@ -5924,9 +6079,8 @@ fn tab_folder_menu_popup(
     folder: String,
     x: f64,
     y: f64,
+    context: TabFolderMenuContext,
 ) -> bool {
-    use tauri::menu::{Menu, MenuItemBuilder};
-
     if !authorize(&caller, CallerPolicy::Main, "tab_folder_menu_popup")
         || !bounded(&folder, MAX_ITEM_ID_BYTES)
     {
@@ -5949,28 +6103,11 @@ fn tab_folder_menu_popup(
     ) else {
         return false;
     };
-    let Ok(rename) = MenuItemBuilder::with_id(
-        "tabmenu.folderRename",
-        menu_text::message("tab_folder_rename", "Rename Folder"),
-    )
-    .build(&app) else {
-        return false;
+    let mut details = chrome_menu::Details {
+        owner: chrome_menu::Owner::Tab(folder),
+        ..Default::default()
     };
-    let Ok(dissolve) = MenuItemBuilder::with_id(
-        "tabmenu.folderDissolve",
-        menu_text::message("tab_folder_dissolve", "Ungroup Folder"),
-    )
-    .build(&app) else {
-        return false;
-    };
-    let Ok(close) = MenuItemBuilder::with_id(
-        "tabmenu.folderClose",
-        menu_text::message("tab_folder_close_with_tabs", "Close Folder and Tabs"),
-    )
-    .build(&app) else {
-        return false;
-    };
-    let Ok(menu) = Menu::with_items(&app, &[&rename, &dissolve, &close]) else {
+    let Ok(menu) = build_tab_folder_menu(&app, context, &mut details) else {
         return false;
     };
     let Some(target) = app.try_state::<TabMenuTarget>() else {
@@ -5979,15 +6116,7 @@ fn tab_folder_menu_popup(
     if !target.arm(folder, None, Vec::new()) {
         return false;
     }
-    chrome_menu::popup(
-        &caller,
-        menu,
-        anchor,
-        chrome_menu::Details {
-            owner: chrome_menu::Owner::Tab(folder),
-            ..Default::default()
-        },
-    )
+    chrome_menu::popup(&caller, menu, anchor, details)
 }
 
 #[tauri::command]
@@ -7294,6 +7423,8 @@ struct TabMenuContext {
     /// A web page is loaded, so it can be copied, duplicated or bookmarked.
     page: bool,
     can_split: bool,
+    #[serde(default)]
+    in_split: bool,
     essential: bool,
     /// The tab already stands in its space's pinned section.
     pinned: bool,
@@ -7700,7 +7831,15 @@ fn build_tab_menu(
     } else {
         item(14, "Pin Tab", !context.essential)?
     };
-    let split = item(6, "Open in Split View", context.can_split)?;
+    let split = if context.in_split {
+        MenuItemBuilder::with_id(
+            "tabmenu.unsplit",
+            menu_text::message("tab_split_separate", "Separate tabs"),
+        )
+        .build(handle)?
+    } else {
+        item(6, "Open in Split View", context.can_split)?
+    };
     let mute = if !zephium_engine::page_mute_supported() {
         None
     } else if context.muted {

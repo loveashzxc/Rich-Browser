@@ -2693,6 +2693,7 @@
   "tab_split_group": "Split group",
   "tab_split_swap": "Swap panes",
   "tab_split_separate": "Separate tabs",
+  "tab_split_alt_click": "Alt + click: open beside the active tab",
   "tab_split_drop": "Drop to open side by side",
   "tab_batch_split": "Open Side by Side",
   "tab_batch_copy": "Copy Links",
@@ -3565,5 +3566,17 @@
   "page_menu_loop": "Loop",
   "page_menu_show_controls": "Show Controls",
   "page_menu_paste_plain": "Paste Without Formatting",
-  "page_menu_inspect": "Inspect Element"
+  "page_menu_inspect": "Inspect Element",
+  "tab_folder_color": "Group color",
+  "tab_folder_color_default": "Default",
+  "tab_folder_color_red": "Red",
+  "tab_folder_color_orange": "Orange",
+  "tab_folder_color_yellow": "Yellow",
+  "tab_folder_color_green": "Green",
+  "tab_folder_color_blue": "Blue",
+  "tab_folder_color_purple": "Purple",
+  "tab_folder_add_tab": "New Tab in Group",
+  "tab_folder_pin": "Pin Group",
+  "tab_folder_unpin": "Unpin Group",
+  "tab_folder_always_title": "Always Show Group Name"
 }

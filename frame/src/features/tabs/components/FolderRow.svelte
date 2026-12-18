@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Folder01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
   import { tick, untrack } from "svelte";
+  import type { FolderAppearanceView } from "$shared/ipc/bindings";
   import { tabs } from "$domain/tabs";
   import { uiCommands } from "$domain/ui-commands";
   import * as m from "$shared/i18n/messages";
@@ -9,6 +10,7 @@
     name,
     id,
     count,
+    appearance,
     compact = false,
     iconOnly = false,
     depth,
@@ -22,6 +24,7 @@
     name: string;
     id?: string;
     count?: number;
+    appearance?: FolderAppearanceView | null;
     compact?: boolean;
     iconOnly?: boolean;
     depth: number;
@@ -32,6 +35,7 @@
   } = $props();
 
   const displayName = $derived(!expanded && count !== undefined ? `${name} · ${count}` : name);
+  const showTitle = $derived((expanded && !iconOnly) || appearance?.show_title === true);
   let editing = $state(false);
   let draft = $state("");
   let saving = $state(false);
@@ -73,10 +77,18 @@
   }
 
   function handleFolderKey(event: KeyboardEvent) {
-    if (event.key !== "F2" || !editable) return;
-    event.preventDefault();
-    event.stopPropagation();
-    void beginRename();
+    if (!editable || id === undefined || event.isComposing) return;
+    if (event.key === "F2") {
+      event.preventDefault();
+      event.stopPropagation();
+      void beginRename();
+    } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      event.preventDefault();
+      event.stopPropagation();
+      const bounds = row?.getBoundingClientRect();
+      if (bounds)
+        tabs.openFolderMenu(id, bounds.left + Math.min(12, bounds.width / 2), bounds.bottom);
+    }
   }
 
   async function submitRename() {
@@ -128,18 +140,34 @@
     <button
       bind:this={row}
       type="button"
-      class={iconOnly ? "rail-item" : ["folder-row", compact && "compact"]}
+      class={[
+        iconOnly ? "rail-item folder-in-rail" : "folder-row",
+        "group-button",
+        "rich-folder-hue",
+        compact && "compact",
+        !expanded && "group-collapsed",
+        iconOnly && showTitle && "group-rail-title",
+      ]}
       data-tab-folder-id={id}
-      style:padding-inline-start={iconOnly ? undefined : `${8 + Math.min(depth, 8) * 13}px`}
+      data-folder-color={appearance?.color ?? undefined}
+      style:--folder-indent={iconOnly ? undefined : `${Math.min(depth, 8) * 13}px`}
       aria-expanded={expanded}
-      title={iconOnly ? displayName : undefined}
-      aria-label={iconOnly ? displayName : undefined}
+      title={displayName}
+      aria-label={displayName}
       onclick={ontoggle}
       oncontextmenu={folderMenu}
       onkeydown={handleFolderKey}
-      ><Icon icon={Folder01Icon} size={15} />
-      {#if !iconOnly}
-        <span>{displayName}</span>
+    >
+      {#if expanded}
+        <Icon icon={Folder01Icon} size={15} />
+      {:else}
+        <span class="group-folded-icon" aria-hidden="true"
+          ><Icon icon={ArrowRight01Icon} size={12} /></span
+        >
+        <span class="group-count" aria-hidden="true">{count ?? 0}</span>
+      {/if}
+      {#if showTitle}<span class="group-title">{name}</span>{/if}
+      {#if expanded && !iconOnly}
         <span class="folder-chevron" data-expanded={expanded}
           ><Icon icon={ArrowRight01Icon} size={12} /></span
         >
@@ -149,6 +177,67 @@
 </li>
 
 <style>
+  .group-button {
+    --folder-color: var(--color-text-secondary, var(--color-text));
+  }
+
+  .group-button[data-folder-color] {
+    color: var(--folder-color);
+  }
+
+  .group-button.folder-row {
+    padding-inline-start: calc(var(--folder-indent, 0) + 8px);
+  }
+
+  .group-collapsed.folder-row {
+    inline-size: fit-content;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    margin-inline-start: var(--folder-indent, 0);
+    padding-inline: 5px;
+    gap: 4px;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--folder-color) 25%, transparent);
+  }
+
+  .group-count {
+    min-inline-size: 1.15em;
+    padding-inline: 0.2em;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--folder-color) 16%, transparent);
+    color: var(--folder-color);
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+  }
+
+  .group-button > .group-folded-icon,
+  .group-button > .group-count {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+  }
+
+  .folder-in-rail {
+    gap: 2px;
+  }
+
+  .group-rail-title {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .group-rail-title > .group-title {
+    inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.6rem;
+    line-height: 1;
+    text-align: center;
+  }
+
   .rename-field {
     box-sizing: border-box;
     min-width: 0;

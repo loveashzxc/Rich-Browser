@@ -20,6 +20,7 @@
   let {
     cascade = 0,
     tab,
+    folderColor,
     active,
     selected = false,
     multiSelecting = false,
@@ -37,6 +38,7 @@
     /** This chip's place in the launch cascade. */
     cascade?: number;
     tab: TabView;
+    folderColor?: string;
     active: boolean;
     selected?: boolean;
     multiSelecting?: boolean;
@@ -76,7 +78,8 @@
   data-zephium-tab-url={tab.url ?? ""}
   data-zephium-projection-revision={tab.projection_revision}
   data-audio-host
-  class={["top-tab", pinned && "top-tab-pinned"]}
+  class={["top-tab", "rich-folder-hue", "rich-folder-tab", pinned && "top-tab-pinned"]}
+  data-folder-color={folderColor}
   data-selected={active}
   data-multi-selected={selected || undefined}
   data-split-candidate={splitCandidate}
@@ -86,7 +89,11 @@
   <button
     type="button"
     class="tab-open"
-    title={pinned ? name : undefined}
+    title={tabs.canSplitByClick(tab.id)
+      ? [pinned ? name : null, m.tab_split_alt_click()].filter(Boolean).join(" — ")
+      : pinned
+        ? name
+        : undefined}
     aria-current={active ? "page" : undefined}
     aria-pressed={multiSelecting ? selected : undefined}
     aria-label={name}

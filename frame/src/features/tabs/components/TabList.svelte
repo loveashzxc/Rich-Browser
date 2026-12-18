@@ -22,7 +22,7 @@
   import { favicons } from "$domain/favicons";
   import DragMark from "$shared/ui/DragMark";
   import type { TabSelection } from "../lib/tab-selection.svelte";
-  import { isSelectionModifier } from "../lib/tab-selection";
+  import { isSelectionModifier, isSplitClick } from "../lib/tab-selection";
   import { dropOnTabFolder } from "../lib/tab-folder-drop";
 
   let {
@@ -207,6 +207,15 @@
   }
 
   function select(id: string, event?: MouseEvent) {
+    if (event && !splitting && isSplitClick(event)) {
+      if (!drag.swallowClick()) {
+        event.preventDefault();
+        void tabs.splitByClick(id)?.then((result) => {
+          if (result.outcome === "applied") selection?.clear();
+        });
+      }
+      return;
+    }
     if (selection && event && modified(event)) {
       drag.swallowClick();
       const order = rangeOrder ?? visibleOrder;
@@ -256,6 +265,7 @@
     class:pin-row={tiled}
     data-tile-row={tiled || undefined}
     data-tab-list-background={variant === "list" || undefined}
+    data-folder-drop-section={variant === "list" ? section : undefined}
     role="list"
   >
     {#each displayUnits as unit, index (unit.key)}
@@ -265,6 +275,7 @@
           expanded={!folded.has(unit.key) || showsChild(index, unit.depth)}
           ontoggle={() => toggleFolder(unit)}
           name={unit.node.kind.name}
+          appearance={unit.node.kind.appearance}
           id={unit.node.id}
           editable={variant !== "essentials"}
           count={counts.get(unit.key)}
@@ -278,6 +289,7 @@
         <SplitGroupRow
           motionKey={unit.key}
           tabs={unit.tabs.map((entry) => entry.tab)}
+          folderColors={new Map(unit.tabs.map((row) => [row.tab.id, row.folderColor]))}
           activeId={tabs.activeId()}
           {selectedIds}
           {splitting}
@@ -310,6 +322,7 @@
         <TabRow
           cascade={cascadeFrom + index}
           tab={unit.tab}
+          folderColor={unit.folderColor}
           active={unit.tab.id === tabs.activeId()}
           selected={selectedIds.includes(unit.tab.id)}
           multiSelecting={selectedIds.length >= 2}

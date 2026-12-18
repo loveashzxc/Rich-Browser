@@ -1123,6 +1123,75 @@ fn tab_custom_title_projects_without_altering_the_page_title_or_waking_tabs() {
 }
 
 #[test]
+fn tab_folder_pin_and_add_preserve_live_ids_and_reject_stale_target() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "first.example");
+    shell.handle(Command::Open);
+    let second = active_id(&screen);
+    navigate_and_commit(&mut shell, second, "second.example");
+    let group = Command::TabFolder(crate::api::TabFolderCommand::Group {
+        tabs: vec![first, second],
+        name: "Study".into(),
+    });
+    shell.handle_operation(group);
+    let folder = shell.items.get(first).unwrap().parent.unwrap();
+    let action = |command| Command::TabFolder(command);
+    let used = shell.handle_operation(action(crate::api::TabFolderCommand::SetPinned {
+        folder,
+        pinned: true,
+    }));
+    assert_ne!(used.outcome, OperationOutcome::Rejected);
+    assert_eq!(shell.items.children(folder), &[first, second]);
+    assert!(matches!(
+        shell.items.get(folder).unwrap().placement,
+        Placement::Space {
+            section: SpaceSection::Pinned,
+            ..
+        }
+    ));
+    assert_eq!(engine.last_layout(), vec![second.to_string()]);
+
+    let used = shell.handle_operation(action(crate::api::TabFolderCommand::SetCollapsed {
+        folder,
+        collapsed: true,
+    }));
+    assert_ne!(used.outcome, OperationOutcome::Rejected);
+    let used = shell.handle_operation(action(crate::api::TabFolderCommand::AddTab(folder)));
+    assert_ne!(used.outcome, OperationOutcome::Rejected);
+    let added = active_id(&screen);
+    assert_ne!(added, second);
+    assert_eq!(shell.items.children(folder), &[first, second, added]);
+    assert!(matches!(
+        shell.items.get(folder).unwrap().kind,
+        zephium_core::item::ItemKind::Folder {
+            collapsed: false,
+            ..
+        }
+    ));
+
+    let used = shell.handle_operation(action(crate::api::TabFolderCommand::AddTab(ItemId::from(
+        975_012,
+    ))));
+    assert_eq!(used.outcome, OperationOutcome::Rejected);
+    assert_eq!(shell.items.children(folder), &[first, second, added]);
+    let used = shell.handle_operation(action(crate::api::TabFolderCommand::SetPinned {
+        folder,
+        pinned: false,
+    }));
+    assert_ne!(used.outcome, OperationOutcome::Rejected);
+    assert!(matches!(
+        shell.items.get(added).unwrap().placement,
+        Placement::Space {
+            section: SpaceSection::Today,
+            ..
+        }
+    ));
+    assert_eq!(shell.items.children(folder), &[first, second, added]);
+}
+
+#[test]
 fn tab_folder_command_projects_authoritative_state() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
@@ -1158,7 +1227,7 @@ fn tab_folder_command_projects_authoritative_state() {
         .unwrap();
     assert!(matches!(
         &node.kind,
-        zephium_ipc::SidebarNodeKindView::Folder { name, collapsed: true } if name == "Study"
+        zephium_ipc::SidebarNodeKindView::Folder { name, collapsed: true, .. } if name == "Study"
     ));
     assert_eq!(tree.active.as_deref(), Some(id.to_string().as_str()));
     assert!(!engine.calls()[before..]
@@ -1178,7 +1247,8 @@ fn tab_folder_command_can_fold_a_legacy_essentials_folder() {
         placement: Placement::Favorites { space },
         kind: zephium_core::item::ItemKind::Folder {
             name: "Kept".into(),
-            collapsed: false
+            collapsed: false,
+            appearance: Default::default(),
         },
     }));
     let outcome = shell.handle_operation(Command::TabFolder(
@@ -1740,6 +1810,7 @@ fn keyboard_selection_walks_the_sidebar_from_favorites_through_pinned_folders() 
                     PersistedKind::Folder {
                         name: "Work".into(),
                         collapsed: false,
+                        appearance: Default::default(),
                     },
                 ),
                 item(

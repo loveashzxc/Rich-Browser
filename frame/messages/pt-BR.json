@@ -2613,6 +2613,7 @@
   "tab_split_group": "Vista dividida",
   "tab_split_swap": "Trocar os painéis",
   "tab_split_separate": "Separar abas",
+  "tab_split_alt_click": "Alt + clique: abrir ao lado da aba ativa",
   "tab_split_drop": "Solte para abrir lado a lado",
   "tab_batch_split": "Abrir lado a lado",
   "tab_batch_copy": "Copiar links",
@@ -3430,5 +3431,17 @@
   "page_menu_loop": "Repetir",
   "page_menu_show_controls": "Mostrar controles",
   "page_menu_paste_plain": "Colar sem formatação",
-  "page_menu_inspect": "Inspecionar elemento"
+  "page_menu_inspect": "Inspecionar elemento",
+  "tab_folder_color": "Cor do grupo",
+  "tab_folder_color_default": "Padrão",
+  "tab_folder_color_red": "Vermelho",
+  "tab_folder_color_orange": "Laranja",
+  "tab_folder_color_yellow": "Amarelo",
+  "tab_folder_color_green": "Verde",
+  "tab_folder_color_blue": "Azul",
+  "tab_folder_color_purple": "Roxo",
+  "tab_folder_add_tab": "Nova aba no grupo",
+  "tab_folder_pin": "Fixar grupo",
+  "tab_folder_unpin": "Desafixar grupo",
+  "tab_folder_always_title": "Sempre mostrar o nome do grupo"
 }

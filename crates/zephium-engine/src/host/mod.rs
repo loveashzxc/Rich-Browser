@@ -43,6 +43,7 @@ mod page_menu;
 #[cfg(target_os = "windows")]
 pub use page_menu::{
     close_page_menu, close_page_menu_on_scroll, follow_page_menu_window, pointer_over_page,
+    pointer_over_page_at,
 };
 #[cfg(target_os = "windows")]
 mod page_open;

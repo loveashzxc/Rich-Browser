@@ -16,6 +16,13 @@ export class TabSelection {
     this.value = emptySelection();
   }
 
+  all(visibleIds: readonly string[], active: string | null) {
+    this.value = {
+      ids: [...visibleIds],
+      anchor: active && visibleIds.includes(active) ? active : (visibleIds[0] ?? null),
+    };
+  }
+
   plain(id: string) {
     this.value = plainSelection(id);
   }

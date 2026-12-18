@@ -568,3 +568,31 @@ fn a_tab_leaving_a_split_keeps_the_rest_paired() {
     assert!(last(&screen).split_group.is_none());
     assert_eq!(active_id(&screen), third);
 }
+
+#[test]
+fn separate_from_live_pane_keeps_active_and_both_open_tabs() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "first.example");
+    shell.handle(Command::Open);
+    let second = active_id(&screen);
+    navigate_and_commit(&mut shell, second, "second.example");
+    shell.handle(Command::SplitWith {
+        other: first,
+        axis: Axis::Row,
+    });
+
+    let stale = shell.handle_operation(Command::UnsplitFrom(ItemId::from(91_235)));
+    assert_eq!(stale.outcome, OperationOutcome::Rejected);
+    assert!(last(&screen).split_group.is_some());
+
+    let result = shell.handle_operation(Command::UnsplitFrom(first));
+    assert_eq!(result.outcome, OperationOutcome::Deferred);
+    assert_eq!(active_id(&screen), second);
+    assert_eq!(engine.last_layout(), vec![second.to_string()]);
+    let state = last(&screen);
+    assert!(state.split_group.is_none());
+    assert!(state.tabs.iter().any(|tab| tab.id == first.to_string()));
+    assert!(state.tabs.iter().any(|tab| tab.id == second.to_string()));
+}

@@ -282,6 +282,7 @@ impl Hub {
                     ("folder", Some(name), None) => PersistedKind::Folder {
                         name,
                         collapsed: false,
+                        appearance: Default::default(),
                     },
                     ("tab", None, Some(url)) => PersistedKind::Tab {
                         url,

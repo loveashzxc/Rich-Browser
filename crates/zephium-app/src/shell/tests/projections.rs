@@ -8,6 +8,7 @@ fn folder(id: ItemId, parent: Option<ItemId>, placement: Placement, name: &str) 
         kind: PersistedKind::Folder {
             name: name.into(),
             collapsed: false,
+            appearance: Default::default(),
         },
     }
 }
@@ -191,6 +192,7 @@ fn items_projection_is_one_ordered_authoritative_focused_sidebar_snapshot() {
                 kind: SidebarNodeKindView::Folder {
                     name: "Essentials".into(),
                     collapsed: false,
+                    appearance: None,
                 },
             },
             SidebarNodeView {
@@ -216,6 +218,7 @@ fn items_projection_is_one_ordered_authoritative_focused_sidebar_snapshot() {
                 kind: SidebarNodeKindView::Folder {
                     name: "Pinned folder".into(),
                     collapsed: false,
+                    appearance: None,
                 },
             },
             SidebarNodeView {
@@ -241,6 +244,7 @@ fn items_projection_is_one_ordered_authoritative_focused_sidebar_snapshot() {
                 kind: SidebarNodeKindView::Folder {
                     name: "Today folder".into(),
                     collapsed: false,
+                    appearance: None,
                 },
             },
             SidebarNodeView {

@@ -338,6 +338,7 @@ fn decode_item(
         (Some(name), None) => PersistedKind::Folder {
             name,
             collapsed: false,
+            appearance: Default::default(),
         },
         (None, Some(url)) => PersistedKind::Tab {
             url,

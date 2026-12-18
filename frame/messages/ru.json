@@ -2661,6 +2661,7 @@
   "tab_split_group": "Группа сплита",
   "tab_split_swap": "Поменять местами",
   "tab_split_separate": "Отдельные вкладки",
+  "tab_split_alt_click": "Alt + клик: открыть рядом с активной вкладкой",
   "tab_split_drop": "Отпусти, чтобы открыть рядом",
   "tab_batch_split": "Открыть рядом",
   "tab_batch_copy": "Копировать ссылки",
@@ -3489,5 +3490,17 @@
   "page_menu_loop": "Повторять",
   "page_menu_show_controls": "Показывать элементы управления",
   "page_menu_paste_plain": "Вставить без форматирования",
-  "page_menu_inspect": "Проверить элемент"
+  "page_menu_inspect": "Проверить элемент",
+  "tab_folder_color": "Цвет группы",
+  "tab_folder_color_default": "По умолчанию",
+  "tab_folder_color_red": "Красный",
+  "tab_folder_color_orange": "Оранжевый",
+  "tab_folder_color_yellow": "Жёлтый",
+  "tab_folder_color_green": "Зелёный",
+  "tab_folder_color_blue": "Синий",
+  "tab_folder_color_purple": "Фиолетовый",
+  "tab_folder_add_tab": "Добавить вкладку в группу",
+  "tab_folder_pin": "Закрепить группу",
+  "tab_folder_unpin": "Открепить группу",
+  "tab_folder_always_title": "Всегда показывать название группы"
 }

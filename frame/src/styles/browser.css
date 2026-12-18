@@ -987,3 +987,57 @@
 .shell:has(> .browser-sidebar:is([data-hidden], [data-leaving])) .internal-stage {
   padding-inline-start: 0;
 }
+
+/* Folder palette shared by group headers and their visible tabs. */
+.rich-folder-hue[data-folder-color="red"] {
+  --folder-color: light-dark(#a72b41, #ff8090);
+}
+.rich-folder-hue[data-folder-color="orange"] {
+  --folder-color: light-dark(#984b0c, #ffa261);
+}
+.rich-folder-hue[data-folder-color="yellow"] {
+  --folder-color: light-dark(#806210, #f8d76c);
+}
+.rich-folder-hue[data-folder-color="green"] {
+  --folder-color: light-dark(#217849, #73cf9a);
+}
+.rich-folder-hue[data-folder-color="blue"] {
+  --folder-color: light-dark(#2a58ae, #9fbaff);
+}
+.rich-folder-hue[data-folder-color="purple"] {
+  --folder-color: light-dark(#674399, #c2a6f1);
+}
+
+/* The group tint follows its children without replacing focus or selection styling. */
+.rich-folder-tab.rich-folder-hue[data-folder-color]:not(
+    [data-multi-selected="true"],
+    [data-split-candidate="true"]
+  ) {
+  background-color: color-mix(in srgb, var(--folder-color) 9%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--folder-color) 17%, transparent);
+  outline-offset: -1px;
+}
+
+.rich-folder-tab.rich-folder-hue[data-folder-color]:not(
+    [data-multi-selected="true"],
+    [data-split-candidate="true"]
+  ):hover {
+  background-color: color-mix(in srgb, var(--folder-color) 14%, var(--row-hover));
+}
+
+.rich-folder-tab.rich-folder-hue[data-folder-color][data-selected="true"]:not(
+    [data-multi-selected="true"],
+    [data-split-candidate="true"]
+  ) {
+  background-color: color-mix(in srgb, var(--folder-color) 12%, var(--color-page));
+  outline-color: color-mix(in srgb, var(--folder-color) 42%, transparent);
+}
+
+@media (forced-colors: active) {
+  .rich-folder-tab.rich-folder-hue[data-folder-color]:not(
+      [data-multi-selected="true"],
+      [data-split-candidate="true"]
+    ) {
+    outline-color: GrayText;
+  }
+}

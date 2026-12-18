@@ -24,6 +24,7 @@
   import { closeOnMiddleClick, openOnBackgroundMiddleClick } from "../lib/middle-click";
   import { folderTabCounts, visibleFolderEntries, type SidebarEntry } from "../lib/sidebar-model";
   import { dropOnTabFolder } from "../lib/tab-folder-drop";
+  import { isSplitClick } from "../lib/tab-selection";
   import FolderRow from "./FolderRow.svelte";
 
   let {
@@ -49,6 +50,16 @@
     /** With room beside it, the spaces open as a menu that names them. */
     roomy?: boolean;
   } = $props();
+
+  function select(id: string, event: MouseEvent) {
+    if (drag.swallowClick()) return;
+    if (treeEntries !== undefined && isSplitClick(event)) {
+      event.preventDefault();
+      void tabs.splitByClick(id);
+      return;
+    }
+    onSelect(id);
+  }
 
   function handleContextMenu(event: MouseEvent, tab: TabView) {
     event.preventDefault();
@@ -123,7 +134,7 @@
   const displayEntries = $derived(
     treeEntries
       ? visibleFolderEntries(treeEntries, tabs.activeId())
-      : entries.map((tab) => ({ kind: "tab" as const, key: tab.id, tab })),
+      : entries.map((tab) => ({ kind: "tab" as const, key: tab.id, tab, folderColor: undefined })),
   );
   let shape = $derived(displayEntries.map((entry) => entry.key).join(" "));
   $effect.pre(() => {
@@ -171,6 +182,7 @@
         bind:this={list}
         class="rail-list"
         data-tabs-drop
+        data-folder-drop-section="today"
         data-tab-list-background
         role="list"
         aria-label={m.open_tabs()}
@@ -180,6 +192,7 @@
             <FolderRow
               id={entry.node.id}
               name={entry.node.kind.name}
+              appearance={entry.node.kind.appearance}
               count={folderCounts.get(entry.key)}
               depth={entry.depth}
               expanded={!entry.node.kind.collapsed}
@@ -207,9 +220,13 @@
             >
               <button
                 type="button"
-                class="rail-item"
+                class="rail-item rich-folder-hue rich-folder-tab"
+                data-folder-color={entry.folderColor}
+                data-selected={active}
                 data-plate
-                title={tabTitle(tab) || m.untitled_tab()}
+                title={treeEntries !== undefined && tabs.canSplitByClick(tab.id)
+                  ? [tabTitle(tab) || m.untitled_tab(), m.tab_split_alt_click()].join(" — ")
+                  : tabTitle(tab) || m.untitled_tab()}
                 aria-current={active ? "page" : undefined}
                 aria-label={tabTitle(tab) || m.untitled_tab()}
                 oncontextmenu={(event) => handleContextMenu(event, tab)}
@@ -217,7 +234,7 @@
                 onpointermove={(event) => drag.move(event)}
                 onpointerup={(event) => drag.up(event)}
                 onpointercancel={(event) => drag.cancel(event)}
-                onclick={() => !drag.swallowClick() && onSelect(tab.id)}
+                onclick={(event) => select(tab.id, event)}
                 {...closable.has(tab.id) ? closeOnMiddleClick(() => tabs.close(tab.id)) : {}}
               >
                 <FavIcon

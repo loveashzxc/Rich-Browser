@@ -20,6 +20,7 @@ const native = vi.hoisted(() => ({
   folder: vi.fn(async () => ({ accepted: true, operation_id: null })),
   folderMenu: vi.fn(async () => true),
   tabMenu: vi.fn(async () => true),
+  split: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
   unsplit: vi.fn(async () => ({ accepted: true, operation_id: null })),
   swap: vi.fn(async () => ({ accepted: true, operation_id: null })),
   dragOver: vi.fn(async () => undefined),
@@ -35,6 +36,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsFolder: native.folder,
     tabFolderMenuPopup: native.folderMenu,
     tabMenuPopup: native.tabMenu,
+    tabsSplit: native.split,
     tabsUnsplit: native.unsplit,
     tabsSwapSplitPair: native.swap,
     tabDragOver: native.dragOver,
@@ -55,6 +57,8 @@ afterEach(() => {
   native.folderMenu.mockClear();
   native.tabMenu.mockClear();
   native.swap.mockClear();
+  native.split.mockClear();
+  native.unsplit.mockClear();
   native.dragOver.mockClear();
 });
 
@@ -76,6 +80,8 @@ async function strip(
   more: TabView[] = [],
   withCollapsedFolder = false,
   split: string[] | null = null,
+  appearance?: { color: string | null; show_title: boolean },
+  collapse = true,
 ) {
   const open = [
     ...baseTabs,
@@ -101,7 +107,12 @@ async function strip(
         id: "study",
         parent_id: null,
         section: "today",
-        kind: { type: "folder", name: "Study", collapsed: true },
+        kind: {
+          type: "folder",
+          name: "Study",
+          collapsed: collapse,
+          ...(appearance ? { appearance } : {}),
+        },
       },
     );
   }
@@ -235,7 +246,11 @@ test("right clicking a folder opens its own menu", async () => {
       clientY: 28,
     }),
   );
-  expect(native.folderMenu).toHaveBeenCalledWith("study", 34, 28);
+  expect(native.folderMenu).toHaveBeenCalledWith("study", 34, 28, {
+    color: null,
+    pinned: false,
+    show_title: false,
+  });
 });
 
 test("F2 edits a folder in place and Enter submits its new name", async () => {
@@ -376,4 +391,172 @@ test("Separate tabs is visible beside Swap panes and preserves both until native
   await separate.click();
   expect(native.unsplit).toHaveBeenCalledExactlyOnceWith();
   expect(group.querySelectorAll("[data-zephium-tab-id]")).toHaveLength(2);
+});
+
+test("Alt-only clicks request a split from the current tab without activating the other tab", async () => {
+  const selected: string[] = [];
+  const screen = await strip((id) => selected.push(id));
+  openButton(screen.container, "b").dispatchEvent(
+    new MouseEvent("click", { bubbles: true, altKey: true }),
+  );
+  expect(native.split).toHaveBeenCalledExactlyOnceWith("b");
+  expect(selected).toEqual([]);
+
+  openButton(screen.container, "a").dispatchEvent(
+    new MouseEvent("click", { bubbles: true, altKey: true }),
+  );
+  expect(native.split).toHaveBeenCalledTimes(1);
+
+  openButton(screen.container, "c").dispatchEvent(
+    new MouseEvent("click", { bubbles: true, altKey: true, ctrlKey: true }),
+  );
+  expect(native.split).toHaveBeenCalledTimes(1);
+  expect(selected).toEqual([]);
+
+  openButton(screen.container, "b").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(selected).toEqual(["b"]);
+});
+
+test("Plain Chrome click drops the whole multi-selection; a menu click keeps its targets (top)", async () => {
+  const subject = await strip().then((screen) => ({ screen }));
+  const get = (id: string) =>
+    subject.screen.container.querySelector<HTMLButtonElement>(
+      `[data-zephium-tab-id="${id}"] .tab-open`,
+    )!;
+  const keys = (element: HTMLElement, key: string, ctrlKey = false) =>
+    element.dispatchEvent(
+      new KeyboardEvent("keydown", { key, ctrlKey, bubbles: true, cancelable: true }),
+    );
+  const selected = () =>
+    [...subject.screen.container.querySelectorAll<HTMLElement>('[data-multi-selected="true"]')].map(
+      (item) => item.dataset.zephiumTabId,
+    );
+  const external = document.createElement("button");
+  const keep = document.createElement("div");
+  const menu = document.createElement("button");
+  keep.className = "ui-menu-point";
+  keep.append(menu);
+  document.body.append(external, keep);
+  try {
+    let acted = 0;
+    external.addEventListener("click", () => {
+      acted += 1;
+    });
+    get("b").focus();
+    keys(get("b"), "a", true);
+    flushSync();
+    expect(selected()).toEqual(["p1", "a", "b", "c"]);
+    menu.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
+    expect(selected()).toEqual(["p1", "a", "b", "c"]);
+    external.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
+    expect(acted).toBe(1);
+    expect(selected()).toEqual([]);
+
+    get("b").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    flushSync();
+    expect(selected()).toEqual(["a", "b"]);
+    get("b").click();
+    flushSync();
+    expect(selected()).toEqual([]);
+  } finally {
+    external.remove();
+    keep.remove();
+  }
+});
+
+test("collapsed top group shows its count without the visible title and opens its menu by keyboard", async () => {
+  const screen = await strip(undefined, 0, 900, [], true, null, {
+    color: "blue",
+    show_title: false,
+  });
+  const group = screen.getByRole("button", { name: /Study/ }).element() as HTMLButtonElement;
+  expect(group.innerText.trim()).toBe("2");
+  expect(group.dataset.folderColor).toBe("blue");
+  expect(group.title).toMatch(/Study/);
+  group.focus();
+  group.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }),
+  );
+  expect(native.folderMenu).toHaveBeenCalledOnce();
+});
+
+test("left dragging enters a closed top-strip group without opening it", async () => {
+  const screen = await strip(undefined, 0, 900, [], true, null, {
+    color: "red",
+    show_title: false,
+  });
+  const group = screen.getByRole("button", { name: /Study/ }).element() as HTMLButtonElement;
+  const r = group.getBoundingClientRect();
+  const point = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  const handle = openButton(screen.container, "a");
+  const init = dragAcross(handle, point);
+  await frame();
+  handle.dispatchEvent(
+    new PointerEvent("pointerup", { ...init, clientX: point.x, clientY: point.y }),
+  );
+  expect(native.folder).toHaveBeenCalledExactlyOnceWith({
+    action: "move_in",
+    id: "a",
+    folder: "study",
+  });
+  expect(group.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("a group color reaches top-strip child tabs and edge dropping a child puts it before an ordinary tab", async () => {
+  const screen = await strip(
+    undefined,
+    0,
+    900,
+    [],
+    true,
+    null,
+    { color: "red", show_title: true },
+    false,
+  );
+  const a = chip(screen.container, "a");
+  const b = chip(screen.container, "b");
+  expect(a.dataset.folderColor).toBeUndefined();
+  expect(b.dataset.folderColor).toBe("red");
+  expect(getComputedStyle(a).backgroundColor).not.toBe(getComputedStyle(b).backgroundColor);
+  const r = a.getBoundingClientRect();
+  const point = { x: r.left + 2, y: r.top + r.height / 2 };
+  const handle = openButton(screen.container, "b");
+  const init = dragAcross(handle, point);
+  await frame();
+  handle.dispatchEvent(
+    new PointerEvent("pointerup", { ...init, clientX: point.x, clientY: point.y }),
+  );
+  await expect.poll(() => native.setEssential.mock.calls).toEqual([["b", false, "a"]]);
+  expect(native.folder).not.toHaveBeenCalled();
+});
+test("a native page-surface click clears the multi-selection without changing tab focus", async () => {
+  const screen = await strip();
+  const item = screen.container.querySelector<HTMLButtonElement>(
+    '[data-zephium-tab-id="b"] .tab-open',
+  )!;
+  item.focus();
+  item.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "a", ctrlKey: true, bubbles: true, cancelable: true }),
+  );
+  flushSync();
+  expect(screen.container.querySelectorAll('[data-multi-selected="true"]').length).toBeGreaterThan(
+    1,
+  );
+  emitNativeEvent("uiCommand", "tab.selection.pageClick");
+  flushSync();
+  expect(screen.container.querySelectorAll('[data-multi-selected="true"]')).toHaveLength(0);
+  expect(document.activeElement).toBe(item);
+});
+
+test("an always-name group stays compact with its chosen name in the collapsed strip", async () => {
+  const subject = await strip(undefined, 0, 900, [], true, null, {
+    color: "blue",
+    show_title: true,
+  });
+  const button = subject.getByRole("button", { name: /Study/ }).element() as HTMLButtonElement;
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(button.querySelector(".group-title")?.textContent).toBe("Study");
+  expect(button.querySelector(".group-count")?.textContent).toBe("2");
 });

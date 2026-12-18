@@ -780,8 +780,16 @@ pub enum SidebarSectionView {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SidebarNodeKindView {
-    Folder { name: String, collapsed: bool },
-    Tab { tab_id: String },
+    Folder {
+        name: String,
+        collapsed: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        appearance: Option<FolderAppearanceView>,
+    },
+    Tab {
+        tab_id: String,
+    },
 }
 
 /// Edits initiated in the browser chrome. Desktop bounds the payload;
@@ -797,6 +805,11 @@ pub enum TabFolderRequest {
     Dissolve { folder: String },
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct FolderAppearanceView {
+    pub color: Option<String>,
+    pub show_title: bool,
+}
 /// One pre-order entry in the focused sidebar tree. Parents always precede
 /// descendants, sibling order is native aggregate order, and `parent_id` is
 /// `None` only for a section root.

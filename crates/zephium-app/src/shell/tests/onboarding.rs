@@ -369,7 +369,7 @@ fn import_open_tabs_creates_one_collapsed_sleeping_folder_and_is_idempotent() {
         });
     }
     let folders: Vec<_> = shell.items.roots(placement).iter().filter(|id| {
-        matches!(shell.items.get(**id).map(|item| &item.kind), Some(ItemKind::Folder { name, collapsed }) if name == "From Comet" && *collapsed)
+        matches!(shell.items.get(**id).map(|item| &item.kind), Some(ItemKind::Folder { name, collapsed, .. }) if name == "From Comet" && *collapsed)
     }).copied().collect();
     assert_eq!(folders.len(), 1);
     let children = shell.items.children(folders[0]).to_vec();

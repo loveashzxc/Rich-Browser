@@ -2613,6 +2613,7 @@
   "tab_split_group": "Vue scindée",
   "tab_split_swap": "Permuter les volets",
   "tab_split_separate": "Séparer les onglets",
+  "tab_split_alt_click": "Alt + clic : ouvrir à côté de l’onglet actif",
   "tab_split_drop": "Déposez pour ouvrir côte à côte",
   "tab_batch_split": "Ouvrir côte à côte",
   "tab_batch_copy": "Copier les liens",
@@ -3430,5 +3431,17 @@
   "page_menu_loop": "Lire en boucle",
   "page_menu_show_controls": "Afficher les commandes",
   "page_menu_paste_plain": "Coller sans mise en forme",
-  "page_menu_inspect": "Inspecter l’élément"
+  "page_menu_inspect": "Inspecter l’élément",
+  "tab_folder_color": "Couleur du groupe",
+  "tab_folder_color_default": "Par défaut",
+  "tab_folder_color_red": "Rouge",
+  "tab_folder_color_orange": "Orange",
+  "tab_folder_color_yellow": "Jaune",
+  "tab_folder_color_green": "Vert",
+  "tab_folder_color_blue": "Bleu",
+  "tab_folder_color_purple": "Violet",
+  "tab_folder_add_tab": "Nouvel onglet dans le groupe",
+  "tab_folder_pin": "Épingler le groupe",
+  "tab_folder_unpin": "Détacher le groupe",
+  "tab_folder_always_title": "Toujours afficher le nom du groupe"
 }

@@ -10,6 +10,7 @@
 
   let {
     tabs,
+    folderColors,
     activeId,
     selectedIds = [],
     splitting,
@@ -26,6 +27,7 @@
     onPointerCancel,
   }: {
     tabs: TabView[];
+    folderColors?: ReadonlyMap<string, string | undefined>;
     activeId: string | null;
     selectedIds?: readonly string[];
     splitting: boolean;
@@ -110,6 +112,7 @@
       {#if horizontal}
         <TabChip
           {tab}
+          folderColor={folderColors?.get(tab.id)}
           pinned={pinned.has(tab.id)}
           closable={closable && !pinned.has(tab.id)}
           active={tab.id === activeId}
@@ -127,6 +130,7 @@
       {:else}
         <TabRow
           {tab}
+          folderColor={folderColors?.get(tab.id)}
           grouped
           closable={closable && !pinned.has(tab.id)}
           class={index > 0 ? "border-s border-border" : ""}

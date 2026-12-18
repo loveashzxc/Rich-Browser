@@ -2613,6 +2613,7 @@
   "tab_split_group": "分割畫面群組",
   "tab_split_swap": "交換窗格位置",
   "tab_split_separate": "拆分為獨立分頁",
+  "tab_split_alt_click": "Alt + 點擊：在目前分頁旁開啟",
   "tab_split_drop": "放開以並排開啟",
   "tab_batch_split": "並排開啟",
   "tab_batch_copy": "複製連結",
@@ -3430,5 +3431,17 @@
   "page_menu_loop": "循環播放",
   "page_menu_show_controls": "顯示控制項",
   "page_menu_paste_plain": "貼上為純文字",
-  "page_menu_inspect": "檢查元素"
+  "page_menu_inspect": "檢查元素",
+  "tab_folder_color": "群組色彩",
+  "tab_folder_color_default": "預設",
+  "tab_folder_color_red": "紅色",
+  "tab_folder_color_orange": "橘色",
+  "tab_folder_color_yellow": "黃色",
+  "tab_folder_color_green": "綠色",
+  "tab_folder_color_blue": "藍色",
+  "tab_folder_color_purple": "紫色",
+  "tab_folder_add_tab": "在群組中新增分頁",
+  "tab_folder_pin": "釘選群組",
+  "tab_folder_unpin": "取消釘選群組",
+  "tab_folder_always_title": "一律顯示群組名稱"
 }

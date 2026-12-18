@@ -8,6 +8,7 @@
   import TabList from "./TabList.svelte";
   import TabSelectionBar from "./TabSelectionBar.svelte";
   import { TabSelection } from "../lib/tab-selection.svelte";
+  import { clearsSelectionOnClick, isSelectAllTabs, onNativePageClick } from "../lib/tab-selection";
   import SpaceBar from "./SpaceBar.svelte";
   import SpacePeek from "./SpacePeek.svelte";
   import { remember } from "../lib/space-memory";
@@ -31,6 +32,7 @@
   } = $props();
 
   const selection = new TabSelection();
+  $effect(() => onNativePageClick(() => selection.clear()));
   const shown = $derived(combineSidebarSplit(pinned, today, tabs.splitGroup()));
   const backgroundClick = openOnBackgroundMiddleClick(tabs.open);
   export function clearSelection() {
@@ -78,7 +80,24 @@
       shownSpace = next;
     });
   });
+  function clearOnClick(event: MouseEvent) {
+    if (selection.value.ids.length > 0 && clearsSelectionOnClick(event)) selection.clear();
+  }
+
+  function selectAll(event: KeyboardEvent) {
+    if (
+      splitting ||
+      spacePanelOpen ||
+      !isSelectAllTabs(event) ||
+      !stage?.contains(document.activeElement)
+    )
+      return;
+    event.preventDefault();
+    selection.all(rangeOrder, tabs.activeId());
+  }
 </script>
+
+<svelte:window onkeydown={selectAll} onclickcapture={clearOnClick} />
 
 <!--
   The only scrolling region in the chrome. Everything above it is pinned so a
@@ -103,6 +122,7 @@
     <div
       data-sheet="current"
       data-tabs-drop
+      data-folder-drop-section="today"
       data-under-panel
       use:rememberScroll={`${tabs.profile()?.id}/${tabs.activeSpaceId()}/tabs`}
       class="tab-scroller scroll-edges"

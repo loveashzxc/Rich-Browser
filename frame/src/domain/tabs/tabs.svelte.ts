@@ -149,6 +149,24 @@ export const forwardActive = onActive((id) => void commands.tabsForward(id));
 export const split = (other: string) => void commands.tabsSplit(other);
 export const unsplit = () => settle(commands.tabsUnsplit());
 export const inSplit = (id: string) => state.split_group?.members.includes(id) ?? false;
+/** UI preflight; native owns scope, capacity, and current pane identity. */
+export function canSplitByClick(id: string): boolean {
+  const active = activeTab();
+  const other = state.tabs.find((tab) => tab.id === id);
+  return (
+    !!active?.url &&
+    (active.content ?? "web") === "web" &&
+    !!other &&
+    other.id !== active.id &&
+    (other.content ?? "web") === "web" &&
+    !inSplit(other.id)
+  );
+}
+
+export function splitByClick(id: string) {
+  return canSplitByClick(id) ? settle(commands.tabsSplit(id)) : null;
+}
+
 export const dragOver = (x: number | null, y: number | null) => void commands.tabDragOver(x, y);
 export const dropTab = (id: string, x: number, y: number) => void commands.tabDrop(id, x, y);
 /** Keeps one of onboarding's catalog sites in Essentials, named by its id;
@@ -204,6 +222,7 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
       : [],
     page: (tab?.content ?? "web") === "web" && (tab?.url ?? null) !== null,
     can_split: canSplitWith(id),
+    in_split: inSplit(id),
     essential: state.nodes.some((node) => tabOf(node) === id && node.section === "favorites"),
     pinned: state.nodes.some((node) => tabOf(node) === id && node.section === "pinned"),
     others: open.some((candidate) => candidate !== id),
@@ -215,8 +234,15 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
   };
 }
 
-export const openFolderMenu = (id: string, x: number, y: number) =>
-  void commands.tabFolderMenuPopup(id, x, y);
+export function openFolderMenu(id: string, x: number, y: number) {
+  const node = state.nodes.find((entry) => entry.id === id);
+  if (!node || node.kind.type !== "folder" || node.section === "favorites") return;
+  void commands.tabFolderMenuPopup(id, x, y, {
+    pinned: node.section === "pinned",
+    show_title: node.kind.appearance?.show_title ?? false,
+    color: node.kind.appearance?.color ?? null,
+  });
+}
 
 export function openTabMenu(id: string, x: number, y: number) {
   menuSelection = null;

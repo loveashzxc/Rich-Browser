@@ -68,6 +68,7 @@
 {#if selected.length >= 2}
   <div
     class="selection-bar"
+    data-tab-selection-controls
     role="group"
     aria-label={m.tab_selection_count({ count: selected.length })}
   >

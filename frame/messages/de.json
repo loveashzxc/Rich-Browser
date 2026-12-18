@@ -2613,6 +2613,7 @@
   "tab_split_group": "Geteilte Ansicht",
   "tab_split_swap": "Bereiche tauschen",
   "tab_split_separate": "Tabs trennen",
+  "tab_split_alt_click": "Alt + Klick: neben dem aktiven Tab öffnen",
   "tab_split_drop": "Loslassen, um nebeneinander zu öffnen",
   "tab_batch_split": "Nebeneinander öffnen",
   "tab_batch_copy": "Links kopieren",
@@ -3430,5 +3431,17 @@
   "page_menu_loop": "Endlosschleife",
   "page_menu_show_controls": "Steuerelemente einblenden",
   "page_menu_paste_plain": "Ohne Formatierung einsetzen",
-  "page_menu_inspect": "Element untersuchen"
+  "page_menu_inspect": "Element untersuchen",
+  "tab_folder_color": "Gruppenfarbe",
+  "tab_folder_color_default": "Standard",
+  "tab_folder_color_red": "Rot",
+  "tab_folder_color_orange": "Orange",
+  "tab_folder_color_yellow": "Gelb",
+  "tab_folder_color_green": "Grün",
+  "tab_folder_color_blue": "Blau",
+  "tab_folder_color_purple": "Lila",
+  "tab_folder_add_tab": "Neuer Tab in der Gruppe",
+  "tab_folder_pin": "Gruppe anheften",
+  "tab_folder_unpin": "Gruppe lösen",
+  "tab_folder_always_title": "Gruppenname immer anzeigen"
 }

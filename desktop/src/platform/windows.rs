@@ -169,6 +169,7 @@ pub fn init(
     if hardened.is_ok() {
         if let Ok(hwnd) = window.hwnd() {
             pointer::listen_buttons(hwnd, zephium_engine::record_middle_click);
+            pointer::listen_buttons(hwnd, pointer::clear_on_page_click);
         }
     }
     apply_material(window, true);
@@ -184,6 +185,7 @@ fn middle_click_foreground_changed(owner: Option<windows::Win32::Foundation::HWN
 pub fn unwatch_middle_clicks(window: &WebviewWindow) {
     if let Ok(hwnd) = window.hwnd() {
         pointer::forget_buttons(hwnd, zephium_engine::record_middle_click);
+        pointer::forget_buttons(hwnd, pointer::clear_on_page_click);
     }
 }
 

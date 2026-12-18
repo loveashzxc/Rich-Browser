@@ -7,8 +7,8 @@ use url::Url;
 
 use crate::ids::ItemId;
 use crate::item::{
-    sanitize_custom_tab_title, sanitize_page_title, BrowserOwnedTab, Item, ItemKind, Lifecycle,
-    Placement, TabContent, TabState,
+    sanitize_custom_tab_title, sanitize_page_title, BrowserOwnedTab, FolderAppearance, FolderColor,
+    Item, ItemKind, Lifecycle, Placement, TabContent, TabState,
 };
 use crate::navigation;
 use crate::ports::engine::NavigationRequestId;
@@ -41,7 +41,7 @@ pub struct TabArrangement {
 struct ArrangementRow {
     id: ItemId,
     parent: Option<ItemId>,
-    folder: Option<(String, bool)>,
+    folder: Option<(String, bool, FolderAppearance)>,
 }
 
 impl TabArrangement {
@@ -204,6 +204,7 @@ impl Items {
                 kind: ItemKind::Folder {
                     name,
                     collapsed: true,
+                    appearance: FolderAppearance::default(),
                 },
             },
         );
@@ -411,7 +412,7 @@ impl Items {
         true
     }
 
-    /// Moves a regular tab into a folder in the same section without
+    /// Moves a regular tab into a folder in the same space without
     /// replacing its identity or touching the native view.
     pub fn move_tab_to_folder(&mut self, id: ItemId, folder: ItemId) -> bool {
         let Some(item) = self
@@ -423,11 +424,21 @@ impl Items {
         };
         let placement = item.placement;
         let parent = item.parent;
-        if !self.items.get(&folder).is_some_and(|target| {
-            target.placement == placement && matches!(&target.kind, ItemKind::Folder { .. })
-        }) {
+        let Some(target_placement) =
+            self.items
+                .get(&folder)
+                .and_then(|target| match (placement, target.placement) {
+                    (
+                        Placement::Space { space: from, .. },
+                        destination @ Placement::Space { space: to, .. },
+                    ) if from == to && matches!(target.kind, ItemKind::Folder { .. }) => {
+                        Some(destination)
+                    }
+                    _ => None,
+                })
+        else {
             return false;
-        }
+        };
         let mut ancestor = Some(folder);
         let mut depth = 1;
         while let Some(ancestor_id) = ancestor {
@@ -443,7 +454,9 @@ impl Items {
 
         self.unlink_from_container(id, parent, placement);
         self.children.entry(folder).or_default().push(id);
-        self.items.get_mut(&id).expect("existing tab").parent = Some(folder);
+        let item = self.items.get_mut(&id).expect("existing tab");
+        item.parent = Some(folder);
+        item.placement = target_placement;
         true
     }
 
@@ -505,6 +518,7 @@ impl Items {
             kind: ItemKind::Folder {
                 name,
                 collapsed: false,
+                appearance: FolderAppearance::default(),
             },
         }) {
             return false;
@@ -548,6 +562,111 @@ impl Items {
         true
     }
 
+    pub fn folder_appearance(&self, id: ItemId) -> Option<FolderAppearance> {
+        match &self.get(id)?.kind {
+            ItemKind::Folder { appearance, .. } => Some(*appearance),
+            ItemKind::Tab(_) => None,
+        }
+    }
+
+    fn folder_appearance_mut(&mut self, id: ItemId) -> Option<&mut FolderAppearance> {
+        match &mut self.items.get_mut(&id)?.kind {
+            ItemKind::Folder { appearance, .. } => Some(appearance),
+            ItemKind::Tab(_) => None,
+        }
+    }
+
+    pub fn set_folder_color(&mut self, id: ItemId, color: Option<FolderColor>) -> bool {
+        let Some(appearance) = self.folder_appearance_mut(id) else {
+            return false;
+        };
+        appearance.color = color;
+        true
+    }
+
+    pub fn set_folder_title_visible(&mut self, id: ItemId, visible: bool) -> bool {
+        let Some(appearance) = self.folder_appearance_mut(id) else {
+            return false;
+        };
+        appearance.show_title = visible;
+        true
+    }
+
+    pub fn insert_tab_in_folder(&mut self, id: ItemId, folder: ItemId) -> bool {
+        let Some(parent) = self.get(folder).filter(|item| {
+            matches!(item.placement, Placement::Space { .. })
+                && matches!(item.kind, ItemKind::Folder { .. })
+        }) else {
+            return false;
+        };
+        let placement = parent.placement;
+        if !self.insert(Item {
+            id,
+            parent: Some(folder),
+            placement,
+            kind: ItemKind::Tab(TabState::new()),
+        }) {
+            return false;
+        }
+        self.set_folder_collapsed(folder, false);
+        true
+    }
+
+    /// Relocates an intact subtree to a root of the other section in the same space.
+    /// No tab views or IDs are recreated, and all descendants keep their order.
+    pub fn set_folder_pinned(&mut self, folder: ItemId, pinned: bool) -> bool {
+        let Some(item) = self
+            .get(folder)
+            .filter(|item| matches!(item.kind, ItemKind::Folder { .. }))
+        else {
+            return false;
+        };
+        let old = item.placement;
+        let parent = item.parent;
+        let Placement::Space { space, .. } = old else {
+            return false;
+        };
+        let placement = Placement::Space {
+            space,
+            section: if pinned {
+                crate::item::SpaceSection::Pinned
+            } else {
+                crate::item::SpaceSection::Today
+            },
+        };
+        if old == placement {
+            return true;
+        }
+        let mut subtree = Vec::new();
+        let mut pending = vec![(folder, parent)];
+        let mut seen = HashSet::new();
+        while let Some((id, parent)) = pending.pop() {
+            if !seen.insert(id)
+                || !self
+                    .get(id)
+                    .is_some_and(|item| item.parent == parent && item.placement == old)
+            {
+                return false;
+            }
+            subtree.push(id);
+            pending.extend(
+                self.children(id)
+                    .iter()
+                    .copied()
+                    .map(|child| (child, Some(id))),
+            );
+        }
+        self.unlink_from_container(folder, parent, old);
+        self.roots.entry(placement).or_default().push(folder);
+        for id in subtree {
+            let item = self.items.get_mut(&id).expect("preflighted folder subtree");
+            item.placement = placement;
+            if id == folder {
+                item.parent = None;
+            }
+        }
+        true
+    }
     /// Removes only the folder node. Its children keep their existing IDs,
     /// order, and native views, at the folder's position in the same container.
     pub fn dissolve_folder(&mut self, folder: ItemId) -> bool {
@@ -611,9 +730,13 @@ impl Items {
             }
             let item = self.get(id).filter(|item| item.placement == placement)?;
             let folder = match &item.kind {
-                ItemKind::Folder { name, collapsed } => {
+                ItemKind::Folder {
+                    name,
+                    collapsed,
+                    appearance,
+                } => {
                     stack.extend(self.children(id).iter().copied().rev());
-                    Some((name.clone(), *collapsed))
+                    Some((name.clone(), *collapsed, *appearance))
                 }
                 ItemKind::Tab(_) => None,
             };
@@ -1364,6 +1487,48 @@ mod tests {
     }
 
     #[test]
+    fn drag_into_pinned_folder_preserves_view_and_refuses_another_space() {
+        let mut items = Items::default();
+        let own = folder(&mut items, 88);
+        let tab = id(89);
+        let first = id(90);
+        let last = id(91);
+        assert!(items.insert_tab(tab, today()));
+        assert!(items.insert_tab(first, today()));
+        assert!(items.insert_tab(last, today()));
+        items.navigate(tab, "https://live.example");
+        assert!(items.tab(tab).unwrap().has_view());
+        assert!(items.set_folder_pinned(own, true));
+
+        assert!(items.move_tab_to_folder(tab, own));
+        assert_eq!(items.children(own), &[tab]);
+        assert_eq!(
+            items.get(tab).unwrap().placement,
+            items.get(own).unwrap().placement
+        );
+        assert!(items.tab(tab).unwrap().has_view());
+
+        let other = id(92);
+        assert!(items.insert(Item {
+            id: other,
+            parent: None,
+            placement: Placement::Space {
+                space: SpaceId::from(2),
+                section: SpaceSection::Today
+            },
+            kind: ItemKind::Folder {
+                name: "Elsewhere".into(),
+                collapsed: true,
+                appearance: Default::default()
+            },
+        }));
+        assert!(!items.move_tab_to_folder(tab, other));
+        assert_eq!(items.children(own), &[tab]);
+        assert!(items.move_tab_to_root(tab, today(), Some(last)));
+        assert_eq!(items.roots(today()), &[first, tab, last]);
+        assert!(items.tab(tab).unwrap().has_view());
+    }
+    #[test]
     fn extension_guest_requires_explicit_adoption_and_closes_without_lru_admission() {
         let mut items = Items::default();
         let id = ItemId::from(90);
@@ -1386,7 +1551,8 @@ mod tests {
             placement: today(),
             kind: ItemKind::Folder {
                 name: "F".into(),
-                collapsed: false
+                collapsed: false,
+                appearance: FolderAppearance::default(),
             },
         }));
         fid
@@ -1451,7 +1617,8 @@ mod tests {
             },
             kind: ItemKind::Folder {
                 name: "F".into(),
-                collapsed: false
+                collapsed: false,
+                appearance: FolderAppearance::default(),
             },
         }));
         assert!(items.insert_tab(
@@ -1517,7 +1684,8 @@ mod tests {
                 placement: today(),
                 kind: ItemKind::Folder {
                     name: "F".into(),
-                    collapsed: false
+                    collapsed: false,
+                    appearance: FolderAppearance::default(),
                 },
             }));
             parent = child;
@@ -1981,7 +2149,7 @@ mod tests {
                             id: id(n),
                             parent: None,
                             placement: today(),
-                            kind: ItemKind::Folder { name: "F".into(), collapsed: false },
+                            kind: ItemKind::Folder { name: "F".into(), collapsed: false, appearance: Default::default() },
                         };
                         if items.insert(item) {
                             ids.push(id(n));

@@ -2613,6 +2613,7 @@
   "tab_split_group": "分割ビュー",
   "tab_split_swap": "ペインを入れ替え",
   "tab_split_separate": "タブを分離",
+  "tab_split_alt_click": "Alt + クリックでアクティブなタブの横に開く",
   "tab_split_drop": "ドロップして並べて開く",
   "tab_batch_split": "並べて開く",
   "tab_batch_copy": "リンクをコピー",
@@ -3430,5 +3431,17 @@
   "page_menu_loop": "ループ再生",
   "page_menu_show_controls": "コントロールを表示",
   "page_menu_paste_plain": "書式なしでペースト",
-  "page_menu_inspect": "要素を検証"
+  "page_menu_inspect": "要素を検証",
+  "tab_folder_color": "グループの色",
+  "tab_folder_color_default": "既定",
+  "tab_folder_color_red": "赤",
+  "tab_folder_color_orange": "オレンジ",
+  "tab_folder_color_yellow": "黄",
+  "tab_folder_color_green": "緑",
+  "tab_folder_color_blue": "青",
+  "tab_folder_color_purple": "紫",
+  "tab_folder_add_tab": "グループに新しいタブ",
+  "tab_folder_pin": "グループを固定",
+  "tab_folder_unpin": "グループの固定を解除",
+  "tab_folder_always_title": "グループ名を常に表示"
 }

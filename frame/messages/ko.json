@@ -2613,6 +2613,7 @@
   "tab_split_group": "분할 보기",
   "tab_split_swap": "창 위치 바꾸기",
   "tab_split_separate": "탭 분리",
+  "tab_split_alt_click": "Alt + 클릭: 활성 탭 옆에 열기",
   "tab_split_drop": "놓아서 나란히 열기",
   "tab_batch_split": "나란히 열기",
   "tab_batch_copy": "링크 복사",
@@ -3430,5 +3431,17 @@
   "page_menu_loop": "반복 재생",
   "page_menu_show_controls": "컨트롤 표시",
   "page_menu_paste_plain": "서식 없이 붙여넣기",
-  "page_menu_inspect": "요소 검사"
+  "page_menu_inspect": "요소 검사",
+  "tab_folder_color": "그룹 색상",
+  "tab_folder_color_default": "기본값",
+  "tab_folder_color_red": "빨간색",
+  "tab_folder_color_orange": "주황색",
+  "tab_folder_color_yellow": "노란색",
+  "tab_folder_color_green": "녹색",
+  "tab_folder_color_blue": "파란색",
+  "tab_folder_color_purple": "보라색",
+  "tab_folder_add_tab": "그룹에 새 탭 추가",
+  "tab_folder_pin": "그룹 고정",
+  "tab_folder_unpin": "그룹 고정 해제",
+  "tab_folder_always_title": "그룹 이름 항상 표시"
 }

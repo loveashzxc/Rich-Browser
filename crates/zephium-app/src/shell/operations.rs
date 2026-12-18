@@ -74,6 +74,7 @@ impl Shell {
             }
             Command::SplitWith { other, axis } => self.operation_split(other, axis),
             Command::Unsplit => self.operation_unsplit(),
+            Command::UnsplitFrom(id) => self.operation_unsplit_from(id),
             Command::LeaveSplit(id) => self.operation_leave_split(id),
             Command::TabAction { id, action } => self.operation_tab_action(id, action),
             Command::Space(command) => self.operation_space(*command),
@@ -252,6 +253,10 @@ impl Shell {
                 self.tab_folder_in_focused_scope(*folder, true)
             }
             TabFolderCommand::Rename { folder, .. }
+            | TabFolderCommand::SetColor { folder, .. }
+            | TabFolderCommand::SetTitleVisible { folder, .. }
+            | TabFolderCommand::SetPinned { folder, .. }
+            | TabFolderCommand::AddTab(folder)
             | TabFolderCommand::Dissolve(folder)
             | TabFolderCommand::Close(folder) => self.tab_folder_in_focused_scope(*folder, false),
         };
@@ -273,6 +278,33 @@ impl Shell {
             TabFolderCommand::Rename { folder, name } => self.items.rename_folder(folder, &name),
             TabFolderCommand::SetCollapsed { folder, collapsed } => {
                 self.items.set_folder_collapsed(folder, collapsed)
+            }
+            TabFolderCommand::SetColor { folder, color } => {
+                self.items.set_folder_color(folder, color)
+            }
+            TabFolderCommand::SetTitleVisible { folder, visible } => {
+                self.items.set_folder_title_visible(folder, visible)
+            }
+            TabFolderCommand::SetPinned { folder, pinned } => {
+                self.items.set_folder_pinned(folder, pinned)
+            }
+            TabFolderCommand::AddTab(folder) => {
+                if self.active_browser_page().is_some() && !self.browser_return_ready {
+                    self.browser_after_return = Some(Box::new(Command::TabFolder(
+                        TabFolderCommand::AddTab(folder),
+                    )));
+                    return self.operation_show_browser_page(None);
+                }
+                let id = ItemId::generate();
+                if !self.items.insert_tab_in_folder(id, folder) {
+                    return operation_result(
+                        OperationOutcome::Rejected,
+                        OperationReason::ItemLimitReached,
+                    );
+                }
+                let mut effects = self.focus_tab(id);
+                self.apply_new_tab_destination(id, &mut effects);
+                return mutation_result(self.commit(effects));
             }
             TabFolderCommand::Dissolve(folder) => self.items.dissolve_folder(folder),
             TabFolderCommand::Close(folder) => {
@@ -1021,6 +1053,19 @@ impl Shell {
         mutation_result(self.commit(Vec::new()))
     }
 
+    pub(super) fn operation_unsplit_from(&mut self, id: ItemId) -> OperationDisposition {
+        if !self.item_in_focused_scope(id)
+            || !self
+                .windows
+                .focused()
+                .and_then(|win| win.splits.as_ref())
+                .is_some_and(|tree| tree.contains(id))
+        {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+        }
+        self.operation_unsplit()
+    }
+
     pub(super) fn operation_unsplit(&mut self) -> OperationDisposition {
         let Some(win) = self.windows.focused_mut() else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
@@ -1028,6 +1073,7 @@ impl Shell {
         if win.splits.take().is_none() {
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         }
+        self.drop_divider();
         mutation_result(self.commit(Vec::new()))
     }
 

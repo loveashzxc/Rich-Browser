@@ -16,7 +16,9 @@ use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, GetKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+};
 use windows::Win32::UI::Input::{
     GetRawInputData, RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER,
     RIDEV_INPUTSINK, RIDEV_REMOVE, RID_INPUT, RIM_TYPEMOUSE,
@@ -26,7 +28,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, GetAncestor, GetForegroundWindow, GetMessagePos,
     GetMessageTime, IsIconic, IsWindow, KillTimer, SetTimer, EVENT_SYSTEM_FOREGROUND,
     EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, GA_ROOTOWNER, HWND_MESSAGE,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT, WM_INPUT, WM_TIMER,
+    RI_MOUSE_LEFT_BUTTON_DOWN, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT, WM_INPUT,
+    WM_TIMER,
 };
 
 /// About a display frame, as often as the pointer was read while it moved.
@@ -419,6 +422,36 @@ fn notify_buttons(
     }
 }
 
+fn is_page_selection_click(buttons: u16, age: Duration, modified: impl FnOnce() -> bool) -> bool {
+    buttons & RI_MOUSE_LEFT_BUTTON_DOWN as u16 != 0
+        && age <= Duration::from_millis(120)
+        && !modified()
+}
+
+/// The existing foreground-only raw-input sink receives this after delivery:
+/// it cannot block or change focus. Never translate a press over a menu,
+/// chrome, or another application into a page click.
+pub fn clear_on_page_click(buttons: u16, point: POINT, shift: bool, age: Duration) {
+    let modified = || {
+        shift
+            || [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
+                .into_iter()
+                // SAFETY: only actual modifier state, no text or page data.
+                .any(|key| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0)
+    };
+    if !is_page_selection_click(buttons, age, modified) {
+        return;
+    }
+    // SAFETY: the foreground HWND is queried again to avoid reporting after
+    // activation has left the owner which received the raw input.
+    let Some(owner) = button_owner(unsafe { GetForegroundWindow() }) else {
+        return;
+    };
+    if zephium_engine::pointer_over_page_at(Some(owner), point) {
+        crate::chrome_menu::page_selection_click(owner);
+    }
+}
+
 fn button_metadata() -> (POINT, bool, Duration) {
     // SAFETY: position and time describe the last retrieved message.
     // GetKeyState reads the calling thread's queued modifier state.
@@ -471,6 +504,24 @@ mod tests {
         assert_eq!(mouse_buttons(&input, u32::MAX), None);
         input.header.dwType = RIM_TYPEKEYBOARD.0;
         assert_eq!(mouse_buttons(&input, size), None);
+    }
+
+    #[test]
+    fn a_page_selection_click_requires_a_recent_unmodified_left_press() {
+        let fresh = Duration::from_millis(10);
+        let left = RI_MOUSE_LEFT_BUTTON_DOWN as u16;
+        assert!(is_page_selection_click(left, fresh, || false));
+        assert!(!is_page_selection_click(left, fresh, || true));
+        assert!(!is_page_selection_click(
+            left,
+            Duration::from_millis(121),
+            || panic!("stale click")
+        ));
+        assert!(!is_page_selection_click(
+            RI_MOUSE_MIDDLE_BUTTON_DOWN as u16,
+            fresh,
+            || panic!("not left")
+        ));
     }
 
     #[test]

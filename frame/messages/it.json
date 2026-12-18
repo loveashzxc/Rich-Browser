@@ -2613,6 +2613,7 @@
   "tab_split_group": "Vista divisa",
   "tab_split_swap": "Scambia riquadri",
   "tab_split_separate": "Separa schede",
+  "tab_split_alt_click": "Alt + clic: apri accanto alla scheda attiva",
   "tab_split_drop": "Rilascia per aprire affiancate",
   "tab_batch_split": "Apri affiancate",
   "tab_batch_copy": "Copia collegamenti",
@@ -3430,5 +3431,17 @@
   "page_menu_loop": "Ripeti in loop",
   "page_menu_show_controls": "Mostra controlli",
   "page_menu_paste_plain": "Incolla senza formattazione",
-  "page_menu_inspect": "Ispeziona elemento"
+  "page_menu_inspect": "Ispeziona elemento",
+  "tab_folder_color": "Colore del gruppo",
+  "tab_folder_color_default": "Predefinito",
+  "tab_folder_color_red": "Rosso",
+  "tab_folder_color_orange": "Arancione",
+  "tab_folder_color_yellow": "Giallo",
+  "tab_folder_color_green": "Verde",
+  "tab_folder_color_blue": "Blu",
+  "tab_folder_color_purple": "Viola",
+  "tab_folder_add_tab": "Nuova scheda nel gruppo",
+  "tab_folder_pin": "Fissa gruppo",
+  "tab_folder_unpin": "Sblocca gruppo",
+  "tab_folder_always_title": "Mostra sempre il nome del gruppo"
 }
