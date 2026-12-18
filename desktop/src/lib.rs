@@ -11133,7 +11133,9 @@ mod tests {
         let shell = crate::frame_sources::SRC_APP_SHELL_SVELTE;
         let list = crate::frame_sources::SRC_FEATURES_SIDEBAR_TABS_TABLIST_SVELTE;
         let row = crate::frame_sources::SRC_FEATURES_SIDEBAR_TABS_TABROW_SVELTE;
-        let split_group = crate::frame_sources::SRC_FEATURES_SIDEBAR_TABS_SPLITGROUPROW_SVELTE;
+        let strip = crate::frame_sources::SRC_FEATURES_TABS_TABSTRIP_SVELTE;
+        let chip = crate::frame_sources::SRC_FEATURES_TABS_TABCHIP_SVELTE;
+        let split_actions = crate::frame_sources::SRC_FEATURES_SIDEBAR_TABS_SPLITGROUPROW_SVELTE;
         let address = crate::frame_sources::SRC_FEATURES_SIDEBAR_ADDRESS_ADDRESSFIELD_SVELTE;
         let tabs = crate::frame_sources::SRC_DOMAIN_TABS_TABS_SVELTE_TS;
 
@@ -11177,24 +11179,47 @@ mod tests {
         assert!(row.contains("data-zephium-tab-id={tab.id}"));
         assert!(row.contains(r#"data-zephium-tab-url={tab.url ?? ""}"#));
         assert!(row.contains("data-zephium-projection-revision={tab.projection_revision}"));
-        assert!(list.contains("{#each displayUnits as unit, index (unit.key)}"));
-        assert!(list.contains("<SplitGroupRow"));
-        // A script may query a member's sentinel to restore focus. Only a
-        // binding in the wrapper's template would duplicate that sentinel.
-        let split_template = markup(split_group);
-        assert!(split_template.contains("<TabRow"));
-        assert!(split_template.contains("<TabChip"));
+        assert!(list.contains("{#each entries as unit, index (unit.key)}"));
+        assert!(list.contains("tab={unit.tab}"));
+        assert_eq!(markup(list).matches("<TabRow").count(), 1);
+        assert!(strip.contains("{#each visiblePinned as entry, index (entry.key)}"));
+        assert!(strip.contains("{#each visibleToday as entry, index (entry.key)}"));
+        assert_eq!(markup(strip).matches("<TabChip").count(), 3);
+        assert!(strip.contains("<SplitGroupRow {members}"));
+        // Split controls may query the active row to return keyboard focus.
+        // Their markup must never own a presentation binding or render a row.
+        let actions_template = markup(split_actions);
+        assert!(!actions_template.contains("<TabRow"));
+        assert!(!actions_template.contains("<TabChip"));
         for sentinel in [
             "data-zephium-tab-id",
             "data-zephium-tab-url",
             "data-zephium-projection-revision",
             "data-zephium-tab-label",
         ] {
-            assert!(
-                !split_template.contains(sentinel),
-                "split wrapper must not duplicate the member-owned {sentinel}"
-            );
+            assert!(!actions_template.contains(sentinel), "{sentinel}");
+            assert!(!markup(list).contains(sentinel), "{sentinel}");
         }
+        for binding in [
+            "data-zephium-tab-id={tab.id}",
+            r#"data-zephium-tab-url={tab.url ?? ""}"#,
+            "data-zephium-projection-revision={tab.projection_revision}",
+        ] {
+            assert_eq!(markup(chip).matches(binding).count(), 1, "{binding}");
+        }
+        for label in markup(chip).split("<span data-zephium-tab-label").skip(1) {
+            let title = label
+                .split("</span")
+                .next()
+                .and_then(|span| span.split_once('>'))
+                .expect("chip title marker")
+                .1;
+            assert_eq!(title.trim(), "{tab.title}");
+        }
+        assert_eq!(
+            markup(chip).matches("<span data-zephium-tab-label").count(),
+            2
+        );
         let label = row
             .split("<span data-zephium-tab-label")
             .nth(1)

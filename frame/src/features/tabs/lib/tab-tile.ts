@@ -4,7 +4,7 @@ export type TabTileProps = {
   tab: TabView;
   active: boolean;
   splitCandidate: boolean;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, event?: MouseEvent) => void;
   onContextMenu: (event: MouseEvent, tab: TabView) => void;
   onPointerDown: (event: PointerEvent, tab: TabView) => void;
   onPointerMove: (event: PointerEvent) => void;

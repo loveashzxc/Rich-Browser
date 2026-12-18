@@ -25,7 +25,7 @@
     active: boolean;
     splitCandidate: boolean;
     class?: string;
-    onSelect: (id: string) => void;
+    onSelect: (id: string, event?: MouseEvent) => void;
     onContextMenu: (event: MouseEvent, tab: TabView) => void;
     onPointerDown: (event: PointerEvent, tab: TabView) => void;
     onPointerMove: (event: PointerEvent) => void;
@@ -62,7 +62,8 @@
   data-zephium-tab-url={tab.url ?? ""}
   data-zephium-projection-revision={tab.projection_revision}
   data-audio-host
-  class={["essential", className]}
+  class={["essential", "tab-thread", className]}
+  data-split-mark={tabs.inSplit(tab.id) ? "detached" : undefined}
   data-open={open}
   data-active={active}
   data-split-candidate={splitCandidate}
@@ -71,14 +72,14 @@
     type="button"
     data-plate
     aria-current={active ? "page" : undefined}
-    aria-label={name}
+    aria-label={tabs.inSplit(tab.id) ? [name, m.tab_split_group()].join(" — ") : name}
     title={name}
     oncontextmenu={(event) => onContextMenu(event, tab)}
     onpointerdown={(event) => onPointerDown(event, tab)}
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
     onpointercancel={onPointerCancel}
-    onclick={() => onSelect(tab.id)}
+    onclick={(event) => onSelect(tab.id, event)}
   >
     <FavIcon
       image={favicons.image(tab.icon)}

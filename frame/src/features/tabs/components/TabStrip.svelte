@@ -2,10 +2,10 @@
   import * as m from "$shared/i18n/messages";
   import { Add01Icon } from "@hugeicons/core-free-icons";
   import {
-    combineSidebarSplit,
     folderTabCounts,
-    visibleSidebarDisplayUnits,
-    type SidebarDisplayUnit,
+    sidebarSplitMarks,
+    splitMembers,
+    visibleFolderEntries,
     type SidebarEntry,
     type SidebarFolderEntry,
   } from "../lib/sidebar-model";
@@ -65,20 +65,11 @@
     entries.flatMap((entry) => (entry.kind === "tab" ? [entry.tab] : []));
   let pinnedTabs = $derived(tabsOf(pinned));
   let favoriteTabs = $derived(tabsOf(favorites));
-  let todayTabs = $derived(tabsOf(today));
-  const splitGroup = $derived(tabs.splitGroup());
-  const shown = $derived(combineSidebarSplit(pinned, today, splitGroup));
-  const visiblePinned = $derived(
-    visibleSidebarDisplayUnits("pinned", shown.pinned, splitGroup, tabs.activeId()),
-  );
-  const visibleToday = $derived(
-    visibleSidebarDisplayUnits("today", shown.today, splitGroup, tabs.activeId()),
-  );
-  const tabsIn = (units: SidebarDisplayUnit[]) =>
-    units.flatMap((unit) => {
-      if (unit.kind === "split") return unit.tabs.map((entry) => entry.tab);
-      return unit.kind === "tab" ? [unit.tab] : [];
-    });
+  const members = $derived(splitMembers(tabs.splitGroup(), tabs.tabs()));
+  const visiblePinned = $derived(visibleFolderEntries(pinned, tabs.activeId(), members));
+  const visibleToday = $derived(visibleFolderEntries(today, tabs.activeId(), members));
+  const pinnedMarks = $derived(sidebarSplitMarks(visiblePinned, members));
+  const todayMarks = $derived(sidebarSplitMarks(visibleToday, members));
   const pinnedFolderCounts = $derived(folderTabCounts(pinned));
   const todayFolderCounts = $derived(folderTabCounts(today));
   const visibleTodayFolders = $derived(
@@ -105,7 +96,7 @@
   let rail = $state<HTMLElement>();
   const selection = new TabSelection();
   $effect(() => onNativePageClick(() => selection.clear()));
-  const selectionOrder = $derived(tabsIn([...visiblePinned, ...visibleToday]).map((tab) => tab.id));
+  const selectionOrder = $derived(tabsOf([...visiblePinned, ...visibleToday]).map((tab) => tab.id));
   const selectedIds = $derived(
     splitting ? [] : selectionOrder.filter((id) => selection.value.ids.includes(id)),
   );
@@ -225,7 +216,7 @@
     list: () => todayList,
     region: () => todayScroller,
     axis: () => "x",
-    reorder: () => ({ essential: false }),
+    reorder: (id) => (tabs.inSplit(id) ? null : { essential: false }),
     specialDrop: (drop) => dropOnTabFolder(drop, "x"),
     drop: ({ id, x, y, over, before, page }) => dropOnStrip(id, x, y, over, before, page),
   });
@@ -288,7 +279,7 @@
   // Motion follows the open tabs' shape, not their content: a title or a
   // loading state changing moves nothing.
   const motion = new ListMotion({ enter: () => "rise" });
-  let shape = $derived(todayTabs.map((tab) => tab.id).join(" "));
+  let shape = $derived(visibleToday.map((entry) => entry.key).join(" "));
   $effect.pre(() => {
     void shape;
     untrack(() => {
@@ -358,6 +349,7 @@
       {#each visiblePinned as entry, index (entry.key)}
         {#if entry.kind === "folder"}
           <FolderRow
+            motionKey={entry.key}
             name={entry.node.kind.name}
             appearance={entry.node.kind.appearance}
             id={entry.node.id}
@@ -368,30 +360,14 @@
             compact
             class="strip-folder"
           />
-        {:else if entry.kind === "split"}
-          <SplitGroupRow
-            motionKey={entry.key}
-            tabs={entry.tabs.map((row) => row.tab)}
-            folderColors={new Map(entry.tabs.map((row) => [row.tab.id, row.folderColor]))}
-            activeId={tabs.activeId()}
-            {selectedIds}
-            {splitting}
-            class="strip-split"
-            horizontal
-            onSelect={selectTile}
-            onClose={tabs.close}
-            onContextMenu={handleContextMenu}
-            onPointerDown={down(tileDrag)}
-            onPointerMove={move(tileDrag)}
-            onPointerUp={up(tileDrag)}
-            onPointerCancel={cancel(tileDrag)}
-          />
         {:else}
           {@const tab = entry.tab}
           <TabChip
             cascade={index + 1}
             {tab}
             folderColor={entry.folderColor}
+            inFolder={entry.depth > 0}
+            splitMark={pinnedMarks.get(tab.id)}
             active={tab.id === tabs.activeId()}
             selected={selectedIds.includes(tab.id)}
             multiSelecting={selectedIds.length >= 2}
@@ -430,6 +406,7 @@
             onPointerCancel: cancel(tileDrag),
           })}{:else}<TabChip
             {tab}
+            splitMark={members.includes(tab.id) ? "detached" : undefined}
             active={tab.id === tabs.activeId()}
             pinned
             closable={false}
@@ -449,7 +426,7 @@
   <div
     bind:this={todayScroller}
     class="strip-scroller"
-    style:--tab-count={tabsIn(visibleToday).length}
+    style:--tab-count={tabsOf(visibleToday).length}
     style:--folder-count={visibleTodayFolders - compactTodayFolders.length}
     style:--compact-folder-count={compactTodayFolders.length}
     style:--compact-folder-width={compactFolderWidth + "px"}
@@ -462,6 +439,7 @@
       {#each visibleToday as entry, index (entry.key)}
         {#if entry.kind === "folder"}
           <FolderRow
+            motionKey={entry.key}
             name={entry.node.kind.name}
             appearance={entry.node.kind.appearance}
             id={entry.node.id}
@@ -472,30 +450,14 @@
             compact
             class="strip-folder"
           />
-        {:else if entry.kind === "split"}
-          <SplitGroupRow
-            motionKey={entry.key}
-            tabs={entry.tabs.map((row) => row.tab)}
-            folderColors={new Map(entry.tabs.map((row) => [row.tab.id, row.folderColor]))}
-            activeId={tabs.activeId()}
-            {selectedIds}
-            {splitting}
-            class="strip-split"
-            horizontal
-            onSelect={selectToday}
-            onClose={tabs.close}
-            onContextMenu={handleContextMenu}
-            onPointerDown={down(todayDrag)}
-            onPointerMove={move(todayDrag)}
-            onPointerUp={up(todayDrag)}
-            onPointerCancel={cancel(todayDrag)}
-          />
         {:else}
           {@const tab = entry.tab}
           <TabChip
             cascade={index + 1}
             {tab}
             folderColor={entry.folderColor}
+            inFolder={entry.depth > 0}
+            splitMark={todayMarks.get(tab.id)}
             active={tab.id === tabs.activeId()}
             selected={selectedIds.includes(tab.id)}
             multiSelecting={selectedIds.length >= 2}
@@ -530,6 +492,9 @@
     data-tauri-drag-region
     aria-hidden="true"
   ></div>
+  {#if members.length}
+    <SplitGroupRow {members} />
+  {/if}
   <div class="strip-trailing">{@render trailing?.()}</div>
   <span class="strip-caption" aria-hidden="true"></span>
 </nav>
@@ -593,7 +558,7 @@
 
   .strip-pinned {
     display: flex;
-    flex: 0 1 auto;
+    flex: none;
     max-width: 35%;
     overflow-x: auto;
     scrollbar-width: none;
@@ -671,11 +636,6 @@
     min-width: 77px;
   }
 
-  .strip-tabs > :global(.strip-split) {
-    flex: 0 1 349px;
-    min-inline-size: 110px;
-  }
-
   .strip-tabs > :global(.strip-folder),
   .strip-pinned > :global(.strip-folder) {
     flex: 0 1 132px;
@@ -707,6 +667,10 @@
     .strip-tabs > :global(li) {
       min-width: 53px;
     }
+  }
+
+  .strip-tabs > :global(.top-tab[data-split-mark]) {
+    min-inline-size: 88px;
   }
 
   .strip-new {

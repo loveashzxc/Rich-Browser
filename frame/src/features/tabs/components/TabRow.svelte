@@ -15,18 +15,21 @@
   import CaptureControl from "$shared/ui/CaptureControl";
   import AudioControl from "$shared/ui/AudioControl";
   import { tabs } from "$domain/tabs";
+  import type { SplitMark } from "../lib/sidebar-model";
   import { closeOnMiddleClick } from "../lib/middle-click";
 
   let {
     cascade = 0,
     tab,
     folderColor,
+    inFolder = false,
+    splitMark,
     active,
-    grouped = false,
     selected = false,
     multiSelecting = false,
     depth = 0,
     closable = true,
+    hidden = false,
     class: className = "",
     splitCandidate,
     onSelect,
@@ -41,12 +44,14 @@
     cascade?: number;
     tab: TabView;
     folderColor?: string;
+    inFolder?: boolean;
+    splitMark?: SplitMark;
     active: boolean;
-    grouped?: boolean;
     selected?: boolean;
     multiSelecting?: boolean;
     depth?: number;
     closable?: boolean;
+    hidden?: boolean;
     class?: string;
     splitCandidate: boolean;
     onSelect: (id: string, event: MouseEvent) => void;
@@ -68,10 +73,12 @@
   let fallback = $derived(tabMark(tab));
   const useDisplayTitle = $derived(isNewTab(tab) || !!tab.custom_title);
   let labelClass = $derived(useDisplayTitle ? "sr-only" : "tab-label");
-  let indent = $derived(grouped ? 8 : 8 + Math.min(depth, 8) * 13);
+  const indent = $derived(8 + Math.min(depth, 8) * 13);
+  const name = $derived(tabTitle(tab) || m.untitled_tab());
 </script>
 
 <li
+  {hidden}
   data-motion-key={`tab:${tab.id}`}
   data-plate
   data-zephium-tab-id={tab.id}
@@ -82,10 +89,13 @@
     "browse-tab",
     "rich-folder-hue",
     "rich-folder-tab",
-    grouped && "browse-tab-grouped",
+    "tab-thread tab-thread-vertical",
     className,
   ]}
   data-folder-color={folderColor}
+  data-in-folder={inFolder || undefined}
+  data-split-mark={splitMark}
+  style:--tab-indent={indent + "px"}
   data-selected={active}
   data-multi-selected={selected || undefined}
   data-split-candidate={splitCandidate}
@@ -103,7 +113,7 @@
     style:padding-inline-start={`${indent}px`}
     aria-current={active ? "page" : undefined}
     aria-pressed={multiSelecting ? selected : undefined}
-    aria-label={tabTitle(tab) || m.untitled_tab()}
+    aria-label={splitMark ? [name, m.tab_split_group()].join(" — ") : name}
     oncontextmenu={(event) => onContextMenu(event, tab)}
     onpointerdown={(event) => onPointerDown(event, tab)}
     onpointermove={onPointerMove}
@@ -179,8 +189,8 @@
       color var(--motion-base) var(--ease-out);
   }
 
-  .browse-tab-grouped {
-    border-radius: 0;
+  .browse-tab[hidden] {
+    display: none;
   }
 
   .browse-tab:not([data-selected="true"]):hover {
@@ -188,17 +198,8 @@
     color: var(--color-text);
   }
 
-  /* Only the current tab is fully lit, and it is the one row genuinely above
-     the column. The rest sit a step back so the list reads as one surface. */
+  /* The current row takes the same raised plate as the strip. */
   .browse-tab[data-selected="true"] {
-    background: var(--row-active);
-    color: var(--color-row-current, var(--color-text));
-    font-weight: var(--sidebar-row-weight-current);
-  }
-
-  /* Ungrouped, the current row takes the page sheet and its soft raised
-     shadow, the same plate it carries across the top strip. */
-  .browse-tab[data-selected="true"]:not(.browse-tab-grouped) {
     background: var(--color-page);
     color: var(--color-text);
     font-weight: 500;

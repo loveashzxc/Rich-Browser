@@ -7,14 +7,13 @@
   import type { TabTileProps } from "../lib/tab-tile";
   import FolderRow from "./FolderRow.svelte";
   import {
-    sidebarDisplayUnits,
-    collapsedSidebarUnits,
     folderTabCounts,
-    projectedFoldedFolders,
+    sidebarSplitMarks,
+    splitMembers,
+    visibleFolderEntries,
     type SidebarEntry,
     type SidebarFolderEntry,
   } from "../lib/sidebar-model";
-  import SplitGroupRow from "./SplitGroupRow.svelte";
   import TabRow from "./TabRow.svelte";
   import { untrack } from "svelte";
   import { ListMotion } from "$shared/lib/list-motion";
@@ -57,24 +56,22 @@
     onSelect: (id: string) => void;
   } = $props();
 
-  let displayUnits = $derived(sidebarDisplayUnits(section, entries, tabs.splitGroup()));
-  const folded = $derived(projectedFoldedFolders(displayUnits));
+  const members = $derived(splitMembers(tabs.splitGroup(), tabs.tabs()));
+  const visibleEntries = $derived(visibleFolderEntries(entries, tabs.activeId(), members));
+  const marks = $derived(sidebarSplitMarks(visibleEntries, members));
   const counts = $derived(folderTabCounts(entries));
   // Flat pinned tabs stand as a row of tiles rather than as rows.
-  let tiled = $derived(
+  const tiled = $derived(
     section === "pinned" &&
       variant === "list" &&
-      displayUnits.every((unit) => unit.kind === "tab" && unit.depth === 0),
+      entries.every((entry) => entry.kind === "tab" && entry.depth === 0),
   );
-  let hiddenUnits = $derived(collapsedSidebarUnits(displayUnits, folded, tabs.activeId()));
+  const visibleKeys = $derived(new Set(visibleEntries.map((entry) => entry.key)));
 
   const selectable = $derived(selection !== undefined && variant === "list" && !splitting);
   const selectedIds = $derived(selectable ? (selection?.value.ids ?? []) : []);
   const visibleOrder = $derived(
-    displayUnits.flatMap((unit) => {
-      if (hiddenUnits.has(unit.key) || unit.kind === "folder") return [];
-      return unit.kind === "split" ? unit.tabs.map((entry) => entry.tab.id) : [unit.tab.id];
-    }),
+    visibleEntries.flatMap((entry) => (entry.kind === "tab" ? [entry.tab.id] : [])),
   );
   $effect(() => {
     onVisibleOrder?.(visibleOrder);
@@ -118,11 +115,11 @@
     region: () => list?.closest<HTMLElement>("[data-tabs-drop]") ?? undefined,
     // Only open tabs reorder in place; native places anything dropped in
     // this list among them.
-    reorder: () => (variant === "list" && section === "today" ? { essential: false } : null),
+    reorder: (id) =>
+      variant === "list" && section === "today" && !tabs.inSplit(id) ? { essential: false } : null,
     specialDrop: (drop) => variant === "list" && dropOnTabFolder(drop, "y"),
     drop: ({ id, x, y, over, before, page }) => {
-      // A split's tabs share one row, so they never reorder in place; let go
-      // anywhere in the sidebar and the tab leaves its split for there.
+      // Dropping a split member on the sidebar detaches it before moving it.
       // A tab that cannot be kept goes back where it was.
       if (over?.closest("[data-essentials-drop]") && !tabDrag.keepable(id)) return;
       if (tabs.inSplit(id) && over?.closest("[data-essentials-drop], [data-tabs-drop]")) {
@@ -161,9 +158,7 @@
   // is measured at all.
   let list = $state<HTMLUListElement>();
   const motion = new ListMotion({ enter: () => (variant === "essentials" ? "grow" : "rise") });
-  let shape = $derived(
-    `${displayUnits.map((unit) => unit.key).join(" ")}|${[...hiddenUnits].join(" ")}`,
-  );
+  const shape = $derived(visibleEntries.map((entry) => entry.key).join(" "));
   $effect.pre(() => {
     void shape;
     untrack(() => {
@@ -228,17 +223,6 @@
     selection?.plain(id);
     onSelect(id);
   }
-
-  // A folded folder still shows as open while one of its own rows is shown;
-  // only its subtree is looked at, which ends at the next row as shallow.
-  function showsChild(position: number, depth: number): boolean {
-    for (let next = position + 1; next < displayUnits.length; next++) {
-      const child = displayUnits[next]!;
-      if (child.depth <= depth) return false;
-      if (!hiddenUnits.has(child.key)) return true;
-    }
-    return false;
-  }
 </script>
 
 <!--
@@ -268,11 +252,11 @@
     data-folder-drop-section={variant === "list" ? section : undefined}
     role="list"
   >
-    {#each displayUnits as unit, index (unit.key)}
+    {#each entries as unit, index (unit.key)}
       {#if unit.kind === "folder"}
         <FolderRow
           motionKey={unit.key}
-          expanded={!folded.has(unit.key) || showsChild(index, unit.depth)}
+          expanded={!unit.node.kind.collapsed}
           ontoggle={() => toggleFolder(unit)}
           name={unit.node.kind.name}
           appearance={unit.node.kind.appearance}
@@ -280,31 +264,8 @@
           editable={variant !== "essentials"}
           count={counts.get(unit.key)}
           depth={unit.depth}
-          class={[
-            variant === "essentials" ? "col-span-full" : "",
-            hiddenUnits.has(unit.key) ? "hidden" : "",
-          ].join(" ")}
-        />
-      {:else if unit.kind === "split"}
-        <SplitGroupRow
-          motionKey={unit.key}
-          tabs={unit.tabs.map((entry) => entry.tab)}
-          folderColors={new Map(unit.tabs.map((row) => [row.tab.id, row.folderColor]))}
-          activeId={tabs.activeId()}
-          {selectedIds}
-          {splitting}
-          closable={section === "today"}
-          class={[
-            variant === "essentials" ? "col-span-full" : "",
-            hiddenUnits.has(unit.key) ? "hidden" : "",
-          ].join(" ")}
-          onSelect={select}
-          onClose={tabs.close}
-          onContextMenu={handleContextMenu}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerCancel}
+          hidden={!visibleKeys.has(unit.key)}
+          class={variant === "essentials" ? "col-span-full" : ""}
         />
       {:else if variant === "essentials" && unit.depth === 0 && essentialTile}
         {@render essentialTile({
@@ -323,15 +284,15 @@
           cascade={cascadeFrom + index}
           tab={unit.tab}
           folderColor={unit.folderColor}
+          inFolder={unit.depth > 0}
+          splitMark={marks.get(unit.tab.id)}
           active={unit.tab.id === tabs.activeId()}
           selected={selectedIds.includes(unit.tab.id)}
           multiSelecting={selectedIds.length >= 2}
           depth={unit.depth}
           closable={section === "today" && !tabs.loneNewTab(unit.tab.id)}
-          class={[
-            variant === "essentials" ? "col-span-full" : "",
-            hiddenUnits.has(unit.key) ? "hidden" : "",
-          ].join(" ")}
+          hidden={!visibleKeys.has(unit.key)}
+          class={variant === "essentials" ? "col-span-full" : ""}
           splitCandidate={splitting && unit.tab.id !== tabs.activeId()}
           onSelect={select}
           onClose={tabs.close}

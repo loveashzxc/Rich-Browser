@@ -23,15 +23,7 @@ export type SidebarTabEntry = {
 
 export type SidebarEntry = SidebarFolderEntry | SidebarTabEntry;
 
-export type SidebarDisplayUnit =
-  | SidebarFolderEntry
-  | SidebarTabEntry
-  | {
-      kind: "split";
-      key: string;
-      tabs: SidebarTabEntry[];
-      depth: number;
-    };
+export type SplitMark = "detached" | "start" | "middle" | "end";
 
 export type SidebarTree = Record<SidebarSectionView, SidebarEntry[]>;
 
@@ -142,106 +134,77 @@ export function sidebarTree(
   return tree;
 }
 
+/** Validate the native group once against the complete tab projection. */
+export function splitMembers(
+  split: SplitGroupView | null,
+  tabs: readonly TabView[],
+): readonly string[] {
+  const members = split?.members;
+  if (!members || members.length < 2) return [];
+  const ids = new Set(tabs.map((tab) => tab.id));
+  return new Set(members).size === members.length && members.every((id) => ids.has(id))
+    ? members
+    : [];
+}
+
 /**
- * Groups one section only when every authoritative split member is present.
- * Cross-section and malformed groups stay as independent rows; this never
- * clones or removes a presentation sentinel.
+ * Join neighbouring members only where their section and parent agree.
+ * Membership stays visible elsewhere without changing the order or the keyed row.
  */
-export function sidebarDisplayUnits(
-  section: SidebarSectionView,
+export function sidebarSplitMarks(
   entries: readonly SidebarEntry[],
-  splitGroup: SplitGroupView | null,
-): SidebarDisplayUnit[] {
-  if (splitGroup === null || splitGroup.members.length < 2) return [...entries];
+  members: readonly string[],
+): ReadonlyMap<string, SplitMark> {
+  const marks = new Map<string, SplitMark>();
+  if (!members.length) return marks;
 
-  const positions = new Map<string, { index: number; entry: SidebarTabEntry }>();
+  const ids = new Set(members);
+  function joins(entry: SidebarTabEntry, other: SidebarEntry | undefined): boolean {
+    return (
+      other?.kind === "tab" &&
+      ids.has(other.tab.id) &&
+      other.node.section === entry.node.section &&
+      other.node.parent_id === entry.node.parent_id
+    );
+  }
   entries.forEach((entry, index) => {
-    if (entry.kind === "tab") positions.set(entry.tab.id, { index, entry });
+    if (entry.kind !== "tab" || !ids.has(entry.tab.id)) return;
+    const before = joins(entry, entries[index - 1]);
+    const after = joins(entry, entries[index + 1]);
+    marks.set(entry.tab.id, before ? (after ? "middle" : "end") : after ? "start" : "detached");
   });
-
-  const ids = new Set<string>();
-  const members: SidebarTabEntry[] = [];
-  let insertionIndex = entries.length;
-  for (const id of splitGroup.members) {
-    const member = positions.get(id);
-    if (member === undefined || ids.has(id)) return [...entries];
-    ids.add(id);
-    members.push(member.entry);
-    insertionIndex = Math.min(insertionIndex, member.index);
-  }
-
-  const output: SidebarDisplayUnit[] = [];
-  entries.forEach((entry, index) => {
-    if (index === insertionIndex) {
-      output.push({
-        kind: "split",
-        key: `split:${section}`,
-        tabs: members,
-        depth: Math.min(...members.map((member) => member.depth)),
-      });
-    }
-    if (entry.kind !== "tab" || !ids.has(entry.tab.id)) output.push(entry);
-  });
-  return output;
+  return marks;
 }
 
-/**
- * A split can span the pinned and open sections. Draw that pair together
- * without changing the owner or actual placement of any tab.
- */
-export function combineSidebarSplit(
-  pinned: SidebarEntry[],
-  today: SidebarEntry[],
-  split: SplitGroupView | null,
-): { pinned: SidebarEntry[]; today: SidebarEntry[] } {
-  const members = new Set(split?.members ?? []);
-  const includes = (entry: SidebarEntry): entry is SidebarTabEntry =>
-    entry.kind === "tab" && members.has(entry.tab.id);
-  const a = pinned.filter(includes);
-  const t = today.filter(includes);
-  if (!members.size || !a.length || !t.length || a.length + t.length !== members.size) {
-    return { pinned, today };
-  }
-  const first = today.findIndex(includes);
-  const depth = today[first]!.depth;
-  return {
-    pinned: pinned.filter((entry) => !includes(entry)),
-    today: [
-      ...today.slice(0, first),
-      ...a.map((entry) => ({ ...entry, depth })),
-      ...today.slice(first),
-    ],
-  };
-}
-
-export function visibleSidebarDisplayUnits(
-  section: SidebarSectionView,
-  entries: SidebarEntry[],
-  split: SplitGroupView | null,
-  active: string | null,
-): SidebarDisplayUnit[] {
-  const units = sidebarDisplayUnits(section, entries, split);
-  const hidden = collapsedSidebarUnits(units, projectedFoldedFolders(units), active);
-  return units.filter((unit) => !hidden.has(unit.key));
-}
-
-/** Read the persistent fold flags from the same projection in both layouts. */
-export function projectedFoldedFolders(
-  entries: readonly SidebarDisplayUnit[],
-): ReadonlySet<string> {
-  const keys = new Set<string>();
-  for (const entry of entries) {
-    if (entry.kind === "folder" && entry.node.kind.collapsed) keys.add(entry.key);
-  }
-  return keys;
-}
-
+/** Keep only the active tab, split members and their paths inside folded branches. */
 export function visibleFolderEntries(
   entries: readonly SidebarEntry[],
   active: string | null,
+  split: readonly string[] = [],
 ): SidebarEntry[] {
-  const hidden = collapsedSidebarUnits(entries, projectedFoldedFolders(entries), active);
-  return entries.filter((entry) => !hidden.has(entry.key));
+  const keepTabs = new Set([active, ...split]);
+  const keepFolders = new Set<string>();
+  const byId = new Map(entries.map((entry) => [entry.node.id, entry]));
+  for (const entry of entries) {
+    if (entry.kind !== "tab" || !keepTabs.has(entry.tab.id)) continue;
+    let parent = entry.node.parent_id;
+    while (parent !== null && !keepFolders.has(parent)) {
+      const folder = byId.get(parent);
+      if (folder?.kind !== "folder") break;
+      keepFolders.add(parent);
+      parent = folder.node.parent_id;
+    }
+  }
+
+  let foldedDepth: number | undefined;
+  return entries.filter((entry) => {
+    if (foldedDepth !== undefined && entry.depth <= foldedDepth) foldedDepth = undefined;
+    const visible =
+      foldedDepth === undefined ||
+      (entry.kind === "folder" ? keepFolders.has(entry.node.id) : keepTabs.has(entry.tab.id));
+    if (entry.kind === "folder" && entry.node.kind.collapsed) foldedDepth ??= entry.depth;
+    return visible;
+  });
 }
 
 /** Count all tab descendants, not nested folder rows or filtered-out chips. */
@@ -260,34 +223,4 @@ export function folderTabCounts(entries: readonly SidebarEntry[]): ReadonlyMap<s
     }
   }
   return counts;
-}
-
-/** Keep the real active tab visible even when its parent was folded. */
-export function collapsedSidebarUnits(
-  units: readonly SidebarDisplayUnit[],
-  folded: ReadonlySet<string>,
-  activeId: string | null,
-): Set<string> {
-  const hidden = new Set<string>();
-  const ancestors: number[] = [];
-  for (let index = 0; index < units.length; index++) {
-    const unit = units[index]!;
-    while (ancestors.length && ancestors[ancestors.length - 1]! >= unit.depth) ancestors.pop();
-    if (ancestors.length) hidden.add(unit.key);
-    if (unit.kind !== "folder" || !folded.has(unit.key)) continue;
-    let hasActive = false;
-    for (let childIndex = index + 1; childIndex < units.length; childIndex++) {
-      const child = units[childIndex]!;
-      if (child.depth <= unit.depth) break;
-      if (
-        (child.kind === "tab" && child.tab.id === activeId) ||
-        (child.kind === "split" && child.tabs.some((entry) => entry.tab.id === activeId))
-      ) {
-        hasActive = true;
-        break;
-      }
-    }
-    if (!hasActive) ancestors.push(unit.depth);
-  }
-  return hidden;
 }

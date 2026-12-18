@@ -18,6 +18,7 @@
     editable = true,
     ontoggle,
     motionKey,
+    hidden = false,
     class: className = "",
   }: {
     motionKey?: string;
@@ -31,6 +32,7 @@
     expanded?: boolean;
     editable?: boolean;
     ontoggle?: () => void;
+    hidden?: boolean;
     class?: string;
   } = $props();
 
@@ -145,6 +147,7 @@
 </script>
 
 <li
+  {hidden}
   class={className}
   data-motion-key={motionKey}
   data-compact-folder={(compact && !expanded && !showTitle) || undefined}
@@ -204,11 +207,11 @@
 
 <style>
   .group-button {
-    --folder-color: var(--color-text-secondary, var(--color-text));
+    --folder-ink: var(--folder-color, var(--color-label-secondary));
   }
 
   .group-button[data-folder-color] {
-    color: var(--folder-color);
+    color: var(--folder-ink);
   }
 
   .group-button.folder-row {
@@ -222,15 +225,15 @@
     margin-inline-start: var(--folder-indent, 0);
     padding-inline: 5px;
     gap: 4px;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--folder-color) 25%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--folder-ink) 25%, transparent);
   }
 
   .group-count {
     min-inline-size: 1.15em;
     padding-inline: 0.2em;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--folder-color) 16%, transparent);
-    color: var(--folder-color);
+    background: color-mix(in srgb, var(--folder-ink) 16%, transparent);
+    color: var(--folder-ink);
     font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
     line-height: 1.15;
@@ -254,11 +257,15 @@
     row-gap: 0;
   }
 
-  .group-rail-title > .group-title {
-    inline-size: 100%;
+  .group-title {
+    min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .group-rail-title > .group-title {
+    inline-size: 100%;
     font-size: 0.6rem;
     line-height: 1;
     text-align: center;

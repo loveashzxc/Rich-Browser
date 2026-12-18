@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { flushSync } from "svelte";
 import "$styles/global.css";
@@ -23,6 +23,7 @@ const native = vi.hoisted(() => ({
   tabMenu: vi.fn(async () => true),
   split: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
   unsplit: vi.fn(async () => ({ accepted: true, operation_id: null })),
+  detach: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
   swap: vi.fn(async () => ({ accepted: true, operation_id: null })),
   toggle: vi.fn(async (_active: string, _other: string) => ({
     accepted: true,
@@ -44,6 +45,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsSplit: native.split,
     tabsToggleClickedSplit: native.toggle,
     tabsUnsplit: native.unsplit,
+    tabsLeaveSplit: native.detach,
     tabsSwapSplitPair: native.swap,
     tabDragOver: native.dragOver,
     tabDrop: async () => ({ accepted: true, operation_id: null }),
@@ -66,6 +68,7 @@ afterEach(() => {
   native.swap.mockClear();
   native.split.mockClear();
   native.unsplit.mockClear();
+  native.detach.mockClear();
   native.toggle.mockClear();
   native.dragOver.mockClear();
 });
@@ -90,6 +93,8 @@ async function strip(
   split: string[] | null = null,
   appearance?: { color: string | null; show_title: boolean },
   collapse = true,
+  folderName = "Study",
+  active = "a",
 ) {
   const open = [
     ...baseTabs,
@@ -117,7 +122,7 @@ async function strip(
         section: "today",
         kind: {
           type: "folder",
-          name: "Study",
+          name: folderName,
           collapsed: collapse,
           ...(appearance ? { appearance } : {}),
         },
@@ -131,7 +136,7 @@ async function strip(
     active_space_id: space.id,
     nodes,
     tabs: open,
-    active: "a",
+    active,
     split_group: split ? { members: split } : null,
   });
   flushSync();
@@ -227,18 +232,60 @@ test("Ctrl and Shift select chips without activation and arm the group menu", as
   expect(picked).toEqual([]);
 });
 
-test("a cross-section split is one top row, with exact and non-optimistic pane swapping", async () => {
+test("a pinned/open split keeps both chips in native order and swaps in native pane order", async () => {
   const screen = await strip(() => {}, 0, 900, [], false, ["b", "p1"]);
-  const group = screen.container.querySelector("[data-split-group]")!;
-  const members = () =>
-    [...group.querySelectorAll<HTMLElement>("[data-zephium-tab-id]")].map(
+  const order = () =>
+    [...screen.container.querySelectorAll<HTMLElement>("[data-zephium-tab-id]")].map(
       (row) => row.dataset.zephiumTabId,
     );
-  expect(members()).toEqual(["b", "p1"]);
-  expect(screen.container.querySelectorAll('[data-zephium-tab-id="p1"]')).toHaveLength(1);
+  expect(order()).toEqual(["p1", "e1", "a", "b", "c"]);
+  expect(chip(screen.container, "p1").closest("[data-pinned-drop]")).not.toBeNull();
+  expect(chip(screen.container, "b").closest("[data-tabs-drop]")).not.toBeNull();
+  for (const id of ["p1", "b"]) {
+    expect(chip(screen.container, id).dataset.splitMark).toBe("detached");
+    expect(openButton(screen.container, id).getAttribute("aria-label")).toContain("Split group");
+  }
   await screen.getByRole("button", { name: "Swap panes" }).click();
   expect(native.swap).toHaveBeenCalledExactlyOnceWith("b", "p1");
-  expect(members()).toEqual(["b", "p1"]);
+  expect(order()).toEqual(["p1", "e1", "a", "b", "c"]);
+});
+
+test("adjacent split partners in one folder keep their tab rows and share a line", async () => {
+  const screen = await strip(
+    undefined,
+    0,
+    1024,
+    [],
+    true,
+    ["c", "b"],
+    {
+      color: "blue",
+      show_title: true,
+    },
+    false,
+  );
+  const tabsInStrip = [...screen.container.querySelectorAll<HTMLElement>("[data-zephium-tab-id]")];
+  expect(tabsInStrip.map((row) => row.dataset.zephiumTabId)).toEqual(["p1", "e1", "a", "b", "c"]);
+  for (const [id, mark] of [
+    ["b", "start"],
+    ["c", "end"],
+  ] as const) {
+    const row = chip(screen.container, id);
+    expect(row.dataset.folderColor).toBe("blue");
+    expect(row.dataset.splitMark).toBe(mark);
+    expect(row.querySelectorAll("[data-zephium-tab-label]")).toHaveLength(1);
+  }
+  expect(chip(screen.container, "b").nextElementSibling).toBe(chip(screen.container, "c"));
+});
+
+test("a folded folder keeps a split partner visible and hides the unrelated child", async () => {
+  const screen = await strip(undefined, 0, 1024, [], true, ["a", "b"]);
+  await expect
+    .element(screen.getByRole("button", { name: /Study.*2/ }))
+    .toHaveAttribute("aria-expanded", "false");
+  await expect.element(screen.getByRole("button", { name: "Tab b — Split group" })).toBeVisible();
+  expect(screen.container.querySelector('[data-zephium-tab-id="c"]')).toBeNull();
+  expect(chip(screen.container, "b").dataset.splitMark).toBe("detached");
 });
 
 test("right clicking a folder opens its own menu", async () => {
@@ -390,15 +437,35 @@ test("dropping a tab on the pinned marks pins it at their end", async () => {
   expect(native.setEssential).not.toHaveBeenCalled();
 });
 
-test("Separate tabs is visible beside Swap panes and preserves both until native settles", async () => {
-  const screen = await strip(() => {}, 0, 900, [], false, ["a", "b"]);
-  const group = screen.container.querySelector("[data-split-group]")!;
+test("Separate tabs stays visible beyond the overflow and is reachable by keyboard", async () => {
+  const screen = await strip(() => {}, 15, 670, [], false, ["a", "b"]);
+  const actions = screen.container.querySelector("[data-split-actions]")!;
   const separate = screen.getByRole("button", { name: "Separate tabs" });
+  expect(actions.closest(".strip-scroller")).toBeNull();
+  expect(actions.querySelectorAll("[data-zephium-tab-id]")).toHaveLength(0);
+  expect(separate.element().getBoundingClientRect().right).toBeLessThan(670);
+  expect(chip(screen.container, "a").getBoundingClientRect().width).toBeGreaterThanOrEqual(77);
+  expect(chip(screen.container, "b").getBoundingClientRect().width).toBeGreaterThanOrEqual(77);
   await expect.element(separate).toBeVisible();
-  expect(group.contains(separate.element())).toBe(true);
-  await separate.click();
+  (screen.getByRole("button", { name: "Swap panes" }).element() as HTMLButtonElement).focus();
+  await userEvent.tab();
+  expect(document.activeElement).toBe(separate.element());
+  await userEvent.keyboard("{Enter}");
   expect(native.unsplit).toHaveBeenCalledExactlyOnceWith();
-  expect(group.querySelectorAll("[data-zephium-tab-id]")).toHaveLength(2);
+  expect(screen.container.querySelectorAll("[data-split-mark]")).toHaveLength(2);
+});
+
+test("dragging a split tab to the strip leaves its split before moving", async () => {
+  const screen = await strip(undefined, 0, 900, [], false, ["a", "b"]);
+  const handle = openButton(screen.container, "b");
+  const target = chip(screen.container, "c").getBoundingClientRect();
+  const point = { x: target.right - 2, y: target.top + target.height / 2 };
+  const init = dragAcross(handle, point);
+  await frame();
+  handle.dispatchEvent(
+    new PointerEvent("pointerup", { ...init, clientX: point.x, clientY: point.y }),
+  );
+  expect(native.detach).toHaveBeenCalledExactlyOnceWith("b");
 });
 
 test("Alt-only clicks request a split from the current tab without activating the other tab", async () => {
@@ -569,6 +636,38 @@ test("an always-name group stays compact with its chosen name in the collapsed s
   expect(button.querySelector(".group-count")?.textContent).toBe("2");
 });
 
+test("narrow split overflow keeps a pinned mark and a single-line folder title", async () => {
+  const name = "Research, references and long project names";
+  const { container, getByRole } = await strip(
+    undefined,
+    7,
+    670,
+    [],
+    true,
+    ["b", "p1"],
+    {
+      color: "blue",
+      show_title: true,
+    },
+    true,
+    name,
+    "b",
+  );
+  const pinned = chip(container, "p1");
+  const slot = pinned.closest("ul")!.getBoundingClientRect();
+  const tile = pinned.getBoundingClientRect();
+  expect(slot.width).toBeGreaterThanOrEqual(tile.width);
+  expect(tile.left).toBeGreaterThanOrEqual(slot.left);
+  expect(tile.right).toBeLessThanOrEqual(slot.right);
+  const group = getByRole("button", { name: name + " · 2" }).element();
+  const title = group.querySelector<HTMLElement>(".group-title")!;
+  expect(group.getAttribute("title")).toBe(name + " · 2");
+  expect(getComputedStyle(title).whiteSpace).toBe("nowrap");
+  expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
+  expect(title.getBoundingClientRect().height).toBeLessThan(group.getBoundingClientRect().height);
+  expect(openButton(container, "b").getAttribute("aria-current")).toBe("page");
+});
+
 test("a collapsed folder occupies just its visible width before the next top tab", async () => {
   const subject = await strip(undefined, 1, 675, [], true);
   const group = subject.getByRole("button", { name: /Study/ }).element() as HTMLButtonElement;
@@ -630,3 +729,31 @@ test("restoring a regular group does not open its editor", async () => {
   await strip(undefined, 0, 900, [], true);
   expect(native.folderMenu).not.toHaveBeenCalled();
 });
+
+const shots = import.meta.env.VITE_FOLIO_SHOTS;
+if (shots) {
+  test.each([
+    { width: 670, theme: "light", split: ["b", "p1"], folded: true, extra: 7 },
+    { width: 1024, theme: "dark", split: ["c", "b"], folded: false, extra: 1 },
+    { width: 1366, theme: "light", split: ["c", "b"], folded: false, extra: 1 },
+  ])("captures the $width px $theme tab strip", async ({ width, theme, split, folded, extra }) => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      await strip(
+        undefined,
+        extra,
+        width,
+        [],
+        true,
+        split,
+        { color: "blue", show_title: true },
+        folded,
+        "Research, references and long project names",
+        "b",
+      );
+      await page.screenshot({ path: shots + "/horizontal-" + width + "-" + theme + ".png" });
+    } finally {
+      delete document.documentElement.dataset.theme;
+    }
+  });
+}

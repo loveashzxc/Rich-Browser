@@ -15,6 +15,7 @@ import { sidebarTree } from "../lib/sidebar-model";
 const switched = vi.hoisted((): string[] => []);
 const openTab = vi.hoisted(() => vi.fn());
 const changeFolder = vi.hoisted(() => vi.fn());
+let projection = 7;
 
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -54,7 +55,7 @@ async function rail() {
   await uiCommands.init();
   const open = [tabFixture({ id: "a", title: "Alpha" })];
   emitNativeEvent("itemsChanged", {
-    projection_revision: revision(7),
+    projection_revision: revision(++projection),
     profile: { id: "p", name: "Personal", kind: "default" },
     spaces: [spaceFixture("home", "Home"), spaceFixture("studio", "Studio")],
     active_space_id: "home",
@@ -112,6 +113,59 @@ test("the compact Browse rail keeps folders and hides their inactive descendants
   await expect
     .element(screen.getByRole("button", { name: "Study · 1" }))
     .toHaveAttribute("aria-expanded", "false");
+});
+
+test("the compact rail shows a folded split partner and leaves its sibling hidden", async () => {
+  await tabs.init();
+  const entries = [
+    tabFixture({ id: "p", title: "Pinned" }),
+    tabFixture({ id: "b", title: "Partner" }),
+    tabFixture({ id: "c", title: "Unrelated" }),
+  ];
+  const tree = sidebarTree(
+    [
+      { id: "p", parent_id: null, section: "pinned", kind: { type: "tab", tab_id: "p" } },
+      {
+        id: "work",
+        parent_id: null,
+        section: "today",
+        kind: { type: "folder", name: "Work", collapsed: true },
+      },
+      { id: "b", parent_id: "work", section: "today", kind: { type: "tab", tab_id: "b" } },
+      { id: "c", parent_id: "work", section: "today", kind: { type: "tab", tab_id: "c" } },
+    ],
+    entries,
+  );
+  emitNativeEvent("itemsChanged", {
+    projection_revision: revision(++projection),
+    profile: null,
+    spaces: [],
+    active_space_id: null,
+    nodes: [...tree.pinned, ...tree.today].map((entry) => entry.node),
+    tabs: entries,
+    active: "p",
+    split_group: { members: ["b", "p"] },
+  });
+  const screen = await render(TabRail, {
+    entries,
+    treeEntries: [...tree.pinned, ...tree.today],
+    onSelect: () => {},
+  });
+  await expect
+    .element(screen.getByRole("button", { name: "Work · 2" }))
+    .toHaveAttribute("aria-expanded", "false");
+  await expect.element(screen.getByRole("button", { name: "Partner — Split group" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Unrelated" }).query()).toBeNull();
+  expect(
+    [...screen.container.querySelectorAll<HTMLElement>("[data-zephium-tab-id]")].map((row) => [
+      row.dataset.zephiumTabId,
+      row.dataset.splitMark,
+    ]),
+  ).toEqual([
+    ["p", "detached"],
+    ["b", "detached"],
+  ]);
+  await expect.element(screen.getByRole("button", { name: "Separate tabs" })).toBeVisible();
 });
 
 test("middle-click opens a tab below the compact rail without activating its controls", async () => {

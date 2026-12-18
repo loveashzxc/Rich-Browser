@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { SidebarNodeView, SplitGroupView, TabView } from "$shared/ipc/bindings";
-import { sidebarDisplayUnits, sidebarTree } from "../lib/sidebar-model";
+import {
+  sidebarSplitMarks,
+  sidebarTree,
+  splitMembers,
+  visibleFolderEntries,
+} from "../lib/sidebar-model";
 
 function tab(id: string): TabView {
   return {
@@ -21,6 +26,15 @@ function tabNode(
   parent_id: string | null = null,
 ): SidebarNodeView {
   return { id, parent_id, section, kind: { type: "tab", tab_id: id } };
+}
+
+function folder(id: string, collapsed: boolean, parent_id: string | null = null): SidebarNodeView {
+  return {
+    id,
+    parent_id,
+    section: "today",
+    kind: { type: "folder", name: id, collapsed },
+  };
 }
 
 describe("authoritative sidebar model", () => {
@@ -59,26 +73,98 @@ describe("authoritative sidebar model", () => {
     expect(ids.sort()).toEqual(["a", "b"]);
   });
 
-  it("groups a valid same-section split once in native member order", () => {
+  it("joins a same-folder split in sidebar order even when pane order differs", () => {
+    const all = [tab("a"), tab("b"), tab("c")];
     const tree = sidebarTree(
-      [tabNode("a"), tabNode("b"), tabNode("c")],
-      [tab("a"), tab("b"), tab("c")],
+      [
+        folder("work", false),
+        tabNode("a", "today", "work"),
+        tabNode("b", "today", "work"),
+        tabNode("c"),
+      ],
+      all,
     );
     const split: SplitGroupView = { members: ["b", "a"] };
-    const units = sidebarDisplayUnits("today", tree.today, split);
+    const members = splitMembers(split, all);
 
-    expect(units.map((unit) => unit.kind)).toEqual(["split", "tab"]);
-    const group = units[0];
-    expect(group?.kind === "split" ? group.tabs.map((entry) => entry.tab.id) : []).toEqual([
-      "b",
-      "a",
+    expect(members).toEqual(["b", "a"]);
+    expect(tree.today.map((entry) => entry.key)).toEqual([
+      "folder:work",
+      "tab:a",
+      "tab:b",
+      "tab:c",
+    ]);
+    expect([...sidebarSplitMarks(tree.today, members)]).toEqual([
+      ["a", "start"],
+      ["b", "end"],
     ]);
   });
 
-  it("fails a cross-section or unknown split back to independent rows", () => {
-    const tree = sidebarTree([tabNode("a", "pinned"), tabNode("b")], [tab("a"), tab("b")]);
-    expect(
-      sidebarDisplayUnits("today", tree.today, { members: ["a", "b"] }).map((unit) => unit.kind),
-    ).toEqual(["tab"]);
+  it("keeps cross-folder, cross-section and nonadjacent members in their own rows", () => {
+    const tree = sidebarTree(
+      [
+        tabNode("pinned", "pinned"),
+        folder("first", false),
+        tabNode("a", "today", "first"),
+        tabNode("outside"),
+        folder("second", false),
+        tabNode("b", "today", "second"),
+        tabNode("c"),
+      ],
+      ["pinned", "a", "outside", "b", "c"].map(tab),
+    );
+
+    expect([...sidebarSplitMarks(tree.today, ["b", "a"])]).toEqual([
+      ["a", "detached"],
+      ["b", "detached"],
+    ]);
+    expect([
+      ...sidebarSplitMarks([...tree.pinned, ...tree.today], ["pinned", "outside", "c"]),
+    ]).toEqual([
+      ["pinned", "detached"],
+      ["outside", "detached"],
+      ["c", "detached"],
+    ]);
+    expect(tree.today.map((entry) => entry.key)).toEqual([
+      "folder:first",
+      "tab:a",
+      "tab:outside",
+      "folder:second",
+      "tab:b",
+      "tab:c",
+    ]);
+  });
+
+  it("shows only the active and partner paths inside folded ancestors", () => {
+    const all = ["a", "b", "c", "d", "e"].map(tab);
+    const nodes = (collapsed: boolean): SidebarNodeView[] => [
+      folder("root", collapsed),
+      folder("active-path", collapsed, "root"),
+      tabNode("a", "today", "active-path"),
+      tabNode("b", "today", "active-path"),
+      folder("partner-path", collapsed, "root"),
+      tabNode("c", "today", "partner-path"),
+      folder("other-path", false, "root"),
+      tabNode("d", "today", "other-path"),
+      tabNode("e"),
+    ];
+    const folded = sidebarTree(nodes(true), all);
+    expect(visibleFolderEntries(folded.today, "a", ["a", "c"]).map((entry) => entry.key)).toEqual([
+      "folder:root",
+      "folder:active-path",
+      "tab:a",
+      "folder:partner-path",
+      "tab:c",
+      "tab:e",
+    ]);
+    const expanded = sidebarTree(nodes(false), all);
+    expect(visibleFolderEntries(expanded.today, "a", ["a", "c"])).toEqual(expanded.today);
+  });
+
+  it("refuses duplicate, unknown and single-member split projections", () => {
+    const all = [tab("a"), tab("b")];
+    for (const members of [["a", "a"], ["a", "missing"], ["a"]]) {
+      expect(splitMembers({ members }, all)).toEqual([]);
+    }
   });
 });

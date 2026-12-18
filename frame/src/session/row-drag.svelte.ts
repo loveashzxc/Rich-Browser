@@ -23,7 +23,7 @@ type Options = {
   /** The list whose direct rows reorder in place. */
   list: () => HTMLElement | undefined;
   /** Whether this list reorders in place, and whether its rows are kept. */
-  reorder: () => { essential: boolean } | null;
+  reorder: (id: string) => { essential: boolean } | null;
   /** The region the list scrolls in, whose room past the last row is the end of it. */
   region?: () => HTMLElement | undefined;
   /** The list's own axis: down a column, or across the top strip. */
@@ -192,7 +192,7 @@ export class RowDrag {
       this.#native = false;
       this.#slot = -1;
       this.#page = false;
-      const reorder = this.#options.reorder();
+      const reorder = this.#options.reorder(this.#id);
       this.#essential = reorder?.essential ?? false;
       this.#axis = this.#options.axis?.() ?? "y";
       this.#reorder = reorder

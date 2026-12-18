@@ -4,7 +4,8 @@
   import { Add01Icon } from "@hugeicons/core-free-icons";
   import { tabs } from "$domain/tabs";
   import Icon from "$shared/ui/Icon";
-  import { combineSidebarSplit, type SidebarEntry } from "../lib/sidebar-model";
+  import { splitMembers, type SidebarEntry } from "../lib/sidebar-model";
+  import SplitGroupRow from "./SplitGroupRow.svelte";
   import TabList from "./TabList.svelte";
   import TabSelectionBar from "./TabSelectionBar.svelte";
   import { TabSelection } from "../lib/tab-selection.svelte";
@@ -33,7 +34,7 @@
 
   const selection = new TabSelection();
   $effect(() => onNativePageClick(() => selection.clear()));
-  const shown = $derived(combineSidebarSplit(pinned, today, tabs.splitGroup()));
+  const members = $derived(splitMembers(tabs.splitGroup(), tabs.tabs()));
   const backgroundClick = openOnBackgroundMiddleClick(tabs.open);
   export function clearSelection() {
     selection.clear();
@@ -118,6 +119,9 @@
   use:spaceSwipe={{ canStep, step: stepSpace, sheet: () => sheet, peek: (on) => (peeking = on) }}
 >
   <div bind:this={sheet} class="space-sheet">
+    {#if members.length}
+      <div class="sidebar-split-actions"><SplitGroupRow {members} /></div>
+    {/if}
     {#if peeking && before}<SpacePeek space={before} side="prev" />{/if}
     <div
       data-sheet="current"
@@ -134,7 +138,7 @@
         {rangeOrder}
         onVisibleOrder={(order) => (pinnedOrder = order)}
         selectionEscapeBlocked={spacePanelOpen}
-        entries={shown.pinned}
+        entries={pinned}
         section="pinned"
         label={m.pinned_tabs()}
         cascadeFrom={1}
@@ -147,10 +151,10 @@
         {rangeOrder}
         onVisibleOrder={(order) => (todayOrder = order)}
         selectionEscapeBlocked={spacePanelOpen}
-        entries={shown.today}
+        entries={today}
         section="today"
         label={m.open_tabs()}
-        cascadeFrom={shown.pinned.length + 1}
+        cascadeFrom={pinned.length + 1}
         {splitting}
         {onSelect}
       />
@@ -164,6 +168,13 @@
 </div>
 
 <style>
+  .sidebar-split-actions {
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+    padding-inline: var(--sidebar-inset);
+  }
+
   /* The spaces side by side as one sheet; only the middle one is the list. */
   .space-stage {
     position: relative;

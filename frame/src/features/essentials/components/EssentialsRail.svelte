@@ -67,7 +67,11 @@
 >
   {#each entries as tab (tab.id)}
     {@const active = tab.id === tabs.activeId()}
+    {@const paired = tabs.inSplit(tab.id)}
+    {@const name = tab.title || m.untitled_tab()}
     <li
+      class="tab-thread tab-thread-vertical"
+      data-split-mark={paired ? "detached" : undefined}
       data-motion-key={`tab:${tab.id}`}
       data-zephium-tab-id={tab.id}
       data-zephium-tab-url={tab.url ?? ""}
@@ -80,7 +84,7 @@
         data-plate
         title={tab.title || m.untitled_tab()}
         aria-current={active ? "page" : undefined}
-        aria-label={tab.title || m.untitled_tab()}
+        aria-label={paired ? [name, m.tab_split_group()].join(" — ") : name}
         oncontextmenu={(event) => handleContextMenu(event, tab)}
         onpointerdown={(event) => drag.down(event, tab.id)}
         onpointermove={(event) => drag.move(event)}

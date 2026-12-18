@@ -22,7 +22,14 @@
   import * as requests from "../lib/space-requests.svelte";
   import { arrive, spaceSwipe, stepSpace } from "../lib/space-swipe";
   import { closeOnMiddleClick, openOnBackgroundMiddleClick } from "../lib/middle-click";
-  import { folderTabCounts, visibleFolderEntries, type SidebarEntry } from "../lib/sidebar-model";
+  import {
+    folderTabCounts,
+    sidebarSplitMarks,
+    splitMembers,
+    visibleFolderEntries,
+    type SidebarEntry,
+  } from "../lib/sidebar-model";
+  import SplitGroupRow from "./SplitGroupRow.svelte";
   import { dropOnTabFolder } from "../lib/tab-folder-drop";
   import { isSplitClick } from "../lib/tab-selection";
   import FolderRow from "./FolderRow.svelte";
@@ -74,7 +81,7 @@
   const drag = new RowDrag({
     list: () => list,
     region: () => scroller,
-    reorder: () => ({ essential: false }),
+    reorder: (id) => (tabs.inSplit(id) ? null : { essential: false }),
     specialDrop: (drop) => treeEntries !== undefined && dropOnTabFolder(drop, "y"),
     drop: ({ id, x, y, over, before, page }) => {
       const essential = !!over?.closest("[data-essentials-drop]");
@@ -130,11 +137,20 @@
       requests.openInColumn(command.id === "space.new" ? "new" : "edit");
     });
   });
+  const members = $derived(spaces ? splitMembers(tabs.splitGroup(), tabs.tabs()) : []);
   const folderCounts = $derived(folderTabCounts(treeEntries ?? []));
+  const visibleTree = $derived(visibleFolderEntries(treeEntries ?? [], tabs.activeId(), members));
+  const marks = $derived(sidebarSplitMarks(visibleTree, members));
   const displayEntries = $derived(
     treeEntries
-      ? visibleFolderEntries(treeEntries, tabs.activeId())
-      : entries.map((tab) => ({ kind: "tab" as const, key: tab.id, tab, folderColor: undefined })),
+      ? visibleTree
+      : entries.map((tab) => ({
+          kind: "tab" as const,
+          key: tab.id,
+          tab,
+          folderColor: undefined,
+          depth: 0,
+        })),
   );
   let shape = $derived(displayEntries.map((entry) => entry.key).join(" "));
   $effect.pre(() => {
@@ -162,6 +178,9 @@
 {#if space && spaces}<div class="rail-spaces-slot" data-cascade style:--cascade={0}>
     <RailSpaces active={space} {roomy} />
   </div>{/if}
+{#if members.length}
+  <div class="rail-split-actions"><SplitGroupRow {members} vertical /></div>
+{/if}
 <div
   bind:this={stage}
   class="rail-stage"
@@ -209,7 +228,12 @@
           {:else}
             {@const tab = entry.tab}
             {@const active = tab.id === tabs.activeId()}
+            {@const splitMark =
+              marks.get(tab.id) ?? (members.includes(tab.id) ? "detached" : undefined)}
+            {@const name = tabTitle(tab) || m.untitled_tab()}
             <li
+              class="tab-thread tab-thread-vertical"
+              data-split-mark={splitMark}
               data-cascade
               style:--cascade={index + 1}
               data-motion-key={`tab:${tab.id}`}
@@ -222,6 +246,7 @@
                 type="button"
                 class="rail-item rich-folder-hue rich-folder-tab"
                 data-folder-color={entry.folderColor}
+                data-in-folder={entry.depth > 0 || undefined}
                 data-selected={active}
                 data-plate
                 title={treeEntries !== undefined && tabs.canSplitByClick(tab.id)
@@ -233,7 +258,7 @@
                     ].join(" — ")
                   : tabTitle(tab) || m.untitled_tab()}
                 aria-current={active ? "page" : undefined}
-                aria-label={tabTitle(tab) || m.untitled_tab()}
+                aria-label={splitMark ? [name, m.tab_split_group()].join(" — ") : name}
                 oncontextmenu={(event) => handleContextMenu(event, tab)}
                 onpointerdown={(event) => drag.down(event, tab.id)}
                 onpointermove={(event) => drag.move(event)}
@@ -313,6 +338,27 @@
   />{/if}
 
 <style>
+  .rail-split-actions {
+    display: grid;
+    flex: none;
+    justify-content: center;
+  }
+
+  .rail-list .tab-thread {
+    --tab-thread-gap: var(--sidebar-row-gap);
+  }
+
+  .rail-list .rail-item[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 4px;
+    inset-block: 29%;
+    width: 2px;
+    border-radius: var(--radius-control);
+    background-color: var(--color-key-soft);
+    pointer-events: none;
+  }
+
   /* Close under the head's rule, so the spaces read as the first thing of
      the column rather than a thing apart from it. */
   .rail-spaces-slot {

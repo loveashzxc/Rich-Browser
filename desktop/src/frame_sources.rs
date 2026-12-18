@@ -23,6 +23,10 @@ pub const SRC_MAIN_TS: &str = include_str!("../../frame/src/entries/browser.ts")
 pub const SRC_APP_SHELL_SVELTE: &str = include_str!("../../frame/src/app/browser/Shell.svelte");
 pub const SRC_FEATURES_SIDEBAR_TABS_TABROW_SVELTE: &str =
     include_str!("../../frame/src/features/tabs/components/TabRow.svelte");
+pub const SRC_FEATURES_TABS_TABSTRIP_SVELTE: &str =
+    include_str!("../../frame/src/features/tabs/components/TabStrip.svelte");
+pub const SRC_FEATURES_TABS_TABCHIP_SVELTE: &str =
+    include_str!("../../frame/src/features/tabs/components/TabChip.svelte");
 pub const SRC_FEATURES_SIDEBAR_TABS_SPLITGROUPROW_SVELTE: &str =
     include_str!("../../frame/src/features/tabs/components/SplitGroupRow.svelte");
 pub const SRC_SHARED_LIB_LOCALE_SVELTE_TS: &str =

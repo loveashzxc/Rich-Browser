@@ -1008,36 +1008,96 @@
   --folder-color: light-dark(#674399, #c2a6f1);
 }
 
-/* The group tint follows its children without replacing focus or selection styling. */
-.rich-folder-tab.rich-folder-hue[data-folder-color]:not(
-    [data-multi-selected="true"],
-    [data-split-candidate="true"]
-  ) {
-  background-color: color-mix(in srgb, var(--folder-color) 9%, transparent);
-  outline: 1px solid color-mix(in srgb, var(--folder-color) 17%, transparent);
-  outline-offset: -1px;
+/* Folder membership follows the child rows without changing their plates. */
+.rich-folder-tab[data-in-folder] > .tab-open::after,
+.rail-item.rich-folder-tab[data-in-folder]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  background-color: var(--folder-color, var(--color-faint));
 }
 
-.rich-folder-tab.rich-folder-hue[data-folder-color]:not(
-    [data-multi-selected="true"],
-    [data-split-candidate="true"]
-  ):hover {
-  background-color: color-mix(in srgb, var(--folder-color) 14%, var(--row-hover));
+.top-tab[data-in-folder] > .tab-open::after {
+  inset-block-end: 4px;
+  inset-inline: 5px;
+  block-size: 1px;
 }
 
-.rich-folder-tab.rich-folder-hue[data-folder-color][data-selected="true"]:not(
-    [data-multi-selected="true"],
-    [data-split-candidate="true"]
-  ) {
-  background-color: color-mix(in srgb, var(--folder-color) 12%, var(--color-page));
-  outline-color: color-mix(in srgb, var(--folder-color) 42%, transparent);
+.browse-tab[data-in-folder] > .tab-open::after {
+  inset-block: 0;
+  inset-inline-start: calc(var(--tab-indent) - 5px);
+  inline-size: 1px;
+}
+
+.rail-item.rich-folder-tab[data-in-folder]::after {
+  inset-block: 0;
+  inset-inline-start: 1px;
+  inline-size: 1px;
+}
+
+/* A shared rule joins neighbours. The same two strokes identify separated
+   members without drawing across another section, folder or tab. */
+.tab-thread[data-split-mark]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset-block-end: 1px;
+  inset-inline: 7px;
+  block-size: 1px;
+  background-color: var(--color-label-secondary);
+}
+
+.tab-thread:is([data-split-mark="start"], [data-split-mark="middle"])::after {
+  inset-inline-end: calc(-1 * var(--tab-thread-gap, 3px));
+}
+
+.tab-thread:is([data-split-mark="end"], [data-split-mark="middle"])::after {
+  inset-inline-start: 0;
+}
+
+.tab-thread[data-split-mark="detached"]::after,
+[data-tile-row] > .tab-thread[data-split-mark]::after {
+  inset-block: auto 1px;
+  inset-inline: auto 6px;
+  inline-size: 9px;
+  block-size: 3px;
+  background: transparent;
+  border-block: 1px solid var(--color-label-secondary);
+}
+
+.tab-thread-vertical[data-split-mark]::after {
+  inset-inline: auto 2px;
+  inset-block: 6px;
+  inline-size: 1px;
+  block-size: auto;
+}
+
+.tab-thread-vertical:is([data-split-mark="start"], [data-split-mark="middle"])::after {
+  inset-block-end: calc(-1 * var(--tab-thread-gap, var(--sidebar-row-gap)));
+}
+
+.tab-thread-vertical:is([data-split-mark="end"], [data-split-mark="middle"])::after {
+  inset-block-start: 0;
+}
+
+.tab-thread-vertical[data-split-mark="detached"]::after {
+  inset-block: auto 4px;
+  inset-inline-end: 3px;
+  inline-size: 9px;
+  block-size: 3px;
 }
 
 @media (forced-colors: active) {
-  .rich-folder-tab.rich-folder-hue[data-folder-color]:not(
-      [data-multi-selected="true"],
-      [data-split-candidate="true"]
-    ) {
-    outline-color: GrayText;
+  .rich-folder-tab[data-in-folder] > .tab-open::after,
+  .rail-item.rich-folder-tab[data-in-folder]::after,
+  .tab-thread[data-split-mark]::after {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+
+  .tab-thread[data-split-mark="detached"]::after,
+  [data-tile-row] > .tab-thread[data-split-mark]::after {
+    border-color: CanvasText;
+    background: transparent;
   }
 }

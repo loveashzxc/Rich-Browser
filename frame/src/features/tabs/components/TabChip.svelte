@@ -15,12 +15,15 @@
   import CaptureControl from "$shared/ui/CaptureControl";
   import AudioControl from "$shared/ui/AudioControl";
   import { tabs } from "$domain/tabs";
+  import type { SplitMark } from "../lib/sidebar-model";
   import { closeOnMiddleClick } from "../lib/middle-click";
 
   let {
     cascade = 0,
     tab,
     folderColor,
+    inFolder = false,
+    splitMark,
     active,
     selected = false,
     multiSelecting = false,
@@ -39,6 +42,8 @@
     cascade?: number;
     tab: TabView;
     folderColor?: string;
+    inFolder?: boolean;
+    splitMark?: SplitMark;
     active: boolean;
     selected?: boolean;
     multiSelecting?: boolean;
@@ -78,7 +83,15 @@
   data-zephium-tab-url={tab.url ?? ""}
   data-zephium-projection-revision={tab.projection_revision}
   data-audio-host
-  class={["top-tab", "rich-folder-hue", "rich-folder-tab", pinned && "top-tab-pinned"]}
+  class={[
+    "top-tab",
+    "tab-thread",
+    "rich-folder-hue",
+    "rich-folder-tab",
+    pinned && "top-tab-pinned",
+  ]}
+  data-in-folder={inFolder || undefined}
+  data-split-mark={splitMark}
   data-folder-color={folderColor}
   data-selected={active}
   data-multi-selected={selected || undefined}
@@ -101,7 +114,7 @@
         : undefined}
     aria-current={active ? "page" : undefined}
     aria-pressed={multiSelecting ? selected : undefined}
-    aria-label={name}
+    aria-label={splitMark ? [name, m.tab_split_group()].join(" — ") : name}
     oncontextmenu={(event) => onContextMenu(event, tab)}
     onpointerdown={(event) => onPointerDown(event, tab)}
     onpointermove={onPointerMove}

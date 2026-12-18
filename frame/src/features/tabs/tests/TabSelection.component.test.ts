@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { flushSync } from "svelte";
 import "$styles/global.css";
@@ -449,32 +449,104 @@ test("projection removal prunes selection, and switching space clears it even wi
   expect(selected()).toEqual([]);
 });
 
-test("a mixed pinned/open split shares one sidebar row and one swap button", async () => {
+test("a mixed pinned/open split leaves both rows in their original lists", async () => {
   const nodes: SidebarNodeView[] = ["a", "b", "c", "d"].map((id) => ({
     id,
     parent_id: null,
     section: id === "a" ? "pinned" : "today",
     kind: { type: "tab", tab_id: id },
   }));
-  const { screen } = await list({ nodes, split: ["b", "a"] });
-  const group = screen.container.querySelector("[data-split-group]")!;
-  const members = [...group.querySelectorAll<HTMLElement>("[data-zephium-tab-id]")].map(
-    (row) => row.dataset.zephiumTabId,
-  );
-  expect(members).toEqual(["b", "a"]);
-  expect(screen.container.querySelectorAll('[data-zephium-tab-id="a"]')).toHaveLength(1);
+  const { screen, row } = await list({ nodes, split: ["b", "a"] });
+  expect(
+    [...screen.container.querySelectorAll<HTMLElement>("[data-zephium-tab-id]")].map(
+      (element) => element.dataset.zephiumTabId,
+    ),
+  ).toEqual(["a", "b", "c", "d"]);
+  expect(row("a").closest("nav")?.getAttribute("aria-label")).toBe("Pinned tabs");
+  expect(row("b").closest("nav")?.getAttribute("aria-label")).toBe("Open tabs");
+  expect(row("a").dataset.splitMark).toBe("detached");
+  expect(row("b").dataset.splitMark).toBe("detached");
   await screen.getByRole("button", { name: "Swap panes" }).click();
   expect(native.swap).toHaveBeenCalledExactlyOnceWith("b", "a");
+});
+
+function splitAcrossFolders(): SidebarNodeView[] {
+  return [
+    {
+      id: "team",
+      parent_id: null,
+      section: "today",
+      kind: {
+        type: "folder",
+        name: "Team research and project notes",
+        collapsed: true,
+        appearance: { color: "green", show_title: true },
+      },
+    },
+    { id: "a", parent_id: "team", section: "today", kind: { type: "tab", tab_id: "a" } },
+    { id: "b", parent_id: "team", section: "today", kind: { type: "tab", tab_id: "b" } },
+    {
+      id: "archive",
+      parent_id: null,
+      section: "today",
+      kind: {
+        type: "folder",
+        name: "Archive",
+        collapsed: true,
+        appearance: { color: "purple", show_title: true },
+      },
+    },
+    { id: "c", parent_id: "archive", section: "today", kind: { type: "tab", tab_id: "c" } },
+    { id: "d", parent_id: "archive", section: "today", kind: { type: "tab", tab_id: "d" } },
+  ];
+}
+
+test("folded folders preserve only the active and partner paths across two folders", async () => {
+  const nodes = splitAcrossFolders();
+  const { screen, row, publishNodes } = await list({ nodes, split: ["c", "a"] });
+  for (const id of ["a", "c"]) {
+    const member = row(id);
+    expect(member.dataset.splitMark).toBe("detached");
+    expect(member.querySelectorAll("[data-zephium-tab-label]")).toHaveLength(1);
+    expect(member.getClientRects().length).toBe(1);
+    expect(screen.container.querySelectorAll('[data-zephium-tab-id="' + id + '"]')).toHaveLength(1);
+  }
+  expect(row("b").getClientRects().length).toBe(0);
+  expect(row("d").getClientRects().length).toBe(0);
+  const folder = screen.getByRole("button", { name: /Team research.*2/ });
+  await expect.element(folder).toHaveAttribute("aria-expanded", "false");
+  await folder.click();
+  expect(native.folder).toHaveBeenLastCalledWith({
+    action: "set_collapsed",
+    folder: "team",
+    collapsed: false,
+  });
+  await expect.element(folder).toHaveAttribute("aria-expanded", "false");
+  const previous = row("a");
+  await publishNodes(
+    nodes.map((node) =>
+      node.id === "team" && node.kind.type === "folder"
+        ? { ...node, kind: { ...node.kind, collapsed: false } }
+        : node,
+    ),
+  );
+  await expect
+    .element(screen.getByRole("button", { name: "Team research and project notes" }))
+    .toHaveAttribute("aria-expanded", "true");
+  expect(row("a")).toBe(previous);
+  expect(row("a").nextElementSibling).toBe(row("b"));
+  expect(row("b").getClientRects().length).toBe(1);
+  expect(row("d").getClientRects().length).toBe(0);
 });
 
 test("pinned rows and split members support selection in displayed order", async () => {
   const { click, selected, button } = await list({ section: "pinned", split: ["c", "a"] });
   expect(button("c").hasAttribute("aria-pressed")).toBe(false);
   click("c", { shiftKey: true });
-  expect(selected()).toEqual(["c", "a"]);
+  expect(selected()).toEqual(["a", "b", "c"]);
   expect(button("c").getAttribute("aria-pressed")).toBe("true");
   expect(button("a").getAttribute("aria-pressed")).toBe("true");
-  expect(button("b").getAttribute("aria-pressed")).toBe("false");
+  expect(button("b").getAttribute("aria-pressed")).toBe("true");
   expect(native.activate).not.toHaveBeenCalled();
 });
 
@@ -565,18 +637,42 @@ test("a rejected close does not prevent closing the other selected tabs", async 
   await expect.poll(() => notice()?.text).toContain("Could not apply an action");
 });
 
-test("Separate tabs is available in the sidebar without closing or activating tabs", async () => {
-  const { screen, row, publish } = await list({ split: ["a", "b"] });
+test("keyboard separation preserves the rows and restores focus after projection", async () => {
+  const { screen, row, button, publish } = await list({ split: ["a", "b"] });
+  const a = row("a");
+  const b = row("b");
   const separate = screen.getByRole("button", { name: "Separate tabs" });
   await expect.element(separate).toBeVisible();
-  await separate.click();
+  (separate.element() as HTMLButtonElement).focus();
+  await userEvent.keyboard("{Enter}");
   expect(native.unsplit).toHaveBeenCalledExactlyOnceWith();
   expect(native.close).not.toHaveBeenCalled();
   expect(native.activate).not.toHaveBeenCalled();
-  expect(row("a").closest("[data-split-group]")).not.toBeNull();
+  expect(row("a").dataset.splitMark).toBe("start");
   publish({ split_group: null });
-  expect(row("a").closest("[data-split-group]")).toBeNull();
-  expect(row("b")).not.toBeNull();
+  await expect.poll(() => document.activeElement).toBe(button("a"));
+  expect(row("a")).toBe(a);
+  expect(row("b")).toBe(b);
+  expect(row("a").dataset.splitMark).toBeUndefined();
+});
+
+test("a larger split keeps one separation control and every pane can be focused", async () => {
+  const extra = ["e", "f", "g", "h"].map((id) => tabFixture({ id, title: "Tab " + id }));
+  const { screen, row, button } = await list({
+    all: [...open, ...extra],
+    split: ["h", "d", "b", "e", "g", "c", "f", "a"],
+  });
+  await expect.element(screen.getByRole("button", { name: "Separate tabs" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Swap panes" }).query()).toBeNull();
+  expect(
+    [...screen.container.querySelectorAll<HTMLElement>("[data-split-mark]")].map(
+      (element) => element.dataset.zephiumTabId,
+    ),
+  ).toEqual(["a", "b", "c", "d", "e", "f", "g", "h"]);
+  button("h").focus();
+  await userEvent.keyboard("{Enter}");
+  expect(native.activate).toHaveBeenCalledWith("h");
+  expect(row("h").dataset.splitMark).toBe("end");
 });
 
 test("Alt-only clicks split from the active sidebar tab without resetting an existing split", async () => {
@@ -700,10 +796,17 @@ test("sidebar reflects group color changes and pointer drops enter and leave the
 
   await publishNodes(make(false, "blue"));
   expect(row("b").dataset.folderColor).toBe("blue");
-  const oldColor = getComputedStyle(row("b")).backgroundColor;
+  const line = () => getComputedStyle(button("b"), "::after").backgroundColor;
+  const oldColor = line();
+  expect(oldColor).toBe(
+    getComputedStyle(screen.getByRole("button", { name: "Study" }).element()).color,
+  );
   await publishNodes(make(false, "orange"));
   expect(row("b").dataset.folderColor).toBe("orange");
-  expect(getComputedStyle(row("b")).backgroundColor).not.toBe(oldColor);
+  expect(line()).not.toBe(oldColor);
+  expect(line()).toBe(
+    getComputedStyle(screen.getByRole("button", { name: "Study" }).element()).color,
+  );
   expect(row("a").dataset.folderColor).toBeUndefined();
 
   const dest = row("a").getBoundingClientRect();
@@ -770,3 +873,22 @@ test("the sidebar opens and anchors the editor for an explicitly created group o
   await publishNodes([folder, ...snapshot.nodes.map((item) => ({ ...item, parent_id: "fresh" }))]);
   expect(native.folderMenu).toHaveBeenCalledTimes(1);
 });
+
+const shots = import.meta.env.VITE_FOLIO_SHOTS;
+if (shots) {
+  test.each(["light", "dark"])(
+    "captures the $theme sidebar with folded split members",
+    async (theme) => {
+      document.documentElement.dataset.theme = theme;
+      try {
+        const { screen } = await list({ nodes: splitAcrossFolders(), split: ["c", "a"] });
+        await page.screenshot({
+          path: shots + "/vertical-" + theme + ".png",
+          element: screen.container,
+        });
+      } finally {
+        delete document.documentElement.dataset.theme;
+      }
+    },
+  );
+}
