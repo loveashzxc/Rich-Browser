@@ -892,3 +892,44 @@ if (shots) {
     },
   );
 }
+
+test.each(["clipped", "visible", "moved"] as const)(
+  "keyboard separation restores vertical focus when %s",
+  async (scenario) => {
+    const all = [
+      ...open,
+      ...Array.from({ length: 25 }, (_, i) => tabFixture({ id: "extra-" + i })),
+    ];
+    const { screen, button, row, publish } = await list({ all, split: ["a", "b"] });
+    screen.container.style.cssText = "display:flex;flex-direction:column;height:240px";
+    const scroller = screen.container.querySelector<HTMLElement>(".tab-scroller")!;
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    scroller.scrollTop = scenario === "visible" ? 0 : scroller.scrollHeight;
+    const pagePosition = [window.scrollX, window.scrollY];
+    const before = scroller.scrollTop;
+    const intersects = () => {
+      const a = button("a").getBoundingClientRect();
+      const r = scroller.getBoundingClientRect();
+      return a.bottom > r.top && a.top < r.bottom;
+    };
+    expect(intersects()).toBe(scenario === "visible");
+    const separate = screen.getByRole("button", { name: "Separate tabs" });
+    await expect.element(separate).toBeVisible();
+    (separate.element() as HTMLButtonElement).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(native.unsplit).toHaveBeenCalledOnce();
+    const other = screen
+      .getByRole("button", { name: "New tab", exact: true })
+      .element() as HTMLButtonElement;
+    if (scenario === "moved") other.focus();
+    publish({ split_group: null });
+    await expect
+      .poll(() => document.activeElement)
+      .toBe(scenario === "moved" ? other : button("a"));
+    if (scenario !== "moved") expect(intersects()).toBe(true);
+    expect([window.scrollX, window.scrollY]).toEqual(pagePosition);
+    if (scenario === "visible") expect(scroller.scrollTop).toBe(before);
+    expect(row("a")).not.toBeNull();
+    expect(row("b")).not.toBeNull();
+  },
+);

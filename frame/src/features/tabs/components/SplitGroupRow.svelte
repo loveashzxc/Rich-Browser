@@ -26,13 +26,31 @@
     const id = restoreFocus;
     if (id === null) return;
     void tick().then(() => {
-      if (document.activeElement !== document.body) return;
+      if (document.activeElement !== document.body || tabDomain.splitGroup() !== null) return;
       const buttons = document.querySelectorAll<HTMLButtonElement>(
         `[data-zephium-tab-id="${CSS.escape(id)}"] button[aria-current="page"]`,
       );
-      Array.from(buttons)
-        .find((button) => button.getClientRects().length > 0)
-        ?.focus({ preventScroll: true });
+      const button = Array.from(buttons).find(
+        (candidate) => !candidate.disabled && candidate.getClientRects().length > 0,
+      );
+      if (!button) return;
+      for (let parent = button.parentElement; parent; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        const bounds = parent.getBoundingClientRect();
+        const rect = button.getBoundingClientRect();
+        const left = bounds.left + parent.clientLeft;
+        const top = bounds.top + parent.clientTop;
+        const dx =
+          rect.left < left ? rect.left - left : Math.max(0, rect.right - left - parent.clientWidth);
+        const dy =
+          rect.top < top ? rect.top - top : Math.max(0, rect.bottom - top - parent.clientHeight);
+        parent.scrollBy({
+          left: /auto|scroll|hidden/.test(style.overflowX) ? dx : 0,
+          top: /auto|scroll|hidden/.test(style.overflowY) ? dy : 0,
+          behavior: "instant",
+        });
+      }
+      button.focus({ preventScroll: true });
     });
   });
 

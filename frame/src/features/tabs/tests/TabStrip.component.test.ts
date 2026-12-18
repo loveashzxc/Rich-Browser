@@ -73,6 +73,7 @@ afterEach(() => {
   native.dragOver.mockClear();
 });
 
+let projectionSequence = Date.now();
 const space = spaceFixture("space-1", "Today");
 const pinnedTab = tabFixture({ id: "p1", title: "Pinned" });
 const favoriteTab = tabFixture({ id: "e1", title: "Kept" });
@@ -130,7 +131,7 @@ async function strip(
     );
   }
   emitNativeEvent("itemsChanged", {
-    projection_revision: revision(Date.now()),
+    projection_revision: revision(++projectionSequence),
     profile: null,
     spaces: [space],
     active_space_id: space.id,
@@ -765,3 +766,49 @@ if (shots) {
     }
   });
 }
+
+test.each(["clipped", "visible", "moved"] as const)(
+  "keyboard separation restores horizontal focus when %s",
+  async (scenario) => {
+    const screen = await strip(undefined, 20, 670, [], false, ["a", "b"]);
+    const scroller = screen.container.querySelector<HTMLElement>(".strip-scroller")!;
+    const active = openButton(screen.container, "a");
+    expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+    scroller.scrollLeft = scenario === "visible" ? 0 : scroller.scrollWidth;
+    const pagePosition = [window.scrollX, window.scrollY];
+    const before = scroller.scrollLeft;
+    const intersects = () => {
+      const a = active.getBoundingClientRect();
+      const r = scroller.getBoundingClientRect();
+      return a.right > r.left && a.left < r.right;
+    };
+    expect(intersects()).toBe(scenario === "visible");
+    const separate = screen.getByRole("button", { name: "Separate tabs" });
+    await expect.element(separate).toBeVisible();
+    (separate.element() as HTMLButtonElement).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(native.unsplit).toHaveBeenCalledOnce();
+    const other = screen
+      .getByRole("button", { name: "New tab", exact: true })
+      .element() as HTMLButtonElement;
+    if (scenario === "moved") other.focus();
+    flushSync(() =>
+      emitNativeEvent("itemsChanged", {
+        projection_revision: revision(++projectionSequence),
+        profile: null,
+        spaces: [space],
+        active_space_id: space.id,
+        nodes: tabs.sidebarNodes(),
+        tabs: tabs.tabs(),
+        active: "a",
+        split_group: null,
+      }),
+    );
+    await expect.poll(() => document.activeElement).toBe(scenario === "moved" ? other : active);
+    if (scenario !== "moved") expect(intersects()).toBe(true);
+    expect([window.scrollX, window.scrollY]).toEqual(pagePosition);
+    if (scenario === "visible") expect(scroller.scrollLeft).toBe(before);
+    expect(chip(screen.container, "a")).not.toBeNull();
+    expect(chip(screen.container, "b")).not.toBeNull();
+  },
+);
