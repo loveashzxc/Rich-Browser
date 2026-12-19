@@ -2,7 +2,7 @@
 //! Never edit a shipped migration; append a new one.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use rusqlite::{Connection, Transaction};
 
@@ -34,7 +34,7 @@ struct SchemaObject {
     sql: Option<String>,
 }
 
-type ManifestCache = HashMap<(u8, i64), Vec<SchemaObject>>;
+type ManifestCache = HashMap<(u8, i64), Arc<Mutex<Option<Vec<SchemaObject>>>>>;
 
 static EXPECTED_MANIFESTS: OnceLock<Mutex<ManifestCache>> = OnceLock::new();
 
@@ -118,30 +118,18 @@ fn accepts_legacy_profile_v14(migrations: &[Migration]) -> bool {
 // complete schema, not its ambiguous version number or a few table names.
 fn expected_legacy_profile_v14_manifest() -> rusqlite::Result<Vec<SchemaObject>> {
     let cache = EXPECTED_MANIFESTS.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(manifest) = cache
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .get(&(3, 14))
-        .cloned()
-    {
-        return Ok(manifest);
-    }
-
-    let mut reference = Connection::open_in_memory()?;
-    for migration in &PROFILE[..13] {
+    cached_manifest(cache, (3, 14), || {
+        let mut reference = Connection::open_in_memory()?;
+        for migration in &PROFILE[..13] {
+            let tx = reference.transaction()?;
+            (migration.up)(&tx)?;
+            tx.commit()?;
+        }
         let tx = reference.transaction()?;
-        (migration.up)(&tx)?;
+        create_extension_profile_provenance(&tx)?;
         tx.commit()?;
-    }
-    let tx = reference.transaction()?;
-    create_extension_profile_provenance(&tx)?;
-    tx.commit()?;
-    let manifest = schema_manifest(&reference)?;
-    cache
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert((3, 14), manifest.clone());
-    Ok(manifest)
+        schema_manifest(&reference)
+    })
 }
 
 // Apply the main lineage and extension provenance in one transaction. No
@@ -224,30 +212,44 @@ fn expected_manifest(
         return Err(invalid_schema("unknown migration family"));
     };
     let cache = EXPECTED_MANIFESTS.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(manifest) = cache
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .get(&(family, version))
-        .cloned()
-    {
-        return Ok(manifest);
-    }
+    cached_manifest(cache, (family, version), || {
+        let mut reference = Connection::open_in_memory()?;
+        for migration in migrations
+            .iter()
+            .filter(|migration| migration.version <= version)
+        {
+            let tx = reference.transaction()?;
+            (migration.up)(&tx)?;
+            tx.pragma_update(None, "user_version", migration.version)?;
+            tx.commit()?;
+        }
+        schema_manifest(&reference)
+    })
+}
 
-    let mut reference = Connection::open_in_memory()?;
-    for migration in migrations
-        .iter()
-        .filter(|migration| migration.version <= version)
-    {
-        let tx = reference.transaction()?;
-        (migration.up)(&tx)?;
-        tx.pragma_update(None, "user_version", migration.version)?;
-        tx.commit()?;
-    }
-    let manifest = schema_manifest(&reference)?;
-    cache
+/// The map lock only locates an entry; its lock serializes builders for that key.
+/// META v20 depends on v19, and v19 on v18. Builders may request lower versions,
+/// but must never re-enter their own key or introduce a dependency cycle.
+/// Failed builders leave the entry empty so a later caller can retry.
+fn cached_manifest(
+    cache: &Mutex<ManifestCache>,
+    key: (u8, i64),
+    build: impl FnOnce() -> rusqlite::Result<Vec<SchemaObject>>,
+) -> rusqlite::Result<Vec<SchemaObject>> {
+    let entry = {
+        let mut cache = cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        Arc::clone(cache.entry(key).or_default())
+    };
+    let mut entry = entry
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert((family, version), manifest.clone());
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(manifest) = entry.as_ref() {
+        return Ok(manifest.clone());
+    }
+    let manifest = build()?;
+    *entry = Some(manifest.clone());
     Ok(manifest)
 }
 
@@ -2836,6 +2838,101 @@ pub static PROFILE: &[Migration] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn cache_fixture() -> Vec<SchemaObject> {
+        vec![SchemaObject {
+            kind: "table".into(),
+            name: "fixture".into(),
+            table: "fixture".into(),
+            sql: Some("CREATE TABLE fixture(id INTEGER)".into()),
+        }]
+    }
+
+    #[test]
+    fn concurrent_manifest_misses_build_one_reference() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let cache = Mutex::new(ManifestCache::new());
+        let builds = AtomicUsize::new(0);
+        let start = std::sync::Barrier::new(16);
+        std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..16)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        cached_manifest(&cache, (2, 42), || {
+                            builds.fetch_add(1, Ordering::SeqCst);
+                            Ok(cache_fixture())
+                        })
+                        .unwrap()
+                    })
+                })
+                .collect();
+            for thread in threads {
+                assert_eq!(thread.join().unwrap(), cache_fixture());
+            }
+        });
+        assert_eq!(builds.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn failed_manifest_build_remains_retryable() {
+        let cache = Mutex::new(ManifestCache::new());
+        assert!(cached_manifest(&cache, (2, 42), || Err(rusqlite::Error::InvalidQuery)).is_err());
+        assert_eq!(
+            cached_manifest(&cache, (2, 42), || Ok(cache_fixture())).unwrap(),
+            cache_fixture()
+        );
+        assert_eq!(
+            cached_manifest(&cache, (2, 42), || panic!("cached result must be reused")).unwrap(),
+            cache_fixture()
+        );
+    }
+
+    #[test]
+    fn manifest_builder_can_request_lower_version_keys() {
+        let cache = Mutex::new(ManifestCache::new());
+        let result = cached_manifest(&cache, (1, 20), || {
+            cached_manifest(&cache, (1, 19), || {
+                cached_manifest(&cache, (1, 18), || Ok(cache_fixture()))
+            })
+        })
+        .unwrap();
+        assert_eq!(result, cache_fixture());
+        assert_eq!(cache.lock().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn unrelated_manifest_key_can_finish_while_another_builder_waits() {
+        let cache = Mutex::new(ManifestCache::new());
+        let (entered, waiting) = std::sync::mpsc::channel();
+        let (release, proceed) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            let cache_ref = &cache;
+            let first = scope.spawn(move || {
+                cached_manifest(cache_ref, (2, 42), || {
+                    entered.send(()).unwrap();
+                    proceed
+                        .recv_timeout(std::time::Duration::from_secs(10))
+                        .unwrap();
+                    Ok(cache_fixture())
+                })
+            });
+            waiting
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap();
+            let second = cached_manifest(&cache, (1, 18), || Ok(cache_fixture())).unwrap();
+            release.send(()).unwrap();
+            assert_eq!(first.join().unwrap().unwrap(), second);
+        });
+    }
+
+    #[test]
+    fn cold_meta_reference_supports_nested_manifest_dependencies() {
+        let manifest = expected_manifest(META, 20).unwrap();
+        let mut db = Connection::open_in_memory().unwrap();
+        apply(&mut db, &META[..20]).unwrap();
+        assert_eq!(schema_manifest(&db).unwrap(), manifest);
+    }
 
     /// Beta authority bytes as the previous extension stack derived them, so
     /// its shipped v19/v20 constraints stay exercised.
