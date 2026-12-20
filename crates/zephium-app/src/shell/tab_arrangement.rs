@@ -51,7 +51,10 @@ impl Shell {
         let scope = (window.id, window.profile, window.space);
         let invalid =
             || operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
-        if tabs.len() < 2 || tabs.len() >= zephium_core::session::MAX_SESSION_ITEMS {
+        if tabs.is_empty()
+            || (tabs.len() == 1 && !matches!(action, TabArrangementAction::Group { .. }))
+            || tabs.len() >= zephium_core::session::MAX_SESSION_ITEMS
+        {
             return invalid();
         }
         let mut unique = HashSet::with_capacity(tabs.len());
@@ -85,12 +88,16 @@ impl Shell {
         };
         let mut changed = false;
         match action {
-            TabArrangementAction::Group(name) => {
+            TabArrangementAction::Group { name, color } => {
+                let folder = ItemId::generate();
                 if before.len() != 1
                     || before[0].1.len() >= zephium_core::session::MAX_SESSION_ITEMS
-                    || !self.items.group_tabs(ItemId::generate(), &name, &tabs)
+                    || !self.items.group_tabs(folder, &name, &tabs)
                 {
                     return invalid();
+                }
+                if color.is_some() {
+                    self.items.set_folder_color(folder, color);
                 }
                 changed = true;
             }

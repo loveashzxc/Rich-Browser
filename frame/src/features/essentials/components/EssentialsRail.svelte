@@ -71,6 +71,7 @@
     {@const name = tab.title || m.untitled_tab()}
     <li
       class="tab-thread tab-thread-vertical"
+      data-pane={tabs.paneIndex(tab.id)}
       data-split-mark={paired ? "detached" : undefined}
       data-motion-key={`tab:${tab.id}`}
       data-zephium-tab-id={tab.id}

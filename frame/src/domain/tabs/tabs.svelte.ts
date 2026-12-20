@@ -12,7 +12,12 @@ import type {
 import { settle } from "$domain/operations";
 import { commands } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
-import { selectedTabUrls, selectionMenuDetails, TabProjectionModel } from "./tabs-model";
+import {
+  validFolderSelection,
+  selectedTabUrls,
+  selectionMenuDetails,
+  TabProjectionModel,
+} from "./tabs-model";
 
 const model = new TabProjectionModel();
 let state = $state.raw<ItemsState>(model.value);
@@ -35,7 +40,25 @@ let initialized = false;
 let initializing: Promise<void> | null = null;
 let unlisten: Unlisten | null = null;
 
+type FolderDraft = { request: number; ids: string[] };
+let draft = $state.raw<FolderDraft | null>(null);
+let draftSequence = 0;
+export const folderDraft = () => draft;
+export function cancelFolderDraft(request: number) {
+  if (draft?.request === request) draft = null;
+}
+
+export function beginFolderDraft(ids: string[]) {
+  if (!validFolderSelection(ids, state.tabs)) return;
+  draft = { request: ++draftSequence, ids: [...ids] };
+}
+
 function publishModelState() {
+  if (
+    state.active_space_id !== model.value.active_space_id ||
+    state.profile?.id !== model.value.profile?.id
+  )
+    draft = null;
   state = model.value;
 }
 
@@ -110,6 +133,7 @@ export function init(): Promise<void> {
 }
 
 export function dispose() {
+  draft = null;
   if (!initialized && initializing === null && unlisten === null) return;
 
   lifecycle += 1;
@@ -148,6 +172,12 @@ export const backActive = onActive((id) => void commands.tabsBack(id));
 export const forwardActive = onActive((id) => void commands.tabsForward(id));
 export const split = (other: string) => void commands.tabsSplit(other);
 export const unsplit = () => settle(commands.tabsUnsplit());
+export function paneIndex(id: string) {
+  const members = state.split_group?.members;
+  if (members?.length !== 2) return undefined;
+  return members[0] === id ? 0 : members[1] === id ? 1 : undefined;
+}
+
 export const inSplit = (id: string) => state.split_group?.members.includes(id) ?? false;
 /** UI preflight; the shell rechecks the exact focus and topology. */
 export function closesSplitByClick(id: string): boolean {

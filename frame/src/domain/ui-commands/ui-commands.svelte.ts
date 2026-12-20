@@ -19,6 +19,26 @@ export function claimCreatedFolder(id: string) {
   return fresh;
 }
 
+// Native fallback menus can answer before the lazy chrome menu has mounted.
+// Consume each snapshot once and never replay it after disposal.
+const DRAFT = "tab.folder.draft:";
+let draft = $state.raw<string[] | null>(null);
+
+export function takeFolderDraft() {
+  const ids = draft;
+  if (ids) draft = null;
+  return ids;
+}
+
+function readFolderIds(payload: string): string[] | null {
+  try {
+    const ids: unknown = JSON.parse(payload.slice(DRAFT.length));
+    return Array.isArray(ids) && ids.every((id) => typeof id === "string") ? ids : null;
+  } catch {
+    return null;
+  }
+}
+
 let lifecycle = 0;
 let initialized = false;
 let initializing: Promise<void> | null = null;
@@ -27,6 +47,7 @@ let unlisten: (() => void) | null = null;
 async function initialize(generation: number) {
   const stop = await events.uiCommand.listen((event) => {
     if (generation !== lifecycle) return;
+    draft = event.payload.startsWith(DRAFT) ? readFolderIds(event.payload) : null;
     if (event.payload.startsWith(CREATED)) {
       creation = { id: event.payload.slice(CREATED.length), until: performance.now() + 2000 };
     }
@@ -65,6 +86,7 @@ export function dispose() {
   if (!initialized && initializing === null && unlisten === null) return;
 
   creation = null;
+  draft = null;
   lifecycle += 1;
   initialized = false;
   initializing = null;

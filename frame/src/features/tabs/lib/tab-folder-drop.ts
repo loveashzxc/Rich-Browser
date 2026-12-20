@@ -1,6 +1,5 @@
 import { tabs } from "$domain/tabs";
 import * as tabDrag from "$session/tab-drag.svelte";
-import * as m from "$shared/i18n/messages";
 import type { RowDrop, RowDropPoint } from "$session/row-drag.svelte";
 
 const rowSelector = "[data-zephium-tab-id]";
@@ -118,11 +117,7 @@ export function dropOnTabFolder(drop: RowDrop, axis: "x" | "y"): boolean {
     if (target.parent_id !== source.parent_id)
       void tabs.changeFolder({ action: "move_in", id: drop.id, folder: target.parent_id });
   } else if (target.section === source.section) {
-    void tabs.changeFolder({
-      action: "group",
-      tabs: [id, drop.id],
-      name: m.tab_folder_default_name(),
-    });
+    tabs.beginFolderDraft([id, drop.id]);
   } else {
     return false;
   }

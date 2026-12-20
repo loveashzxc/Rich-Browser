@@ -1254,6 +1254,60 @@ fn explicit_folder_creation_emits_one_editor_for_its_projected_id() {
 }
 
 #[test]
+fn confirmed_folder_preserves_order_color_and_undo_without_creating_views() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "https://example.test/a");
+    shell.handle(Command::Open);
+    let second = active_id(&screen);
+    navigate_and_commit(&mut shell, second, "https://example.test/b");
+    let before = engine.calls().len();
+    let group = |tabs, name: &str| Command::TabArrangement {
+        tabs,
+        action: crate::api::TabArrangementAction::Group {
+            name: name.into(),
+            color: Some(zephium_core::item::FolderColor::Blue),
+        },
+    };
+    for invalid in [
+        group(vec![first, first], "Studio"),
+        group(vec![second], "  "),
+    ] {
+        assert_eq!(
+            shell.handle_operation(invalid).outcome,
+            OperationOutcome::Rejected
+        );
+        assert!(shell.items.get(first).unwrap().parent.is_none());
+        assert!(shell.items.get(second).unwrap().parent.is_none());
+    }
+    for ids in [vec![first], vec![second, first]] {
+        assert!(matches!(
+            shell
+                .handle_operation(group(ids.clone(), " Studio "))
+                .outcome,
+            OperationOutcome::Applied | OperationOutcome::Deferred
+        ));
+        let folder = shell.items.get(first).unwrap().parent.unwrap();
+        assert_eq!(shell.items.children(folder), ids.as_slice());
+        let tree = shell.items_snapshot().unwrap();
+        assert!(tree.nodes.iter().any(|node| node.id == folder.to_string() && matches!(
+            &node.kind,
+            zephium_ipc::SidebarNodeKindView::Folder { name, collapsed: false, appearance: Some(appearance) }
+            if name == "Studio" && appearance.color.as_deref() == Some("blue")
+        )));
+        assert!(tree.tab_arrangement_undo);
+        shell.handle_operation(Command::UndoTabArrangement);
+        assert!(shell.items.get(folder).is_none());
+        assert!(shell.items.get(first).unwrap().parent.is_none());
+        assert!(shell.items.get(second).unwrap().parent.is_none());
+    }
+    assert!(!engine.calls()[before..]
+        .iter()
+        .any(|call| call.starts_with("close ") || call.starts_with("create ")));
+}
+
+#[test]
 fn tab_folder_command_projects_authoritative_state() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);

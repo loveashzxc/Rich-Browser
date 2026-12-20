@@ -804,6 +804,7 @@ pub enum TabFolderRequest {
     Group {
         tabs: Vec<String>,
         name: String,
+        color: Option<String>,
     },
     MoveIn {
         id: String,

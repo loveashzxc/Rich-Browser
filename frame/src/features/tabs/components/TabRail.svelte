@@ -23,6 +23,7 @@
   import { arrive, spaceSwipe, stepSpace } from "../lib/space-swipe";
   import { closeOnMiddleClick, openOnBackgroundMiddleClick } from "../lib/middle-click";
   import {
+    folderCovers,
     folderTabCounts,
     sidebarSplitMarks,
     splitMembers,
@@ -141,6 +142,7 @@
   const members = $derived(spaces ? splitMembers(tabs.splitGroup(), tabs.tabs()) : []);
   const folderCounts = $derived(folderTabCounts(treeEntries ?? []));
   const visibleTree = $derived(visibleFolderEntries(treeEntries ?? [], tabs.activeId(), members));
+  const covers = $derived(folderCovers(visibleTree));
   const marks = $derived(sidebarSplitMarks(visibleTree, members));
   const displayEntries = $derived(
     treeEntries
@@ -210,6 +212,7 @@
         {#each displayEntries as entry, index (entry.key)}
           {#if entry.kind === "folder"}
             <FolderRow
+              cover={covers.get(entry.key)}
               id={entry.node.id}
               name={entry.node.kind.name}
               appearance={entry.node.kind.appearance}
@@ -233,7 +236,10 @@
               marks.get(tab.id) ?? (members.includes(tab.id) ? "detached" : undefined)}
             {@const name = tabTitle(tab) || m.untitled_tab()}
             <li
-              class="tab-thread tab-thread-vertical"
+              class="tab-thread tab-thread-vertical rich-folder-hue"
+              data-cover={covers.get(entry.key)}
+              data-folder-color={entry.folderColor}
+              data-pane={splitMark && members.length === 2 ? members.indexOf(tab.id) : undefined}
               data-split-mark={splitMark}
               data-cascade
               style:--cascade={index + 1}
@@ -245,9 +251,8 @@
             >
               <button
                 type="button"
-                class="rail-item rich-folder-hue rich-folder-tab"
+                class="rail-item"
                 data-folder-color={entry.folderColor}
-                data-in-folder={entry.depth > 0 || undefined}
                 data-selected={active}
                 data-plate
                 title={treeEntries !== undefined && tabs.canSplitByClick(tab.id)
@@ -343,10 +348,6 @@
     display: grid;
     flex: none;
     justify-content: center;
-  }
-
-  .rail-list .tab-thread {
-    --tab-thread-gap: var(--sidebar-row-gap);
   }
 
   .rail-list .rail-item[aria-current="page"]::before {

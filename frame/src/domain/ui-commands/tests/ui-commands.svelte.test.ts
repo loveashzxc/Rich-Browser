@@ -36,6 +36,21 @@ describe("trusted UI command state", () => {
     native.reset();
   });
 
+  it("holds the menu target until the editor mounts and consumes it only once", async () => {
+    const ui = await import("../ui-commands.svelte");
+    await ui.init();
+    native.emit('tab.folder.draft:["b","a"]');
+    expect(ui.takeFolderDraft()).toEqual(["b", "a"]);
+    expect(ui.takeFolderDraft()).toBeNull();
+    for (const input of ["not-json", "[1]", "null"]) {
+      native.emit("tab.folder.draft:" + input);
+      expect(ui.takeFolderDraft()).toBeNull();
+    }
+    native.emit('tab.folder.draft:["a"]');
+    ui.dispose();
+    expect(ui.takeFolderDraft()).toBeNull();
+  });
+
   it("publishes repeated split-selection requests with distinct sequences", async () => {
     const ui = await import("../ui-commands.svelte");
     const first = ui.init();

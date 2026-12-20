@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SidebarNodeView, SplitGroupView, TabView } from "$shared/ipc/bindings";
 import {
+  folderCovers,
   sidebarSplitMarks,
   sidebarTree,
   splitMembers,
@@ -156,6 +157,13 @@ describe("authoritative sidebar model", () => {
       "folder:partner-path",
       "tab:c",
       "tab:e",
+    ]);
+    expect([...folderCovers(visibleFolderEntries(folded.today, "a", ["a", "c"]))]).toEqual([
+      ["folder:root", "detached"],
+      ["folder:active-path", "start"],
+      ["tab:a", "end"],
+      ["folder:partner-path", "start"],
+      ["tab:c", "end"],
     ]);
     const expanded = sidebarTree(nodes(false), all);
     expect(visibleFolderEntries(expanded.today, "a", ["a", "c"])).toEqual(expanded.today);

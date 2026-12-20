@@ -7,6 +7,7 @@
   import type { TabTileProps } from "../lib/tab-tile";
   import FolderRow from "./FolderRow.svelte";
   import {
+    folderCovers,
     folderTabCounts,
     sidebarSplitMarks,
     splitMembers,
@@ -58,6 +59,7 @@
 
   const members = $derived(splitMembers(tabs.splitGroup(), tabs.tabs()));
   const visibleEntries = $derived(visibleFolderEntries(entries, tabs.activeId(), members));
+  const covers = $derived(folderCovers(visibleEntries));
   const marks = $derived(sidebarSplitMarks(visibleEntries, members));
   const counts = $derived(folderTabCounts(entries));
   // Flat pinned tabs stand as a row of tiles rather than as rows.
@@ -256,6 +258,7 @@
     {#each entries as unit, index (unit.key)}
       {#if unit.kind === "folder"}
         <FolderRow
+          cover={covers.get(unit.key)}
           motionKey={unit.key}
           expanded={!unit.node.kind.collapsed}
           ontoggle={() => toggleFolder(unit)}
@@ -282,10 +285,10 @@
         })}
       {:else}
         <TabRow
+          cover={covers.get(unit.key)}
           cascade={cascadeFrom + index}
           tab={unit.tab}
           folderColor={unit.folderColor}
-          inFolder={unit.depth > 0}
           splitMark={marks.get(unit.tab.id)}
           active={unit.tab.id === tabs.activeId()}
           selected={selectedIds.includes(unit.tab.id)}

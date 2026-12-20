@@ -9,6 +9,7 @@
   let {
     name,
     id,
+    cover,
     count,
     appearance,
     compact = false,
@@ -24,6 +25,7 @@
     motionKey?: string;
     name: string;
     id?: string;
+    cover?: string;
     count?: number;
     appearance?: FolderAppearanceView | null;
     compact?: boolean;
@@ -148,7 +150,9 @@
 
 <li
   {hidden}
-  class={className}
+  class={[className, "rich-folder-hue"]}
+  data-cover={cover}
+  data-folder-color={appearance?.color ?? undefined}
   data-motion-key={motionKey}
   data-compact-folder={(compact && !expanded && !showTitle) || undefined}
 >
@@ -197,6 +201,7 @@
       {/if}
       {#if showTitle}<span class="group-title">{name}</span>{/if}
       {#if expanded && !iconOnly}
+        {#if count !== undefined}<span class="group-count" aria-hidden="true">{count}</span>{/if}
         <span class="folder-chevron" data-expanded={expanded}
           ><Icon icon={ArrowRight01Icon} size={12} /></span
         >
@@ -208,15 +213,23 @@
 <style>
   .group-button {
     --folder-ink: var(--folder-color, var(--color-label-secondary));
+
+    background-color: color-mix(in srgb, var(--folder-ink) 9%, transparent);
+    color: var(--color-text);
+    font-weight: 500;
   }
 
-  .group-button:global([data-tab-drop-target]) {
-    outline: 2px dashed var(--color-accent);
-    outline-offset: -2px;
-  }
-
-  .group-button[data-folder-color] {
+  .group-button > :global(svg) {
     color: var(--folder-ink);
+  }
+
+  .group-button:hover {
+    background-color: color-mix(in srgb, var(--folder-ink) 18%, transparent);
+  }
+
+  .group-button.compact {
+    gap: 4px;
+    padding-inline-end: 5px;
   }
 
   .group-button.folder-row {
@@ -260,6 +273,11 @@
   .group-rail-title {
     flex-wrap: wrap;
     row-gap: 0;
+  }
+
+  .group-button:global([data-tab-drop-target]) {
+    outline: 2px dashed var(--color-accent);
+    outline-offset: -2px;
   }
 
   .group-title {

@@ -261,7 +261,10 @@ pub enum TabFolderCommand {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TabArrangementAction {
-    Group(String),
+    Group {
+        name: String,
+        color: Option<zephium_core::item::FolderColor>,
+    },
     BySite,
     ByTitle,
     RecentFirst,

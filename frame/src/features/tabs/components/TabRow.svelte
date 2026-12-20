@@ -21,8 +21,8 @@
   let {
     cascade = 0,
     tab,
+    cover,
     folderColor,
-    inFolder = false,
     splitMark,
     active,
     selected = false,
@@ -43,8 +43,8 @@
     /** This row's place in the launch cascade. */
     cascade?: number;
     tab: TabView;
+    cover?: SplitMark;
     folderColor?: string;
-    inFolder?: boolean;
     splitMark?: SplitMark;
     active: boolean;
     selected?: boolean;
@@ -85,15 +85,10 @@
   data-zephium-tab-url={tab.url ?? ""}
   data-zephium-projection-revision={tab.projection_revision}
   data-audio-host
-  class={[
-    "browse-tab",
-    "rich-folder-hue",
-    "rich-folder-tab",
-    "tab-thread tab-thread-vertical",
-    className,
-  ]}
+  class={["browse-tab", "rich-folder-hue", "tab-thread tab-thread-vertical", className]}
   data-folder-color={folderColor}
-  data-in-folder={inFolder || undefined}
+  data-cover={cover}
+  data-pane={splitMark ? tabs.paneIndex(tab.id) : undefined}
   data-split-mark={splitMark}
   style:--tab-indent={indent + "px"}
   data-selected={active}

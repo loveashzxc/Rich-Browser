@@ -3186,9 +3186,28 @@ fn tabs_set_pinned(
     )
 }
 
-fn decode_tab_folder_request(
-    request: zephium_ipc::TabFolderRequest,
-) -> Option<zephium_app::TabFolderCommand> {
+// Bind the draft to the exact menu snapshot, including its visible order.
+fn request_folder_draft(
+    app: &tauri::AppHandle,
+    tabs: &[ItemId],
+) -> zephium_ipc::OperationAdmission {
+    let ids = tabs.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let Ok(payload) = serde_json::to_string(&ids) else {
+        return rejected_operation();
+    };
+    if try_emit_to_privileged(
+        app,
+        MAIN_LABEL,
+        EVENT_UI,
+        &format!("tab.folder.draft:{payload}"),
+    ) {
+        accepted_ui_operation()
+    } else {
+        rejected_operation()
+    }
+}
+
+fn decode_tab_folder_request(request: zephium_ipc::TabFolderRequest) -> Option<Command> {
     use zephium_app::TabFolderCommand;
     use zephium_ipc::TabFolderRequest;
 
@@ -3199,18 +3218,22 @@ fn decode_tab_folder_request(
     };
     let accepts_name =
         |name: &str| bounded(name, zephium_core::session::MAX_SESSION_NAME_CHARS * 4);
-    Some(match request {
-        TabFolderRequest::Group { tabs, name } => {
+    Some(Command::TabFolder(match request {
+        TabFolderRequest::Group { tabs, name, color } => {
             if tabs.is_empty()
                 || tabs.len() >= zephium_core::session::MAX_SESSION_ITEMS
                 || !accepts_name(&name)
             {
                 return None;
             }
-            TabFolderCommand::Group {
+            let color = match color {
+                Some(value) => Some(zephium_core::item::FolderColor::from_id(&value)?),
+                None => None,
+            };
+            return Some(Command::TabArrangement {
                 tabs: tabs.iter().map(|id| parse_id(id)).collect::<Option<_>>()?,
-                name,
-            }
+                action: zephium_app::TabArrangementAction::Group { name, color },
+            });
         }
         TabFolderRequest::MoveIn { id, folder } => TabFolderCommand::MoveIn {
             id: parse_id(&id)?,
@@ -3236,7 +3259,7 @@ fn decode_tab_folder_request(
             collapsed,
         },
         TabFolderRequest::Dissolve { folder } => TabFolderCommand::Dissolve(parse_id(&folder)?),
-    })
+    }))
 }
 
 #[tauri::command]
@@ -3252,7 +3275,7 @@ fn tabs_folder(
     let Some(change) = decode_tab_folder_request(request) else {
         return rejected_operation();
     };
-    dispatch_operation(caller.app_handle(), &shell, Command::TabFolder(change))
+    dispatch_operation(caller.app_handle(), &shell, change)
 }
 
 #[tauri::command]
@@ -4610,10 +4633,7 @@ fn execute_tab_menu_action(
             };
         }
         let arrangement = match action {
-            "groupSelection" => Some(TabArrangementAction::Group(menu_text::message(
-                "tab_folder_default_name",
-                "New folder",
-            ))),
+            "groupSelection" => return request_folder_draft(app, &selection),
             "arrangeBySite" => Some(TabArrangementAction::BySite),
             "arrangeByTitle" => Some(TabArrangementAction::ByTitle),
             "arrangeRecentFirst" => Some(TabArrangementAction::RecentFirst),
@@ -4749,14 +4769,7 @@ fn execute_tab_menu_action(
                 axis: Axis::Row,
             },
         ),
-        "newFolder" => dispatch_operation(
-            app,
-            &shell,
-            Command::TabFolder(zephium_app::TabFolderCommand::Group {
-                tabs: vec![id],
-                name: menu_text::message("tab_folder_default_name", "New folder"),
-            }),
-        ),
+        "newFolder" => request_folder_draft(app, &[id]),
         "folderRename" => {
             if try_emit_to_privileged(
                 app,
@@ -10301,6 +10314,17 @@ mod tests {
             })
             .expect("extension menu relay");
         assert!(relay.contains("id.starts_with(EXTENSION_MENU_COMMAND)"));
+    }
+
+    #[test]
+    fn confirmed_folder_rejects_unknown_palette_values() {
+        let request = |color: &str| zephium_ipc::TabFolderRequest::Group {
+            tabs: vec![zephium_core::ids::ItemId::generate().to_string()],
+            name: "Studio".into(),
+            color: Some(color.into()),
+        };
+        assert!(super::decode_tab_folder_request(request("blue")).is_some());
+        assert!(super::decode_tab_folder_request(request("arbitrary")).is_none());
     }
 
     #[test]

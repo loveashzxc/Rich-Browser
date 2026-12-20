@@ -102,6 +102,10 @@
     flex: none;
     align-items: center;
     gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-row);
+    background-color: var(--color-fill);
+    box-shadow: inset 0 0 0 1px var(--color-menu-separator);
   }
 
   .split-actions.vertical {

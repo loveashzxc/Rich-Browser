@@ -3,8 +3,9 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import type { ChromeMenuItemView, ChromeMenuView } from "$shared/ipc/bindings";
+import { uiCommands } from "$domain/ui-commands";
 import { tabs } from "$domain/tabs";
-import { revision, spaceFixture } from "$shared/testing/fixtures";
+import { revision, spaceFixture, tabFixture } from "$shared/testing/fixtures";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import ChromeMenu from "../components/ChromeMenu.svelte";
 
@@ -26,8 +27,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 
 vi.mock("$domain/operations", () => ({
   settle: async (operation: Promise<unknown>) => {
-    await operation;
-    return { outcome: "applied" };
+    return { outcome: (await operation) === "deferred" ? "deferred" : "applied" };
   },
 }));
 
@@ -308,6 +308,153 @@ for (const mode of ["light", "dark"] as const)
         delete root.dataset.density;
       }
     });
+
+test("a menu draft submits name, color and ordered ids together only on confirmation", async () => {
+  await tabs.init();
+  await uiCommands.init();
+  try {
+    const space = spaceFixture("home", "Home");
+    const ids = ["b", "a"];
+    emitNativeEvent("itemsChanged", {
+      projection_revision: revision(Date.now()),
+      profile: null,
+      spaces: [space],
+      active_space_id: space.id,
+      nodes: ids.map((id) => ({
+        id,
+        parent_id: null,
+        section: "today",
+        kind: { type: "tab", tab_id: id },
+      })),
+      tabs: ids.map((id) => tabFixture({ id, title: id })),
+      active: "a",
+      split_group: null,
+    });
+    const open = () => emitNativeEvent("uiCommand", "tab.folder.draft:" + JSON.stringify(ids));
+    open();
+    await ready();
+    const name = page.getByRole("textbox", { name: "New folder" });
+    await expect.element(name).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => tabs.folderDraft()).toBeNull();
+    expect(native.folder).not.toHaveBeenCalled();
+    await settled();
+    open();
+    await expect.element(name).toHaveFocus();
+    await name.fill("  ");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(name).toHaveAttribute("aria-invalid", "true");
+    await page.getByRole("button", { name: "Blue", exact: true }).click();
+    expect(native.folder).not.toHaveBeenCalled();
+    await name.fill("  Studio  ");
+    if (import.meta.env.VITE_FOLIO_SHOTS)
+      await page.screenshot({
+        element: page.getByRole("menu", { name: "New folder" }).element(),
+        path: import.meta.env.VITE_FOLIO_SHOTS + "/draft.png",
+      });
+    const editorWidth = page
+      .getByRole("menu", { name: "New folder" })
+      .element()
+      .getBoundingClientRect().width;
+    native.folder.mockRejectedValueOnce(new Error("transport"));
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    expect(
+      page.getByRole("menu", { name: "New folder" }).element().getBoundingClientRect().width,
+    ).toBe(editorWidth);
+    expect(tabs.folderDraft()?.ids).toEqual(ids);
+    expect(native.folder).toHaveBeenCalledExactlyOnceWith({
+      action: "group",
+      tabs: ids,
+      name: "Studio",
+      color: "blue",
+    });
+    native.folder.mockClear();
+    if (import.meta.env.VITE_FOLIO_SHOTS)
+      await page.screenshot({
+        element: page.getByRole("menu", { name: "New folder" }).element(),
+        path: import.meta.env.VITE_FOLIO_SHOTS + "/draft-refusal.png",
+      });
+    await name.fill("  Studio  ");
+    await userEvent.keyboard("{Enter}");
+    await expect
+      .poll(() => native.folder.mock.calls)
+      .toEqual([[{ action: "group", tabs: ids, name: "Studio", color: "blue" }]]);
+    await expect.poll(() => tabs.folderDraft()).toBeNull();
+  } finally {
+    tabs.dispose();
+    uiCommands.dispose();
+  }
+});
+
+test("a deferred single-tab draft waits for the matching new parent", async () => {
+  await tabs.init();
+  try {
+    await ready();
+    const space = spaceFixture("home", "Home");
+    let sequence = Date.now();
+    function publish(parent: string | null, color: string | null) {
+      emitNativeEvent("itemsChanged", {
+        projection_revision: revision(++sequence),
+        profile: null,
+        spaces: [space],
+        active_space_id: space.id,
+        nodes: [
+          {
+            id: "old",
+            section: "today",
+            parent_id: null,
+            kind: { type: "folder", name: "Studio", collapsed: false },
+          },
+          ...(parent === "new"
+            ? [
+                {
+                  id: "new",
+                  section: "today" as const,
+                  parent_id: null,
+                  kind: {
+                    type: "folder" as const,
+                    name: "Studio",
+                    collapsed: false,
+                    appearance: { color, show_title: true },
+                  },
+                },
+              ]
+            : []),
+          { id: "a", section: "today", parent_id: parent, kind: { type: "tab", tab_id: "a" } },
+        ],
+        tabs: [tabFixture({ id: "a", title: "Design" })],
+        active: "a",
+        split_group: null,
+      });
+    }
+    publish(null, null);
+    tabs.beginFolderDraft(["a"]);
+    const name = page.getByRole("textbox", { name: "New folder" });
+    await expect.element(name).toHaveFocus();
+    await name.fill("Studio");
+    native.folder.mockResolvedValueOnce("deferred");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(name).toHaveAttribute("readonly");
+    expect(native.folder).toHaveBeenCalledExactlyOnceWith({
+      action: "group",
+      tabs: ["a"],
+      name: "Studio",
+      color: null,
+    });
+    publish("old", null);
+    await settled();
+    expect(tabs.folderDraft()?.ids).toEqual(["a"]);
+    publish("new", "blue");
+    await settled();
+    expect(tabs.folderDraft()?.ids).toEqual(["a"]);
+    publish("new", null);
+    await expect.poll(() => tabs.folderDraft()).toBeNull();
+    expect(native.folder).toHaveBeenCalledTimes(1);
+  } finally {
+    tabs.dispose();
+  }
+});
 
 async function newFolder() {
   const prior = field().input;

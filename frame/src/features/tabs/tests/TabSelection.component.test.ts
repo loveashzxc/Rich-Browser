@@ -507,6 +507,8 @@ test("folded folders preserve only the active and partner paths across two folde
   for (const id of ["a", "c"]) {
     const member = row(id);
     expect(member.dataset.splitMark).toBe("detached");
+    expect(member.dataset.cover).toBe("end");
+    expect(member.dataset.pane).toBe(id === "c" ? "0" : "1");
     expect(member.querySelectorAll("[data-zephium-tab-label]")).toHaveLength(1);
     expect(member.getClientRects().length).toBe(1);
     expect(screen.container.querySelectorAll('[data-zephium-tab-id="' + id + '"]')).toHaveLength(1);
@@ -796,17 +798,19 @@ test("sidebar reflects group color changes and pointer drops enter and leave the
 
   await publishNodes(make(false, "blue"));
   expect(row("b").dataset.folderColor).toBe("blue");
-  const line = () => getComputedStyle(button("b"), "::after").backgroundColor;
-  const oldColor = line();
-  expect(oldColor).toBe(
-    getComputedStyle(screen.getByRole("button", { name: "Study" }).element()).color,
-  );
+  const fill = () => getComputedStyle(row("b"), "::after").backgroundColor;
+  const headerFill = () =>
+    getComputedStyle(
+      screen.getByRole("button", { name: "Study" }).element().closest("li")!,
+      "::after",
+    ).backgroundColor;
+  const oldColor = fill();
+  expect(oldColor).not.toBe("rgba(0, 0, 0, 0)");
+  expect(oldColor).toBe(headerFill());
   await publishNodes(make(false, "orange"));
   expect(row("b").dataset.folderColor).toBe("orange");
-  expect(line()).not.toBe(oldColor);
-  expect(line()).toBe(
-    getComputedStyle(screen.getByRole("button", { name: "Study" }).element()).color,
-  );
+  expect(fill()).not.toBe(oldColor);
+  expect(fill()).toBe(headerFill());
   expect(row("a").dataset.folderColor).toBeUndefined();
 
   const dest = row("a").getBoundingClientRect();
@@ -874,19 +878,53 @@ test("the sidebar opens and anchors the editor for an explicitly created group o
   expect(native.folderMenu).toHaveBeenCalledTimes(1);
 });
 
+async function settledAnimations(container: HTMLElement) {
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  await Promise.allSettled(
+    // The scroller's edge masks use scroll timelines and never settle at rest.
+    Array.from(container.querySelectorAll("[data-motion-key]"))
+      .flatMap((row) => row.getAnimations())
+      .filter(
+        (animation) =>
+          animation.timeline === document.timeline &&
+          animation.playState === "running" &&
+          animation.effect?.getTiming().iterations !== Infinity,
+      )
+      .map((animation) => animation.finished),
+  );
+}
+
 const shots = import.meta.env.VITE_FOLIO_SHOTS;
 if (shots) {
   test.each(["light", "dark"])(
     "captures the $theme sidebar with folded split members",
     async (theme) => {
       document.documentElement.dataset.theme = theme;
+      const previousBackground = document.body.style.background;
+      document.body.style.background = "var(--color-chrome)";
       try {
-        const { screen } = await list({ nodes: splitAcrossFolders(), split: ["c", "a"] });
+        const { screen, publishNodes } = await list({
+          nodes: splitAcrossFolders(),
+          split: ["c", "a"],
+        });
         await page.screenshot({
           path: shots + "/vertical-" + theme + ".png",
           element: screen.container,
         });
+        await publishNodes(
+          splitAcrossFolders().map((node) =>
+            node.kind.type === "folder"
+              ? { ...node, kind: { ...node.kind, collapsed: false } }
+              : node,
+          ),
+        );
+        await settledAnimations(screen.container);
+        await page.screenshot({
+          path: shots + "/vertical-expanded-" + theme + ".png",
+          element: screen.container,
+        });
       } finally {
+        document.body.style.background = previousBackground;
         delete document.documentElement.dataset.theme;
       }
     },

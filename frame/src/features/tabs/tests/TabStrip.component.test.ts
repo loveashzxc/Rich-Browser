@@ -251,7 +251,7 @@ test("a pinned/open split keeps both chips in native order and swaps in native p
   expect(order()).toEqual(["p1", "e1", "a", "b", "c"]);
 });
 
-test("adjacent split partners in one folder keep their tab rows and share a line", async () => {
+test("adjacent split partners in one folder keep their tab rows and share a cover", async () => {
   const screen = await strip(
     undefined,
     0,
@@ -274,6 +274,9 @@ test("adjacent split partners in one folder keep their tab rows and share a line
     const row = chip(screen.container, id);
     expect(row.dataset.folderColor).toBe("blue");
     expect(row.dataset.splitMark).toBe(mark);
+    expect(row.dataset.cover).toBe(id === "b" ? "middle" : "end");
+    expect(row.dataset.pane).toBe(id === "b" ? "1" : "0");
+    expect(getComputedStyle(row, "::after").backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
     expect(row.querySelectorAll("[data-zephium-tab-label]")).toHaveLength(1);
   }
   expect(chip(screen.container, "b").nextElementSibling).toBe(chip(screen.container, "c"));
@@ -402,7 +405,7 @@ test("dragging a tab across the strip reorders it among the open tabs", async ()
   expect(native.setPinned).not.toHaveBeenCalled();
 });
 
-test("dropping a tab onto the centre of another groups the two tabs", async () => {
+test("dropping a tab onto the centre of another proposes the exact pair before grouping", async () => {
   const screen = await strip();
   const handle = openButton(screen.container, "a");
   const target = chip(screen.container, "c").getBoundingClientRect();
@@ -412,11 +415,10 @@ test("dropping a tab onto the centre of another groups the two tabs", async () =
   handle.dispatchEvent(
     new PointerEvent("pointerup", { ...init, clientX: point.x, clientY: point.y }),
   );
-  expect(native.folder).toHaveBeenCalledWith({
-    action: "group",
-    tabs: ["c", "a"],
-    name: "New folder",
-  });
+  expect(native.folder).not.toHaveBeenCalled();
+  expect(tabs.folderDraft()?.ids).toEqual(["c", "a"]);
+  tabs.cancelFolderDraft(tabs.folderDraft()!.request);
+  expect(tabs.folderDraft()).toBeNull();
   expect(native.setEssential).not.toHaveBeenCalled();
 });
 
@@ -739,16 +741,47 @@ test("restoring a regular group does not open its editor", async () => {
   expect(native.folderMenu).not.toHaveBeenCalled();
 });
 
+test("the cover and its rows respect reduced motion without hiding the pane marks", async () => {
+  const root = document.documentElement;
+  const previous = root.dataset.reduceMotion;
+  root.dataset.reduceMotion = "true";
+  try {
+    const { container } = await strip(
+      undefined,
+      0,
+      670,
+      [],
+      true,
+      ["b", "c"],
+      { color: "blue", show_title: true },
+      false,
+    );
+    const row = chip(container, "b");
+    expect(parseFloat(getComputedStyle(row).transitionDuration)).toBeLessThan(0.001);
+    expect(getComputedStyle(openButton(container, "b"), "::after").content).not.toBe("none");
+    expect(container.querySelector(".group-count")?.textContent).toBe("2");
+    expect(container.querySelectorAll("[data-cover]")).toHaveLength(3);
+  } finally {
+    if (previous === undefined) delete root.dataset.reduceMotion;
+    else root.dataset.reduceMotion = previous;
+  }
+});
+
 const shots = import.meta.env.VITE_FOLIO_SHOTS;
 if (shots) {
   test.each([
+    { width: 670, theme: "dark", split: ["b", "p1"], folded: true, extra: 7 },
+    { width: 1024, theme: "light", split: ["c", "b"], folded: false, extra: 1 },
+    { width: 1366, theme: "dark", split: ["c", "b"], folded: false, extra: 1 },
     { width: 670, theme: "light", split: ["b", "p1"], folded: true, extra: 7 },
     { width: 1024, theme: "dark", split: ["c", "b"], folded: false, extra: 1 },
     { width: 1366, theme: "light", split: ["c", "b"], folded: false, extra: 1 },
   ])("captures the $width px $theme tab strip", async ({ width, theme, split, folded, extra }) => {
     document.documentElement.dataset.theme = theme;
+    const previousBackground = document.body.style.background;
+    document.body.style.background = "var(--color-chrome)";
     try {
-      await strip(
+      const { container } = await strip(
         undefined,
         extra,
         width,
@@ -760,8 +793,12 @@ if (shots) {
         "Research, references and long project names",
         "b",
       );
-      await page.screenshot({ path: shots + "/horizontal-" + width + "-" + theme + ".png" });
+      await page.screenshot({
+        element: container.querySelector<HTMLElement>(".tab-strip")!,
+        path: shots + "/horizontal-" + width + "-" + theme + ".png",
+      });
     } finally {
+      document.body.style.background = previousBackground;
       delete document.documentElement.dataset.theme;
     }
   });

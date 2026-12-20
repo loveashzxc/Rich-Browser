@@ -5,9 +5,18 @@
   import * as m from "$shared/i18n/messages";
   import Icon from "$shared/ui/Icon";
 
-  let { folder }: { folder: string } = $props();
+  let { folder, ids, onfinish }: { folder?: string; ids?: string[]; onfinish?: () => void } =
+    $props();
+  let selected = $state<string | null>(null);
+  const titles = $derived.by(() => {
+    if (!ids) return undefined;
+    const names = new Map(tabs.tabs().map((tab) => [tab.id, tab.title]));
+    return ids.map((id) => names.get(id) || m.untitled_tab()).join(" · ");
+  });
   const kind = $derived(tabs.sidebarNodes().find((node) => node.id === folder)?.kind);
-  const name = $derived(kind?.type === "folder" ? kind.name : "");
+  const name = $derived(
+    ids ? m.tab_folder_default_name() : kind?.type === "folder" ? kind.name : "",
+  );
   const color = $derived(kind?.type === "folder" ? (kind.appearance?.color ?? null) : null);
   const palette = [
     { id: null, label: m.tab_folder_color_default },
@@ -22,6 +31,45 @@
   let saved = $state(untrack(() => name));
   let invalid = $state(false);
   let renaming = $state(false);
+  let failed = $state(false);
+  let waiting = $state<Set<string> | null>(null);
+  let pending = $derived(renaming || waiting !== null);
+
+  // A deferred command is not proof of creation. Only a new parent containing
+  // all submitted tabs in the authoritative projection can settle this editor.
+  $effect(() => {
+    if (!waiting || !ids) return;
+    const nodes = tabs.sidebarNodes();
+    const parents = new Map(
+      nodes.flatMap((node) =>
+        node.kind.type === "tab" ? [[node.kind.tab_id, node.parent_id] as const] : [],
+      ),
+    );
+    const parent = parents.get(ids[0]!);
+    if (
+      parent &&
+      !waiting.has(parent) &&
+      ids.every((id) => parents.get(id) === parent) &&
+      nodes.some(
+        (node) =>
+          node.id === parent &&
+          node.kind.type === "folder" &&
+          node.kind.name === draft.trim() &&
+          (node.kind.appearance?.color ?? null) === selected,
+      )
+    ) {
+      waiting = null;
+      onfinish?.();
+    }
+  });
+  $effect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => {
+      waiting = null;
+      failed = true;
+    }, 5000);
+    return () => clearTimeout(timer);
+  });
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -30,7 +78,29 @@
       invalid = true;
       return;
     }
-    if (!name || renaming || value === saved) return;
+    if (pending) return;
+    failed = false;
+    if (ids) {
+      const before = new Set(tabs.sidebarNodes().map((node) => node.id));
+      renaming = true;
+      try {
+        const result = await tabs.changeFolder({
+          action: "group",
+          tabs: ids,
+          name: value,
+          color: selected,
+        });
+        if (result.outcome === "applied") onfinish?.();
+        else if (result.outcome === "deferred") waiting = before;
+        else failed = true;
+      } catch {
+        failed = true;
+      } finally {
+        renaming = false;
+      }
+      return;
+    }
+    if (!folder || !name || value === saved) return;
     renaming = true;
     try {
       const result = await tabs.changeFolder({ action: "rename", folder, name: value });
@@ -46,7 +116,12 @@
   }
 
   async function choose(next: string | null) {
-    if (!name || next === color) return;
+    if (pending) return;
+    if (ids) {
+      selected = next;
+      return;
+    }
+    if (!folder || !name || next === color) return;
     // A refused change leaves the previous projected color selected.
     // Rust verifies the live folder and the allowlisted color.
     await tabs.changeFolder({ action: "set_color", folder, color: next }).catch(() => {});
@@ -59,29 +134,33 @@
   }
 </script>
 
-{#if kind?.type === "folder"}
-  <div class="folder-editor" data-menu-editor>
-    <form class="folder-name" onsubmit={submit}>
+{#if ids || kind?.type === "folder"}
+  <div class="folder-editor" class:creating={!!ids} data-menu-editor aria-busy={pending}>
+    {#if ids}<strong>{m.tab_folder_default_name()} · {ids.length}</strong><span
+        class="draft-titles"
+        title={titles}>{titles}</span
+      >{/if}
+    <form class="folder-name" onsubmit={submit} id={ids ? "folder-draft" : undefined}>
       <input
         type="text"
         data-menu-initial-focus
-        aria-label={m.tab_folder_rename()}
+        aria-label={ids ? m.tab_folder_default_name() : m.tab_folder_rename()}
         aria-invalid={invalid}
-        readonly={renaming}
+        readonly={pending}
         maxlength={256}
         bind:value={draft}
         oninput={() => (invalid = false)}
         onkeydown={editKey}
       />
-      <button
-        type="submit"
-        class="save-name"
-        aria-label={m.space_save()}
-        title={m.space_save()}
-        disabled={renaming || draft === saved}
-      >
-        <Icon icon={Tick02Icon} size={15} />
-      </button>
+      {#if !ids}<button
+          type="submit"
+          class="save-name"
+          aria-label={m.space_save()}
+          title={m.space_save()}
+          disabled={renaming || draft === saved}
+        >
+          <Icon icon={Tick02Icon} size={15} />
+        </button>{/if}
     </form>
     <div class="swatches" role="group" aria-label={m.tab_folder_color()}>
       {#each palette as choice (choice.id)}
@@ -90,7 +169,8 @@
           class="swatch rich-folder-hue"
           data-folder-color={choice.id ?? undefined}
           aria-label={choice.label()}
-          aria-pressed={choice.id === color}
+          disabled={pending}
+          aria-pressed={choice.id === (ids ? selected : color)}
           title={choice.label()}
           onclick={() => void choose(choice.id)}
         >
@@ -98,10 +178,56 @@
         </button>
       {/each}
     </div>
+    {#if ids}
+      {#if failed || invalid}<span role="alert">{m.resource_save_failed()}</span>{/if}
+      <div class="draft-actions">
+        <button type="button" disabled={pending} onclick={onfinish}>{m.action_cancel()}</button>
+        <button type="submit" disabled={pending} form="folder-draft"
+          >{m.tab_folder_group_selection()}</button
+        >
+      </div>
+    {/if}
   </div>
 {/if}
 
 <style>
+  .draft-titles {
+    max-inline-size: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-label-secondary);
+  }
+
+  .draft-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .draft-actions button {
+    border: 0;
+    border-radius: var(--radius-inset);
+    background: var(--color-fill);
+    color: inherit;
+    font: inherit;
+    padding: 6px 9px;
+  }
+
+  .draft-actions button:last-child {
+    background: var(--row-active);
+    font-weight: 600;
+  }
+
+  .draft-actions button:hover {
+    background: var(--row-hover);
+  }
+
+  [role="alert"] {
+    color: var(--color-danger);
+    max-inline-size: 240px;
+  }
+
   .folder-editor {
     display: grid;
     flex: none;
@@ -110,6 +236,13 @@
     padding: 3px 4px 7px;
     margin-block-end: 4px;
     border-block-end: 1px solid var(--color-menu-separator);
+  }
+
+  .folder-editor.creating {
+    inline-size: min(260px, calc(100vw - 48px));
+    grid-template-columns: minmax(0, 1fr);
+    margin-block-end: 0;
+    border-block-end: 0;
   }
 
   .folder-name {

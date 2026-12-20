@@ -2,6 +2,7 @@
   import * as m from "$shared/i18n/messages";
   import { Add01Icon } from "@hugeicons/core-free-icons";
   import {
+    folderCovers,
     folderTabCounts,
     sidebarSplitMarks,
     splitMembers,
@@ -68,6 +69,8 @@
   const members = $derived(splitMembers(tabs.splitGroup(), tabs.tabs()));
   const visiblePinned = $derived(visibleFolderEntries(pinned, tabs.activeId(), members));
   const visibleToday = $derived(visibleFolderEntries(today, tabs.activeId(), members));
+  const pinnedCovers = $derived(folderCovers(visiblePinned));
+  const todayCovers = $derived(folderCovers(visibleToday));
   const pinnedMarks = $derived(sidebarSplitMarks(visiblePinned, members));
   const todayMarks = $derived(sidebarSplitMarks(visibleToday, members));
   const pinnedFolderCounts = $derived(folderTabCounts(pinned));
@@ -355,6 +358,7 @@
             name={entry.node.kind.name}
             appearance={entry.node.kind.appearance}
             id={entry.node.id}
+            cover={pinnedCovers.get(entry.key)}
             count={pinnedFolderCounts.get(entry.key)}
             depth={entry.depth}
             expanded={!entry.node.kind.collapsed}
@@ -368,7 +372,7 @@
             cascade={index + 1}
             {tab}
             folderColor={entry.folderColor}
-            inFolder={entry.depth > 0}
+            cover={pinnedCovers.get(entry.key)}
             splitMark={pinnedMarks.get(tab.id)}
             active={tab.id === tabs.activeId()}
             selected={selectedIds.includes(tab.id)}
@@ -445,6 +449,7 @@
             name={entry.node.kind.name}
             appearance={entry.node.kind.appearance}
             id={entry.node.id}
+            cover={todayCovers.get(entry.key)}
             count={todayFolderCounts.get(entry.key)}
             depth={entry.depth}
             expanded={!entry.node.kind.collapsed}
@@ -458,7 +463,7 @@
             cascade={index + 1}
             {tab}
             folderColor={entry.folderColor}
-            inFolder={entry.depth > 0}
+            cover={todayCovers.get(entry.key)}
             splitMark={todayMarks.get(tab.id)}
             active={tab.id === tabs.activeId()}
             selected={selectedIds.includes(tab.id)}

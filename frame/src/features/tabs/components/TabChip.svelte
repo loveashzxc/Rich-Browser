@@ -21,8 +21,8 @@
   let {
     cascade = 0,
     tab,
+    cover,
     folderColor,
-    inFolder = false,
     splitMark,
     active,
     selected = false,
@@ -41,8 +41,8 @@
     /** This chip's place in the launch cascade. */
     cascade?: number;
     tab: TabView;
+    cover?: SplitMark;
     folderColor?: string;
-    inFolder?: boolean;
     splitMark?: SplitMark;
     active: boolean;
     selected?: boolean;
@@ -83,14 +83,9 @@
   data-zephium-tab-url={tab.url ?? ""}
   data-zephium-projection-revision={tab.projection_revision}
   data-audio-host
-  class={[
-    "top-tab",
-    "tab-thread",
-    "rich-folder-hue",
-    "rich-folder-tab",
-    pinned && "top-tab-pinned",
-  ]}
-  data-in-folder={inFolder || undefined}
+  class={["top-tab", "tab-thread", "rich-folder-hue", pinned && "top-tab-pinned"]}
+  data-cover={cover}
+  data-pane={splitMark ? tabs.paneIndex(tab.id) : undefined}
   data-split-mark={splitMark}
   data-folder-color={folderColor}
   data-selected={active}

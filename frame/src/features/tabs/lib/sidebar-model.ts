@@ -25,6 +25,22 @@ export type SidebarEntry = SidebarFolderEntry | SidebarTabEntry;
 
 export type SplitMark = "detached" | "start" | "middle" | "end";
 
+/** Fragments of one background across consecutive visible siblings. Nested
+ * headers interrupt a run, so a child's colour never paints another branch. */
+export function folderCovers(entries: readonly SidebarEntry[]) {
+  const covers = new Map<string, SplitMark>();
+  const owner = (entry?: SidebarEntry) =>
+    entry?.kind === "folder" ? entry.node.id : entry?.node.parent_id;
+  entries.forEach((entry, index) => {
+    const id = owner(entry);
+    if (!id) return;
+    const before = owner(entries[index - 1]) === id;
+    const after = owner(entries[index + 1]) === id;
+    covers.set(entry.key, before ? (after ? "middle" : "end") : after ? "start" : "detached");
+  });
+  return covers;
+}
+
 export type SidebarTree = Record<SidebarSectionView, SidebarEntry[]>;
 
 const EMPTY_TREE = (): SidebarTree => ({

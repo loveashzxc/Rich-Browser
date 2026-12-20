@@ -46,6 +46,12 @@ export function selectionMenuDetails(
   };
 }
 
+export function validFolderSelection(ids: readonly string[], tabs: readonly { id: string }[]) {
+  if (!ids.length || new Set(ids).size !== ids.length) return false;
+  const live = new Set(tabs.map((tab) => tab.id));
+  return ids.every((id) => live.has(id));
+}
+
 export function selectedTabUrls(tabs: readonly TabView[], ids: readonly string[]): string[] {
   const urls = new Map(
     tabs.filter((tab) => (tab.content ?? "web") === "web").map((tab) => [tab.id, tab.url]),

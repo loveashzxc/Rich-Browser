@@ -1008,96 +1008,189 @@
   --folder-color: light-dark(#674399, #c2a6f1);
 }
 
-/* Folder membership follows the child rows without changing their plates. */
-.rich-folder-tab[data-in-folder] > .tab-open::after,
-.rail-item.rich-folder-tab[data-in-folder]::after {
+/* Each keyed row paints its share of the cover. No duplicate presentation
+   nodes or wrappers between a drag target and its list. */
+.rich-folder-hue[data-cover],
+.tab-thread[data-split-mark] {
+  position: relative;
+  isolation: isolate;
+}
+
+.rich-folder-hue[data-cover]::after {
   content: "";
   position: absolute;
   pointer-events: none;
-  background-color: var(--folder-color, var(--color-faint));
+  z-index: -1;
+  inset: 0;
+  border-radius: var(--radius-row);
+  background-color: var(--cover-fill, transparent);
 }
 
-.top-tab[data-in-folder] > .tab-open::after {
-  inset-block-end: 4px;
-  inset-inline: 5px;
-  block-size: 1px;
+.rich-folder-hue[data-cover] {
+  --cover-fill: color-mix(
+    in srgb,
+    var(--folder-color, var(--color-label-secondary)) 12%,
+    transparent
+  );
 }
 
-.browse-tab[data-in-folder] > .tab-open::after {
-  inset-block: 0;
-  inset-inline-start: calc(var(--tab-indent) - 5px);
-  inline-size: 1px;
+.strip-tabs > [data-cover]:is([data-cover="start"], [data-cover="middle"])::after,
+.strip-pinned > [data-cover]:is([data-cover="start"], [data-cover="middle"])::after {
+  inset-inline-end: -3px;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
 }
 
-.rail-item.rich-folder-tab[data-in-folder]::after {
-  inset-block: 0;
-  inset-inline-start: 1px;
-  inline-size: 1px;
+.strip-tabs > :is([data-cover="end"], [data-cover="middle"])::after,
+.strip-pinned > :is([data-cover="end"], [data-cover="middle"])::after {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
 }
 
-/* A shared rule joins neighbours. The same two strokes identify separated
-   members without drawing across another section, folder or tab. */
-.tab-thread[data-split-mark]::after {
+:is(.tab-list-rows, .rail-list) > :is([data-cover="start"], [data-cover="middle"])::after {
+  inset-block-end: calc(-1 * var(--sidebar-row-gap));
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+:is(.tab-list-rows, .rail-list) > :is([data-cover="end"], [data-cover="middle"])::after {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+/* The split surface sits inside the folder. Pane order comes from Rust,
+   independently of the order of the tabs, including after a swap. */
+.tab-thread[data-split-mark] {
+  --pane-edge: color-mix(in srgb, var(--color-label-secondary) 42%, transparent);
+  --pane-fill: color-mix(in srgb, var(--color-label-secondary) 13%, transparent);
+}
+
+.tab-thread[data-split-mark]:not([data-selected="true"]) > .tab-open {
+  background-color: var(--pane-fill);
+}
+
+.tab-thread[data-split-mark] > .tab-open {
+  box-shadow: inset 0 0 0 1px var(--pane-edge);
+}
+
+/* Continue the inner plate only between adjacent panes, never across
+   folders, tiled pins or a section boundary. */
+.top-tab:is([data-split-mark="start"], [data-split-mark="middle"]) > .tab-open::before,
+.tab-list-rows:not([data-tile-row])
+  > :is([data-split-mark="start"], [data-split-mark="middle"])
+  > .tab-open::before {
   content: "";
   position: absolute;
   pointer-events: none;
+  background: var(--pane-fill);
+}
+
+.top-tab:is([data-split-mark="start"], [data-split-mark="middle"]) > .tab-open::before {
+  inset-block: 0;
+  inset-inline-start: 100%;
+  inline-size: 3px;
+  box-shadow:
+    inset 0 1px var(--pane-edge),
+    inset 0 -1px var(--pane-edge);
+}
+
+.tab-list-rows:not([data-tile-row])
+  > :is([data-split-mark="start"], [data-split-mark="middle"])
+  > .tab-open::before {
+  inset-inline: 0;
+  inset-block-start: 100%;
+  block-size: var(--sidebar-row-gap);
+  box-shadow:
+    inset 1px 0 var(--pane-edge),
+    inset -1px 0 var(--pane-edge);
+}
+
+.top-tab:is([data-split-mark="start"], [data-split-mark="middle"]) > .tab-open {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.top-tab:is([data-split-mark="end"], [data-split-mark="middle"]) > .tab-open {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.tab-list-rows:not([data-tile-row])
+  > :is([data-split-mark="start"], [data-split-mark="middle"])
+  > .tab-open {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.tab-list-rows:not([data-tile-row])
+  > :is([data-split-mark="end"], [data-split-mark="middle"])
+  > .tab-open {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+.tab-thread[data-split-mark] > :is(.tab-open, button[data-plate])::after {
+  content: "";
+  flex: none;
+  inline-size: 13px;
+  block-size: 11px;
+  box-sizing: border-box;
+  border: 1px solid currentcolor;
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent 44%, currentcolor 44% 56%, transparent 56%);
+  color: var(--color-label-secondary);
+  pointer-events: none;
+}
+
+.tab-thread[data-pane="0"] > :is(.tab-open, button[data-plate])::after {
+  box-shadow: inset 5px 0 currentcolor;
+}
+
+.tab-thread[data-pane="1"] > :is(.tab-open, button[data-plate])::after {
+  box-shadow: inset -5px 0 currentcolor;
+}
+
+.tab-thread[data-split-mark] > .tab-open {
+  gap: 5px;
+}
+
+.tab-thread[data-split-mark]:has(.tab-close):not(:has(.tab-status)) > .tab-open::after {
+  margin-inline-end: 22px;
+}
+
+.tab-thread[data-split-mark]:has(.tab-close) > .tab-open > .tab-label {
+  margin-inline-end: 0;
+}
+
+@container (max-width: 112px) {
+  .top-tab[data-split-mark]:not(:hover, :focus-within):has(.tab-close):not(:has(.tab-status))
+    > .tab-open::after {
+    margin-inline-end: 0;
+  }
+}
+
+.top-tab[data-split-mark]:not(.top-tab-pinned) > .tab-open {
+  padding-inline: 7px;
+}
+
+:is(
+    .top-tab-pinned,
+    [data-tile-row] > .tab-thread,
+    .tab-thread:has(> button[data-plate])
+  )[data-split-mark]
+  > :is(.tab-open, button[data-plate])::after {
+  position: absolute;
+  inset-inline-end: 0;
   inset-block-end: 1px;
-  inset-inline: 7px;
-  block-size: 1px;
-  background-color: var(--color-label-secondary);
-}
-
-.tab-thread:is([data-split-mark="start"], [data-split-mark="middle"])::after {
-  inset-inline-end: calc(-1 * var(--tab-thread-gap, 3px));
-}
-
-.tab-thread:is([data-split-mark="end"], [data-split-mark="middle"])::after {
-  inset-inline-start: 0;
-}
-
-.tab-thread[data-split-mark="detached"]::after,
-[data-tile-row] > .tab-thread[data-split-mark]::after {
-  inset-block: auto 1px;
-  inset-inline: auto 6px;
-  inline-size: 9px;
-  block-size: 3px;
-  background: transparent;
-  border-block: 1px solid var(--color-label-secondary);
-}
-
-.tab-thread-vertical[data-split-mark]::after {
-  inset-inline: auto 2px;
-  inset-block: 6px;
-  inline-size: 1px;
-  block-size: auto;
-}
-
-.tab-thread-vertical:is([data-split-mark="start"], [data-split-mark="middle"])::after {
-  inset-block-end: calc(-1 * var(--tab-thread-gap, var(--sidebar-row-gap)));
-}
-
-.tab-thread-vertical:is([data-split-mark="end"], [data-split-mark="middle"])::after {
-  inset-block-start: 0;
-}
-
-.tab-thread-vertical[data-split-mark="detached"]::after {
-  inset-block: auto 4px;
-  inset-inline-end: 3px;
-  inline-size: 9px;
-  block-size: 3px;
+  inline-size: 11px;
+  block-size: 9px;
+  background-color: var(--color-page);
 }
 
 @media (forced-colors: active) {
-  .rich-folder-tab[data-in-folder] > .tab-open::after,
-  .rail-item.rich-folder-tab[data-in-folder]::after,
-  .tab-thread[data-split-mark]::after {
-    forced-color-adjust: none;
-    background-color: CanvasText;
-  }
-
-  .tab-thread[data-split-mark="detached"]::after,
-  [data-tile-row] > .tab-thread[data-split-mark]::after {
-    border-color: CanvasText;
-    background: transparent;
+  .rich-folder-hue[data-cover]::after,
+  .tab-thread[data-split-mark] > .tab-open {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
   }
 }

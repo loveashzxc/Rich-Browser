@@ -63,6 +63,7 @@
   data-zephium-projection-revision={tab.projection_revision}
   data-audio-host
   class={["essential", "tab-thread", className]}
+  data-pane={tabs.paneIndex(tab.id)}
   data-split-mark={tabs.inSplit(tab.id) ? "detached" : undefined}
   data-open={open}
   data-active={active}
