@@ -27,6 +27,7 @@ const PAGES = [
   "newtab",
   "search",
   "privacy",
+  "passwords",
   "focus",
   "performance",
   "profiles",

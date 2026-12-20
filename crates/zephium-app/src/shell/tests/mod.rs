@@ -1291,6 +1291,7 @@ pub(crate) struct FakeStore {
         std::collections::HashMap<ProfileId, Vec<(zephium_core::permissions::PageOrigin, String)>>,
     >,
     /// Every durable read of a pop-up, download or app-link list, by list.
+    pub(crate) manager_requests: Mutex<Vec<ProfileId>>,
     pub(crate) site_list_reads: Mutex<Vec<(&'static str, ProfileId)>>,
     /// Application link writes report failure, as a store that timed out.
     pub(crate) app_link_writes_fail: std::sync::atomic::AtomicBool,
@@ -1490,6 +1491,25 @@ impl Store for FakeStore {
             next: None,
             counts: Default::default(),
         });
+    }
+
+    fn password_manager(
+        &self,
+        profile: ProfileId,
+        change: Option<(
+            zephium_core::profiles::PasswordManager,
+            zephium_core::profiles::PasswordManager,
+        )>,
+        done: Box<dyn FnOnce(Option<zephium_core::profiles::PasswordManagerPreference>) + Send>,
+    ) -> bool {
+        self.manager_requests.lock().unwrap().push(profile);
+        done(change.map(
+            |(at_launch, saved)| zephium_core::profiles::PasswordManagerPreference {
+                at_launch,
+                saved,
+            },
+        ));
+        true
     }
 
     fn save_profile_avatar(

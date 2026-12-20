@@ -9,6 +9,7 @@ import {
   Layers01Icon,
   Search01Icon,
   Shield01Icon,
+  Key01Icon,
   KeyboardIcon,
   Globe02Icon,
   ChipIcon,
@@ -74,6 +75,13 @@ const allSections = [
     title: m.section_privacy,
     description: m.section_privacy_description,
     icon: Shield01Icon,
+  },
+  {
+    id: "passwords",
+    group: "browser",
+    title: m.menu_passwords,
+    description: m.settings_passwords_desc,
+    icon: Key01Icon,
   },
   {
     id: "focus",
@@ -172,7 +180,7 @@ export type SettingsSection = (typeof allSections)[number]["id"];
  *  only in development builds. A release offers only what works. */
 export const showPreviews = import.meta.env.DEV;
 /** Sections that hold nothing but placeholders today. */
-const previewSections = new Set<SettingsSection>();
+const previewSections = new Set<SettingsSection>(["passwords"]);
 export const sections = allSections.filter(
   (section) => showPreviews || !previewSections.has(section.id),
 );

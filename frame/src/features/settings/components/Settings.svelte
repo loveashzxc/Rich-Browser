@@ -24,6 +24,7 @@
     extensions: () => import("./sections/ExtensionsPage.svelte"),
     search: () => import("./sections/SearchPage.svelte"),
     privacy: () => import("./sections/PrivacyPage.svelte"),
+    passwords: () => import("./sections/PasswordsPage.svelte"),
     shortcuts: () => import("./sections/KeyboardPage.svelte"),
     features: () => import("./sections/FeaturesPage.svelte"),
     focus: () => import("./sections/FocusPage.svelte"),

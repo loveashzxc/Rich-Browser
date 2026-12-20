@@ -1855,6 +1855,18 @@ pub static META: &[Migration] = &[
             )
         },
     },
+    Migration {
+        version: 30,
+        up: |tx| {
+            // Only rows that predate this migration retain WebView2. Profile
+            // upserts update the roster without resetting this preference.
+            tx.execute_batch(
+                "ALTER TABLE profiles ADD COLUMN password_manager TEXT NOT NULL
+                    DEFAULT 'rich' CHECK(password_manager IN ('rich','webview2'));
+                 UPDATE profiles SET password_manager='webview2';",
+            )
+        },
+    },
 ];
 
 fn record_media(tx: &Transaction) -> rusqlite::Result<()> {
@@ -2985,6 +2997,7 @@ mod tests {
         (27, 0x6c555aa33142ef81),
         (28, 0xdce79131820ba8c9),
         (29, 0xe7926065f4d26c22),
+        (30, 0x4ca2fb3df9d22e30),
     ];
     const PROFILE_SCHEMA_FINGERPRINTS: &[(i64, u64)] = &[
         (1, 0x10b8_b7a3_094f_23d7),
@@ -4259,6 +4272,47 @@ mod tests {
             )
             .unwrap();
         assert_eq!(retained, (0, 1));
+    }
+
+    #[test]
+    fn meta_v30_password_manager_preserves_existing_profiles_and_defaults_new_ones() {
+        let mut db = Connection::open_in_memory().unwrap();
+        apply(&mut db, &META[..29]).unwrap();
+        let insert = "INSERT INTO profiles(id,name,kind,position) VALUES (?1,'Profile',?2,?3)";
+        db.execute(insert, rusqlite::params!["old", "default", 0])
+            .unwrap();
+        db.execute(insert, rusqlite::params!["other", "named", 1])
+            .unwrap();
+        apply(&mut db, META).unwrap();
+        let manager = |db: &Connection, id: &str| {
+            db.query_row(
+                "SELECT password_manager FROM profiles WHERE id=?1",
+                [id],
+                |r| r.get::<_, String>(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(manager(&db, "old"), "webview2");
+        assert_eq!(manager(&db, "other"), "webview2");
+        db.execute(insert, rusqlite::params!["new", "named", 2])
+            .unwrap();
+        assert_eq!(manager(&db, "new"), "rich");
+        for bad in [Some("auto"), Some(""), None] {
+            assert!(db
+                .execute(
+                    "UPDATE profiles SET password_manager=?1 WHERE id='old'",
+                    [bad]
+                )
+                .is_err());
+        }
+        db.execute(
+            "UPDATE profiles SET password_manager='rich' WHERE id='old'",
+            [],
+        )
+        .unwrap();
+        apply(&mut db, META).unwrap();
+        assert_eq!(manager(&db, "old"), "rich");
+        assert_eq!(manager(&db, "other"), "webview2");
     }
 
     #[test]

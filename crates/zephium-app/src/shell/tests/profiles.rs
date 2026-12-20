@@ -39,6 +39,37 @@ fn create(shell: &mut Shell, name: &str) -> ProfileId {
 }
 
 #[test]
+fn password_manager_requires_current_regular_profile_and_settings() {
+    use zephium_core::profiles::PasswordManager::{Rich, WebView2};
+    let (mut shell, _engine, _screen, store) = browsed();
+    let first = window_profile(&shell);
+    let other = create(&mut shell, "Other");
+    let request = |shell: &mut Shell, profile| {
+        let (reply, result) = std::sync::mpsc::sync_channel(1);
+        shell.handle(Command::PasswordManagerPreference {
+            profile,
+            change: Some((WebView2, Rich)),
+            reply,
+        });
+        result.try_recv().unwrap()
+    };
+    assert!(request(&mut shell, first).is_none());
+    shell.handle_operation(Command::ShowBrowserPage(Some(crate::BrowserPage::Settings)));
+    assert!(request(&mut shell, other).is_none());
+    assert!(request(&mut shell, first).unwrap().restart_required());
+    shell.restart_profiles.insert(first);
+    assert!(request(&mut shell, first).is_none());
+    assert_eq!(*store.manager_requests.lock().unwrap(), vec![first]);
+
+    let (mut shell, _engine, _screen, store) = browsed();
+    let regular = window_profile(&shell);
+    shell.handle(Command::Run("window.newPrivate".into()));
+    assert!(shell.private_shown());
+    assert!(request(&mut shell, regular).is_none());
+    assert!(store.manager_requests.lock().unwrap().is_empty());
+}
+
+#[test]
 fn a_created_profile_is_named_registered_and_drawn() {
     let (mut shell, _engine, _screen, store) = browsed();
     let work = create(&mut shell, "  Work \n");

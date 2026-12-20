@@ -1,0 +1,453 @@
+//! An isolated SQLite database containing only this manager's own records.
+//! Website passwords are protected by Windows before reaching SQLite.
+use super::dpapi;
+use super::record::Draft;
+use super::{prepare_csv, ImportCounts, ImportError, ImportPlan, PasswordKey, PasswordMetadata};
+use ring::rand::SecureRandom;
+use ring::{aead, hmac, rand};
+use rusqlite::{params, Connection, OpenFlags, TransactionBehavior};
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+use std::time::Duration;
+use zeroize::Zeroizing;
+
+const MAX_RECORDS: u32 = 4096;
+const MAX_QUERY_BYTES: usize = 4096;
+const APP_ID: i32 = 0x52425057; // RBPW
+const SCHEMA: &str = "
+    CREATE TABLE vault_scope(
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        wrapped BLOB NOT NULL CHECK(length(wrapped) BETWEEN 1 AND 8192)
+    ) STRICT;
+    CREATE TABLE saved_passwords(
+        id BLOB PRIMARY KEY CHECK(length(id)=12),
+        metadata BLOB NOT NULL CHECK(length(metadata) BETWEEN 17 AND 5200),
+        sealed BLOB NOT NULL CHECK(length(sealed) BETWEEN 1 AND 8192)
+    ) STRICT, WITHOUT ROWID;
+";
+
+/// The immutable ID of one **trusted caller's** profile, not a path and
+/// not a value to accept from a website or untrusted frontend.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StoreIdentity(Box<str>);
+
+impl StoreIdentity {
+    /// Accepts a bounded persisted ASCII profile identifier.
+    pub fn new(id: &str) -> Option<Self> {
+        if id.is_empty()
+            || id.len() > 96
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            return None;
+        }
+        Some(Self(id.into()))
+    }
+
+    fn entropy(&self, key: &PasswordKey) -> Zeroizing<Vec<u8>> {
+        let origin = key.origin().as_str();
+        let username = key.username();
+        let mut bytes = Zeroizing::new(Vec::with_capacity(1200));
+        bytes.extend_from_slice(b"RichBrowser.PasswordStore.v2\0");
+        for part in [self.0.as_ref(), origin, username] {
+            bytes.extend_from_slice(&(part.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(part.as_bytes());
+        }
+        bytes
+    }
+}
+
+/// Caller-visible failures with no raw credential, path, or OS diagnostic.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StoreError {
+    /// Invalid record fields or unsupported database identity.
+    Invalid,
+    /// Attempted to update a non-existent entry.
+    Missing,
+    /// Attempted to add an existing entry.
+    Exists,
+    /// A preview or database belongs to another profile.
+    Scope,
+    /// Storage unavailable, locked or corrupt.
+    Unavailable,
+    /// Windows cryptographic protection could not be applied or validated.
+    Protection,
+    /// The vault reached its record bound.
+    Capacity,
+    /// The selected file was refused before writing anything.
+    Csv(ImportError),
+}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(_: rusqlite::Error) -> Self {
+        Self::Unavailable
+    }
+}
+
+/// Explicit user decision; a new record can never silently replace an old one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SaveMode {
+    /// Create a new origin/username pair.
+    Add,
+    /// Update the explicitly selected origin/username pair.
+    Update,
+}
+
+/// One preview tied to its source profile. It is not serializable or cloneable.
+pub struct ScopedPreview {
+    scope: StoreIdentity,
+    plan: ImportPlan,
+}
+
+impl ScopedPreview {
+    /// Safe preview counts for trusted Chrome.
+    pub fn counts(&self) -> ImportCounts {
+        self.plan.counts()
+    }
+}
+
+/// A warning about an account, with no password or stable fingerprint.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PasswordWarning {
+    /// The scoped identity of the affected account.
+    pub key: PasswordKey,
+    /// Basic local password-strength heuristic flagged this password.
+    pub weak: bool,
+    /// Another entry in this profile uses this same password.
+    pub reused: bool,
+}
+
+/// Profile-scoped database, for use by a blocking native caller. No case of
+/// this API reads any other browser's slots, files, or credentials.
+pub struct PasswordStore {
+    db: Connection,
+    cipher: aead::LessSafeKey,
+    scope: StoreIdentity,
+}
+
+impl PasswordStore {
+    /// Opens a trusted browser-owned path, never a path supplied by web
+    /// content or an import file. Refuses wrong database type or profile ID.
+    pub fn open(path: &Path, scope: StoreIdentity) -> Result<Self, StoreError> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_NOFOLLOW;
+        let mut db = Connection::open_with_flags(path, flags)?;
+        db.busy_timeout(Duration::from_secs(2))?;
+        db.pragma_update(None, "trusted_schema", false)?;
+
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let app_id: i32 = tx.pragma_query_value(None, "application_id", |r| r.get(0))?;
+        let version: u32 = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        let context = format!("RichBrowser.VaultKey.v2/{}", scope.0);
+        let raw_key = if (app_id, version) == (0, 0) {
+            let objects: u32 =
+                tx.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))?;
+            if objects != 0 {
+                return Err(StoreError::Invalid);
+            }
+            tx.execute_batch(SCHEMA)?;
+            tx.pragma_update(None, "application_id", APP_ID)?;
+            tx.pragma_update(None, "user_version", 2)?;
+            let mut raw = Zeroizing::new(vec![0_u8; 32]);
+            rand::SystemRandom::new()
+                .fill(&mut raw)
+                .map_err(|_| StoreError::Protection)?;
+            let wrapped = dpapi::seal(&raw, context.as_bytes())?;
+            tx.execute(
+                "INSERT INTO vault_scope(id,wrapped) VALUES (1,?1)",
+                [wrapped],
+            )?;
+            raw
+        } else if (app_id, version) == (APP_ID, 2) {
+            let wrapped: Vec<u8> = tx.query_row(
+                "SELECT wrapped FROM vault_scope WHERE id=1 AND length(wrapped) BETWEEN 1 AND 8192",
+                [],
+                |row| row.get(0),
+            )?;
+            dpapi::unseal(&wrapped, context.as_bytes()).map_err(|_| StoreError::Scope)?
+        } else {
+            // No in-place upgrade: the prototype stored cleartext metadata.
+            return Err(StoreError::Invalid);
+        };
+        let cipher = aead::LessSafeKey::new(
+            aead::UnboundKey::new(&aead::CHACHA20_POLY1305, &raw_key)
+                .map_err(|_| StoreError::Protection)?,
+        );
+        tx.commit()?;
+        Ok(Self { db, scope, cipher })
+    }
+
+    /// Lists display metadata without decrypting credentials.
+    pub fn list(&self, query: &str) -> Result<Vec<PasswordMetadata>, StoreError> {
+        if query.len() > MAX_QUERY_BYTES {
+            return Err(StoreError::Invalid);
+        }
+        let query = query.trim().to_lowercase();
+        Ok(scan(&self.db, &self.cipher, |_, _| Ok(()))?
+            .into_iter()
+            .filter_map(|(key, (_, note))| {
+                let matches = [
+                    key.origin().as_str(),
+                    key.username(),
+                    note.as_deref().unwrap_or(""),
+                ]
+                .into_iter()
+                .any(|field| field.to_lowercase().contains(&query));
+                matches.then_some(PasswordMetadata { key, note })
+            })
+            .collect())
+    }
+
+    /// Lists only account identities for an already verified site. This does
+    /// not authorize filling a document or decrypt any password.
+    pub fn accounts_for_origin(
+        &self,
+        origin: &super::SiteOrigin,
+    ) -> Result<Vec<PasswordKey>, StoreError> {
+        Ok(scan(&self.db, &self.cipher, |_, _| Ok(()))?
+            .into_keys()
+            .filter(|key| key.origin() == origin)
+            .collect())
+    }
+
+    /// Removes only the explicitly confirmed account in the active vault.
+    pub fn delete(&mut self, key: &PasswordKey) -> Result<(), StoreError> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let rows = scan(&tx, &self.cipher, |_, _| Ok(()))?;
+        remove(&tx, &rows.get(key).ok_or(StoreError::Missing)?.0)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Persists an explicitly approved create or update.
+    pub fn save(
+        &mut self,
+        url: &str,
+        username: &str,
+        secret: Zeroizing<String>,
+        note: &str,
+        mode: SaveMode,
+    ) -> Result<PasswordKey, StoreError> {
+        let key = PasswordKey::new(url, username).ok_or(StoreError::Invalid)?;
+        let draft = Draft::new(key.clone(), secret, note).ok_or(StoreError::Invalid)?;
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let rows = scan(&tx, &self.cipher, |_, _| Ok(()))?;
+        match (mode, rows.get(&key)) {
+            (SaveMode::Add, Some(_)) => return Err(StoreError::Exists),
+            (SaveMode::Add, None) if rows.len() >= MAX_RECORDS as usize => {
+                return Err(StoreError::Capacity)
+            }
+            (SaveMode::Add, None) => {}
+            (SaveMode::Update, None) => return Err(StoreError::Missing),
+            (SaveMode::Update, Some((id, _))) => remove(&tx, id)?,
+        }
+        insert(&tx, &self.cipher, &self.scope, &draft)?;
+        tx.commit()?;
+        Ok(key)
+    }
+
+    /// Preview only; no import writes happen until the bound plan is committed.
+    pub fn preview(&self, csv: &[u8]) -> Result<ScopedPreview, StoreError> {
+        let existing = self.list("")?.into_iter().map(|m| m.key);
+        let plan = prepare_csv(csv, existing).map_err(StoreError::Csv)?;
+        Ok(ScopedPreview {
+            scope: self.scope.clone(),
+            plan,
+        })
+    }
+
+    /// Adds the preview's records in one transaction. Rechecks duplicates
+    /// against current data so concurrent edits cannot be overwritten.
+    pub fn import(&mut self, preview: ScopedPreview) -> Result<ImportCounts, StoreError> {
+        if preview.scope != self.scope {
+            return Err(StoreError::Scope);
+        }
+        let mut result = ImportCounts {
+            add: 0,
+            ..preview.plan.counts()
+        };
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut existing = scan(&tx, &self.cipher, |_, _| Ok(()))?
+            .into_keys()
+            .collect::<std::collections::HashSet<_>>();
+        for draft in preview.plan.drafts {
+            if !existing.insert(draft.metadata.key.clone()) {
+                result.duplicate += 1;
+                continue;
+            }
+            if existing.len() > MAX_RECORDS as usize {
+                return Err(StoreError::Capacity);
+            }
+            insert(&tx, &self.cipher, &self.scope, &draft)?;
+            result.add += 1;
+        }
+        tx.commit()?;
+        Ok(result)
+    }
+
+    /// Releases the one named password only after native verification has
+    /// authorized this exact profile and account. This API never enumerates
+    /// secrets, and the one-use permit is consumed even if the read fails.
+    pub fn reveal(
+        &self,
+        key: &PasswordKey,
+        permit: super::VerifiedReveal,
+    ) -> Result<Zeroizing<String>, StoreError> {
+        if !permit.authorize(&self.scope, key, std::time::Instant::now()) {
+            return Err(StoreError::Scope);
+        }
+        let mut selected = None;
+        scan(&self.db, &self.cipher, |candidate, sealed| {
+            if candidate == key {
+                selected = Some(sealed.to_vec());
+            }
+            Ok(())
+        })?;
+        let blob = selected.ok_or(StoreError::Missing)?;
+        let bytes = dpapi::unseal(&blob, &self.scope.entropy(key))?;
+        let text = std::str::from_utf8(&bytes).map_err(|_| StoreError::Protection)?;
+        if text.is_empty()
+            || text.len() > super::record::MAX_PASSWORD_BYTES
+            || text.chars().any(char::is_control)
+        {
+            return Err(StoreError::Protection);
+        }
+        Ok(Zeroizing::new(text.to_owned()))
+    }
+    /// Calculates local weak/reuse warnings; native only, no password
+    /// reaches the response, and per-run HMAC tags are never written to disk.
+    pub fn health(&self) -> Result<Vec<PasswordWarning>, StoreError> {
+        let hmac_key = hmac::Key::generate(hmac::HMAC_SHA256, &rand::SystemRandom::new())
+            .map_err(|_| StoreError::Protection)?;
+        let mut list = Vec::new();
+        let mut counts = HashMap::<[u8; 32], u32>::new();
+        scan(&self.db, &self.cipher, |key, protected| {
+            let bytes = dpapi::unseal(protected, &self.scope.entropy(key))?;
+            let text = std::str::from_utf8(&bytes).map_err(|_| StoreError::Protection)?;
+            let mut chars = text.chars();
+            let first = chars.next();
+            let weak = text.chars().count() < 15 || chars.all(|c| Some(c) == first);
+            let tag: [u8; 32] = hmac::sign(&hmac_key, &bytes)
+                .as_ref()
+                .try_into()
+                .map_err(|_| StoreError::Protection)?;
+            *counts.entry(tag).or_default() += 1;
+            list.push((key.clone(), weak, tag));
+            Ok(())
+        })?;
+        Ok(list
+            .into_iter()
+            .filter_map(|(key, weak, tag)| {
+                let reused = counts.get(&tag).copied().unwrap_or_default() > 1;
+                (weak || reused).then_some(PasswordWarning { key, weak, reused })
+            })
+            .collect())
+    }
+}
+
+type RowId = [u8; aead::NONCE_LEN];
+type Accounts = BTreeMap<PasswordKey, (RowId, Option<Box<str>>)>;
+
+fn remove(db: &Connection, id: &RowId) -> Result<(), StoreError> {
+    if db.execute("DELETE FROM saved_passwords WHERE id=?1", [id.as_slice()])? != 1 {
+        return Err(StoreError::Missing);
+    }
+    Ok(())
+}
+
+fn insert(
+    db: &Connection,
+    cipher: &aead::LessSafeKey,
+    scope: &StoreIdentity,
+    draft: &Draft,
+) -> Result<(), StoreError> {
+    // Every insert (including replacement) gets fresh OS randomness. No
+    // counter can be rolled back with a transaction or reused after deletion.
+    let mut id = [0; aead::NONCE_LEN];
+    rand::SystemRandom::new()
+        .fill(&mut id)
+        .map_err(|_| StoreError::Protection)?;
+    let key = &draft.metadata.key;
+    let sealed = dpapi::seal(draft.secret.as_bytes(), &scope.entropy(key))?;
+    // Validated fields exclude NUL. Keep the password out of the searchable payload.
+    let mut metadata = Zeroizing::new(Vec::with_capacity(5200));
+    metadata.extend_from_slice(key.origin().as_str().as_bytes());
+    metadata.push(0);
+    metadata.extend_from_slice(key.username().as_bytes());
+    metadata.push(0);
+    metadata.extend_from_slice(draft.metadata.note.as_deref().unwrap_or("").as_bytes());
+    cipher
+        .seal_in_place_append_tag(
+            aead::Nonce::assume_unique_for_key(id),
+            aead::Aad::from(&sealed),
+            &mut *metadata,
+        )
+        .map_err(|_| StoreError::Protection)?;
+    if db.execute(
+        "INSERT INTO saved_passwords(id,metadata,sealed) VALUES (?1,?2,?3)",
+        params![id.as_slice(), metadata.as_slice(), sealed],
+    )? != 1
+    {
+        return Err(StoreError::Unavailable);
+    }
+    Ok(())
+}
+
+/// Never use a plaintext SQL parameter or persistent search index. Mutating
+/// callers hold an immediate transaction across duplicate detection and write.
+fn scan(
+    db: &Connection,
+    cipher: &aead::LessSafeKey,
+    mut visit: impl FnMut(&PasswordKey, &[u8]) -> Result<(), StoreError>,
+) -> Result<Accounts, StoreError> {
+    let mut accounts = Accounts::new();
+    let mut statement = db.prepare("SELECT id,metadata,sealed FROM saved_passwords LIMIT ?1")?;
+    let mut rows = statement.query([MAX_RECORDS + 1])?;
+    while let Some(row) = rows.next()? {
+        if accounts.len() >= MAX_RECORDS as usize {
+            return Err(StoreError::Capacity);
+        }
+        let id: RowId = row.get(0)?;
+        let ciphertext = row.get_ref(1)?.as_blob().map_err(|_| StoreError::Invalid)?;
+        let sealed = row.get_ref(2)?.as_blob().map_err(|_| StoreError::Invalid)?;
+        if !(17..=5200).contains(&ciphertext.len()) || !(1..=8192).contains(&sealed.len()) {
+            return Err(StoreError::Invalid);
+        }
+        let mut bytes = Zeroizing::new(ciphertext.to_vec());
+        let clear = cipher
+            .open_in_place(
+                aead::Nonce::assume_unique_for_key(id),
+                aead::Aad::from(sealed),
+                &mut bytes,
+            )
+            .map_err(|_| StoreError::Protection)?;
+        let mut fields = std::str::from_utf8(clear)
+            .map_err(|_| StoreError::Invalid)?
+            .splitn(3, '\0');
+        let origin = fields.next().ok_or(StoreError::Invalid)?;
+        let login = fields.next().ok_or(StoreError::Invalid)?;
+        let note = fields.next().ok_or(StoreError::Invalid)?;
+        let key = PasswordKey::new(origin, login)
+            .filter(|k| k.origin().as_str() == origin)
+            .ok_or(StoreError::Invalid)?;
+        if !super::record::valid_note(note) {
+            return Err(StoreError::Invalid);
+        }
+        visit(&key, sealed)?;
+        if accounts
+            .insert(key, (id, (!note.is_empty()).then(|| note.into())))
+            .is_some()
+        {
+            return Err(StoreError::Invalid);
+        }
+    }
+    Ok(accounts)
+}

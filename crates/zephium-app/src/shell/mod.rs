@@ -986,6 +986,13 @@ impl Shell {
             } => {
                 let _ = self.operation_set_profile_avatar(profile, avatar, photo);
             }
+            Command::PasswordManagerPreference {
+                profile,
+                change,
+                reply,
+            } => {
+                self.password_manager_preference(profile, change, reply);
+            }
             Command::ProfileAvatarPhoto { profile, reply } => {
                 self.profile_avatar_photo(profile, reply);
             }

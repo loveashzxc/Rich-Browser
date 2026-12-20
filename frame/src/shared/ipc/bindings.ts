@@ -364,6 +364,14 @@ export const commands = {
 	private_tabs?: number | null,
 	profiles: ProfileEntryView[],
 } | null, null>(__TAURI_INVOKE("profiles_get")),
+	passwordManagerPreference: (profile: string, change: {
+	expected: PasswordManagerV1,
+	next: PasswordManagerV1,
+} | null) => typedError<{
+	at_launch: PasswordManagerV1,
+	saved: PasswordManagerV1,
+	restart_required: boolean,
+} | null, null>(__TAURI_INVOKE("password_manager_preference", { profile, change })),
 	profilesCreate: (name: string, avatar: ProfileAvatarInputV1, andSwitch: boolean) => __TAURI_INVOKE<OperationAdmission>("profiles_create", { name, avatar, andSwitch }),
 	profilesSwitch: (profile: string) => __TAURI_INVOKE<OperationAdmission>("profiles_switch", { profile }),
 	profilesRename: (profile: string, name: string) => __TAURI_INVOKE<OperationAdmission>("profiles_rename", { profile, name }),
@@ -2046,6 +2054,20 @@ export type PanelState = {
 	seed: string | null,
 	/**  The tab whose address is being edited; it is no destination of its own. */
 	seed_tab: string | null,
+};
+
+export type PasswordChangeV1 = {
+	expected: PasswordManagerV1,
+	next: PasswordManagerV1,
+};
+
+/**  Provider preference only. No account data or vault access on this route. */
+export type PasswordManagerV1 = "webview2" | "rich";
+
+export type PasswordPreferenceV1 = {
+	at_launch: PasswordManagerV1,
+	saved: PasswordManagerV1,
+	restart_required: boolean,
 };
 
 export type PersonalHideView = {

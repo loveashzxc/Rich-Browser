@@ -7425,6 +7425,12 @@ dependencies = [
 name = "zephium-credentials"
 version = "0.1.0"
 dependencies = [
+ "ring",
+ "rusqlite",
+ "tempfile",
+ "url",
+ "windows",
+ "windows-future",
  "windows-sys 0.61.2",
  "zeroize",
 ]

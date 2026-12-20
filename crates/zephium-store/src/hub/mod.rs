@@ -49,7 +49,7 @@ use zephium_core::blocker::ProfileBlockerConfig;
 use zephium_core::ids::{ItemId, ProfileId, SpaceId};
 use zephium_core::item::{Placement, SpaceSection};
 use zephium_core::navigation;
-use zephium_core::profiles::ProfileKind;
+use zephium_core::profiles::{PasswordManager, PasswordManagerPreference, ProfileKind};
 use zephium_core::session::{
     self as core_session, PersistedClosedTab, PersistedItem, PersistedKind, PersistedProfile,
     PersistedSpace, SessionState, MAX_RECENTLY_CLOSED_TABS, MAX_SESSION_ITEMS,
@@ -111,6 +111,8 @@ pub struct Hub {
     meta: Connection,
     profiles: HashMap<ProfileId, Connection>,
     registry: HashSet<ProfileId>,
+    // Pin the first observed choice before any change, until process restart.
+    launch_managers: HashMap<ProfileId, PasswordManager>,
     session_scopes: HashSet<(ProfileId, SpaceId)>,
     /// Registered profiles whose exact ancillary SQLite file was securely
     /// identified but failed read-only schema/configuration validation. These
@@ -215,6 +217,7 @@ impl Hub {
             meta,
             profiles: HashMap::new(),
             registry: HashSet::new(),
+            launch_managers: HashMap::new(),
             session_scopes: HashSet::new(),
             degraded_profiles: HashSet::new(),
             visits_since_prune: HashMap::new(),
@@ -338,6 +341,7 @@ impl Hub {
             meta,
             profiles: HashMap::new(),
             registry: HashSet::new(),
+            launch_managers: HashMap::new(),
             session_scopes: HashSet::new(),
             degraded_profiles: HashSet::new(),
             visits_since_prune: HashMap::new(),
@@ -393,6 +397,7 @@ impl Hub {
         if registry.len() != count as usize {
             return Err(invalid_data("profile registry changed while loading"));
         }
+        self.launch_managers.retain(|id, _| registry.contains(id));
         self.registry = registry;
         Ok(())
     }
@@ -428,6 +433,48 @@ impl Hub {
             }
         }
         Ok(conn)
+    }
+
+    pub(crate) fn password_manager(
+        &mut self,
+        profile: ProfileId,
+        change: Option<(PasswordManager, PasswordManager)>,
+    ) -> rusqlite::Result<PasswordManagerPreference> {
+        use zephium_core::profiles::PasswordManager::{Rich, WebView2};
+        if self.recovery_required.is_some()
+            || self.degraded_profiles.contains(&profile)
+            || !self.knows(profile)
+        {
+            return Err(invalid_data("password manager profile unavailable"));
+        }
+        let id = profile.to_string();
+        let value: String = self.meta.query_row(
+            "SELECT password_manager FROM profiles WHERE id=?1",
+            [&id],
+            |row| row.get(0),
+        )?;
+        let current = match value.as_str() {
+            "rich" => Rich,
+            "webview2" => WebView2,
+            _ => return Err(invalid_data("invalid password manager preference")),
+        };
+        let at_launch = *self.launch_managers.entry(profile).or_insert(current);
+        let mut saved = current;
+        if let Some((expected, next)) = change {
+            let name = |manager| match manager {
+                Rich => "rich",
+                WebView2 => "webview2",
+            };
+            let changed = self.meta.execute(
+                "UPDATE profiles SET password_manager=?1 WHERE id=?2 AND password_manager=?3",
+                rusqlite::params![name(next), id, name(expected)],
+            )?;
+            if changed != 1 {
+                return Err(invalid_data("password manager preference changed"));
+            }
+            saved = next;
+        }
+        Ok(PasswordManagerPreference { at_launch, saved })
     }
 
     pub fn knows(&self, profile: ProfileId) -> bool {

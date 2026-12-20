@@ -534,6 +534,14 @@ pub enum Command {
         avatar: zephium_core::profiles::ProfileAvatar,
         photo: Option<Arc<Vec<u8>>>,
     },
+    PasswordManagerPreference {
+        profile: ProfileId,
+        change: Option<(
+            zephium_core::profiles::PasswordManager,
+            zephium_core::profiles::PasswordManager,
+        )>,
+        reply: SyncSender<Option<zephium_core::profiles::PasswordManagerPreference>>,
+    },
     ProfileAvatarPhoto {
         profile: ProfileId,
         reply: SyncSender<Option<Vec<u8>>>,

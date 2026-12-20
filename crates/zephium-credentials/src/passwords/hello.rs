@@ -1,0 +1,259 @@
+//! Native approval for one specific Rich Browser vault record.
+
+use super::{PasswordKey, StoreIdentity};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use windows::core::{factory, HSTRING};
+use windows::Security::Credentials::UI::{UserConsentVerificationResult, UserConsentVerifier};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
+use windows::Win32::System::WinRT::IUserConsentVerifierInterop;
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+use windows_future::{AsyncStatus, IAsyncOperation};
+
+/// The only time interval within which a native approval can complete.
+pub const HELLO_TIMEOUT: Duration = Duration::from_secs(120);
+const PERMIT_TTL: Duration = Duration::from_secs(20);
+static PROMPT_PENDING: AtomicBool = AtomicBool::new(false);
+
+/// Safe outcomes. Never include a password, account, HWND or native message.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HelloError {
+    /// Windows Hello or its desktop interop is not available.
+    Unavailable,
+    /// Another window-owned prompt is already pending.
+    Busy,
+    /// Windows refused verification.
+    Denied,
+    /// The person dismissed the prompt.
+    Cancelled,
+    /// Verification did not complete in time.
+    Expired,
+    /// The supplied owner is not this process's foreground UI window.
+    InvalidOwner,
+}
+
+struct PromptLease;
+
+impl PromptLease {
+    fn acquire() -> Result<Self, HelloError> {
+        PROMPT_PENDING
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map(|_| Self)
+            .map_err(|_| HelloError::Busy)
+    }
+}
+
+impl Drop for PromptLease {
+    fn drop(&mut self) {
+        PROMPT_PENDING.store(false, Ordering::Release);
+    }
+}
+
+/// A native Windows Hello request. Dropping it (including on a timeout) asks
+/// Windows to dismiss the request. No secret is held while verification runs.
+pub struct PendingHello {
+    operation: Option<IAsyncOperation<UserConsentVerificationResult>>,
+    intent: Option<(StoreIdentity, PasswordKey)>,
+    started: Instant,
+    _lease: PromptLease,
+}
+
+impl PendingHello {
+    /// Runs on the UI thread owning the supplied, already-authorized HWND.
+    /// The message is the browser's own localized prompt, not site content.
+    pub fn begin(
+        owner: HWND,
+        scope: StoreIdentity,
+        key: PasswordKey,
+        message: &str,
+    ) -> Result<Self, HelloError> {
+        let mut process = 0;
+        // SAFETY: this queries only the current thread/process and the supplied
+        // live browser window. No pointers leave this stack.
+        let owns_prompt = unsafe {
+            !owner.is_invalid()
+                && GetForegroundWindow() == owner
+                && GetWindowThreadProcessId(owner, Some(&mut process)) == GetCurrentThreadId()
+                && process == GetCurrentProcessId()
+        };
+        if !owns_prompt {
+            return Err(HelloError::InvalidOwner);
+        }
+        if message.is_empty() || message.len() > 512 || message.chars().any(char::is_control) {
+            return Err(HelloError::Unavailable);
+        }
+        let lease = PromptLease::acquire()?;
+        let started = Instant::now();
+        let verifier = factory::<UserConsentVerifier, IUserConsentVerifierInterop>()
+            .map_err(|_| HelloError::Unavailable)?;
+        // SAFETY: the owner was just checked on its UI thread, and the requested
+        // WinRT interface is the documented verification result operation.
+        let operation = unsafe {
+            verifier.RequestVerificationForWindowAsync::<IAsyncOperation<UserConsentVerificationResult>>(
+                owner,
+                &HSTRING::from(message),
+            )
+        }
+        .map_err(|_| HelloError::Unavailable)?;
+        Ok(Self {
+            operation: Some(operation),
+            intent: Some((scope, key)),
+            started,
+            _lease: lease,
+        })
+    }
+
+    /// Waits on the real Windows API. The caller must enforce HELLO_TIMEOUT
+    /// and recheck the profile/window intent before consuming the permit.
+    pub async fn complete(mut self) -> Result<VerifiedReveal, HelloError> {
+        let operation = self
+            .operation
+            .as_ref()
+            .ok_or(HelloError::Unavailable)?
+            .clone();
+        let result = match operation.clone().await {
+            Ok(verification) => verification,
+            Err(_) if operation.Status().ok() == Some(AsyncStatus::Canceled) => {
+                return Err(HelloError::Cancelled)
+            }
+            Err(_) => return Err(HelloError::Unavailable),
+        };
+        self.operation.take();
+        let (scope, key) = self.intent.take().ok_or(HelloError::Unavailable)?;
+        verify_completion(result.0, self.started, Instant::now(), scope, key)
+    }
+}
+
+impl Drop for PendingHello {
+    fn drop(&mut self) {
+        if let Some(operation) = self.operation.take() {
+            let _ = operation.Cancel();
+        }
+    }
+}
+
+/// A short-lived, native-only approval. It cannot be constructed, copied,
+/// serialized or reused by a downstream caller.
+pub struct VerifiedReveal {
+    scope: StoreIdentity,
+    key: PasswordKey,
+    verified_at: Instant,
+}
+
+impl VerifiedReveal {
+    /// Consumes the approval for its exact account and profile.
+    pub(super) fn authorize(self, scope: &StoreIdentity, key: &PasswordKey, now: Instant) -> bool {
+        &self.scope == scope
+            && &self.key == key
+            && now
+                .checked_duration_since(self.verified_at)
+                .is_some_and(|age| age <= PERMIT_TTL)
+    }
+}
+
+fn verify_completion(
+    result: i32,
+    started: Instant,
+    now: Instant,
+    scope: StoreIdentity,
+    key: PasswordKey,
+) -> Result<VerifiedReveal, HelloError> {
+    if now
+        .checked_duration_since(started)
+        .is_none_or(|age| age > HELLO_TIMEOUT)
+    {
+        return Err(HelloError::Expired);
+    }
+    match UserConsentVerificationResult(result) {
+        UserConsentVerificationResult::Verified => Ok(VerifiedReveal {
+            scope,
+            key,
+            verified_at: now,
+        }),
+        UserConsentVerificationResult::DeviceBusy => Err(HelloError::Busy),
+        UserConsentVerificationResult::RetriesExhausted => Err(HelloError::Denied),
+        UserConsentVerificationResult::Canceled => Err(HelloError::Cancelled),
+        _ => Err(HelloError::Unavailable),
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn intent() -> (StoreIdentity, PasswordKey) {
+        (
+            StoreIdentity::new("synthetic-vault-A").unwrap(),
+            PasswordKey::new("https://vault.example.test", "synthetic-account").unwrap(),
+        )
+    }
+
+    #[test]
+    fn only_a_current_verified_result_can_create_a_one_use_permit() {
+        let now = Instant::now();
+        for (result, expected) in [
+            (0, None),
+            (1, Some(HelloError::Unavailable)),
+            (2, Some(HelloError::Unavailable)),
+            (3, Some(HelloError::Unavailable)),
+            (4, Some(HelloError::Busy)),
+            (5, Some(HelloError::Denied)),
+            (6, Some(HelloError::Cancelled)),
+            (1234, Some(HelloError::Unavailable)),
+        ] {
+            let (scope, key) = intent();
+            assert_eq!(
+                verify_completion(result, now, now, scope, key).err(),
+                expected
+            );
+        }
+        let (scope, key) = intent();
+        assert_eq!(
+            verify_completion(0, now, now + Duration::from_secs(121), scope, key).err(),
+            Some(HelloError::Expired)
+        );
+    }
+
+    #[test]
+    fn only_a_bound_permit_can_open_the_synthetic_vault_record() {
+        use super::super::{PasswordStore, SaveMode, StoreError};
+        use zeroize::Zeroizing;
+        let temp = tempfile::tempdir().unwrap();
+        let (scope, key) = intent();
+        let mut vault =
+            PasswordStore::open(&temp.path().join("synthetic-vault.sqlite"), scope.clone())
+                .unwrap();
+        vault
+            .save(
+                key.origin().as_str(),
+                key.username(),
+                Zeroizing::new("not-a-real-password".to_owned()),
+                "",
+                SaveMode::Add,
+            )
+            .unwrap();
+        let now = Instant::now();
+        let wrong = PasswordKey::new("https://other.example.test", key.username()).unwrap();
+        let wrong_permit = verify_completion(0, now, now, scope.clone(), wrong).unwrap();
+        assert_eq!(
+            vault.reveal(&key, wrong_permit).err(),
+            Some(StoreError::Scope)
+        );
+        let correct_permit = verify_completion(0, now, now, scope, key.clone()).unwrap();
+        let revealed = vault.reveal(&key, correct_permit).unwrap();
+        assert!(revealed.as_str() == "not-a-real-password");
+    }
+    #[test]
+    fn a_permit_cannot_approve_another_profile_account_or_late_reveal() {
+        let now = Instant::now();
+        let other_scope = StoreIdentity::new("synthetic-vault-B").unwrap();
+        let other_key = PasswordKey::new("https://vault.example.test", "other-synthetic").unwrap();
+        let (scope, key) = intent();
+        let fresh = || verify_completion(0, now, now, scope.clone(), key.clone()).unwrap();
+        assert!(fresh().authorize(&scope, &key, now));
+        assert!(!fresh().authorize(&other_scope, &key, now));
+        assert!(!fresh().authorize(&scope, &other_key, now));
+        assert!(!fresh().authorize(&scope, &key, now + Duration::from_secs(21)));
+    }
+}

@@ -2320,6 +2320,15 @@ impl Hub {
                 ));
             }
         }
+        // A pre-registry browser imports its existing profiles after the schema
+        // has been created. Keep their provider in this same initial commit.
+        if self.registry.is_empty() && !registry.is_empty() {
+            tx.execute(
+                "UPDATE profiles SET password_manager='webview2'
+                 WHERE EXISTS (SELECT 1 FROM settings WHERE key=?1 AND value='started')",
+                [LEGACY_IMPORT_STATE_KEY],
+            )?;
+        }
         Self::reconcile_blocker_cohort_for_session_commit(&tx, &registry)?;
         let composer_erased = super::work_composer::retain_scopes(&tx, &state)?;
         let last = state
@@ -2362,6 +2371,7 @@ impl Hub {
                 "injected ambiguous profile-deletion commit outcome",
             ));
         }
+        self.launch_managers.retain(|id, _| registry.contains(id));
         self.registry = registry;
         self.session_scopes = state
             .spaces

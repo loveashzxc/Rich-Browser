@@ -1,0 +1,32 @@
+//! The local website password manager. Its records and navigation scope
+//! are unrelated to Work tokens and passkey authorization.
+#[cfg(windows)]
+mod dpapi;
+#[cfg(windows)]
+mod generator;
+#[cfg(windows)]
+mod hello;
+#[cfg(windows)]
+mod import;
+mod origin;
+#[cfg(windows)]
+mod record;
+#[cfg(windows)]
+mod store;
+
+pub use origin::SiteOrigin;
+
+#[cfg(windows)]
+pub use generator::generate_password;
+
+#[cfg(windows)]
+pub use hello::{HelloError, PendingHello, VerifiedReveal, HELLO_TIMEOUT};
+#[cfg(windows)]
+pub use import::{prepare_csv, ImportCounts, ImportError, ImportPlan};
+#[cfg(windows)]
+pub use record::{PasswordKey, PasswordMetadata};
+
+#[cfg(windows)]
+pub use store::{
+    PasswordStore, PasswordWarning, SaveMode, ScopedPreview, StoreError, StoreIdentity,
+};

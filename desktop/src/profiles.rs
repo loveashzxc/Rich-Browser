@@ -74,6 +74,80 @@ fn admitted(caller: &WebviewWindow, command: &str) -> bool {
         && !super::shutdown_started(caller.app_handle())
 }
 
+/// Provider preference only. No account data or vault access on this route.
+#[derive(Clone, Copy, serde::Deserialize, serde::Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PasswordManagerV1 {
+    Webview2,
+    Rich,
+}
+
+impl From<PasswordManagerV1> for zephium_core::profiles::PasswordManager {
+    fn from(value: PasswordManagerV1) -> Self {
+        match value {
+            PasswordManagerV1::Rich => Self::Rich,
+            PasswordManagerV1::Webview2 => Self::WebView2,
+        }
+    }
+}
+
+impl From<zephium_core::profiles::PasswordManager> for PasswordManagerV1 {
+    fn from(value: zephium_core::profiles::PasswordManager) -> Self {
+        match value {
+            zephium_core::profiles::PasswordManager::Rich => Self::Rich,
+            zephium_core::profiles::PasswordManager::WebView2 => Self::Webview2,
+        }
+    }
+}
+
+#[derive(serde::Serialize, specta::Type)]
+pub(crate) struct PasswordPreferenceV1 {
+    at_launch: PasswordManagerV1,
+    saved: PasswordManagerV1,
+    restart_required: bool,
+}
+
+#[derive(serde::Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PasswordChangeV1 {
+    expected: PasswordManagerV1,
+    next: PasswordManagerV1,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn password_manager_preference(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    profile: String,
+    change: Option<PasswordChangeV1>,
+) -> Result<Option<PasswordPreferenceV1>, ()> {
+    if !cfg!(windows) || !admitted(&caller, "password_manager_preference") {
+        return Ok(None);
+    }
+    let Some(profile) = profile_of(&profile) else {
+        return Ok(None);
+    };
+    let (reply, result) = std::sync::mpsc::sync_channel(1);
+    if !shell.dispatch(Command::PasswordManagerPreference {
+        profile,
+        change: change.map(|value| (value.expected.into(), value.next.into())),
+        reply,
+    }) {
+        return Ok(None);
+    }
+    let value = tokio::task::spawn_blocking(move || result.recv_timeout(Duration::from_secs(4)))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .flatten();
+    Ok(value.map(|value| PasswordPreferenceV1 {
+        at_launch: value.at_launch.into(),
+        saved: value.saved.into(),
+        restart_required: value.restart_required(),
+    }))
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn profiles_get(

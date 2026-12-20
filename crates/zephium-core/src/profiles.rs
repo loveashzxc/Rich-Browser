@@ -12,6 +12,27 @@ pub enum ProfileKind {
     Incognito,
 }
 
+/// Persistent profile preference, never authorization to access the vault.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PasswordManager {
+    WebView2,
+    Rich,
+}
+
+/// The selection for this process and the durable choice for the next launch.
+/// Neither value implies the native provider is available or authorized.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PasswordManagerPreference {
+    pub at_launch: PasswordManager,
+    pub saved: PasswordManager,
+}
+
+impl PasswordManagerPreference {
+    pub fn restart_required(self) -> bool {
+        self.at_launch != self.saved
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Profile {
     pub id: ProfileId,

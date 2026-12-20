@@ -336,6 +336,39 @@ impl Shell {
         mutation_result(native)
     }
 
+    pub(super) fn password_manager_preference(
+        &self,
+        profile: ProfileId,
+        change: Option<(
+            zephium_core::profiles::PasswordManager,
+            zephium_core::profiles::PasswordManager,
+        )>,
+        reply: std::sync::mpsc::SyncSender<
+            Option<zephium_core::profiles::PasswordManagerPreference>,
+        >,
+    ) {
+        if !self.bootstrapped
+            || self.private_shown()
+            || self.windows.focused().map(|window| window.profile) != Some(profile)
+            || self.active_browser_page() != Some(crate::BrowserPage::Settings)
+            || !self.rostered(profile)
+            || self.restart_profiles.contains(&profile)
+        {
+            let _ = reply.try_send(None);
+            return;
+        }
+        let result = reply.clone();
+        if !self.store.password_manager(
+            profile,
+            change,
+            Box::new(move |value| {
+                let _ = result.try_send(value);
+            }),
+        ) {
+            let _ = reply.try_send(None);
+        }
+    }
+
     pub(super) fn profile_avatar_photo(
         &self,
         profile: ProfileId,
