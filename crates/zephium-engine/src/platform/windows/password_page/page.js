@@ -6,12 +6,13 @@
   "use strict";
   if (self !== top || self.origin !== expected) return null;
   const SLOT = Symbol.for("rich.passwords");
-  if (globalThis[SLOT]) return globalThis[SLOT];
+  if (globalThis[SLOT]) return globalThis[SLOT].start();
 
   const MAX_LOGIN = 512;
   const MAX_SECRET = 2048;
   const MAX_INPUTS = 512;
   const SETTLE_MS = 15000;
+  const GONE_MS = 1000;
   const root = document;
   const getter = (prototype, name) =>
     Object.getOwnPropertyDescriptor(prototype, name).get;
@@ -65,6 +66,17 @@
   const inputs = () => {
     const all = select.call(root, "input");
     return all.length <= MAX_INPUTS ? [...all] : [];
+  };
+  // Whether the page asks for a password anywhere. In doubt, it does.
+  const asks = () => {
+    const all = select.call(root, "input");
+    return (
+      all.length > MAX_INPUTS ||
+      [...all].some(
+        (input) =>
+          isSecret(input) && !has(input, ...NOT_A_SECRET) && visible(input),
+      )
+    );
   };
   const textual = (input) =>
     ["text", "email", "tel"].includes(input.type) && !isSecret(input);
@@ -138,6 +150,7 @@
   let pending = null;
   let last = "";
   let settling = 0;
+  let stopped = false;
 
   const report = (message) => {
     if (waiter) {
@@ -149,20 +162,24 @@
     }
   };
 
-  // The page took the form away without leaving: signed in, most likely.
-  const settle = (input) => {
+  // The page asks for no password any more and did not leave: signed in, most
+  // likely. A form hidden or rebuilt while the site answers is not that.
+  const settle = () => {
     clearInterval(settling);
     const until = performance.now() + SETTLE_MS;
+    let asked = performance.now();
     settling = setInterval(() => {
-      const gone = !visible(input);
-      if (gone || performance.now() > until) clearInterval(settling);
+      const now = performance.now();
+      if (asks()) asked = now;
+      const gone = now - asked >= GONE_MS;
+      if (gone || now > until) clearInterval(settling);
       if (gone) report({ kind: "settled", username: "", secret: "" });
     }, 250);
   };
 
   const submitted = (form) => {
     // Only what a person just did counts, not a page submitting by itself.
-    if (!navigator.userActivation.isActive) return;
+    if (stopped || !navigator.userActivation.isActive) return;
     const { passwords, login } = fieldsOf(form, visible);
     const values = passwords.map(read);
     if (values.some((text) => !text) || values.length > 3) return;
@@ -204,7 +221,7 @@
       last = "";
     }, 3000);
     report({ kind, username, secret });
-    if (passwords.length) settle(passwords.at(-1));
+    if (passwords.length) settle();
   };
 
   // The browser itself keeps an invalid form from being sent.
@@ -284,10 +301,30 @@
         waiter = resolve;
       });
     },
+    /** Whether the page asks for a password anywhere. */
+    asks,
+    /** The browser no longer listens. Nothing typed may stay behind. */
+    stop() {
+      stopped = true;
+      clearInterval(settling);
+      pending = null;
+      choice = null;
+      last = "";
+      if (waiter) waiter(null);
+      waiter = null;
+    },
+    start() {
+      stopped = false;
+      return api;
+    },
     /** What can be filled now. Remembers the very fields it describes. */
     look() {
       const found = choose();
-      choice = found && { ...found, token: ++serial };
+      choice = found && {
+        ...found,
+        type: found.secret?.type,
+        token: ++serial,
+      };
       return choice
         ? { kind: choice.kind, token: choice.token }
         : { kind: "none", token: 0 };
@@ -304,7 +341,8 @@
           now &&
           now.kind === chosen.kind &&
           now.login === chosen.login &&
-          now.secret === chosen.secret
+          now.secret === chosen.secret &&
+          now.secret?.type === chosen.type
         );
       };
       if (!same()) return "changed";

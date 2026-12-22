@@ -230,16 +230,20 @@ impl<T: Clone + PartialEq, D> PasswordDesk<T, D> {
 
     /// The tab finished loading another document. `asks` is whether it shows
     /// a password field again, which at the same site means the site did not
-    /// accept the password.
+    /// accept the password. When the page could not say, nothing is offered.
     pub fn loaded(
         &mut self,
         place: &Place<T>,
         origin: Option<&SiteOrigin>,
-        asks: bool,
+        asks: Option<bool>,
         now: Instant,
     ) {
         self.offers.retain(|offer| {
-            offer.settled || offer.place != *place || !asks || origin != Some(&offer.origin)
+            let accepted = match asks {
+                Some(asks) => !asks || origin != Some(&offer.origin),
+                None => false,
+            };
+            offer.settled || offer.place != *place || accepted
         });
         self.settle(place, now, |_| true);
     }
@@ -427,7 +431,7 @@ mod tests {
         assert!(vault.submit(&mut desk, 1, "ann", "one", now));
         assert!(desk.offer(&place(1), now).is_none(), "not settled yet");
         // The sign-in ends at another site, as many do.
-        desk.loaded(&place(1), Some(&site("https://b.test")), false, now);
+        desk.loaded(&place(1), Some(&site("https://b.test")), Some(false), now);
         let (id, key, mode) = desk.offer(&place(1), now).unwrap();
         assert_eq!(
             (key.origin().as_str(), key.username()),
@@ -485,11 +489,15 @@ mod tests {
 
         // The site asks for the password again: it was wrong.
         assert!(vault.submit(&mut desk, 1, "ann", "typo", start));
-        desk.loaded(&place(1), Some(&a), true, start);
+        desk.loaded(&place(1), Some(&a), Some(true), start);
+        assert!(desk.offer(&place(1), start).is_none());
+        // Nobody could tell what the page shows.
+        assert!(vault.submit(&mut desk, 1, "ann", "typo", start));
+        desk.loaded(&place(1), Some(&site("https://b.test")), None, start);
         assert!(desk.offer(&place(1), start).is_none());
         // Once accepted, a later sign-in form does not take it back.
         let id = settled(&mut desk, "one");
-        desk.loaded(&place(1), Some(&a), true, start);
+        desk.loaded(&place(1), Some(&a), Some(true), start);
         assert_eq!(desk.offer(&place(1), start).unwrap().0, id);
 
         desk.dismiss(id);
@@ -513,7 +521,7 @@ mod tests {
         let sent = desk
             .submitted(place(1), a.clone(), "ann".into(), secret("one"), start)
             .unwrap();
-        desk.loaded(&place(1), None, false, start);
+        desk.loaded(&place(1), None, Some(false), start);
         assert!(desk.offer(&place(1), start).is_none());
         let review = vault
             .store
@@ -537,7 +545,7 @@ mod tests {
         assert!(!vault.submit(&mut desk, 1, "", "one", now), "another site");
         desk.step(place(1), a.clone(), "ann".into(), now);
         assert!(vault.submit(&mut desk, 1, "", "one", now));
-        desk.loaded(&place(1), None, false, now);
+        desk.loaded(&place(1), None, Some(false), now);
         assert_eq!(desk.offer(&place(1), now).unwrap().1.username(), "ann");
         desk.forget(&1);
         assert!(!vault.submit(&mut desk, 1, "", "one", now), "a closed tab");

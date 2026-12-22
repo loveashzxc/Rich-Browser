@@ -214,6 +214,14 @@ impl Stand {
         ticket
     }
 
+    fn asks(&self) -> Option<bool> {
+        let answer = Rc::new(Cell::new(None));
+        let told = answer.clone();
+        self.page.asks(move |asks| told.set(Some(asks)));
+        until(|| answer.get().is_some());
+        answer.get().unwrap()
+    }
+
     fn start_fill(
         &self,
         ticket: FillTicket,
@@ -381,13 +389,21 @@ fn native_fill_reaches_only_the_form_the_person_chose() {
     // in: the name stays, the password never arrives.
     stand.open("/swap");
     let ticket = stand.look().unwrap();
-    stand.eval("document.getElementById('name').addEventListener('input', () => code.remove())");
     assert_eq!(stand.fill(ticket, Some(SECRET)), FillOutcome::Changed);
-    assert_eq!(stand.eval("read('name')"), NAME);
-    assert_eq!(
-        stand.eval("document.body.innerHTML.includes('invented')"),
-        false
-    );
+    assert_eq!(stand.values(), json!([NAME, ""]));
+
+    // The answer itself may end the page it came from.
+    for path in ["/home", "/login"] {
+        stand.open(path);
+        let page = PasswordPage::new(stand.view.webview(), stand.tracker.clone(), |_| {});
+        let done = Rc::new(Cell::new(false));
+        let (ended, answered) = (page.clone(), done.clone());
+        page.look(move |_| {
+            ended.revoke();
+            answered.set(true);
+        });
+        until(|| done.get());
+    }
 
     // Two sign-in forms: only the one the person is in.
     stand.open("/two");
@@ -518,6 +534,22 @@ fn native_submission_is_reported_once_for_what_a_person_did() {
         assert!(matches!(&reports[1], PageReport::Settled { origin } if origin == SITE));
     }
 
+    // A form hidden or rebuilt while the site thinks is not a sign-in.
+    for answer in [
+        "box.hidden = true; setTimeout(() => { box.hidden = false; }, 500)",
+        "setTimeout(() => code.replaceWith(code.cloneNode()), 200)",
+    ] {
+        stand.open("/loose");
+        stand.eval(&format!(
+            "document.getElementById('go').onclick = () => {{ {answer} }}"
+        ));
+        stand.type_into("name", NAME);
+        stand.type_into("code", SECRET);
+        stand.click("go");
+        stand.pause(2200);
+        assert_eq!(stand.reports.borrow().len(), 1, "{answer}");
+    }
+
     // Two steps arrive as two reports; the second has no name of its own.
     stand.open("/step");
     stand.type_into("name", NAME);
@@ -542,6 +574,33 @@ fn native_submission_is_reported_once_for_what_a_person_did() {
 #[ignore = "requires installed WebView2; offline pages on a disposable profile"]
 fn native_silence_unless_a_person_submitted_this_document() {
     let stand = Stand::new();
+
+    // A page with several forms has no single one to fill, and still asks.
+    for (path, asks) in [
+        ("/two", true),
+        ("/new", true),
+        ("/home", false),
+        ("/step", false),
+    ] {
+        stand.open(path);
+        assert_eq!(stand.asks(), Some(asks), "{path}");
+    }
+    stand.open("/sealed");
+    assert_eq!(stand.asks(), None);
+
+    // Nothing typed stays behind once nobody listens.
+    stand.open("/loose");
+    stand.type_into("name", NAME);
+    stand.type_into("code", SECRET);
+    let other = PasswordPage::new(stand.view.webview(), stand.tracker.clone(), |_| {
+        panic!("a stopped page reported")
+    });
+    other.attach();
+    stand.pause(200);
+    other.revoke();
+    stand.click("go");
+    stand.pause(500);
+    assert!(stand.reports.borrow().is_empty());
 
     // Registration needs both fields to agree.
     stand.open("/new");

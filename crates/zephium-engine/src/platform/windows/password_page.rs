@@ -150,7 +150,11 @@ impl PasswordPage {
     /// The view closes, sleeps or changes hands. Every ticket dies with it.
     pub(crate) fn revoke(&self) {
         self.alive.set(false);
-        self.session.take();
+        // The document may stay on screen without its listener.
+        let session = self.session.take();
+        if let Some(session) = session {
+            self.ask(&session.object, "function () { this.stop(); }", |_| {});
+        }
     }
 
     /// Whether a ticket's document is still the one on screen. This is the
@@ -175,7 +179,7 @@ impl PasswordPage {
         Some((epoch, https_origin(&target)?))
     }
 
-    /// Starts listening in the document that just finished loading.
+    /// Starts listening in the committed document. Repeating it is harmless.
     pub(crate) fn attach(self: &Rc<Self>) {
         self.open(|_| {});
     }
@@ -267,75 +271,113 @@ impl PasswordPage {
         });
     }
 
-    /// Keeps one question open: what was submitted next? Its answer is bound
-    /// to the document it was asked in, even when that document is leaving.
-    fn listen(self: &Rc<Self>) {
+    /// The open document and its world. Never keeps the session borrowed: any
+    /// callback may revoke this page.
+    fn opened(&self) -> Option<(Document, String)> {
         let session = self.session.borrow();
-        let Some(session) = session.as_ref() else {
-            return;
-        };
-        let (document, object) = (session.document.clone(), session.object.clone());
+        let session = session.as_ref()?;
+        Some((session.document.clone(), session.object.clone()))
+    }
+
+    fn ask(
+        &self,
+        object: &str,
+        function: &str,
+        done: impl FnOnce(Option<Zeroizing<String>>) + 'static,
+    ) {
         let question = json!({
             "objectId": object,
-            "functionDeclaration": "function () { return this.next(); }",
+            "functionDeclaration": function,
             "awaitPromise": true,
             "returnByValue": true,
         });
-        let page = Rc::downgrade(self);
-        self.call("Runtime.callFunctionOn", &question, move |reply| {
-            let Some(page) = page.upgrade().filter(|page| page.alive.get()) else {
-                return;
+        self.call("Runtime.callFunctionOn", &question, done);
+    }
+
+    /// Whether the document on screen asks for a password anywhere. `None`
+    /// when it could not be asked, which proves nothing.
+    pub(crate) fn asks(self: &Rc<Self>, then: impl FnOnce(Option<bool>) + 'static) {
+        let page = self.clone();
+        self.open(move |ready| {
+            let Some((document, object)) = page.opened().filter(|_| ready) else {
+                return then(None);
             };
-            // A superseded or failed question ends here; another one is open,
-            // or the document is gone. A report we cannot use only counts.
-            let Some(answer) = reply.and_then(|reply| returned(&reply)) else {
-                return;
-            };
-            if answer.is_null() {
-                return;
-            }
-            let report = submitted(answer, &document.origin);
-            let more = page.session.borrow_mut().as_mut().is_some_and(|session| {
-                session.reports += 1;
-                session.object == object && session.reports < MAX_REPORTS
-            });
-            if let Some(report) = report {
-                (page.report)(report);
-            }
-            if more {
-                page.listen();
-            }
+            let next = page.clone();
+            page.ask(
+                &object,
+                "function () { return this.asks(); }",
+                move |reply| {
+                    let answer = reply.and_then(|reply| returned(&reply)?.as_bool());
+                    then(answer.filter(|_| next.alive.get() && next.on_screen(&document)));
+                },
+            );
         });
+    }
+
+    /// Keeps one question open: what was submitted next? Its answer is bound
+    /// to the document it was asked in, even when that document is leaving.
+    fn listen(self: &Rc<Self>) {
+        let Some((document, object)) = self.opened() else {
+            return;
+        };
+        let page = Rc::downgrade(self);
+        let world = object.clone();
+        self.ask(
+            &world,
+            "function () { return this.next(); }",
+            move |reply| {
+                let Some(page) = page.upgrade().filter(|page| page.alive.get()) else {
+                    return;
+                };
+                // A superseded or failed question ends here; another one is open,
+                // or the document is gone. A report we cannot use only counts.
+                let Some(answer) = reply.and_then(|reply| returned(&reply)) else {
+                    return;
+                };
+                if answer.is_null() {
+                    return;
+                }
+                let report = submitted(answer, &document.origin);
+                let more = page.session.borrow_mut().as_mut().is_some_and(|session| {
+                    session.reports += 1;
+                    session.object == object && session.reports < MAX_REPORTS
+                });
+                if let Some(report) = report {
+                    (page.report)(report);
+                }
+                if more {
+                    page.listen();
+                }
+            },
+        );
     }
 
     /// Finds the form a person means. Their command comes first, always.
     pub(crate) fn look(self: &Rc<Self>, then: impl FnOnce(Option<FillTicket>) + 'static) {
         let page = self.clone();
         self.open(move |ready| {
-            let session = page.session.borrow();
-            let Some(session) = session.as_ref().filter(|_| ready) else {
+            let Some((document, object)) = page.opened().filter(|_| ready) else {
                 return then(None);
             };
-            let (document, object) = (session.document.clone(), session.object.clone());
-            let question = json!({
-                "objectId": object,
-                "functionDeclaration": "function () { return this.look(); }",
-                "returnByValue": true,
-            });
             let next = page.clone();
-            page.call("Runtime.callFunctionOn", &question, move |reply| {
-                let found = reply.and_then(|reply| looked(&reply));
-                then(found.and_then(|(shape, token)| {
-                    let ticket = FillTicket {
-                        document,
-                        object,
-                        token,
-                        shape,
-                        taken: Instant::now(),
-                    };
-                    next.admits(&ticket).then_some(ticket)
-                }));
-            });
+            let world = object.clone();
+            page.ask(
+                &world,
+                "function () { return this.look(); }",
+                move |reply| {
+                    let found = reply.and_then(|reply| looked(&reply));
+                    then(found.and_then(|(shape, token)| {
+                        let ticket = FillTicket {
+                            document,
+                            object,
+                            token,
+                            shape,
+                            taken: Instant::now(),
+                        };
+                        next.admits(&ticket).then_some(ticket)
+                    }));
+                },
+            );
         });
     }
 
