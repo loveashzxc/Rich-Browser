@@ -39,6 +39,12 @@ fn raw_popups_use_owned_native_adoption_with_explicit_gesture_and_scope_checks()
         .collect::<String>()
         .contains("native_open_authority.reserve"));
     assert!(boundary.contains("NativeViewPurpose::NativeTab(features.opener)"));
+    // A window the page sized itself loses its saved passwords before it is
+    // a live tab; a plain new tab keeps them.
+    let popup = "let popup = features.size.is_some() || features.position.is_some();";
+    let removed = boundary.find("view.passwords = None;").unwrap();
+    assert!(boundary.find(popup).unwrap() < removed);
+    assert!(removed < boundary.find("self.views.insert(child, view);").unwrap());
 }
 
 #[test]

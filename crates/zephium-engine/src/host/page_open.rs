@@ -175,6 +175,10 @@ impl EngineHost {
         };
         let adoption = self.native_open_authority.adoption(child, active.clone());
         let foreground = features.foreground;
+        // A window the page sized itself is a pop-up, not a tab to sign in
+        // from: it gets no saved passwords and offers to save none.
+        #[cfg(target_os = "windows")]
+        let popup = features.size.is_some() || features.position.is_some();
         self.native_tab_download_ask =
             self.views
                 .get(&source)
@@ -194,6 +198,13 @@ impl EngineHost {
             NativeViewPurpose::NativeTab(features.opener),
         );
         self.native_tab_download_ask = None;
+        #[cfg(target_os = "windows")]
+        let built = built.map(|mut view| {
+            if popup {
+                view.passwords = None;
+            }
+            view
+        });
         let Some(view) = built else {
             self.native_open_authority.release_failed(child, &active);
             return NewWindowResponse::Deny;

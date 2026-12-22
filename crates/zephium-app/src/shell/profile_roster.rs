@@ -9,6 +9,7 @@ use zephium_ipc::{ProfileAvatarStyleView, ProfileAvatarView, ProfileEntryView, P
 #[derive(Default)]
 pub(super) struct RosterState {
     password_scope: Option<(ProfileId, WindowId, Option<ItemId>, Arc<()>)>,
+    password_page: Option<(ProfileId, WindowId, ItemId, Arc<()>)>,
     avatars: std::collections::HashMap<ProfileId, ProfileAvatar>,
     /// The tab each profile had in front when the window last left it.
     left_at: std::collections::HashMap<ProfileId, ItemId>,
@@ -355,6 +356,39 @@ impl Shell {
                 self.roster.password_scope = None;
             }
         }
+        if let Some((profile, window, item, _)) = &self.roster.password_page {
+            if self.password_page() != Some((*profile, *window, *item)) {
+                self.roster.password_page = None;
+            }
+        }
+    }
+
+    /// Never a private tab, Work, or a page of the browser itself.
+    fn password_page(&self) -> Option<(ProfileId, WindowId, ItemId)> {
+        let window = self.windows.focused()?;
+        let item = window.active?;
+        (self.bootstrapped
+            && self.shutdown_result.is_none()
+            && !self.private_shown()
+            && self.work_pane.is_none()
+            && self.active_browser_page().is_none()
+            && self.item_in_scope(item, window.profile, window.space)
+            && self.items.tab(item)?.content == zephium_core::item::TabContent::Web
+            && self.rostered(window.profile)
+            && !self.restart_profiles.contains(&window.profile))
+        .then_some((window.profile, window.id, item))
+    }
+
+    pub(super) fn password_page_scope(
+        &mut self,
+    ) -> Option<(ProfileId, ItemId, std::sync::Weak<()>)> {
+        self.revoke_password_scope();
+        let (profile, window, item) = self.password_page()?;
+        let lease = self
+            .roster
+            .password_page
+            .get_or_insert_with(|| (profile, window, item, Arc::new(())));
+        Some((profile, item, Arc::downgrade(&lease.3)))
     }
 
     pub(super) fn password_settings_scope(

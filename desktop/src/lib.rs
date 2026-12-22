@@ -2064,6 +2064,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             profiles::profiles_get,
             profiles::password_manager_preference,
             passwords::password_settings,
+            passwords::page::page_passwords,
             profiles::profiles_create,
             profiles::profiles_switch,
             profiles::profiles_rename,
@@ -2176,6 +2177,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             WorkHumanChanged,
             WorkDecisionPreferenceChanged,
             work_models::WorkModelsChanged,
+            passwords::page::PagePasswordsChanged,
             voice::VoiceChanged,
             voice::VoiceLevels,
             swipe::SwipeScroll,
@@ -8507,6 +8509,11 @@ fn finish_browser_setup(
             request_unrecoverable_native_failure(&terminal_failure_app, reason);
         },
     )?);
+    // Before anything can build a page, so none misses who keeps passwords.
+    #[cfg(all(windows, feature = "work-product"))]
+    if !passwords::page::install(&handle, &engine) {
+        return Err(std::io::Error::other("saved passwords were not admitted").into());
+    }
     let downloads_app = handle.clone();
     if !engine.initialize_downloads(store.clone(), move |profile| {
         let event = DownloadsChanged {

@@ -48,6 +48,8 @@ pub use page_menu::{
 #[cfg(target_os = "windows")]
 mod page_open;
 mod page_ops;
+#[cfg(target_os = "windows")]
+pub(crate) mod passwords;
 
 mod permits;
 mod popup_sites;
@@ -206,6 +208,8 @@ struct ObservedView {
     page_menu: Rc<page_menu::PageMenuBroker>,
     #[cfg(target_os = "windows")]
     certificates: Rc<certificates::CertificateWatch>,
+    #[cfg(target_os = "windows")]
+    passwords: Option<passwords::TabPasswords>,
     // A current layout may request a view before its first document commits
     // (for example a download URL entered in a new tab). This permits only a
     // native download decision, never document presentation or file access.
@@ -389,6 +393,7 @@ impl ObservedView {
         use wry::WebViewExtWindows;
         // While its window still stands, so the runtime hears the menu ended.
         self.page_menu.cancel();
+        self.passwords = None;
         self.event_permit.revoke();
         self.navigation.revoke();
         let policy_cleanup_failed = self
@@ -531,6 +536,8 @@ pub(crate) struct EngineHost {
 
     #[cfg(target_os = "windows")]
     pub(crate) downloads: Option<Rc<downloads::Downloads>>,
+    #[cfg(target_os = "windows")]
+    passwords: Option<std::sync::Arc<dyn passwords::PasswordHost>>,
     #[cfg(target_os = "windows")]
     native_open_authority: Arc<crate::NativeOpenAuthority>,
     native_resource_accounting_failed: bool,

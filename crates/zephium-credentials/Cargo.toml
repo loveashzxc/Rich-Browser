@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# Lets another crate's tests stand in for a person at Windows Hello. Only for
+# dev-dependencies, and compiled out without debug assertions.
+approval-for-tests = []
+
 [dependencies]
 url.workspace = true
 zeroize = "=1.9.2"

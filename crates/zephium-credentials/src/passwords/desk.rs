@@ -5,7 +5,7 @@
 //! No password is kept here. A submitted one goes straight to
 //! [`PasswordStore::review_submission`](super::PasswordStore::review_submission),
 //! which seals it, and only the sealed review waits.
-use super::{EntryRevision, PasswordKey, PendingSave, SaveMode, SiteOrigin, StoreIdentity};
+use super::{EntryRevision, PasswordKey, PendingSave, SiteOrigin, StoreIdentity};
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
@@ -14,7 +14,7 @@ const STEP_LIFE: Duration = Duration::from_secs(300);
 /// From submitting until the site has shown whether it worked.
 const SETTLE_LIFE: Duration = Duration::from_secs(60);
 /// From then on, for the person to answer.
-const OFFER_LIFE: Duration = Duration::from_secs(120);
+pub const OFFER_LIFE: Duration = Duration::from_secs(120);
 /// The account list and Windows Hello together.
 const FILL_LIFE: Duration = Duration::from_secs(150);
 const MAX_TABS: usize = 64;
@@ -32,9 +32,12 @@ pub struct Place<T> {
 /// A login to review in the vault right away. Deliberately without `Debug`.
 pub struct Submitted {
     /// Names the question when the review comes back.
-    pub id: u64,
-    /// The account, at the site it was typed for.
-    pub key: PasswordKey,
+    pub id: u32,
+    /// The site it was typed for.
+    pub origin: SiteOrigin,
+    /// The account, or `None` when a page that changes a password did not
+    /// say whose; then the person picks one of the saved ones.
+    pub key: Option<PasswordKey>,
     /// Moves into the vault's review.
     pub secret: Zeroizing<String>,
 }
@@ -55,16 +58,17 @@ struct Step<T> {
 }
 
 struct Offer<T> {
-    id: u64,
+    id: u32,
     place: Place<T>,
     origin: SiteOrigin,
-    review: Option<PendingSave>,
+    /// One per account the person may mean; empty until the vault answers.
+    reviews: Vec<PendingSave>,
     settled: bool,
     until: Instant,
 }
 
 struct Fill<T, D> {
-    id: u64,
+    id: u32,
     place: Place<T>,
     document: D,
     accounts: Vec<EntryRevision>,
@@ -74,7 +78,7 @@ struct Fill<T, D> {
 
 /// See the module's documentation. `D` is the engine's own one-use ticket.
 pub struct PasswordDesk<T, D> {
-    serial: u64,
+    serial: u32,
     fill: Option<Fill<T, D>>,
     steps: Vec<Step<T>>,
     offers: Vec<Offer<T>>,
@@ -92,8 +96,8 @@ impl<T, D> Default for PasswordDesk<T, D> {
 }
 
 impl<T: Clone + PartialEq, D> PasswordDesk<T, D> {
-    fn next(&mut self) -> u64 {
-        self.serial += 1;
+    fn next(&mut self) -> u32 {
+        self.serial = self.serial.wrapping_add(1);
         self.serial
     }
 
@@ -112,7 +116,7 @@ impl<T: Clone + PartialEq, D> PasswordDesk<T, D> {
         document: D,
         accounts: Vec<EntryRevision>,
         now: Instant,
-    ) -> Option<u64> {
+    ) -> Option<u32> {
         self.fill = None;
         let sound = accounts
             .iter()
@@ -134,7 +138,7 @@ impl<T: Clone + PartialEq, D> PasswordDesk<T, D> {
 
     /// The person picked an account. Its revision goes to Windows Hello; the
     /// choice cannot be changed any more.
-    pub fn choose(&mut self, id: u64, account: usize, now: Instant) -> Option<EntryRevision> {
+    pub fn choose(&mut self, id: u32, account: usize, now: Instant) -> Option<EntryRevision> {
         self.expire(now);
         let fill = self.fill.as_mut().filter(|fill| fill.id == id)?;
         if fill.chosen.is_some() {
@@ -147,7 +151,7 @@ impl<T: Clone + PartialEq, D> PasswordDesk<T, D> {
 
     /// Windows Hello agreed. `here` is where the person is now. Anything but
     /// the same tab and profile ends the fill.
-    pub fn approve(&mut self, id: u64, here: &Place<T>, now: Instant) -> Option<Approved<D>> {
+    pub fn approve(&mut self, id: u32, here: &Place<T>, now: Instant) -> Option<Approved<D>> {
         self.expire(now);
         let fill = self.fill.take_if(|fill| fill.id == id)?;
         let key = fill.chosen?;
@@ -159,8 +163,8 @@ impl<T: Clone + PartialEq, D> PasswordDesk<T, D> {
 
     /// The person dismissed the list or Windows Hello, moved to another tab
     /// or profile, or the page went elsewhere.
-    pub fn cancel_fill(&mut self) {
-        self.fill = None;
+    pub fn cancel_fill(&mut self, id: u32) {
+        self.fill.take_if(|fill| fill.id == id);
     }
 
     /// The first page of a two-step sign-in was submitted.
@@ -179,27 +183,34 @@ impl<T: Clone + PartialEq, D> PasswordDesk<T, D> {
     }
 
     /// A password was submitted. It replaces what this tab had waiting.
-    /// `None` when nobody can tell whose password it is.
+    /// `change` is whether the page asked for a new one in place of an old
+    /// one. `None` when nobody can tell whose password it is.
     pub fn submitted(
         &mut self,
         place: Place<T>,
         origin: SiteOrigin,
         username: String,
         secret: Zeroizing<String>,
+        change: bool,
         now: Instant,
     ) -> Option<Submitted> {
         self.expire(now);
         self.offers.retain(|offer| offer.place.tab != place.tab);
         let username = if username.is_empty() {
-            let step = self
-                .steps
+            self.steps
                 .iter()
-                .find(|step| step.place == place && step.origin == origin)?;
-            step.username.clone()
+                .find(|step| step.place == place && step.origin == origin)
+                .map(|step| step.username.clone())
         } else {
-            username
+            Some(username)
         };
-        let key = PasswordKey::new(origin.as_str(), &username).filter(|_| !username.is_empty())?;
+        let key = match username {
+            Some(name) => {
+                Some(PasswordKey::new(origin.as_str(), &name).filter(|_| !name.is_empty())?)
+            }
+            None if change => None,
+            None => return None,
+        };
         if self.offers.len() >= MAX_TABS {
             self.offers.remove(0);
         }
@@ -207,24 +218,32 @@ impl<T: Clone + PartialEq, D> PasswordDesk<T, D> {
         self.offers.push(Offer {
             id,
             place,
-            origin,
-            review: None,
+            origin: origin.clone(),
+            reviews: Vec::new(),
             settled: false,
             until: now + SETTLE_LIFE,
         });
-        Some(Submitted { id, key, secret })
+        Some(Submitted {
+            id,
+            origin,
+            key,
+            secret,
+        })
     }
 
-    /// The vault's answer. `None` ends it: already saved, or unavailable.
-    pub fn reviewed(&mut self, id: u64, review: Option<PendingSave>) {
+    /// The vault's answer. Nothing ends it: already saved, or unavailable.
+    pub fn reviewed(&mut self, id: u32, reviews: Vec<PendingSave>) {
         let Some(at) = self.offers.iter().position(|offer| offer.id == id) else {
             return;
         };
-        match review.filter(|review| review.belongs_to(&self.offers[at].place.scope)) {
-            Some(review) => self.offers[at].review = Some(review),
-            None => {
-                self.offers.remove(at);
-            }
+        let offer = &mut self.offers[at];
+        let sound = reviews.iter().all(|review| {
+            review.belongs_to(&offer.place.scope) && review.key().origin() == &offer.origin
+        });
+        if sound && !reviews.is_empty() {
+            offer.reviews = reviews;
+        } else {
+            self.offers.remove(at);
         }
     }
 
@@ -263,31 +282,40 @@ impl<T: Clone + PartialEq, D> PasswordDesk<T, D> {
         }
     }
 
-    /// What to show over this tab, if anything.
-    pub fn offer(
-        &mut self,
-        place: &Place<T>,
-        now: Instant,
-    ) -> Option<(u64, &PasswordKey, SaveMode)> {
+    /// What to show over this tab, if anything. More than one review means
+    /// the person says which account it is.
+    pub fn offer(&mut self, place: &Place<T>, now: Instant) -> Option<(u32, &[PendingSave])> {
         self.expire(now);
         let offer = self
             .offers
             .iter()
-            .find(|offer| offer.place == *place && offer.settled)?;
-        let review = offer.review.as_ref()?;
-        Some((offer.id, review.key(), review.mode()))
+            .find(|offer| offer.place == *place && offer.settled && !offer.reviews.is_empty())?;
+        Some((offer.id, &offer.reviews))
     }
 
-    /// The person said yes to exactly the offer they were shown.
-    pub fn confirm(&mut self, id: u64, here: &Place<T>, now: Instant) -> Option<PendingSave> {
-        self.offer(here, now).filter(|(shown, ..)| *shown == id)?;
+    /// The person said yes to exactly the offer they were shown, for this
+    /// one of its accounts.
+    pub fn confirm(
+        &mut self,
+        id: u32,
+        account: usize,
+        here: &Place<T>,
+        now: Instant,
+    ) -> Option<PendingSave> {
+        self.offer(here, now)
+            .filter(|(shown, reviews)| *shown == id && account < reviews.len())?;
         let at = self.offers.iter().position(|offer| offer.id == id)?;
-        self.offers.remove(at).review
+        Some(self.offers.remove(at).reviews.swap_remove(account))
     }
 
     /// The person said no.
-    pub fn dismiss(&mut self, id: u64) {
+    pub fn dismiss(&mut self, id: u32) {
         self.offers.retain(|offer| offer.id != id);
+    }
+
+    /// Another document took the tab, so its form is gone.
+    pub fn left(&mut self, tab: &T) {
+        self.fill.take_if(|fill| fill.place.tab == *tab);
     }
 
     /// The tab closed or moved to another profile.
@@ -300,7 +328,7 @@ impl<T: Clone + PartialEq, D> PasswordDesk<T, D> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{PasswordStore, StoreError};
+    use super::super::{PasswordStore, SaveMode, StoreError};
     use super::*;
 
     type Desk = PasswordDesk<u32, &'static str>;
@@ -348,13 +376,27 @@ mod tests {
 
         /// Submits and reviews, as the host does.
         fn submit(&self, desk: &mut Desk, tab: u32, name: &str, text: &str, now: Instant) -> bool {
+            self.send(desk, tab, name, text, false, now)
+        }
+
+        fn send(
+            &self,
+            desk: &mut Desk,
+            tab: u32,
+            name: &str,
+            text: &str,
+            change: bool,
+            now: Instant,
+        ) -> bool {
             let at = site("https://a.test");
-            let Some(sent) = desk.submitted(place(tab), at, name.into(), secret(text), now) else {
+            let sent = desk.submitted(place(tab), at, name.into(), secret(text), change, now);
+            let Some(sent) = sent else {
                 return false;
             };
-            let review = self.store.review_submission(sent.key, sent.secret).unwrap();
-            let asked = review.is_some();
-            desk.reviewed(sent.id, review);
+            let id = sent.id;
+            let reviews = self.store.review_submission(sent).unwrap();
+            let asked = !reviews.is_empty();
+            desk.reviewed(id, reviews);
             asked
         }
     }
@@ -403,7 +445,8 @@ mod tests {
         let id = chosen(&mut desk);
         assert!(desk.approve(id, &place(1), now + FILL_LIFE).is_none());
         let id = chosen(&mut desk);
-        desk.cancel_fill();
+        desk.cancel_fill(id + 1);
+        desk.cancel_fill(id);
         assert!(desk.approve(id, &place(1), now).is_none());
         let id = chosen(&mut desk);
         desk.forget(&1);
@@ -432,20 +475,22 @@ mod tests {
         assert!(desk.offer(&place(1), now).is_none(), "not settled yet");
         // The sign-in ends at another site, as many do.
         desk.loaded(&place(1), Some(&site("https://b.test")), Some(false), now);
-        let (id, key, mode) = desk.offer(&place(1), now).unwrap();
+        let (id, reviews) = desk.offer(&place(1), now).unwrap();
+        let key = reviews[0].key();
         assert_eq!(
-            (key.origin().as_str(), key.username()),
-            ("https://a.test", "ann")
+            (key.origin().as_str(), key.username(), reviews.len()),
+            ("https://a.test", "ann", 1)
         );
-        assert_eq!(mode, SaveMode::Add);
+        assert_eq!(reviews[0].mode(), SaveMode::Add);
         assert!(vault.store.list("").unwrap().is_empty(), "nothing written");
         assert!(
             desk.offer(&place(2), now).is_none(),
             "only over its own tab"
         );
-        assert!(desk.confirm(id, &place(2), now).is_none());
-        assert!(desk.confirm(id + 1, &place(1), now).is_none());
-        let review = desk.confirm(id, &place(1), now).unwrap();
+        assert!(desk.confirm(id, 0, &place(2), now).is_none());
+        assert!(desk.confirm(id + 1, 0, &place(1), now).is_none());
+        assert!(desk.confirm(id, 1, &place(1), now).is_none());
+        let review = desk.confirm(id, 0, &place(1), now).unwrap();
         vault.store.confirm_save(review).unwrap();
         assert!(desk.offer(&place(1), now).is_none());
 
@@ -457,11 +502,11 @@ mod tests {
         desk.settled(&place(1), &site("https://b.test"), now);
         assert!(desk.offer(&place(1), now).is_none(), "another site's news");
         desk.settled(&place(1), &site("https://a.test"), now);
-        let (id, _, mode) = desk.offer(&place(1), now).unwrap();
-        assert_eq!(mode, SaveMode::Update);
+        let (id, reviews) = desk.offer(&place(1), now).unwrap();
+        assert_eq!(reviews[0].mode(), SaveMode::Update);
 
         // An entry that changed meanwhile is not overwritten.
-        let review = desk.confirm(id, &place(1), now).unwrap();
+        let review = desk.confirm(id, 0, &place(1), now).unwrap();
         vault
             .store
             .save(
@@ -509,8 +554,8 @@ mod tests {
         assert!(desk.offer(&place(1), start).is_none());
         let old = settled(&mut desk, "one");
         let new = settled(&mut desk, "two");
-        assert!(desk.confirm(old, &place(1), start).is_none());
-        assert!(desk.confirm(new, &place(1), start).is_some());
+        assert!(desk.confirm(old, 0, &place(1), start).is_none());
+        assert!(desk.confirm(new, 0, &place(1), start).is_some());
 
         // A form that never went away is never offered.
         assert!(vault.submit(&mut desk, 1, "ann", "one", start));
@@ -519,15 +564,19 @@ mod tests {
 
         // The page may leave before the vault has answered.
         let sent = desk
-            .submitted(place(1), a.clone(), "ann".into(), secret("one"), start)
+            .submitted(
+                place(1),
+                a.clone(),
+                "ann".into(),
+                secret("one"),
+                false,
+                start,
+            )
             .unwrap();
         desk.loaded(&place(1), None, Some(false), start);
         assert!(desk.offer(&place(1), start).is_none());
-        let review = vault
-            .store
-            .review_submission(sent.key, sent.secret)
-            .unwrap();
-        desk.reviewed(sent.id, review);
+        let id = sent.id;
+        desk.reviewed(id, vault.store.review_submission(sent).unwrap());
         assert!(desk.offer(&place(1), start).is_some());
     }
 
@@ -546,9 +595,59 @@ mod tests {
         desk.step(place(1), a.clone(), "ann".into(), now);
         assert!(vault.submit(&mut desk, 1, "", "one", now));
         desk.loaded(&place(1), None, Some(false), now);
-        assert_eq!(desk.offer(&place(1), now).unwrap().1.username(), "ann");
+        assert_eq!(
+            desk.offer(&place(1), now).unwrap().1[0].key().username(),
+            "ann"
+        );
         desk.forget(&1);
         assert!(!vault.submit(&mut desk, 1, "", "one", now), "a closed tab");
+    }
+
+    #[test]
+    fn a_change_that_names_nobody_asks_which_saved_account_it_is() {
+        let mut vault = vault();
+        let now = Instant::now();
+        let mut desk = Desk::default();
+        let send = |vault: &Vault, desk: &mut Desk, text: &str, change: bool| {
+            vault.send(desk, 1, "", text, change, now)
+        };
+        assert!(!send(&vault, &mut desk, "new", true), "nothing saved here");
+        vault.add("https://a.test", "ann", "one");
+        vault.add("https://a.test", "bob", "two");
+        vault.add("https://b.test", "eve", "three");
+        assert!(!send(&vault, &mut desk, "new", false), "a sign-in must say");
+        assert!(send(&vault, &mut desk, "new", true));
+        desk.loaded(&place(1), None, Some(false), now);
+        let (id, reviews) = desk.offer(&place(1), now).unwrap();
+        let names: Vec<_> = reviews.iter().map(|one| one.key().username()).collect();
+        assert_eq!(names, ["ann", "bob"]);
+        assert!(reviews.iter().all(|one| one.mode() == SaveMode::Update));
+        let review = desk.confirm(id, 1, &place(1), now).unwrap();
+        vault.store.confirm_save(review).unwrap();
+        // Bob has it now, so only Ann is left to ask about.
+        assert!(send(&vault, &mut desk, "new", true));
+        desk.loaded(&place(1), None, Some(false), now);
+        let (_, reviews) = desk.offer(&place(1), now).unwrap();
+        assert_eq!((reviews.len(), reviews[0].key().username()), (1, "ann"));
+    }
+
+    #[test]
+    fn a_page_that_left_takes_only_its_own_form() {
+        let mut vault = vault();
+        vault.add("https://a.test", "ann", "one");
+        let a = site("https://a.test");
+        let now = Instant::now();
+        let mut desk = Desk::default();
+        let ask = |desk: &mut Desk| {
+            let accounts = vault.store.fill_candidates(&a).unwrap();
+            desk.ask(place(1), &a, "form", accounts, now).unwrap()
+        };
+        let id = ask(&mut desk);
+        desk.left(&2);
+        assert!(desk.choose(id, 0, now).is_some());
+        let id = ask(&mut desk);
+        desk.left(&1);
+        assert!(desk.choose(id, 0, now).is_none());
     }
 
     #[test]
@@ -558,7 +657,7 @@ mod tests {
         for tab in 0..200 {
             desk.step(place(tab), site("https://a.test"), "ann".into(), now);
             let at = site("https://a.test");
-            desk.submitted(place(tab), at, "ann".into(), secret("one"), now);
+            desk.submitted(place(tab), at, "ann".into(), secret("one"), false, now);
         }
         assert_eq!((desk.steps.len(), desk.offers.len()), (MAX_TABS, MAX_TABS));
         assert_eq!(desk.offers.last().unwrap().place.tab, 199);

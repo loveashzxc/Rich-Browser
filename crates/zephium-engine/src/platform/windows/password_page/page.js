@@ -301,8 +301,18 @@
         waiter = resolve;
       });
     },
-    /** Whether the page asks for a password anywhere. */
-    asks,
+    /** Whether the page asks for a password anywhere, or soon does. */
+    asks() {
+      return new Promise((resolve) => {
+        const until = performance.now() + GONE_MS;
+        const check = () => {
+          if (asks()) resolve(true);
+          else if (performance.now() >= until) resolve(false);
+          else setTimeout(check, 100);
+        };
+        check();
+      });
+    },
     /** The browser no longer listens. Nothing typed may stay behind. */
     stop() {
       stopped = true;

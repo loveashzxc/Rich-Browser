@@ -137,6 +137,15 @@ pub struct VerifiedReveal {
 }
 
 impl VerifiedReveal {
+    /// Stands in for Windows Hello in another crate's tests.
+    #[cfg(all(debug_assertions, feature = "approval-for-tests"))]
+    pub fn approved_for_tests(revision: EntryRevision) -> Self {
+        Self {
+            revision,
+            verified_at: Instant::now(),
+        }
+    }
+
     /// Consumes the approval for its exact account and profile.
     pub(super) fn authorize(
         self,

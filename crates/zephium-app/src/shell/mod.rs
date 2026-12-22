@@ -990,6 +990,9 @@ impl Shell {
             Command::PasswordSettingsScope { profile, reply } => {
                 let _ = reply.try_send(self.password_settings_scope(profile));
             }
+            Command::PasswordPageScope { reply } => {
+                let _ = reply.try_send(self.password_page_scope());
+            }
             Command::PasswordManagerPreference {
                 profile,
                 change,

@@ -19,7 +19,7 @@ mod store;
 pub use origin::SiteOrigin;
 
 #[cfg(windows)]
-pub use desk::{Approved, PasswordDesk, Place, Submitted};
+pub use desk::{Approved, PasswordDesk, Place, Submitted, OFFER_LIFE};
 
 #[cfg(windows)]
 pub use generator::generate_password;

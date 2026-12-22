@@ -600,6 +600,8 @@ impl EngineHost {
         };
         let native_popup = popup_opener.is_some();
         #[cfg(target_os = "windows")]
+        let password_keeper = self.password_keeper(partition);
+        #[cfg(target_os = "windows")]
         let initial_download = Rc::new(Cell::new(native_popup));
         #[cfg(target_os = "windows")]
         let initial_download_deadline =
@@ -1968,8 +1970,9 @@ impl EngineHost {
                 return None;
             }
             // WebView2's own password and form autofill, saved in this
-            // profile's data folder, until Zephium has its own manager.
-            // Private tabs and agent views keep it off.
+            // profile's data folder. Private tabs and agent views keep it
+            // off. Where Rich Browser keeps the passwords itself, WebView2
+            // must not ask to save them too; the setting is the profile's.
             if !matches!(partition, Partition::Ephemeral(_))
                 && unsafe { view.webview().Settings() }
                     .and_then(|settings| {
@@ -1978,7 +1981,9 @@ impl EngineHost {
                         >(&settings)
                     })
                     .and_then(|settings| unsafe {
-                        settings.SetIsPasswordAutosaveEnabled(true)?;
+                        if matches!(password_keeper, super::passwords::PasswordKeeper::WebView2) {
+                            settings.SetIsPasswordAutosaveEnabled(true)?;
+                        }
                         settings.SetIsGeneralAutofillEnabled(true)
                     })
                     .is_err()
@@ -1990,6 +1995,9 @@ impl EngineHost {
 
         // Private windows run no extensions, so their pages carry no button.
 
+        #[cfg(target_os = "windows")]
+        let passwords =
+            password_keeper.listen(&view, &navigation, &id, partition.profile(), &event_permit);
         #[cfg(target_os = "windows")]
         let request_witness = crate::platform::imp::RequestWitness::install(
             wry::WebViewExtWindows::webview(&view),
@@ -2356,6 +2364,8 @@ impl EngineHost {
             page_menu,
             #[cfg(target_os = "windows")]
             certificates,
+            #[cfg(target_os = "windows")]
+            passwords,
             #[cfg(target_os = "windows")]
             download_surface_intent,
             event_permit,

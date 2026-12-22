@@ -60,6 +60,63 @@ fn password_scope_expires_when_settings_closes_even_if_the_same_profile_returns(
 }
 
 #[test]
+fn saved_passwords_belong_to_the_ordinary_tab_in_front_only() {
+    let (mut shell, _, _, _) = browsed();
+    let request = |shell: &mut Shell| {
+        let (reply, rx) = std::sync::mpsc::sync_channel(1);
+        shell.handle(Command::PasswordPageScope { reply });
+        rx.try_recv().unwrap()
+    };
+    let front = |shell: &Shell| shell.windows.focused().unwrap().active.unwrap();
+    shell.handle(Command::OpenUrl {
+        input: "https://a.test/".into(),
+        new_tab: true,
+    });
+    let first = front(&shell);
+    let (profile, tab, lease) = request(&mut shell).unwrap();
+    assert_eq!((profile, tab), (window_profile(&shell), first));
+    assert!(lease.ptr_eq(&request(&mut shell).unwrap().2));
+
+    // Another tab in front, and coming back does not revive the lease.
+    shell.handle(Command::OpenUrl {
+        input: "https://b.test/".into(),
+        new_tab: true,
+    });
+    assert_eq!(lease.strong_count(), 0);
+    assert_ne!(request(&mut shell).unwrap().1, first);
+    shell.handle(Command::Activate(first));
+    let (_, tab, second) = request(&mut shell).unwrap();
+    assert_eq!(tab, first);
+    assert!(!lease.ptr_eq(&second));
+
+    // The browser's own pages and Work are not a place to sign in.
+    for page in [crate::BrowserPage::Settings, crate::BrowserPage::Work] {
+        let (_, _, lease) = request(&mut shell).unwrap();
+        shell.handle(Command::ShowBrowserPage(Some(page)));
+        assert_eq!(lease.strong_count(), 0);
+        assert!(request(&mut shell).is_none());
+        shell.handle(Command::ShowBrowserPage(None));
+    }
+
+    let (_, _, lease) = request(&mut shell).unwrap();
+    shell.restart_profiles.insert(profile);
+    assert!(request(&mut shell).is_none());
+    assert_eq!(lease.strong_count(), 0);
+    shell.restart_profiles.clear();
+
+    let (_, _, lease) = request(&mut shell).unwrap();
+    shell.handle(Command::Run("window.newPrivate".into()));
+    assert!(shell.private_shown());
+    assert_eq!(lease.strong_count(), 0);
+    assert!(request(&mut shell).is_none());
+    shell.handle(Command::OpenUrl {
+        input: "https://a.test/".into(),
+        new_tab: true,
+    });
+    assert!(request(&mut shell).is_none(), "a private tab");
+}
+
+#[test]
 fn password_manager_requires_current_regular_profile_and_settings() {
     use zephium_core::profiles::PasswordManager::{Rich, WebView2};
     let (mut shell, _engine, _screen, store) = browsed();

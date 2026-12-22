@@ -217,7 +217,7 @@ impl Stand {
     fn asks(&self) -> Option<bool> {
         let answer = Rc::new(Cell::new(None));
         let told = answer.clone();
-        self.page.asks(move |asks| told.set(Some(asks)));
+        self.page.asks(move |_, asks| told.set(Some(asks)));
         until(|| answer.get().is_some());
         answer.get().unwrap()
     }

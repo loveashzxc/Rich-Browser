@@ -42,7 +42,7 @@ const TICKET_LIFE: Duration = Duration::from_secs(150);
 
 /// What one form of the page can take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FillShape {
+pub enum FillShape {
     /// The first page of a two-step sign-in. The password stays sealed.
     Login,
     /// The second page of one.
@@ -51,7 +51,7 @@ pub(crate) enum FillShape {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FillOutcome {
+pub enum FillOutcome {
     Filled,
     /// The tab, document or form is not the one the person chose for.
     Changed,
@@ -60,7 +60,7 @@ pub(crate) enum FillOutcome {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SubmittedKind {
+pub enum SubmittedKind {
     /// A login without its password yet.
     Step,
     Login,
@@ -150,6 +150,11 @@ impl PasswordPage {
     /// The view closes, sleeps or changes hands. Every ticket dies with it.
     pub(crate) fn revoke(&self) {
         self.alive.set(false);
+        self.pause();
+    }
+
+    /// Stops listening until the next [`Self::attach`].
+    pub(crate) fn pause(&self) {
         // The document may stay on screen without its listener.
         let session = self.session.take();
         if let Some(session) = session {
@@ -294,21 +299,31 @@ impl PasswordPage {
         self.call("Runtime.callFunctionOn", &question, done);
     }
 
-    /// Whether the document on screen asks for a password anywhere. `None`
-    /// when it could not be asked, which proves nothing.
-    pub(crate) fn asks(self: &Rc<Self>, then: impl FnOnce(Option<bool>) + 'static) {
+    /// The site on screen and whether it asks for a password anywhere, once
+    /// the page had a moment to draw itself. `None` when it could not be
+    /// asked, which proves nothing. Another document answers for itself, so
+    /// `then` is dropped when one takes over meanwhile.
+    pub(crate) fn asks(self: &Rc<Self>, then: impl FnOnce(Option<String>, Option<bool>) + 'static) {
+        let Some(epoch) = self.tracker.current_committed() else {
+            return;
+        };
         let page = self.clone();
         self.open(move |ready| {
-            let Some((document, object)) = page.opened().filter(|_| ready) else {
-                return then(None);
+            let tracker = page.tracker.clone();
+            let origin = page.address().map(|(_, origin)| origin);
+            let answer = move |asks| {
+                if tracker.current_committed() == Some(epoch) {
+                    then(origin, asks);
+                }
             };
-            let next = page.clone();
+            let Some((_, object)) = page.opened().filter(|_| ready) else {
+                return answer(None);
+            };
             page.ask(
                 &object,
                 "function () { return this.asks(); }",
                 move |reply| {
-                    let answer = reply.and_then(|reply| returned(&reply)?.as_bool());
-                    then(answer.filter(|_| next.alive.get() && next.on_screen(&document)));
+                    answer(reply.and_then(|reply| returned(&reply)?.as_bool()));
                 },
             );
         });

@@ -23,6 +23,8 @@ use zephium_core::ports::engine::EngineEvent;
 
 mod password_page;
 mod passwords;
+#[cfg(debug_assertions)]
+mod saved_logins;
 
 struct Host(HWND);
 impl Host {

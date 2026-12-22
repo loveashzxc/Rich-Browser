@@ -539,6 +539,11 @@ pub enum Command {
         profile: ProfileId,
         reply: SyncSender<Option<std::sync::Weak<()>>>,
     },
+    /// The ordinary tab in front of the person, for its saved passwords, and
+    /// a lease that ends once another tab, profile or page is in front.
+    PasswordPageScope {
+        reply: SyncSender<Option<(ProfileId, ItemId, std::sync::Weak<()>)>>,
+    },
     PasswordManagerPreference {
         profile: ProfileId,
         change: Option<(

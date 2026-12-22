@@ -452,27 +452,39 @@ impl PasswordStore {
         })
     }
 
-    /// [`Self::review_save`] for what a page submitted. `None` when this very
-    /// password is already saved: there is nothing to ask the person.
+    /// [`Self::review_save`] for what a page submitted, one for each account
+    /// it may belong to. Accounts that have this very password already are
+    /// left out: there is nothing to ask the person.
     pub fn review_submission(
         &self,
-        key: PasswordKey,
-        secret: Zeroizing<String>,
-    ) -> Result<Option<PendingSave>, StoreError> {
-        let mut saved = None;
+        submitted: super::Submitted,
+    ) -> Result<Vec<PendingSave>, StoreError> {
+        let mut saved = Vec::new();
         scan(&self.db, &self.cipher, |candidate, sealed| {
-            if candidate == &key {
-                saved = Some(sealed.to_vec());
+            let meant = match &submitted.key {
+                Some(key) => candidate == key,
+                None => candidate.origin() == &submitted.origin,
+            };
+            if meant {
+                saved.push((candidate.clone(), sealed.to_vec()));
             }
             Ok(())
         })?;
-        if let Some(sealed) = saved {
-            let current = dpapi::unseal(&sealed, &self.scope.entropy(&key))?;
-            if current.as_slice() == secret.as_bytes() {
-                return Ok(None);
+        saved.sort_by(|(a, _), (b, _)| a.username().cmp(b.username()));
+        let mut meant = Vec::new();
+        for (key, sealed) in &saved {
+            let current = dpapi::unseal(sealed, &self.scope.entropy(key))?;
+            if current.as_slice() != submitted.secret.as_bytes() {
+                meant.push(key.clone());
             }
         }
-        self.review_save(key, secret).map(Some)
+        if saved.is_empty() {
+            meant.extend(submitted.key);
+        }
+        meant
+            .into_iter()
+            .map(|key| self.review_save(key, submitted.secret.clone()))
+            .collect()
     }
 
     /// Consume the review after explicit confirmation and a fresh native

@@ -227,6 +227,11 @@ use zephium_core::ports::engine::{
 use zephium_core::runtime_security::RuntimeSecurityAdvisories;
 use zephium_core::split::Pane;
 
+#[cfg(target_os = "windows")]
+pub use host::passwords::{
+    FillOutcome, FillShape, PasswordEvent, PasswordHost, PasswordTicket, SubmittedKind,
+};
+
 /// Runs a closure on the main thread (where the webviews live). Provided by the
 /// composition root over the event loop, so this crate stays Tauri-free.
 pub type MainThreadDispatch = Arc<dyn Fn(Box<dyn FnOnce() + Send + 'static>) -> bool + Send + Sync>;
@@ -1445,6 +1450,42 @@ impl WebviewEngine {
     pub fn window_foreground(&self) {
         let _ = self.run(|| {
             let _ = host::try_with(|host| host.store_buttons_foreground());
+        });
+    }
+
+    /// Installs the owner of saved passwords before raw views are made.
+    #[cfg(target_os = "windows")]
+    pub fn initialize_passwords(&self, owner: Arc<dyn PasswordHost>) -> bool {
+        self.run(move || {
+            host::try_with(move |host| host.set_password_host(owner));
+        })
+    }
+
+    /// Finds the form a person means in this tab. `done` gets nothing where
+    /// passwords are not kept, or no single form can be filled.
+    #[cfg(target_os = "windows")]
+    pub fn find_password_form(
+        &self,
+        id: ItemId,
+        done: impl FnOnce(Option<PasswordTicket>) + Send + 'static,
+    ) {
+        let _ = self.run_for_active_item(id, move |host| host.find_password_form(id, done));
+    }
+
+    /// Fills the ticket's form after Windows Hello. `current` is asked again
+    /// right before the secret leaves.
+    #[cfg(target_os = "windows")]
+    pub fn fill_password(
+        &self,
+        id: ItemId,
+        ticket: PasswordTicket,
+        username: String,
+        secret: Option<zeroize::Zeroizing<String>>,
+        current: impl Fn() -> bool + Send + 'static,
+        done: impl FnOnce(FillOutcome) + Send + 'static,
+    ) {
+        let _ = self.run_for_active_item(id, move |host| {
+            host.fill_password(id, ticket, &username, secret, current, done);
         });
     }
 

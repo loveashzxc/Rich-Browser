@@ -7526,6 +7526,7 @@ dependencies = [
  "zephium-agentic",
  "zephium-blocker",
  "zephium-core",
+ "zephium-credentials",
  "zephium-webext",
  "zeroize",
 ]

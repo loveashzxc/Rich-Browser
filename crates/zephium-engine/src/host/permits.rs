@@ -222,6 +222,8 @@ pub(super) fn queue_navigation_commit(
         if host.rearm_navigation_presentation(id, &queued_permit, &queued_navigation, epoch) {
             host.emit_navigation_observation(id, &queued_permit, &queued_navigation, epoch);
             host.apply_popup_policy(id);
+            #[cfg(target_os = "windows")]
+            host.password_committed(id);
         }
     });
     if !admitted {
@@ -256,6 +258,7 @@ pub(super) fn queue_navigation_completion(
             if let Some((committed, url)) = queued_navigation.committed_snapshot() {
                 if committed == epoch {
                     host.count_site_load(id, &url);
+                    host.password_loaded(id);
                 }
             }
         }

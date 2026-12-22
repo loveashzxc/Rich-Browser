@@ -2,6 +2,24 @@
 use tauri::{Manager, State, WebviewWindow};
 use zephium_app::Handle;
 
+pub(crate) mod page;
+
+/// Why nothing happened, for chrome to say in words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PasswordRefusal {
+    /// The person closed Windows Hello or left the window.
+    Cancelled,
+    /// Windows Hello did not recognize the person.
+    Denied,
+    /// Windows Hello, or the vault, cannot be used here.
+    Unavailable,
+    /// Another Windows Hello request is open.
+    Busy,
+    /// The login, page or tab is no longer the one that was chosen.
+    Changed,
+}
+
 #[derive(serde::Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum VaultAction {
@@ -65,6 +83,9 @@ pub(crate) enum VaultReply {
     },
     Done,
     Cancelled,
+    Refused {
+        reason: PasswordRefusal,
+    },
 }
 
 #[tauri::command]
@@ -94,6 +115,7 @@ pub(crate) async fn password_settings(
 mod native {
     use super::*;
     use std::collections::HashMap;
+    use std::sync::mpsc::Receiver;
     use std::sync::{Mutex, Weak};
     use std::time::Duration;
     use tauri_plugin_dialog::DialogExt;
@@ -129,29 +151,108 @@ mod native {
         scope: &str,
         operation: impl FnOnce(&mut PasswordStore) -> Option<T> + Send + 'static,
     ) -> Option<T> {
-        let (tx, rx) = std::sync::mpsc::sync_channel(1);
         let stamp = owner.clone();
         let expected = scope.to_owned();
-        if !super::super::APP_STORE.get()?.password_vault(
-            profile,
-            move |vault| {
-                if !current(&stamp, &expected) {
-                    return None;
-                }
-                operation(vault)
-            },
-            move |value| {
-                let _ = tx.try_send(value);
-            },
-        ) {
-            return None;
-        }
-        let result = tokio::task::spawn_blocking(move || {
-            rx.recv_timeout(Duration::from_secs(30)).ok().flatten()
+        let result = vault(profile, move |vault| {
+            current(&stamp, &expected).then(|| operation(vault))?
         })
-        .await
-        .ok()??;
+        .await?;
         current(owner, scope).then_some(result)
+    }
+
+    pub(super) async fn answer<T: Send + 'static>(rx: Receiver<T>, seconds: u64) -> Option<T> {
+        tokio::task::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(seconds)).ok())
+            .await
+            .ok()?
+    }
+
+    /// One short operation on the profile's vault. `None` when it cannot be
+    /// opened, or the operation says so.
+    pub(super) async fn vault<T: Send + 'static>(
+        profile: ProfileId,
+        operation: impl FnOnce(&mut PasswordStore) -> Option<T> + Send + 'static,
+    ) -> Option<T> {
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        super::super::APP_STORE
+            .get()?
+            .password_vault(profile, operation, move |value| {
+                let _ = tx.try_send(value);
+            })
+            .then_some(())?;
+        answer(rx, 30).await.flatten()
+    }
+
+    /// Whether this window is the one the person works in.
+    pub(super) fn in_front(window: isize) -> bool {
+        // SAFETY: reads which window is in front and nothing else.
+        let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+        front.0 as isize == window
+    }
+
+    /// How long Windows may take to hand the window back after its prompt.
+    const RETURN_TIME: Duration = Duration::from_secs(3);
+
+    /// Waits for `caller` to be in front again. Windows Hello answers before
+    /// its own window is gone, so asking just once would refuse at random.
+    async fn returned(caller: &WebviewWindow, still: impl Fn() -> bool) -> bool {
+        let Ok(window) = caller.hwnd().map(|window| window.0 as isize) else {
+            return false;
+        };
+        let until = std::time::Instant::now() + RETURN_TIME;
+        while still() {
+            if in_front(window) {
+                return true;
+            }
+            if std::time::Instant::now() >= until {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+        false
+    }
+
+    impl From<HelloError> for PasswordRefusal {
+        fn from(error: HelloError) -> Self {
+            match error {
+                HelloError::Unavailable => Self::Unavailable,
+                HelloError::Busy => Self::Busy,
+                HelloError::Denied => Self::Denied,
+                HelloError::Cancelled | HelloError::Expired | HelloError::InvalidOwner => {
+                    Self::Cancelled
+                }
+            }
+        }
+    }
+
+    /// Windows Hello for reading this one login. `still` is whether what was
+    /// asked still stands.
+    pub(super) async fn verify(
+        caller: &WebviewWindow,
+        revision: EntryRevision,
+        text: String,
+        still: impl Fn() -> bool,
+    ) -> Result<VerifiedReveal, PasswordRefusal> {
+        match prompt(caller, revision, None, text).await? {
+            Prompt::Read(pending) => approved(pending.complete(), caller, still).await,
+            Prompt::Change(_) => Err(PasswordRefusal::Unavailable),
+        }
+    }
+
+    async fn approved<T>(
+        verification: impl std::future::Future<Output = Result<T, HelloError>>,
+        caller: &WebviewWindow,
+        still: impl Fn() -> bool,
+    ) -> Result<T, PasswordRefusal> {
+        let permit = tokio::time::timeout(HELLO_TIMEOUT, verification)
+            .await
+            .map_err(|_| PasswordRefusal::Cancelled)??;
+        if returned(caller, &still).await {
+            Ok(permit)
+        } else if still() {
+            Err(PasswordRefusal::Cancelled)
+        } else {
+            Err(PasswordRefusal::Changed)
+        }
     }
 
     enum Prompt {
@@ -163,31 +264,26 @@ mod native {
         caller: &WebviewWindow,
         revision: EntryRevision,
         action: Option<ChangeAction>,
-    ) -> Option<Prompt> {
+        text: String,
+    ) -> Result<Prompt, PasswordRefusal> {
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
         let window = caller.clone();
         caller
             .run_on_main_thread(move || {
-                let pending = window.hwnd().ok().and_then(|owner| match action {
-                    None => PendingHello::begin(owner, revision, "Rich Browser · Show password")
-                        .ok()
-                        .map(Prompt::Read),
-                    Some(change) => {
-                        let text = match change {
-                            ChangeAction::Edit => "Rich Browser · Edit saved login",
-                            ChangeAction::Delete => "Rich Browser · Delete saved login",
-                        };
-                        PendingChange::begin(owner, revision, change, text)
-                            .ok()
-                            .map(Prompt::Change)
-                    }
-                });
+                let pending = match window.hwnd() {
+                    Err(_) => Err(HelloError::InvalidOwner),
+                    Ok(owner) => match action {
+                        None => PendingHello::begin(owner, revision, &text).map(Prompt::Read),
+                        Some(change) => {
+                            PendingChange::begin(owner, revision, change, &text).map(Prompt::Change)
+                        }
+                    },
+                };
                 let _ = tx.try_send(pending);
             })
-            .ok()?;
-        tokio::task::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(5)).ok().flatten())
-            .await
-            .ok()?
+            .map_err(|_| PasswordRefusal::Unavailable)?;
+        let pending = answer(rx, 5).await.ok_or(PasswordRefusal::Unavailable)?;
+        Ok(pending?)
     }
 
     pub(super) async fn run(
@@ -368,39 +464,50 @@ mod native {
                     .get(&id)?
                     .clone();
                 let key = revision.account().clone();
-                let pending = prompt(&caller, revision, kind).await?;
-                let result = match pending {
-                    Prompt::Read(p) => {
-                        let permit = tokio::time::timeout(HELLO_TIMEOUT, p.complete())
-                            .await
-                            .ok()?
-                            .ok()?;
-                        if !caller.is_focused().ok()? {
-                            return None;
-                        }
+                let text = match kind {
+                    None => ("vault_prompt_show", "Show a saved password"),
+                    Some(ChangeAction::Edit) => ("vault_prompt_edit", "Change a saved login"),
+                    Some(ChangeAction::Delete) => ("vault_prompt_delete", "Delete a saved login"),
+                };
+                let text = super::super::menu_text::message(text.0, text.1);
+                let still = || current(&owner, &scope);
+                let refused = |reason| Some(VaultReply::Refused { reason });
+                let result = match prompt(&caller, revision, kind, text).await {
+                    Err(reason) => return refused(reason),
+                    Ok(Prompt::Read(pending)) => {
+                        let permit = match approved(pending.complete(), &caller, still).await {
+                            Ok(permit) => permit,
+                            Err(reason) => return refused(reason),
+                        };
                         job(profile, &owner, &scope, move |vault| {
-                            Some(VaultReply::Value {
-                                value: vault.reveal(&key, permit).ok()?.to_string(),
-                            })
+                            Some(vault.reveal(&key, permit).map(|value| VaultReply::Value {
+                                value: value.to_string(),
+                            }))
                         })
                         .await
                     }
-                    Prompt::Change(p) => {
-                        let permit = tokio::time::timeout(HELLO_TIMEOUT, p.complete())
-                            .await
-                            .ok()?
-                            .ok()?;
-                        if !caller.is_focused().ok()? {
-                            return None;
-                        }
+                    Ok(Prompt::Change(pending)) => {
+                        let permit = match approved(pending.complete(), &caller, still).await {
+                            Ok(permit) => permit,
+                            Err(reason) => return refused(reason),
+                        };
                         job(profile, &owner, &scope, move |vault| {
-                            vault.confirm_change(permit, &note, replacement).ok()?;
-                            Some(VaultReply::Done)
+                            Some(
+                                vault
+                                    .confirm_change(permit, &note, replacement)
+                                    .map(|()| VaultReply::Done),
+                            )
                         })
                         .await
                     }
                 };
-                result?
+                match result {
+                    Some(Ok(reply)) => reply,
+                    Some(Err(StoreError::Invalid | StoreError::Missing | StoreError::Scope)) => {
+                        return refused(PasswordRefusal::Changed)
+                    }
+                    _ => return refused(PasswordRefusal::Unavailable),
+                }
             }
         };
         (current(&owner, &scope) && !super::super::shutdown_started(caller.app_handle()))

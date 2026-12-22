@@ -372,7 +372,8 @@ export const commands = {
 	saved: PasswordManagerV1,
 	restart_required: boolean,
 } | null, null>(__TAURI_INVOKE("password_manager_preference", { profile, change })),
-	passwordSettings: (profile: string, scope: string | null, action: VaultAction) => typedError<{ kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } | { kind: "done" } | { kind: "cancelled" } | null, null>(__TAURI_INVOKE("password_settings", { profile, scope, action })),
+	passwordSettings: (profile: string, scope: string | null, action: VaultAction) => typedError<{ kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } | { kind: "done" } | { kind: "cancelled" } | { kind: "refused"; reason: PasswordRefusal } | null, null>(__TAURI_INVOKE("password_settings", { profile, scope, action })),
+	pagePasswords: (tab: string, action: PagePasswordAction) => typedError<PagePasswordReply, null>(__TAURI_INVOKE("page_passwords", { tab, action })),
 	profilesCreate: (name: string, avatar: ProfileAvatarInputV1, andSwitch: boolean) => __TAURI_INVOKE<OperationAdmission>("profiles_create", { name, avatar, andSwitch }),
 	profilesSwitch: (profile: string) => __TAURI_INVOKE<OperationAdmission>("profiles_switch", { profile }),
 	profilesRename: (profile: string, name: string) => __TAURI_INVOKE<OperationAdmission>("profiles_rename", { profile, name }),
@@ -685,6 +686,7 @@ export const events = {
 	notesChanged: makeEvent<NotesChanged>("notes-changed"),
 	operationProcessed: makeEvent<OperationProcessed>("operation-processed"),
 	pageMenuChanged: makeEvent<PageMenuChanged>("page-menu-changed"),
+	pagePasswordsChanged: makeEvent<PagePasswordsChanged>("page-passwords-changed"),
 	pagePermissionPromptChanged: makeEvent<PagePermissionPromptChanged>("page-permission-prompt-changed"),
 	resourceChanged: makeEvent<ResourceChanged>("resource-changed"),
 	runtimeStatusChanged: makeEvent<RuntimeStatusChanged>("runtime-status-changed"),
@@ -1890,6 +1892,11 @@ export type OperationReason = "mutation_applied" | "state_unchanged" | "invalid_
  */
 export type OperationStatus = { state: "unknown" } | { state: "pending" } | { state: "processed"; disposition: OperationDisposition };
 
+export type PageAccount = {
+	username: string,
+	note: string | null,
+};
+
 export type PageMenuChanged = PageMenuView | null;
 
 /**  One command of the page menu. Chrome names it in the person's language. */
@@ -1917,6 +1924,23 @@ export type PageMenuView = {
 	x: number | null,
 	y: number | null,
 	items: PageMenuItemView[],
+};
+
+export type PagePasswordAction = { kind: "offer" } | { kind: "save"; id: number; account: number } | { kind: "dismiss"; id: number } | { kind: "find" } | { kind: "fill"; id: number; account: number } | { kind: "cancel"; id: number };
+
+export type PagePasswordReply = { kind: "offer"; id: number; update: boolean; origin: string; accounts: string[] } | { kind: "accounts"; id: number; origin: string; accounts: PageAccount[] } |
+/**  Nothing to show, or no form on the page to fill. */
+{ kind: "nothing" } |
+/**  A form, and no login saved for its site. */
+{ kind: "no_accounts"; origin: string } | { kind: "done" } | { kind: "refused"; reason: PasswordRefusal };
+
+/**  A tab's saved passwords changed state. Never names an account or a site. */
+export type PagePasswordsChanged = {
+	tab: string,
+	/**  The tab shows a site whose saved logins may be filled. */
+	ready: boolean,
+	/**  A submitted login waits for the person. */
+	offer: boolean,
 };
 
 /**
@@ -2070,6 +2094,19 @@ export type PasswordPreferenceV1 = {
 	saved: PasswordManagerV1,
 	restart_required: boolean,
 };
+
+/**  Why nothing happened, for chrome to say in words. */
+export type PasswordRefusal =
+/**  The person closed Windows Hello or left the window. */
+"cancelled" |
+/**  Windows Hello did not recognize the person. */
+"denied" |
+/**  Windows Hello, or the vault, cannot be used here. */
+"unavailable" |
+/**  Another Windows Hello request is open. */
+"busy" |
+/**  The login, page or tab is no longer the one that was chosen. */
+"changed";
 
 export type PersonalHideView = {
 	id: string,
@@ -3024,7 +3061,7 @@ export type UiInfo = {
 
 export type VaultAction = { kind: "open" } | { kind: "list"; health: boolean } | { kind: "generate" } | { kind: "reveal"; id: string } | { kind: "edit"; id: string; note: string; replacement: string | null } | { kind: "delete"; id: string } | { kind: "pick" } | { kind: "import"; ticket: string } | { kind: "discard"; ticket: string } | { kind: "close" };
 
-export type VaultReply = { kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } | { kind: "done" } | { kind: "cancelled" };
+export type VaultReply = { kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } | { kind: "done" } | { kind: "cancelled" } | { kind: "refused"; reason: PasswordRefusal };
 
 export type VaultRow = {
 	id: string,

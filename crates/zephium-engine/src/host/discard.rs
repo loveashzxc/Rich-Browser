@@ -782,6 +782,9 @@ impl EngineHost {
             for id in wake {
                 if let Some(view) = self.views.get(&id) {
                     crate::platform::imp::resume(view);
+                    if let Some(passwords) = &view.passwords {
+                        passwords.wake();
+                    }
                 }
                 self.dormant.remove(&id);
                 self.refresh_missed_styles(id);
@@ -913,6 +916,9 @@ impl EngineHost {
         }
         let weak = std::sync::Arc::downgrade(&attempt);
         let started = self.views.get(&id).is_some_and(|view| {
+            if let Some(passwords) = &view.passwords {
+                passwords.sleep();
+            }
             crate::platform::imp::try_suspend(view, move |suspended| {
                 if let Some(attempt) = weak.upgrade() {
                     // Best effort: WebView2 resumes a suspended view itself
@@ -971,6 +977,9 @@ impl EngineHost {
                 if let Some(view) = self.views.get(&id) {
                     crate::platform::imp::resume(view);
                 }
+            }
+            if let Some(passwords) = self.views.get(&id).and_then(|view| view.passwords.as_ref()) {
+                passwords.wake();
             }
             if self.desired_dormant.contains(&id) && self.attempt_is_current(id, &attempt) {
                 self.suspend_refused(id);
