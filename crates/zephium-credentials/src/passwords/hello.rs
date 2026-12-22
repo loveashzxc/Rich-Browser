@@ -333,6 +333,40 @@ mod tests {
         let revealed = vault.reveal(&key, correct_permit).unwrap();
         assert!(revealed.as_str() == "not-a-real-password");
     }
+
+    #[test]
+    fn a_login_alone_needs_the_same_current_permit() {
+        use super::super::{PasswordStore, SaveMode, StoreError};
+        let temp = tempfile::tempdir().unwrap();
+        let (scope, key) = intent();
+        let mut vault =
+            PasswordStore::open(&temp.path().join("test.sqlite"), scope.clone()).unwrap();
+        let mut save = |mode| {
+            let secret = zeroize::Zeroizing::new("fixture".to_owned());
+            let origin = key.origin().as_str();
+            vault
+                .save(origin, key.username(), secret, "", mode)
+                .unwrap();
+            vault.edit_snapshot(&key).unwrap().1
+        };
+        let now = Instant::now();
+        let permit = |revision| verify_completion(0, now, now, revision).unwrap();
+        let old = save(SaveMode::Add);
+        let new = save(SaveMode::Update);
+        assert_eq!(
+            vault.confirm_login(&key, permit(old)),
+            Err(StoreError::Invalid)
+        );
+        let other = PasswordKey::new("https://vault.example.test", "other").unwrap();
+        assert_eq!(
+            vault.confirm_login(&other, permit(new.clone())),
+            Err(StoreError::Scope)
+        );
+        assert_eq!(vault.confirm_login(&key, permit(new)), Ok(()));
+        let gone = permit(vault.edit_snapshot(&key).unwrap().1);
+        vault.delete(&key).unwrap();
+        assert_eq!(vault.confirm_login(&key, gone), Err(StoreError::Missing));
+    }
     #[test]
     fn replacing_an_account_during_hello_requires_a_fresh_choice_even_after_reopen() {
         use super::super::{PasswordStore, SaveMode, StoreError};

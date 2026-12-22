@@ -1,6 +1,8 @@
 //! The local website password manager. Its records and navigation scope
 //! are unrelated to Work tokens and passkey authorization.
 #[cfg(windows)]
+mod desk;
+#[cfg(windows)]
 mod dpapi;
 #[cfg(windows)]
 mod generator;
@@ -15,6 +17,9 @@ mod record;
 mod store;
 
 pub use origin::SiteOrigin;
+
+#[cfg(windows)]
+pub use desk::{Approved, PasswordDesk, Place, Submitted};
 
 #[cfg(windows)]
 pub use generator::generate_password;

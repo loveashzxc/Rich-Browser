@@ -125,6 +125,10 @@ impl PendingSave {
         &self.key
     }
 
+    pub(super) fn belongs_to(&self, scope: &StoreIdentity) -> bool {
+        self.scope == *scope
+    }
+
     /// The decision must not silently change while the prompt is open.
     pub fn mode(&self) -> SaveMode {
         if self.expected.is_some() {
@@ -448,6 +452,29 @@ impl PasswordStore {
         })
     }
 
+    /// [`Self::review_save`] for what a page submitted. `None` when this very
+    /// password is already saved: there is nothing to ask the person.
+    pub fn review_submission(
+        &self,
+        key: PasswordKey,
+        secret: Zeroizing<String>,
+    ) -> Result<Option<PendingSave>, StoreError> {
+        let mut saved = None;
+        scan(&self.db, &self.cipher, |candidate, sealed| {
+            if candidate == &key {
+                saved = Some(sealed.to_vec());
+            }
+            Ok(())
+        })?;
+        if let Some(sealed) = saved {
+            let current = dpapi::unseal(&sealed, &self.scope.entropy(&key))?;
+            if current.as_slice() == secret.as_bytes() {
+                return Ok(None);
+            }
+        }
+        self.review_save(key, secret).map(Some)
+    }
+
     /// Consume the review after explicit confirmation and a fresh native
     /// scope check. A replacement has a new row id even for the same login.
     pub fn confirm_save(&mut self, review: PendingSave) -> Result<(), StoreError> {
@@ -515,6 +542,23 @@ impl PasswordStore {
         }
         tx.commit()?;
         Ok(result)
+    }
+
+    /// Approves filling only the login of a two-step sign-in. Consumes the
+    /// same permit as [`Self::reveal`] and leaves the password sealed.
+    pub fn confirm_login(
+        &self,
+        key: &PasswordKey,
+        permit: super::VerifiedReveal,
+    ) -> Result<(), StoreError> {
+        let revision = permit
+            .authorize(&self.scope, key, std::time::Instant::now())
+            .ok_or(StoreError::Scope)?;
+        let rows = scan(&self.db, &self.cipher, |_, _| Ok(()))?;
+        if rows.get(key).ok_or(StoreError::Missing)?.0 != revision.id {
+            return Err(StoreError::Invalid);
+        }
+        Ok(())
     }
 
     /// Releases the one named password only after native verification has
