@@ -21,6 +21,8 @@ use wry::{WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 use zephium_core::page_menu::{PageMenu, PageMenuCommand};
 use zephium_core::ports::engine::EngineEvent;
 
+mod passwords;
+
 struct Host(HWND);
 impl Host {
     fn new() -> Self {

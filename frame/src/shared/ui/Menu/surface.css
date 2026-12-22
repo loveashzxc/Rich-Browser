@@ -49,12 +49,10 @@
   max-width: calc(var(--sidebar-width, 320px) - 8px);
   transform-origin: top left;
   opacity: 0;
-  scale: 0.96;
-  translate: 0 -4px;
+  translate: 0 -2px;
   visibility: hidden;
   transition:
     opacity var(--motion-instant) var(--ease-exit),
-    scale var(--motion-instant) var(--ease-exit),
     translate var(--motion-instant) var(--ease-exit),
     visibility 0s linear var(--motion-instant);
 }
@@ -70,13 +68,11 @@
 
 .ui-disclosure-panel[data-open="true"] {
   opacity: 1;
-  scale: 1;
   translate: 0 0;
   visibility: visible;
   transition:
     opacity var(--motion-fast) var(--ease-out),
-    scale var(--motion-base) var(--ease-out),
-    translate var(--motion-base) var(--ease-out),
+    translate var(--motion-fast) var(--ease-out),
     visibility 0s;
 }
 
@@ -154,7 +150,7 @@
 }
 
 .ui-menu-item[data-highlighted]:not([data-danger="true"]) .ui-menu-icon {
-  color: var(--color-text);
+  color: var(--color-accent);
 }
 
 .ui-menu-item[data-danger="true"][data-highlighted] {

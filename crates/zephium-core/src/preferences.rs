@@ -8,6 +8,7 @@ pub const KEYS: &[&str] = &[
     "sidebar.mode",
     "sidebar.width",
     "ui.accent",
+    "ui.folio-accent",
     "ui.material",
     "ui.reduce-motion",
     "ui.newtab-greeting",
@@ -233,6 +234,10 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "sidebar.width" => value
             .parse::<u16>()
             .is_ok_and(|width| (180..=460).contains(&width) && value == width.to_string()),
+        "ui.folio-accent" => matches!(
+            value,
+            "auto" | "orange" | "sky" | "sage" | "rose" | "teal" | "lavender" | "orchid"
+        ),
         "ui.accent" => matches!(
             value,
             "graphite" | "sky" | "sage" | "rose" | "amber" | "teal" | "lavender" | "orchid"
@@ -593,6 +598,12 @@ mod tests {
         ] {
             assert!(!value_allowed("sidebar.width", width), "{width:?}");
         }
+        for accent in [
+            "auto", "orange", "sky", "sage", "rose", "teal", "lavender", "orchid",
+        ] {
+            assert!(value_allowed("ui.folio-accent", accent));
+        }
+        assert!(!value_allowed("ui.folio-accent", "url(evil)"));
         assert!(value_allowed("ui.accent", "sage"));
         assert!(value_allowed("ui.accent", "orchid"));
         assert!(!value_allowed("ui.accent", "purple"));

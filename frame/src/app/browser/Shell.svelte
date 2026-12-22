@@ -726,6 +726,14 @@
   <PrivateReturn />
   {@render player(false)}{/snippet}
 
+{#snippet passwordVault(profile: string)}
+  {#await import("$features/passwords") then loaded}
+    <loaded.NativeVault {profile} />
+  {:catch}
+    <p role="alert">{m.vault_unavailable()}</p>
+  {/await}
+{/snippet}
+
 {#snippet settingsStageNav()}<SettingsNavigation />{/snippet}
 
 <!-- The chrome view starts at the window's corner in every shape and draws
@@ -1116,7 +1124,7 @@
                         loadingLabel={m.surface_loading()}
                         failureLabel={m.surface_render_failed()}
                         retryLabel={m.surface_retry()}
-                        >{#snippet children(View)}<View />{/snippet}</LazyView
+                        >{#snippet children(View)}<View vault={passwordVault} />{/snippet}</LazyView
                       >
                     </div>
                   </div>

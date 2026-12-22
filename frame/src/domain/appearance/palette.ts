@@ -15,6 +15,27 @@ export type Preset = {
   ground: Record<Mode, string>;
 };
 
+const accents = new Map<string, [string, string]>([
+  ["orange", ["#a94229", "#ff9e7c"]],
+  ["sky", ["#205da9", "#88baff"]],
+  ["sage", ["#276b44", "#88d5a5"]],
+  ["rose", ["#ac324f", "#ff9bae"]],
+  ["teal", ["#006e70", "#6edbcd"]],
+  ["lavender", ["#6347ae", "#bdaaff"]],
+  ["orchid", ["#943d8e", "#eb9fe5"]],
+]);
+
+/** Keep the stored seeds intact when switching between spaces and overrides. */
+export function withAccent(spec: ThemeSpec, choice = "auto"): ThemeSpec {
+  const pair = accents.get(choice);
+  if (!pair) return spec;
+  return {
+    ...spec,
+    light: { ...spec.light, accent: pair[0] },
+    dark: { ...spec.dark, accent: pair[1] },
+  };
+}
+
 export const DEFAULT_THEME = "zephium";
 export const CUSTOM_THEME = "custom";
 export const DEFAULT_CONTRAST = 50;

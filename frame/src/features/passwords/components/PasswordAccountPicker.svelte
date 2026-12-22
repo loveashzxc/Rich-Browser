@@ -47,12 +47,44 @@
       ? accounts.filter((account) => account.origin === origin)
       : [],
   );
+  let chosen = $state.raw<readonly DisplayAccount[] | null>(null);
+  function choose(account: DisplayAccount) {
+    if (chosen === accounts || !account.id || !eligible.includes(account)) return;
+    chosen = accounts;
+    onchoose(account.id);
+  }
+
   const id = $props.id();
   const titleId = id + "-title";
   const captionId = id + "-caption";
 
   function pressed(event: KeyboardEvent) {
-    if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+    if (
+      event.isComposing ||
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
+    if (event.key !== "Escape") {
+      const buttons = Array.from(
+        (event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>(".account"),
+      );
+      const index = buttons.indexOf(event.target as HTMLButtonElement);
+      if (index < 0) return;
+      const next = new Map([
+        ["ArrowDown", index + 1],
+        ["ArrowUp", index - 1],
+        ["Home", 0],
+        ["End", buttons.length - 1],
+      ]).get(event.key);
+      if (next === undefined) return;
+      event.preventDefault();
+      event.stopPropagation();
+      buttons[(next + buttons.length) % buttons.length]?.focus();
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     onclose();
@@ -78,7 +110,12 @@
       <ul class="accounts" aria-describedby={captionId}>
         {#each eligible as account (account.id)}
           <li>
-            <button type="button" class="account" onclick={() => onchoose(account.id)}>
+            <button
+              type="button"
+              class="account"
+              disabled={chosen === accounts || !account.id}
+              onclick={() => choose(account)}
+            >
               <Icon icon={UserCircleIcon} size={16} />
               <span>{account.username}</span>
               <Icon icon={ArrowRight01Icon} size={14} />
@@ -124,6 +161,8 @@
   }
 
   .picker-header h2 {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
     flex: 1;
     margin: 0;
     font: inherit;
@@ -188,13 +227,24 @@
     overflow-wrap: anywhere;
   }
 
-  .account:hover,
+  .account:disabled {
+    opacity: 0.6;
+  }
+
+  .account:where(:enabled):hover {
+    background: var(--color-fill);
+  }
+
   .account:focus-visible {
     background: var(--color-accent-soft);
   }
 
   .manage {
     color: var(--color-accent);
+  }
+
+  .manage:hover {
+    background: var(--color-fill);
   }
 
   .account:focus-visible,
@@ -211,7 +261,7 @@
   @keyframes unfold {
     from {
       opacity: 0;
-      transform: translateY(-5px) scale(0.975);
+      transform: translateY(-3px);
     }
   }
 </style>

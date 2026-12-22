@@ -534,6 +534,11 @@ pub enum Command {
         avatar: zephium_core::profiles::ProfileAvatar,
         photo: Option<Arc<Vec<u8>>>,
     },
+    /// A native-only lease. The shell owns the sole strong reference.
+    PasswordSettingsScope {
+        profile: ProfileId,
+        reply: SyncSender<Option<std::sync::Weak<()>>>,
+    },
     PasswordManagerPreference {
         profile: ProfileId,
         change: Option<(

@@ -9,6 +9,10 @@
   import Select from "$shared/ui/Select";
   import Button from "$shared/ui/Button";
 
+  import type { Snippet } from "svelte";
+
+  let { vault }: { vault?: Snippet<[profile: string]> } = $props();
+
   const options = [
     { value: "webview2", label: "WebView2" },
     { value: "rich", label: "Rich Browser" },
@@ -95,6 +99,14 @@
     </p>
   {/if}
 </SettingsGroup>
+
+{#if import.meta.env.DEV && !busy && profile && preference?.at_launch === "rich"}
+  {#key profile.id}
+    {#if vault}
+      {@render vault(profile.id)}
+    {/if}
+  {/key}
+{/if}
 
 <style>
   p {

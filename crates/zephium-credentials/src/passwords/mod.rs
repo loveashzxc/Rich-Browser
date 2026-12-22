@@ -20,7 +20,10 @@ pub use origin::SiteOrigin;
 pub use generator::generate_password;
 
 #[cfg(windows)]
-pub use hello::{HelloError, PendingHello, VerifiedReveal, HELLO_TIMEOUT};
+pub use hello::{
+    ChangeAction, HelloError, PendingChange, PendingHello, VerifiedChange, VerifiedReveal,
+    HELLO_TIMEOUT,
+};
 #[cfg(windows)]
 pub use import::{prepare_csv, ImportCounts, ImportError, ImportPlan};
 #[cfg(windows)]
@@ -28,5 +31,6 @@ pub use record::{PasswordKey, PasswordMetadata};
 
 #[cfg(windows)]
 pub use store::{
-    PasswordStore, PasswordWarning, SaveMode, ScopedPreview, StoreError, StoreIdentity,
+    EntryRevision, PasswordStore, PasswordWarning, PendingSave, SaveMode, ScopedPreview,
+    StoreError, StoreIdentity,
 };

@@ -576,10 +576,6 @@
     opacity: 1;
   }
 
-  input::selection {
-    background: var(--color-fill-strong);
-  }
-
   .sheet {
     position: relative;
     display: flex;

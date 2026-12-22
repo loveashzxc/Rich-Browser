@@ -49,6 +49,32 @@ const cases: [string, "light" | "dark", string][] = [
   ["catppuccin", "light", "none"],
 ];
 
+for (const mode of ["dark", "light"] as const) {
+  test(`Folio accent applies to controls in ${mode} without overwriting the theme`, async () => {
+    await page.viewport(920, 820);
+    native.settings = { appearance: mode, "ui.theme": "nord", "ui.folio-accent": "sky" };
+    document.documentElement.dataset.theme = mode;
+    await preferences.init();
+    const screen = await render(AppearanceStage);
+    const option = screen.getByText("Sky", { exact: true }).first();
+    await expect.element(option).toBeVisible();
+    option.element().scrollIntoView({ block: "center" });
+    await settle();
+    const root = document.documentElement;
+    expect(getComputedStyle(root).getPropertyValue("--color-accent").trim()).toBe(
+      mode === "light" ? "#205da9" : "#88baff",
+    );
+    await page.screenshot({ path: `${shots}/folio-sky-${mode}.png` });
+    await screen.getByRole("button", { name: "Accent", exact: true }).click();
+    await page.getByRole("option", { name: "Theme accent", exact: true }).click();
+    await expect.poll(() => native.settings["ui.folio-accent"]).toBe("auto");
+    await expect
+      .poll(() => getComputedStyle(root).getPropertyValue("--color-accent").trim())
+      .not.toBe(mode === "light" ? "#205da9" : "#88baff");
+    expect(native.settings["ui.theme"]).toBe("nord");
+  });
+}
+
 for (const [id, mode, material] of cases) {
   test(`Appearance in ${id}, ${mode}, ${material}`, async () => {
     await page.viewport(1100, 1200);

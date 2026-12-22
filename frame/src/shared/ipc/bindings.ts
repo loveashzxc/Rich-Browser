@@ -372,6 +372,7 @@ export const commands = {
 	saved: PasswordManagerV1,
 	restart_required: boolean,
 } | null, null>(__TAURI_INVOKE("password_manager_preference", { profile, change })),
+	passwordSettings: (profile: string, scope: string | null, action: VaultAction) => typedError<{ kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } | { kind: "done" } | { kind: "cancelled" } | null, null>(__TAURI_INVOKE("password_settings", { profile, scope, action })),
 	profilesCreate: (name: string, avatar: ProfileAvatarInputV1, andSwitch: boolean) => __TAURI_INVOKE<OperationAdmission>("profiles_create", { name, avatar, andSwitch }),
 	profilesSwitch: (profile: string) => __TAURI_INVOKE<OperationAdmission>("profiles_switch", { profile }),
 	profilesRename: (profile: string, name: string) => __TAURI_INVOKE<OperationAdmission>("profiles_rename", { profile, name }),
@@ -3019,6 +3020,19 @@ export type UiCommand = string;
 
 export type UiInfo = {
 	material: Material,
+};
+
+export type VaultAction = { kind: "open" } | { kind: "list"; health: boolean } | { kind: "generate" } | { kind: "reveal"; id: string } | { kind: "edit"; id: string; note: string; replacement: string | null } | { kind: "delete"; id: string } | { kind: "pick" } | { kind: "import"; ticket: string } | { kind: "discard"; ticket: string } | { kind: "close" };
+
+export type VaultReply = { kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } | { kind: "done" } | { kind: "cancelled" };
+
+export type VaultRow = {
+	id: string,
+	origin: string,
+	username: string,
+	note: string | null,
+	weak: boolean,
+	reused: boolean,
 };
 
 /**  A take moved on. `text` is set once, when it is done. */

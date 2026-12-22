@@ -683,6 +683,7 @@ impl Shell {
 
     pub fn handle(&mut self, cmd: Command) {
         self.handle_command(cmd);
+        self.revoke_password_scope();
         self.settle_page_menu();
     }
 
@@ -985,6 +986,9 @@ impl Shell {
                 photo,
             } => {
                 let _ = self.operation_set_profile_avatar(profile, avatar, photo);
+            }
+            Command::PasswordSettingsScope { profile, reply } => {
+                let _ = reply.try_send(self.password_settings_scope(profile));
             }
             Command::PasswordManagerPreference {
                 profile,

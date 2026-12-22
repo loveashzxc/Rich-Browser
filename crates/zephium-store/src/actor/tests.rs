@@ -3956,6 +3956,361 @@ fn startup_ignores_unregistered_profile_file_fanout_without_opening_files() {
 }
 
 #[test]
+#[cfg(all(windows, debug_assertions, feature = "windows-namespace-validation"))]
+fn password_vault_native_fixture_scopes_queued_operations() {
+    use zephium_private_fs::{NativeApplication, NativeStorageAnchor};
+    let temp = tempfile::tempdir().unwrap();
+    let anchor = Arc::new(
+        NativeStorageAnchor::prepare_validation_fixture(
+            temp.path(),
+            NativeApplication::FilesIntegrationQa,
+            None,
+        )
+        .unwrap(),
+    );
+    let store = SqliteStore::open(anchor.directory()).unwrap();
+    let profile = ProfileId::from(1);
+    store.save_session(sample());
+    let run = |id| {
+        let (tx, rx) = mpsc::channel();
+        assert!(store.validation_vault(
+            anchor.clone(),
+            id,
+            |path| {
+                let db = Connection::open(path).unwrap();
+                db.execute_batch(
+                    "CREATE TABLE IF NOT EXISTS fixture(x); INSERT INTO fixture VALUES (1);",
+                )
+                .unwrap();
+                db.query_row("SELECT count(*) FROM fixture", [], |row| {
+                    row.get::<_, i64>(0)
+                })
+                .ok()
+            },
+            move |answer| tx.send(answer).unwrap()
+        ));
+        rx.recv_timeout(REPLY_TIMEOUT).unwrap()
+    };
+    assert_eq!(run(ProfileId::from(999)), None);
+    assert_eq!(run(profile), Some(1));
+    let journal = anchor
+        .directory()
+        .join(format!("profile-{profile}.passwords.sqlite-journal"));
+    std::fs::write(&journal, b"preserve").unwrap();
+    assert_eq!(run(profile), None);
+    assert_eq!(std::fs::read(&journal).unwrap(), b"preserve");
+    std::fs::remove_file(journal).unwrap();
+    assert_eq!(run(profile), Some(2));
+    assert_eq!(
+        store.authorize_profile_deletion(
+            profile,
+            SessionState::default(),
+            Instant::now() + REPLY_TIMEOUT
+        ),
+        ProfileDeletionAuthorizeOutcome::Authorized
+    );
+    assert_eq!(run(profile), None);
+}
+
+#[cfg(windows)]
+fn exercise_encrypted_vault(path: &std::path::Path, profile: ProfileId) -> usize {
+    use zephium_credentials::passwords::{
+        generate_password, PasswordKey, PasswordStore, SaveMode, SiteOrigin, StoreIdentity,
+    };
+    let scope = StoreIdentity::new(&profile.to_string()).unwrap();
+    let key = PasswordKey::new("https://fixture.example", "fixture-account").unwrap();
+    let db = PasswordStore::open(path, scope.clone()).unwrap();
+    let before = db.list("").unwrap().len();
+    let pending = db
+        .review_save(key.clone(), generate_password(24).unwrap())
+        .unwrap();
+    assert_eq!(
+        pending.mode(),
+        if before == 0 {
+            SaveMode::Add
+        } else {
+            SaveMode::Update
+        }
+    );
+    assert_eq!(db.list("").unwrap().len(), before);
+    drop(db);
+    let mut db = PasswordStore::open(path, scope).unwrap();
+    db.confirm_save(pending).unwrap();
+    assert_eq!(db.accounts_for_origin(key.origin()).unwrap(), [key]);
+    assert!(db
+        .accounts_for_origin(&SiteOrigin::parse("https://sub.fixture.example").unwrap())
+        .unwrap()
+        .is_empty());
+    assert!(db.health().unwrap().is_empty());
+    drop(db);
+    let bytes = std::fs::read(path).unwrap();
+    for marker in ["fixture-account", "fixture.example"] {
+        assert!(!bytes
+            .windows(marker.len())
+            .any(|part| part == marker.as_bytes()));
+    }
+    before
+}
+
+#[cfg(windows)]
+#[test]
+fn password_vault_encrypted_fixture_reopens_and_updates_without_duplicates() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("synthetic.sqlite");
+    let profile = ProfileId::from(1);
+    assert_eq!(exercise_encrypted_vault(&path, profile), 0);
+    assert_eq!(exercise_encrypted_vault(&path, profile), 1);
+}
+
+#[cfg(all(windows, debug_assertions, feature = "windows-namespace-validation"))]
+#[test]
+fn password_vault_encrypted_native_queue_reopens_only_before_deletion() {
+    use zephium_private_fs::{NativeApplication, NativeStorageAnchor};
+    let temp = tempfile::tempdir().unwrap();
+    let anchor = Arc::new(
+        NativeStorageAnchor::prepare_validation_fixture(
+            temp.path(),
+            NativeApplication::FilesIntegrationQa,
+            None,
+        )
+        .unwrap(),
+    );
+    let store = SqliteStore::open(anchor.directory()).unwrap();
+    let profile = ProfileId::from(1);
+    store.save_session(sample());
+    let run = || {
+        let (tx, rx) = mpsc::channel();
+        assert!(store.validation_vault(
+            anchor.clone(),
+            profile,
+            move |path| Some(exercise_encrypted_vault(path, profile)),
+            move |answer| tx.send(answer).unwrap()
+        ));
+        rx.recv_timeout(REPLY_TIMEOUT).unwrap()
+    };
+    assert_eq!(run(), Some(0));
+    assert_eq!(run(), Some(1));
+    assert_eq!(
+        store.authorize_profile_deletion(
+            profile,
+            SessionState::default(),
+            Instant::now() + REPLY_TIMEOUT
+        ),
+        ProfileDeletionAuthorizeOutcome::Authorized
+    );
+    assert_eq!(run(), None);
+}
+
+#[cfg(all(windows, debug_assertions, feature = "windows-namespace-validation"))]
+#[test]
+fn password_vault_pending_review_cannot_write_after_profile_deletion() {
+    use zephium_credentials::passwords::{
+        generate_password, PasswordKey, PasswordStore, SaveMode, StoreIdentity,
+    };
+    use zephium_private_fs::{NativeApplication, NativeStorageAnchor};
+
+    let temp = tempfile::tempdir().unwrap();
+    let anchor = Arc::new(
+        NativeStorageAnchor::prepare_validation_fixture(
+            temp.path(),
+            NativeApplication::FilesIntegrationQa,
+            None,
+        )
+        .unwrap(),
+    );
+    let store = SqliteStore::open(anchor.directory()).unwrap();
+    let profile = ProfileId::from(1);
+    store.save_session(sample());
+    let open = move |path: &std::path::Path| {
+        PasswordStore::open(path, StoreIdentity::new(&profile.to_string()).unwrap()).unwrap()
+    };
+    let review = || {
+        let (tx, rx) = mpsc::channel();
+        assert!(store.validation_vault(
+            anchor.clone(),
+            profile,
+            move |path| {
+                let vault = open(path);
+                let key =
+                    PasswordKey::new("https://richfixture.localhost", "fixture-user").unwrap();
+                vault.review_save(key, generate_password(24).unwrap()).ok()
+            },
+            move |answer| tx.send(answer).unwrap()
+        ));
+        rx.recv_timeout(REPLY_TIMEOUT).unwrap().unwrap()
+    };
+
+    // The confirmation is a second queue entry. No SQLite handle may survive
+    // while the user is deciding, and profile deletion can win that race.
+    let first = review();
+    assert_eq!(first.mode(), SaveMode::Add);
+    let (tx, rx) = mpsc::channel();
+    assert!(store.validation_vault(
+        anchor.clone(),
+        profile,
+        move |path| {
+            let mut vault = open(path);
+            let key = first.key().clone();
+            assert!(vault.fill_candidates(key.origin()).unwrap().is_empty());
+            vault.confirm_save(first).unwrap();
+            let choices = vault.fill_candidates(key.origin()).unwrap();
+            assert_eq!(choices.len(), 1);
+            Some(choices[0].account() == &key)
+        },
+        move |answer| tx.send(answer).unwrap()
+    ));
+    assert_eq!(rx.recv_timeout(REPLY_TIMEOUT).unwrap(), Some(true));
+    let pending = review();
+    assert_eq!(pending.mode(), SaveMode::Update);
+    assert_eq!(
+        store.authorize_profile_deletion(
+            profile,
+            SessionState::default(),
+            Instant::now() + REPLY_TIMEOUT
+        ),
+        ProfileDeletionAuthorizeOutcome::Authorized
+    );
+    let (tx, rx) = mpsc::channel();
+    assert!(store.validation_vault(
+        anchor,
+        profile,
+        move |path| Some(open(path).confirm_save(pending).is_ok()),
+        move |answer| tx.send(answer).unwrap()
+    ));
+    // Even Some(false) would mean a forbidden attempt to reopen the database.
+    assert_eq!(rx.recv_timeout(REPLY_TIMEOUT).unwrap(), None);
+}
+
+#[cfg(all(windows, debug_assertions, feature = "windows-namespace-validation"))]
+#[test]
+fn password_vault_fixed_root_rejects_untrusted_purge_and_revokes_after_delete() {
+    use crate::WindowsWorkStorage;
+    use zephium_credentials::passwords::{generate_password, PasswordKey};
+    let native = tempfile::tempdir().unwrap();
+    let ordinary = tempfile::tempdir().unwrap();
+    let routing = || {
+        WindowsWorkStorage::for_validation_fixture(
+            native.path(),
+            "app.zephium.files-integration-qa",
+            None,
+        )
+        .unwrap()
+    };
+    let profile = ProfileId::from(1);
+    let store = SqliteStore::open_with_windows_work_storage(ordinary.path(), routing()).unwrap();
+    store.save_session(sample());
+    let run = |who| {
+        let (tx, rx) = mpsc::channel();
+        assert!(store.password_vault(
+            who,
+            move |vault| {
+                let key = PasswordKey::new("https://richfixture.localhost", "fixture").unwrap();
+                let count = vault.fill_candidates(key.origin()).ok()?.len();
+                let pending = vault.review_save(key, generate_password(24)?).ok()?;
+                vault.confirm_save(pending).ok()?;
+                Some(count)
+            },
+            move |value| tx.send(value).unwrap()
+        ));
+        rx.recv_timeout(REPLY_TIMEOUT).unwrap()
+    };
+    assert_eq!(run(ProfileId::from(404)), None);
+    assert_eq!(run(profile), Some(0));
+    assert_eq!(run(profile), Some(1));
+    let dir = native
+        .path()
+        .join(".richbrowser-native-v1")
+        .join("app.zephium.files-integration-qa.passwords");
+    let file = dir.join("profile-00000000000000000000000000000001.sqlite");
+    assert!(file.is_file());
+    let journal = file.with_extension("sqlite-journal");
+    std::fs::write(&journal, b"fixture").unwrap();
+    assert_eq!(run(profile), None);
+    assert_eq!(std::fs::read(&journal).unwrap(), b"fixture");
+    std::fs::remove_file(journal).unwrap();
+    let linked = dir.join("second-link");
+    std::fs::hard_link(&file, &linked).unwrap();
+    assert_eq!(run(profile), None);
+    std::fs::remove_file(linked).unwrap();
+    let anchor = routing().password_storage().unwrap().unwrap();
+    assert!(anchor.purge(profile.bytes()).is_err());
+    assert!(file.is_file());
+    drop(anchor);
+    assert_eq!(
+        store.authorize_profile_deletion(
+            profile,
+            SessionState::default(),
+            Instant::now() + REPLY_TIMEOUT
+        ),
+        ProfileDeletionAuthorizeOutcome::Authorized
+    );
+    assert_eq!(run(profile), None);
+    assert!(file.is_file());
+    let anchor = routing().password_storage().unwrap().unwrap();
+    assert!(anchor.has_artifacts(profile.bytes()).unwrap());
+    assert!(anchor.with_database(profile.bytes(), |_| ()).is_err());
+    drop(anchor);
+    assert_eq!(
+        store.finalize_profile_deletion(profile, Instant::now() + REPLY_TIMEOUT),
+        ProfileDeletionFinalizeOutcome::Completed
+    );
+    let anchor = routing().password_storage().unwrap().unwrap();
+    anchor.purge(profile.bytes()).unwrap();
+    assert!(!file.exists());
+    assert!(!anchor.has_artifacts(profile.bytes()).unwrap());
+}
+
+#[test]
+fn password_vault_orphan_blocks_profile_reuse() {
+    for suffix in ["", "-wal", "-shm", "-journal"] {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = ProfileId::from(1);
+        let orphan = dir
+            .path()
+            .join(format!("profile-{profile}.passwords.sqlite{suffix}"));
+        std::fs::write(&orphan, b"unclaimed").unwrap();
+        let mut hub = Hub::open(dir.path().to_path_buf()).unwrap();
+        assert!(hub.save(&sample()).is_err());
+        assert_eq!(std::fs::read(orphan).unwrap(), b"unclaimed");
+    }
+}
+
+#[test]
+fn password_vault_deletion_rejects_link_then_retries_only_owned_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = ProfileId::from(1);
+    let mut hub = Hub::open(dir.path().to_path_buf()).unwrap();
+    hub.save(&sample()).unwrap();
+    let paths = ["", "-wal", "-shm", "-journal"].map(|suffix| {
+        dir.path()
+            .join(format!("profile-{profile}.passwords.sqlite{suffix}"))
+    });
+    let sibling = dir
+        .path()
+        .join(format!("profile-{}.passwords.sqlite", ProfileId::from(2)));
+    std::fs::write(&sibling, b"other").unwrap();
+    for path in &paths[..3] {
+        std::fs::write(path, b"fixture").unwrap();
+    }
+    std::fs::hard_link(&sibling, &paths[3]).unwrap();
+    assert!(!hub.finalize_profile_deletion(profile).unwrap());
+    assert_eq!(
+        hub.authorize_profile_deletion(profile, &SessionState::default())
+            .unwrap(),
+        ProfileDeletionAuthorizeOutcome::Authorized
+    );
+    assert!(paths.iter().all(|path| path.exists()));
+    assert!(hub.finalize_profile_deletion(profile).is_err());
+    assert!(paths.iter().all(|path| path.exists()));
+    assert_eq!(hub.pending_profile_deletions().unwrap().len(), 1);
+    std::fs::remove_file(&paths[3]).unwrap();
+    std::fs::write(&paths[3], b"journal").unwrap();
+    assert!(hub.finalize_profile_deletion(profile).unwrap());
+    assert!(paths.iter().all(|path| !path.exists()));
+    assert_eq!(std::fs::read(sibling).unwrap(), b"other");
+}
+
+#[test]
 fn new_profile_never_claims_a_preexisting_orphan_database() {
     let dir = tempfile::tempdir().unwrap();
     let profile = ProfileId::from(1);

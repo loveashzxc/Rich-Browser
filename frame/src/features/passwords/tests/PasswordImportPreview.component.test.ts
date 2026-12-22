@@ -60,6 +60,16 @@ test("cancel and zero new records cannot commit anything", async () => {
   expect(events.oncommit).not.toHaveBeenCalled();
 });
 
+test("cancellation consumes the CSV ticket before an asynchronous dismissal", async () => {
+  const events = actions();
+  const view = await render(PasswordImportPreview, { labels, state: fixture, ...events });
+  await view.getByRole("button", { name: "Cancel" }).click();
+  await expect.element(view.getByRole("button", { name: "Import 2" })).toBeDisabled();
+  await view.rerender({ labels, state: { ...fixture, ticket: "new", invalid: -1 }, ...events });
+  await expect.element(view.getByRole("button", { name: "Import 2" })).toBeDisabled();
+  expect(events.oncommit).not.toHaveBeenCalled();
+});
+
 test("a refused CSV never offers import but allows another synthetic file selection", async () => {
   const events = actions();
   const view = await render(PasswordImportPreview, {

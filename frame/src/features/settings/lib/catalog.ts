@@ -186,6 +186,22 @@ export const fields = {
     description: m.pref_general_export_help,
     initial: "",
   },
+  "appearance.accent": {
+    section: "appearance",
+    label: m.look_accent,
+    description: m.look_accent_desc,
+    initial: "auto",
+    options: [
+      { value: "auto", label: m.look_accent_theme },
+      { value: "orange", label: m.tab_folder_color_orange },
+      { value: "sky", label: m.settings_sky },
+      { value: "sage", label: m.settings_sage },
+      { value: "rose", label: m.settings_rose },
+      { value: "teal", label: m.settings_teal },
+      { value: "lavender", label: m.settings_lavender },
+      { value: "orchid", label: m.settings_orchid },
+    ],
+  },
   "appearance.zoom": {
     section: "appearance",
     label: m.pref_zoom_default,

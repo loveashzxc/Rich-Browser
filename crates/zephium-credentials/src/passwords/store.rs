@@ -94,6 +94,47 @@ pub enum SaveMode {
     Update,
 }
 
+/// Native-only handle to the exact version selected for editing or Windows Hello. Do not send
+/// this to content or use it as a substitute for checking current profile scope.
+#[derive(Clone)]
+pub struct EntryRevision {
+    pub(super) scope: StoreIdentity,
+    pub(super) key: PasswordKey,
+    pub(super) id: RowId,
+}
+
+impl EntryRevision {
+    /// Display only this identity. Keep the revision in the trusted host.
+    pub fn account(&self) -> &PasswordKey {
+        &self.key
+    }
+}
+
+/// One native review. Only the key and action may be projected to the
+/// trusted UI. Dropping the review cancels it without opening a transaction.
+pub struct PendingSave {
+    scope: StoreIdentity,
+    key: PasswordKey,
+    expected: Option<RowId>,
+    sealed: Vec<u8>,
+}
+
+impl PendingSave {
+    /// Exact account presented for confirmation.
+    pub fn key(&self) -> &PasswordKey {
+        &self.key
+    }
+
+    /// The decision must not silently change while the prompt is open.
+    pub fn mode(&self) -> SaveMode {
+        if self.expected.is_some() {
+            SaveMode::Update
+        } else {
+            SaveMode::Add
+        }
+    }
+}
+
 /// One preview tied to its source profile. It is not serializable or cloneable.
 pub struct ScopedPreview {
     scope: StoreIdentity,
@@ -179,6 +220,40 @@ impl PasswordStore {
         Ok(Self { db, scope, cipher })
     }
 
+    /// Display metadata and native-only revisions from one authenticated scan.
+    pub fn settings_entries(&self) -> Result<Vec<(PasswordMetadata, EntryRevision)>, StoreError> {
+        Ok(scan(&self.db, &self.cipher, |_, _| Ok(()))?
+            .into_iter()
+            .map(|(key, (id, note))| {
+                let revision = EntryRevision {
+                    scope: self.scope.clone(),
+                    key: key.clone(),
+                    id,
+                };
+                (PasswordMetadata { key, note }, revision)
+            })
+            .collect())
+    }
+
+    /// The native caller moves its chosen operation into the Hello request.
+    /// No replacement password or edit payload is kept in the permit.
+    pub fn confirm_change(
+        &mut self,
+        permit: super::VerifiedChange,
+        note: &str,
+        replacement: Option<String>,
+    ) -> Result<(), StoreError> {
+        let replacement = replacement.map(Zeroizing::new);
+        let (revision, action) = permit.consume(&self.scope).ok_or(StoreError::Scope)?;
+        match action {
+            super::ChangeAction::Edit => self.edit_entry(revision, note, replacement),
+            super::ChangeAction::Delete if note.is_empty() && replacement.is_none() => {
+                self.delete_entry(revision)
+            }
+            _ => Err(StoreError::Invalid),
+        }
+    }
+
     /// Lists display metadata without decrypting credentials.
     pub fn list(&self, query: &str) -> Result<Vec<PasswordMetadata>, StoreError> {
         if query.len() > MAX_QUERY_BYTES {
@@ -206,10 +281,110 @@ impl PasswordStore {
         &self,
         origin: &super::SiteOrigin,
     ) -> Result<Vec<PasswordKey>, StoreError> {
-        Ok(scan(&self.db, &self.cipher, |_, _| Ok(()))?
-            .into_keys()
-            .filter(|key| key.origin() == origin)
+        Ok(self
+            .fill_candidates(origin)?
+            .into_iter()
+            .map(|row| row.key)
             .collect())
+    }
+
+    /// Take one snapshot before showing the chooser. A later selection must
+    /// consume the original revision, never resolve the login a second time.
+    /// The caller still owns native profile, top document and gesture checks.
+    pub fn fill_candidates(
+        &self,
+        origin: &super::SiteOrigin,
+    ) -> Result<Vec<EntryRevision>, StoreError> {
+        Ok(scan(&self.db, &self.cipher, |_, _| Ok(()))?
+            .into_iter()
+            .filter(|(key, _)| key.origin() == origin)
+            .map(|(key, (id, _))| EntryRevision {
+                scope: self.scope.clone(),
+                key,
+                id,
+            })
+            .collect())
+    }
+
+    /// Capture display metadata and its write precondition in one read.
+    pub fn edit_snapshot(
+        &self,
+        key: &PasswordKey,
+    ) -> Result<(PasswordMetadata, EntryRevision), StoreError> {
+        let (id, note) = scan(&self.db, &self.cipher, |_, _| Ok(()))?
+            .remove(key)
+            .ok_or(StoreError::Missing)?;
+        Ok((
+            PasswordMetadata {
+                key: key.clone(),
+                note,
+            },
+            EntryRevision {
+                scope: self.scope.clone(),
+                key: key.clone(),
+                id,
+            },
+        ))
+    }
+
+    /// Keep the existing DPAPI ciphertext on note-only edits. Never reveal
+    /// the saved password to the editor or silently recreate a missing row.
+    pub fn edit_entry(
+        &mut self,
+        revision: EntryRevision,
+        note: &str,
+        replacement: Option<Zeroizing<String>>,
+    ) -> Result<(), StoreError> {
+        if !super::record::valid_note(note) {
+            return Err(StoreError::Invalid);
+        }
+        self.mutate_entry(revision, Some((note, replacement)))
+    }
+
+    /// Remove only the revision explicitly shown for confirmation.
+    pub fn delete_entry(&mut self, revision: EntryRevision) -> Result<(), StoreError> {
+        self.mutate_entry(revision, None)
+    }
+
+    fn mutate_entry(
+        &mut self,
+        revision: EntryRevision,
+        edit: Option<(&str, Option<Zeroizing<String>>)>,
+    ) -> Result<(), StoreError> {
+        if revision.scope != self.scope {
+            return Err(StoreError::Scope);
+        }
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut previous = None;
+        let rows = scan(&tx, &self.cipher, |key, sealed| {
+            if key == &revision.key {
+                previous = Some(sealed.to_vec());
+            }
+            Ok(())
+        })?;
+        let (current, _) = rows.get(&revision.key).ok_or(StoreError::Missing)?;
+        if *current != revision.id {
+            return Err(StoreError::Invalid);
+        }
+        remove(&tx, current)?;
+        if let Some((note, replacement)) = edit {
+            if let Some(secret) = replacement {
+                let draft = Draft::new(revision.key, secret, note).ok_or(StoreError::Invalid)?;
+                insert(&tx, &self.cipher, &self.scope, &draft)?;
+            } else {
+                insert_sealed(
+                    &tx,
+                    &self.cipher,
+                    &revision.key,
+                    Some(note),
+                    previous.as_deref().ok_or(StoreError::Missing)?,
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     /// Removes only the explicitly confirmed account in the active vault.
@@ -250,6 +425,55 @@ impl PasswordStore {
         insert(&tx, &self.cipher, &self.scope, &draft)?;
         tx.commit()?;
         Ok(key)
+    }
+
+    /// Called only after native document admission. Never retain the clear
+    /// password while awaiting the user's choice, or write on dismissal.
+    pub fn review_save(
+        &self,
+        key: PasswordKey,
+        secret: Zeroizing<String>,
+    ) -> Result<PendingSave, StoreError> {
+        let draft = Draft::new(key, secret, "").ok_or(StoreError::Invalid)?;
+        let key = draft.metadata.key;
+        let expected = scan(&self.db, &self.cipher, |_, _| Ok(()))?
+            .get(&key)
+            .map(|row| row.0);
+        let sealed = dpapi::seal(draft.secret.as_bytes(), &self.scope.entropy(&key))?;
+        Ok(PendingSave {
+            scope: self.scope.clone(),
+            key,
+            expected,
+            sealed,
+        })
+    }
+
+    /// Consume the review after explicit confirmation and a fresh native
+    /// scope check. A replacement has a new row id even for the same login.
+    pub fn confirm_save(&mut self, review: PendingSave) -> Result<(), StoreError> {
+        if self.scope != review.scope {
+            return Err(StoreError::Scope);
+        }
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let rows = scan(&tx, &self.cipher, |_, _| Ok(()))?;
+        let current = rows.get(&review.key);
+        if current.map(|row| row.0) != review.expected {
+            return Err(StoreError::Invalid);
+        }
+        let note = if let Some((id, note)) = current {
+            remove(&tx, id)?;
+            note.as_deref()
+        } else {
+            if rows.len() >= MAX_RECORDS as usize {
+                return Err(StoreError::Capacity);
+            }
+            None
+        };
+        insert_sealed(&tx, &self.cipher, &review.key, note, &review.sealed)?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Preview only; no import writes happen until the bound plan is committed.
@@ -294,23 +518,28 @@ impl PasswordStore {
     }
 
     /// Releases the one named password only after native verification has
-    /// authorized this exact profile and account. This API never enumerates
+    /// authorized this exact profile, account and revision. This API never enumerates
     /// secrets, and the one-use permit is consumed even if the read fails.
     pub fn reveal(
         &self,
         key: &PasswordKey,
         permit: super::VerifiedReveal,
     ) -> Result<Zeroizing<String>, StoreError> {
-        if !permit.authorize(&self.scope, key, std::time::Instant::now()) {
-            return Err(StoreError::Scope);
-        }
+        let revision = permit
+            .authorize(&self.scope, key, std::time::Instant::now())
+            .ok_or(StoreError::Scope)?;
         let mut selected = None;
-        scan(&self.db, &self.cipher, |candidate, sealed| {
+        let rows = scan(&self.db, &self.cipher, |candidate, sealed| {
             if candidate == key {
                 selected = Some(sealed.to_vec());
             }
             Ok(())
         })?;
+        // Compare the row from the same authenticated read as the ciphertext.
+        // A login can be replaced while the native prompt is on screen.
+        if rows.get(key).ok_or(StoreError::Missing)?.0 != revision.id {
+            return Err(StoreError::Invalid);
+        }
         let blob = selected.ok_or(StoreError::Missing)?;
         let bytes = dpapi::unseal(&blob, &self.scope.entropy(key))?;
         let text = std::str::from_utf8(&bytes).map_err(|_| StoreError::Protection)?;
@@ -369,25 +598,35 @@ fn insert(
     scope: &StoreIdentity,
     draft: &Draft,
 ) -> Result<(), StoreError> {
+    let key = &draft.metadata.key;
+    let protected = dpapi::seal(draft.secret.as_bytes(), &scope.entropy(key))?;
+    insert_sealed(db, cipher, key, draft.metadata.note.as_deref(), &protected)
+}
+
+fn insert_sealed(
+    db: &Connection,
+    cipher: &aead::LessSafeKey,
+    key: &PasswordKey,
+    note: Option<&str>,
+    sealed: &[u8],
+) -> Result<(), StoreError> {
     // Every insert (including replacement) gets fresh OS randomness. No
     // counter can be rolled back with a transaction or reused after deletion.
     let mut id = [0; aead::NONCE_LEN];
     rand::SystemRandom::new()
         .fill(&mut id)
         .map_err(|_| StoreError::Protection)?;
-    let key = &draft.metadata.key;
-    let sealed = dpapi::seal(draft.secret.as_bytes(), &scope.entropy(key))?;
     // Validated fields exclude NUL. Keep the password out of the searchable payload.
     let mut metadata = Zeroizing::new(Vec::with_capacity(5200));
     metadata.extend_from_slice(key.origin().as_str().as_bytes());
     metadata.push(0);
     metadata.extend_from_slice(key.username().as_bytes());
     metadata.push(0);
-    metadata.extend_from_slice(draft.metadata.note.as_deref().unwrap_or("").as_bytes());
+    metadata.extend_from_slice(note.unwrap_or("").as_bytes());
     cipher
         .seal_in_place_append_tag(
             aead::Nonce::assume_unique_for_key(id),
-            aead::Aad::from(&sealed),
+            aead::Aad::from(sealed),
             &mut *metadata,
         )
         .map_err(|_| StoreError::Protection)?;

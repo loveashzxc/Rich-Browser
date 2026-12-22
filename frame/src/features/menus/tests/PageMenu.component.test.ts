@@ -74,6 +74,30 @@ test("native hears the menu is ready once it can be seen, and when it is gone", 
   expect(document.querySelector('[role="menu"]')).toBeNull();
 });
 
+test("a compact menu sends the original native index from the keyboard", async () => {
+  await opened({
+    items: [
+      item("open_link_in_new_tab"),
+      item("save_link"),
+      item("copy_link_address"),
+      item("open_image_in_new_tab"),
+      item("save_image"),
+      item("copy_image"),
+      item("copy_image_address"),
+      item("copy"),
+      item("inspect"),
+    ],
+  });
+  const tools = page.getByRole("menuitem", { name: "More tools" });
+  await expect.element(tools).toHaveAttribute("aria-expanded", "false");
+  await userEvent.keyboard(
+    "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}",
+  );
+  await expect.element(tools).toHaveAttribute("aria-expanded", "true");
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  expect(native.answer.mock.calls).toEqual([[7, 1, true]]);
+});
+
 test("the panel stands at the click, and the page is cut to exactly that", async () => {
   await opened();
   const box = panel();

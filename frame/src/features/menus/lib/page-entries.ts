@@ -149,5 +149,32 @@ export function pageEntries(
       ...(item.checked === null ? {} : { checked: item.checked }),
     });
   }
+  if (under(null).length >= 9) {
+    const tools = entries.filter((entry) => {
+      if (entry.kind !== "item") return false;
+      const command = numbered[Number(entry.id)]?.command;
+      return (
+        command === "inspect" ||
+        command === "copy_image_address" ||
+        command === "save_link" ||
+        command === "show_controls" ||
+        command === "loop"
+      );
+    });
+    if (tools.length >= 2) {
+      const main = entries.filter((entry) => !tools.includes(entry));
+      const compact = main.filter(
+        (entry, i) => entry.kind !== "separator" || (i > 0 && main[i - 1]?.kind !== "separator"),
+      );
+      if (compact.at(-1)?.kind !== "separator") compact.push({ kind: "separator" });
+      compact.push({
+        kind: "submenu",
+        label: m.menu_more_tools(),
+        icon: SlidersHorizontalIcon,
+        entries: tools,
+      });
+      return compact;
+    }
+  }
   return entries;
 }

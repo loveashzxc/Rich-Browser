@@ -67,6 +67,29 @@ impl WindowsWorkStorage {
         Ok(selector)
     }
 
+    pub(crate) fn password_storage(
+        &self,
+    ) -> Result<Option<zephium_private_fs::NativePasswordStorage>, PrivateFsError> {
+        use zephium_private_fs::NativePasswordStorage;
+        #[cfg(all(debug_assertions, feature = "windows-namespace-validation"))]
+        if let Some(profile) = &self.fixture {
+            return if self.application == NativeApplication::FilesIntegrationQa {
+                NativePasswordStorage::fixture(profile).map(Some)
+            } else {
+                Ok(None)
+            };
+        }
+        if cfg!(test)
+            || !matches!(
+                self.application,
+                NativeApplication::Product | NativeApplication::Development
+            )
+        {
+            return Ok(None);
+        }
+        NativePasswordStorage::prepare(self.application).map(Some)
+    }
+
     fn prepare(&self) -> Result<NativeWorkStorageAnchor, PrivateFsError> {
         #[cfg(all(debug_assertions, feature = "windows-namespace-validation"))]
         if let Some(profile) = &self.fixture {

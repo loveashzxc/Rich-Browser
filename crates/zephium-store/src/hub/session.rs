@@ -2246,6 +2246,15 @@ impl Hub {
         }
         if let Some(dir) = &self.dir {
             for added in next_registry.difference(&self.registry) {
+                #[cfg(all(windows, feature = "work-execution"))]
+                if let Some(storage) = self.protected_passwords()? {
+                    if storage
+                        .has_artifacts(added.bytes())
+                        .map_err(|_| invalid_data("protected vault unavailable"))?
+                    {
+                        return Err(invalid_data("new profile collides with protected vault"));
+                    }
+                }
                 if profile_artifacts_exist(dir, *added)? {
                     return Err(invalid_data(
                         "new profile id collides with unclaimed on-disk data",

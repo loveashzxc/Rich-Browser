@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fields } from "../../lib/catalog";
   import Studio from "../appearance/Studio.svelte";
   import PreferenceSelect from "../PreferenceSelect.svelte";
   import ZoomLevels from "../ZoomLevels.svelte";
@@ -96,6 +97,26 @@
 </SettingsGroup>
 
 <SettingsGroup title={m.look_colors()}>
+  <SettingsRow
+    settingId="appearance.accent"
+    title={m.look_accent()}
+    description={m.look_accent_desc()}
+  >
+    <div class="accent-choice">
+      <span class="sample" aria-hidden="true"></span>
+      <Select
+        label={m.look_accent()}
+        labelHidden
+        value={preferences.value("ui.folio-accent")}
+        disabled={preferences.saving()}
+        options={fields["appearance.accent"].options.map(({ value, label }) => ({
+          value,
+          label: label(),
+        }))}
+        onchange={(value) => void preferences.set("ui.folio-accent", value)}
+      />
+    </div>
+  </SettingsRow>
   <ThemeColors {editor} bind:mode />
 </SettingsGroup>
 
@@ -202,6 +223,23 @@
 </SettingsGroup>
 
 <style>
+  .accent-choice {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .sample {
+    inline-size: 15px;
+    block-size: 15px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    box-shadow: 0 0 0 3px var(--color-accent-soft);
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      box-shadow var(--motion-fast) var(--ease-out);
+  }
+
   .slider {
     width: 240px;
   }

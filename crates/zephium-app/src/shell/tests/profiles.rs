@@ -39,6 +39,27 @@ fn create(shell: &mut Shell, name: &str) -> ProfileId {
 }
 
 #[test]
+fn password_scope_expires_when_settings_closes_even_if_the_same_profile_returns() {
+    let (mut shell, _, _, _) = browsed();
+    let profile = window_profile(&shell);
+    let request = |shell: &mut Shell| {
+        let (reply, rx) = std::sync::mpsc::sync_channel(1);
+        shell.handle(Command::PasswordSettingsScope { profile, reply });
+        rx.try_recv().unwrap()
+    };
+    assert!(request(&mut shell).is_none());
+    shell.handle(Command::ShowBrowserPage(Some(crate::BrowserPage::Settings)));
+    let first = request(&mut shell).unwrap();
+    assert!(first.ptr_eq(&request(&mut shell).unwrap()));
+    shell.handle(Command::ShowBrowserPage(None));
+    assert_eq!(first.strong_count(), 0);
+    shell.handle(Command::ShowBrowserPage(Some(crate::BrowserPage::Settings)));
+    assert!(!first.ptr_eq(&request(&mut shell).unwrap()));
+    shell.restart_profiles.insert(profile);
+    assert!(request(&mut shell).is_none());
+}
+
+#[test]
 fn password_manager_requires_current_regular_profile_and_settings() {
     use zephium_core::profiles::PasswordManager::{Rich, WebView2};
     let (mut shell, _engine, _screen, store) = browsed();

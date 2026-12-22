@@ -1,7 +1,9 @@
 import { expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import PasswordVaultSettingsPreview from "../components/PasswordVaultSettingsPreview.svelte";
+import PasswordVault from "../components/PasswordVault.svelte";
 
 const labels = {
   title: "Passwords",
@@ -57,6 +59,164 @@ test("a reveal is tied to one selected account and is dismissed before another c
   expect(view.getByText("late-response").query()).toBeNull();
   await view.unmount();
 });
+
+test("a late verification cannot reveal a previously selected account after returning to it", async () => {
+  let finish!: (value: string) => void;
+  const response = new Promise<string>((resolve) => {
+    finish = resolve;
+  });
+  const reveal = vi.fn(() => response);
+  const view = await render(PasswordVault, {
+    labels,
+    status: "available",
+    scope: "fixture-1",
+    entries,
+    reveal,
+    onimport: vi.fn(),
+    onhealth: vi.fn(),
+  });
+  await view.getByRole("button", { name: labels.show }).click();
+  await expect.element(view.getByText(labels.proving)).toBeVisible();
+  expect(reveal).toHaveBeenCalledWith("fixture-1", "work");
+  await view.getByRole("button", { name: /demo@folio.example/ }).click();
+  await view.getByRole("button", { name: /work@atlas.example/ }).click();
+  finish("late-marker");
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(view.getByText("late-marker").query()).toBeNull();
+  await expect.element(view.getByLabelText(labels.hidden)).toBeVisible();
+  await view.unmount();
+});
+
+function editorActions() {
+  return {
+    labels: {
+      edit: "Edit",
+      remove: "Delete",
+      confirm: "Delete this account?",
+      generate: "Generate password",
+      replacement: "New password",
+      save: "Save",
+      cancel: "Cancel",
+      failed: "Not saved",
+      unchanged: "Leave blank to keep",
+      generated: "Password generated",
+    },
+    generate: vi.fn(async (): Promise<string | null> => "synthetic-generated-marker"),
+    update: vi.fn(async () => true),
+    remove: vi.fn(async () => false),
+  };
+}
+
+test("edit waits for confirmation and keeps generated values out of the list", async () => {
+  const editor = editorActions();
+  const view = await render(PasswordVault, {
+    labels,
+    status: "available",
+    scope: "s1",
+    entries,
+    actions: editor,
+    reveal: vi.fn(),
+    onimport: vi.fn(),
+    onhealth: vi.fn(),
+  });
+  await view.getByRole("button", { name: "Edit" }).click();
+  const note = view.getByRole("textbox", { name: labels.note });
+  await expect.element(note).toHaveFocus();
+  await expect.element(view.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await note.fill("New note");
+  await view.getByRole("button", { name: "Generate password" }).click();
+  await expect.element(view.getByText("Password generated")).toBeVisible();
+  expect(document.body.textContent).not.toContain("synthetic-generated-marker");
+  expect(editor.update).not.toHaveBeenCalled();
+  await view.getByRole("button", { name: "Save", exact: true }).click();
+  expect(editor.update.mock.calls).toEqual([
+    ["s1", "work", "New note", "synthetic-generated-marker"],
+  ]);
+  await expect.element(view.getByRole("button", { name: "Edit" })).toHaveFocus();
+});
+
+test("delete requires the exact account, allows Escape and reports native refusal", async () => {
+  const editor = editorActions();
+  const view = await render(PasswordVault, {
+    labels,
+    status: "available",
+    scope: "s1",
+    entries,
+    actions: editor,
+    reveal: vi.fn(),
+    onimport: vi.fn(),
+    onhealth: vi.fn(),
+  });
+  const remove = view.getByRole("button", { name: "Delete", exact: true });
+  await remove.click();
+  await expect.element(view.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  await expect.element(view.getByText("Delete this account?")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  expect(editor.remove).not.toHaveBeenCalled();
+  await expect.element(remove).toHaveFocus();
+  await remove.click();
+  await remove.click();
+  expect(editor.remove.mock.calls).toEqual([["s1", "work"]]);
+  await expect.element(view.getByRole("alert")).toHaveTextContent("Not saved");
+  await expect.element(view.getByRole("button", { name: /work@atlas.example/ })).toBeVisible();
+});
+
+test("switching records discards a late generator response", async () => {
+  const editor = editorActions();
+  let resolve!: (value: string) => void;
+  editor.generate.mockImplementationOnce(
+    () =>
+      new Promise<string>((done) => {
+        resolve = done;
+      }),
+  );
+  const view = await render(PasswordVault, {
+    labels,
+    status: "available",
+    scope: "s1",
+    entries,
+    actions: editor,
+    reveal: vi.fn(),
+    onimport: vi.fn(),
+    onhealth: vi.fn(),
+  });
+  await view.getByRole("button", { name: "Edit" }).click();
+  await view.getByRole("button", { name: "Generate password" }).click();
+  await view.getByRole("button", { name: /demo@folio.example/ }).click();
+  resolve("discard-me");
+  await view.getByRole("button", { name: "Edit" }).click();
+  await expect.element(view.getByLabelText("New password")).toHaveValue("");
+  expect(editor.update).not.toHaveBeenCalled();
+});
+
+for (const mode of ["dark", "light"] as const) {
+  test(`vault editor in ${mode} fits within the settings page`, async () => {
+    const root = document.documentElement;
+    const before = root.dataset.theme;
+    root.dataset.theme = mode;
+    try {
+      await page.viewport(780, 720);
+      const view = await render(PasswordVault, {
+        labels,
+        status: "available",
+        scope: "s1",
+        entries,
+        actions: editorActions(),
+        reveal: vi.fn(),
+        onimport: vi.fn(),
+        onhealth: vi.fn(),
+      });
+      await view.getByRole("button", { name: "Edit" }).click();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+      await page.screenshot({ path: `../../../../../target/look/passwords/editor-${mode}.png` });
+    } finally {
+      if (before) root.dataset.theme = before;
+      else delete root.dataset.theme;
+      await page.viewport(900, 600);
+    }
+  });
+}
 
 function actions() {
   return { onreveal: vi.fn(), onimport: vi.fn(), onhealth: vi.fn() };

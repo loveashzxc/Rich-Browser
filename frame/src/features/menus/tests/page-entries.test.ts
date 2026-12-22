@@ -43,6 +43,38 @@ test("a browser command shows the keys it has now, or none", () => {
   expect(shape([item("back"), item("reload")], keys)).toEqual(["0 Back", "1 Reload Ctrl+R"]);
 });
 
+test("long mixed menus keep native ids and the checked media actions in More tools", () => {
+  const rows = pageEntries(
+    [
+      item("open_link_in_new_tab"),
+      item("save_link"),
+      item("copy_link_address"),
+      item("save_image"),
+      item("copy_image_address"),
+      item("loop", { checked: true }),
+      item("picture_in_picture"),
+      item("copy"),
+      item("inspect"),
+    ],
+    () => undefined,
+  );
+  expect(rows.at(-1)).toMatchObject({
+    kind: "submenu",
+    label: "More tools",
+    entries: [{ id: "1" }, { id: "4" }, { id: "5", checked: true }, { id: "8" }],
+  });
+  expect(rows.flatMap((row) => (row.kind === "item" ? [row.id] : []))).toEqual([
+    "0",
+    "2",
+    "3",
+    "6",
+    "7",
+  ]);
+  expect(rows.some((row, i) => row.kind === "separator" && rows[i - 1]?.kind === "separator")).toBe(
+    false,
+  );
+});
+
 test("a switch says whether it is on", () => {
   expect(pageEntries([item("loop", { checked: true })], () => undefined)).toMatchObject([
     { kind: "item", id: "0", label: "Loop", checked: true },

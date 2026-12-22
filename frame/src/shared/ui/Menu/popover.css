@@ -16,7 +16,7 @@
   transform-origin: var(--bits-floating-transform-origin, top);
   animation:
     ui-menu-fade var(--motion-fast) var(--ease-out),
-    ui-menu-in var(--motion-base) var(--ease-out);
+    ui-menu-in var(--motion-fast) var(--ease-out);
 }
 
 /* A list opened beside a row stays a list to scroll, never a column the
@@ -37,21 +37,20 @@
 
 @keyframes ui-menu-in {
   from {
-    transform: scale(0.96) translateY(-4px);
+    transform: translateY(-2px);
   }
 }
 
 /* A pop-up grows from the row it opened on, so it has no travel of its own. */
 @keyframes ui-select-in {
   from {
-    transform: scale(0.97);
+    transform: scale(0.99);
   }
 }
 
 @keyframes ui-menu-out {
   to {
     opacity: 0;
-    transform: scale(0.985);
   }
 }
 

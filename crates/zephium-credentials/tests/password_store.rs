@@ -21,6 +21,99 @@ fn raw(value: &str) -> Zeroizing<String> {
 }
 
 #[test]
+fn edits_preserve_protected_data_and_refuse_stale_deletion() {
+    with_store(|path, mut db| {
+        let key = db
+            .save(
+                "https://note.example",
+                "account",
+                raw(SYNTHETIC_PROOF),
+                "original",
+                SaveMode::Add,
+            )
+            .unwrap();
+        let sealed = || {
+            rusqlite::Connection::open(path)
+                .unwrap()
+                .query_row("SELECT sealed FROM saved_passwords", [], |row| {
+                    row.get::<_, Vec<u8>>(0)
+                })
+                .unwrap()
+        };
+        let before = sealed();
+        let (_, deletion) = db.edit_snapshot(&key).unwrap();
+        let (_, edit) = db.edit_snapshot(&key).unwrap();
+        db.edit_entry(edit, "updated", None).unwrap();
+        assert!(before == sealed());
+        assert_eq!(db.delete_entry(deletion), Err(StoreError::Invalid));
+        let (view, invalid) = db.edit_snapshot(&key).unwrap();
+        assert_eq!(view.note.as_deref(), Some("updated"));
+        assert_eq!(
+            db.edit_entry(invalid, "bad", Some(raw(""))),
+            Err(StoreError::Invalid)
+        );
+        let (view, edit) = db.edit_snapshot(&key).unwrap();
+        assert_eq!(view.note.as_deref(), Some("updated"));
+        db.edit_entry(edit, "", Some(raw("short"))).unwrap();
+        assert!(before != sealed());
+        assert!(db.health().unwrap()[0].weak);
+        let (view, deletion) = db.edit_snapshot(&key).unwrap();
+        assert!(view.note.is_none());
+        db.delete_entry(deletion).unwrap();
+        assert!(db.list("").unwrap().is_empty());
+    });
+}
+
+#[test]
+fn review_requires_confirmation_and_preserves_a_newer_edit() {
+    use zephium_credentials::passwords::PasswordKey;
+    with_store(|path, db| {
+        let url = "https://review.example/";
+        let key = PasswordKey::new(url, "fixture").unwrap();
+        let cancelled = db.review_save(key.clone(), raw(SYNTHETIC_PROOF)).unwrap();
+        assert_eq!(cancelled.mode(), SaveMode::Add);
+        drop(cancelled);
+        assert!(db.list("").unwrap().is_empty());
+        let add = db.review_save(key.clone(), raw(SYNTHETIC_PROOF)).unwrap();
+        assert_eq!(add.key(), &key);
+        let stale_add = db.review_save(key.clone(), raw("older")).unwrap();
+        drop(db);
+        let mut db = PasswordStore::open(
+            path,
+            StoreIdentity::new("mock-windows-test-profile").unwrap(),
+        )
+        .unwrap();
+        db.confirm_save(add).unwrap();
+        assert_eq!(db.confirm_save(stale_add), Err(StoreError::Invalid));
+        let stale = db.review_save(key.clone(), raw("outdated")).unwrap();
+        assert_eq!(stale.mode(), SaveMode::Update);
+        db.save(
+            url,
+            "fixture",
+            raw("edited"),
+            "keep this note",
+            SaveMode::Update,
+        )
+        .unwrap();
+        assert_eq!(db.confirm_save(stale), Err(StoreError::Invalid));
+        let update = db.review_save(key.clone(), raw(SYNTHETIC_PROOF)).unwrap();
+        db.confirm_save(update).unwrap();
+        assert_eq!(
+            db.list("").unwrap()[0].note.as_deref(),
+            Some("keep this note")
+        );
+        let foreign = db.review_save(key, raw("foreign")).unwrap();
+        let mut other = PasswordStore::open(
+            &path.with_file_name("other.sqlite"),
+            StoreIdentity::new("other").unwrap(),
+        )
+        .unwrap();
+        assert_eq!(other.confirm_save(foreign), Err(StoreError::Scope));
+        assert!(other.list("").unwrap().is_empty());
+    });
+}
+
+#[test]
 fn saves_metadata_separately_and_keeps_plaintext_out_of_database() {
     with_store(|path, mut store| {
         let saved = store
@@ -178,6 +271,14 @@ fn picker_and_deletion_use_exact_origin_and_case_sensitive_account() {
         }
         let origin = keys[0].origin().clone();
         assert_eq!(store.accounts_for_origin(&origin).unwrap(), keys[..2]);
+        let candidates = store.fill_candidates(&origin).unwrap();
+        assert_eq!(
+            candidates
+                .iter()
+                .map(|row| row.account())
+                .collect::<Vec<_>>(),
+            [&keys[0], &keys[1]]
+        );
         store.delete(&keys[0]).unwrap();
         assert_eq!(store.delete(&keys[0]), Err(StoreError::Missing));
         drop(store);

@@ -71,6 +71,7 @@ mod presence;
 mod private_window;
 #[cfg(target_os = "windows")]
 mod privileged_runtime_windows;
+mod passwords;
 mod profiles;
 mod recently_closed;
 mod relaunch;
@@ -2062,6 +2063,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             profiles_delete,
             profiles::profiles_get,
             profiles::password_manager_preference,
+            passwords::password_settings,
             profiles::profiles_create,
             profiles::profiles_switch,
             profiles::profiles_rename,

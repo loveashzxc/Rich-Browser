@@ -263,6 +263,9 @@ test("a field's menu comes before that of the row it stands in, and one at a tim
   await open(second!, { clientX: 300, clientY: 200 });
   expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
   expect(menu().element().getBoundingClientRect().left).toBe(300);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(menu()).not.toBeInTheDocument();
+  await expect.poll(() => document.activeElement).toBe(second);
 });
 
 test("a scroll over the page, which only native hears, closes it", async () => {

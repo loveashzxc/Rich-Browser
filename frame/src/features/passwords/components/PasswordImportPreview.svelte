@@ -51,11 +51,19 @@
   let sentTicket = $state<string | null>(null);
   const canCommit = $derived(
     preview.kind === "preview" &&
-      Number.isSafeInteger(preview.add) &&
+      [preview.add, preview.duplicate, preview.invalid].every(
+        (count) => Number.isSafeInteger(count) && count >= 0,
+      ) &&
       preview.add > 0 &&
       preview.ticket.length > 0 &&
       preview.ticket !== sentTicket,
   );
+
+  function cancel() {
+    if (preview.kind !== "preview" || sentTicket === preview.ticket) return;
+    sentTicket = preview.ticket;
+    oncancel();
+  }
 
   function commit() {
     if (!canCommit || preview.kind !== "preview") return;
@@ -80,7 +88,12 @@
       </ul>
       <p class="note">{labels.privateNote}</p>
       <footer>
-        <button type="button" class="action" onclick={oncancel}>{labels.cancel}</button>
+        <button
+          type="button"
+          class="action"
+          disabled={sentTicket === preview.ticket}
+          onclick={cancel}>{labels.cancel}</button
+        >
         <button type="button" class="action primary" disabled={!canCommit} onclick={commit}>
           <Icon icon={Download04Icon} size={15} />
           {labels.importCount(preview.add)}
@@ -131,6 +144,14 @@
     border: 1px solid var(--color-menu-separator);
     border-radius: var(--radius-panel);
     background: var(--color-float);
+    animation: preview-in var(--motion-fast) var(--ease-out) backwards;
+  }
+
+  @keyframes preview-in {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
   }
 
   .filename {
@@ -156,7 +177,12 @@
     background: var(--color-fill);
   }
 
+  .counts li:first-child {
+    background: var(--color-accent-soft);
+  }
+
   .counts b {
+    font-size: var(--text-title);
     font-variant-numeric: tabular-nums;
   }
 
@@ -186,6 +212,8 @@
   }
 
   .primary {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
     border-color: var(--color-menu-separator);
     font-weight: 630;
   }
@@ -196,6 +224,14 @@
 
   .action:focus-visible {
     outline: 1px solid var(--color-accent);
-    outline-offset: -1px;
+    outline-offset: 2px;
+  }
+
+  .action:not(:disabled):hover {
+    background: var(--color-fill-active);
+  }
+
+  .primary:not(:disabled):hover {
+    background: var(--color-accent-hover);
   }
 </style>

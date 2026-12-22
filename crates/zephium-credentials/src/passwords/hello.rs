@@ -1,6 +1,6 @@
 //! Native approval for one specific Rich Browser vault record.
 
-use super::{PasswordKey, StoreIdentity};
+use super::{EntryRevision, PasswordKey, StoreIdentity};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use windows::core::{factory, HSTRING};
@@ -54,20 +54,16 @@ impl Drop for PromptLease {
 /// Windows to dismiss the request. No secret is held while verification runs.
 pub struct PendingHello {
     operation: Option<IAsyncOperation<UserConsentVerificationResult>>,
-    intent: Option<(StoreIdentity, PasswordKey)>,
+    intent: Option<EntryRevision>,
     started: Instant,
     _lease: PromptLease,
 }
 
 impl PendingHello {
+    /// Consume the revision retained when the user saw the account list.
     /// Runs on the UI thread owning the supplied, already-authorized HWND.
     /// The message is the browser's own localized prompt, not site content.
-    pub fn begin(
-        owner: HWND,
-        scope: StoreIdentity,
-        key: PasswordKey,
-        message: &str,
-    ) -> Result<Self, HelloError> {
+    pub fn begin(owner: HWND, revision: EntryRevision, message: &str) -> Result<Self, HelloError> {
         let mut process = 0;
         // SAFETY: this queries only the current thread/process and the supplied
         // live browser window. No pointers leave this stack.
@@ -98,7 +94,7 @@ impl PendingHello {
         .map_err(|_| HelloError::Unavailable)?;
         Ok(Self {
             operation: Some(operation),
-            intent: Some((scope, key)),
+            intent: Some(revision),
             started,
             _lease: lease,
         })
@@ -120,8 +116,8 @@ impl PendingHello {
             Err(_) => return Err(HelloError::Unavailable),
         };
         self.operation.take();
-        let (scope, key) = self.intent.take().ok_or(HelloError::Unavailable)?;
-        verify_completion(result.0, self.started, Instant::now(), scope, key)
+        let revision = self.intent.take().ok_or(HelloError::Unavailable)?;
+        verify_completion(result.0, self.started, Instant::now(), revision)
     }
 }
 
@@ -136,19 +132,24 @@ impl Drop for PendingHello {
 /// A short-lived, native-only approval. It cannot be constructed, copied,
 /// serialized or reused by a downstream caller.
 pub struct VerifiedReveal {
-    scope: StoreIdentity,
-    key: PasswordKey,
+    revision: EntryRevision,
     verified_at: Instant,
 }
 
 impl VerifiedReveal {
     /// Consumes the approval for its exact account and profile.
-    pub(super) fn authorize(self, scope: &StoreIdentity, key: &PasswordKey, now: Instant) -> bool {
-        &self.scope == scope
-            && &self.key == key
+    pub(super) fn authorize(
+        self,
+        scope: &StoreIdentity,
+        key: &PasswordKey,
+        now: Instant,
+    ) -> Option<EntryRevision> {
+        (&self.revision.scope == scope
+            && &self.revision.key == key
             && now
                 .checked_duration_since(self.verified_at)
-                .is_some_and(|age| age <= PERMIT_TTL)
+                .is_some_and(|age| age <= PERMIT_TTL))
+        .then_some(self.revision)
     }
 }
 
@@ -156,8 +157,7 @@ fn verify_completion(
     result: i32,
     started: Instant,
     now: Instant,
-    scope: StoreIdentity,
-    key: PasswordKey,
+    revision: EntryRevision,
 ) -> Result<VerifiedReveal, HelloError> {
     if now
         .checked_duration_since(started)
@@ -167,8 +167,7 @@ fn verify_completion(
     }
     match UserConsentVerificationResult(result) {
         UserConsentVerificationResult::Verified => Ok(VerifiedReveal {
-            scope,
-            key,
+            revision,
             verified_at: now,
         }),
         UserConsentVerificationResult::DeviceBusy => Err(HelloError::Busy),
@@ -177,16 +176,98 @@ fn verify_completion(
         _ => Err(HelloError::Unavailable),
     }
 }
+/// Mutation selected before the OS prompt. Neither approval can reveal a password.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ChangeAction {
+    /// Update the selected revision.
+    Edit,
+    /// Remove the selected revision.
+    Delete,
+}
+
+/// Binds a native prompt to exactly one edit or deletion.
+pub struct PendingChange(PendingHello, ChangeAction);
+/// Consumed only by the mutation path.
+pub struct VerifiedChange(VerifiedReveal, ChangeAction);
+
+impl PendingChange {
+    /// Must be started on the owning foreground thread.
+    pub fn begin(
+        owner: HWND,
+        revision: EntryRevision,
+        action: ChangeAction,
+        message: &str,
+    ) -> Result<Self, HelloError> {
+        PendingHello::begin(owner, revision, message).map(|pending| Self(pending, action))
+    }
+    /// Dropping this future cancels the OS request.
+    pub async fn complete(self) -> Result<VerifiedChange, HelloError> {
+        Ok(VerifiedChange(self.0.complete().await?, self.1))
+    }
+}
+impl VerifiedChange {
+    pub(super) fn consume(self, scope: &StoreIdentity) -> Option<(EntryRevision, ChangeAction)> {
+        let key = self.0.revision.key.clone();
+        Some((self.0.authorize(scope, &key, Instant::now())?, self.1))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
+    #[test]
+    fn change_approval_is_bound_to_the_action_and_original_revision() {
+        use super::super::{PasswordStore, SaveMode, StoreError};
+        let temp = tempfile::tempdir().unwrap();
+        let (scope, key) = intent();
+        let mut vault = PasswordStore::open(&temp.path().join("test.sqlite"), scope).unwrap();
+        vault
+            .save(
+                key.origin().as_str(),
+                key.username(),
+                zeroize::Zeroizing::new("fixture".to_owned()),
+                "",
+                SaveMode::Add,
+            )
+            .unwrap();
+        let grant = |vault: &PasswordStore, action| {
+            let (_, revision) = vault.settings_entries().unwrap().pop().unwrap();
+            let now = Instant::now();
+            VerifiedChange(verify_completion(0, now, now, revision).unwrap(), action)
+        };
+        let stale = grant(&vault, ChangeAction::Delete);
+        vault
+            .confirm_change(grant(&vault, ChangeAction::Edit), "changed", None)
+            .unwrap();
+        assert_eq!(
+            vault.confirm_change(stale, "", None),
+            Err(StoreError::Invalid)
+        );
+        assert_eq!(
+            vault.confirm_change(grant(&vault, ChangeAction::Delete), "wrong", None),
+            Err(StoreError::Invalid)
+        );
+        assert_eq!(vault.list("").unwrap()[0].note.as_deref(), Some("changed"));
+        vault
+            .confirm_change(grant(&vault, ChangeAction::Delete), "", None)
+            .unwrap();
+        assert!(vault.list("").unwrap().is_empty());
+    }
     fn intent() -> (StoreIdentity, PasswordKey) {
         (
             StoreIdentity::new("synthetic-vault-A").unwrap(),
             PasswordKey::new("https://vault.example.test", "synthetic-account").unwrap(),
         )
+    }
+
+    fn synthetic_revision(scope: StoreIdentity, key: PasswordKey) -> EntryRevision {
+        EntryRevision {
+            scope,
+            key,
+            id: [7; 12],
+        }
     }
 
     #[test]
@@ -204,13 +285,19 @@ mod tests {
         ] {
             let (scope, key) = intent();
             assert_eq!(
-                verify_completion(result, now, now, scope, key).err(),
+                verify_completion(result, now, now, synthetic_revision(scope, key)).err(),
                 expected
             );
         }
         let (scope, key) = intent();
         assert_eq!(
-            verify_completion(0, now, now + Duration::from_secs(121), scope, key).err(),
+            verify_completion(
+                0,
+                now,
+                now + Duration::from_secs(121),
+                synthetic_revision(scope, key)
+            )
+            .err(),
             Some(HelloError::Expired)
         );
     }
@@ -235,25 +322,71 @@ mod tests {
             .unwrap();
         let now = Instant::now();
         let wrong = PasswordKey::new("https://other.example.test", key.username()).unwrap();
-        let wrong_permit = verify_completion(0, now, now, scope.clone(), wrong).unwrap();
+        let wrong_permit =
+            verify_completion(0, now, now, synthetic_revision(scope.clone(), wrong)).unwrap();
         assert_eq!(
             vault.reveal(&key, wrong_permit).err(),
             Some(StoreError::Scope)
         );
-        let correct_permit = verify_completion(0, now, now, scope, key.clone()).unwrap();
+        let (_, revision) = vault.edit_snapshot(&key).unwrap();
+        let correct_permit = verify_completion(0, now, now, revision).unwrap();
         let revealed = vault.reveal(&key, correct_permit).unwrap();
         assert!(revealed.as_str() == "not-a-real-password");
     }
+    #[test]
+    fn replacing_an_account_during_hello_requires_a_fresh_choice_even_after_reopen() {
+        use super::super::{PasswordStore, SaveMode, StoreError};
+        use zeroize::Zeroizing;
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("synthetic-vault.sqlite");
+        let (scope, key) = intent();
+        let mut vault = PasswordStore::open(&path, scope.clone()).unwrap();
+        vault
+            .save(
+                key.origin().as_str(),
+                key.username(),
+                Zeroizing::new("fixture-a".to_owned()),
+                "",
+                SaveMode::Add,
+            )
+            .unwrap();
+        let selected = vault.fill_candidates(key.origin()).unwrap().pop().unwrap();
+        assert_eq!(selected.account(), &key);
+        drop(vault);
+        let started = Instant::now();
+        let mut vault = PasswordStore::open(&path, scope.clone()).unwrap();
+        vault
+            .save(
+                key.origin().as_str(),
+                key.username(),
+                Zeroizing::new("fixture-b".to_owned()),
+                "",
+                SaveMode::Update,
+            )
+            .unwrap();
+        drop(vault);
+        let stale = verify_completion(0, started, Instant::now(), selected).unwrap();
+        let vault = PasswordStore::open(&path, scope).unwrap();
+        assert_eq!(vault.reveal(&key, stale).err(), Some(StoreError::Invalid));
+        let fresh = vault.fill_candidates(key.origin()).unwrap().pop().unwrap();
+        let permit = verify_completion(0, started, Instant::now(), fresh).unwrap();
+        assert!(vault.reveal(&key, permit).unwrap().as_str() == "fixture-b");
+    }
+
     #[test]
     fn a_permit_cannot_approve_another_profile_account_or_late_reveal() {
         let now = Instant::now();
         let other_scope = StoreIdentity::new("synthetic-vault-B").unwrap();
         let other_key = PasswordKey::new("https://vault.example.test", "other-synthetic").unwrap();
         let (scope, key) = intent();
-        let fresh = || verify_completion(0, now, now, scope.clone(), key.clone()).unwrap();
-        assert!(fresh().authorize(&scope, &key, now));
-        assert!(!fresh().authorize(&other_scope, &key, now));
-        assert!(!fresh().authorize(&scope, &other_key, now));
-        assert!(!fresh().authorize(&scope, &key, now + Duration::from_secs(21)));
+        let fresh = || {
+            verify_completion(0, now, now, synthetic_revision(scope.clone(), key.clone())).unwrap()
+        };
+        assert!(fresh().authorize(&scope, &key, now).is_some());
+        assert!(fresh().authorize(&other_scope, &key, now).is_none());
+        assert!(fresh().authorize(&scope, &other_key, now).is_none());
+        assert!(fresh()
+            .authorize(&scope, &key, now + Duration::from_secs(21))
+            .is_none());
     }
 }

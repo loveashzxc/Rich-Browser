@@ -1,4 +1,5 @@
 import { expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import PasswordSaveReview from "../components/PasswordSaveReview.svelte";
@@ -57,6 +58,55 @@ test("an update requires a specific eligible account and never chooses for the u
   expect(confirm.mock.calls).toEqual([["review-b", "two"]]);
   expect(cancel).not.toHaveBeenCalled();
 });
+
+for (const mode of ["dark", "light"] as const) {
+  test(`review fits long logins and reduced motion in ${mode}`, async () => {
+    const root = document.documentElement;
+    const before = [root.dataset.theme, root.dataset.reduceMotion];
+    root.dataset.theme = mode;
+    root.dataset.reduceMotion = "true";
+    try {
+      await page.viewport(360, 390);
+      const view = await render(PasswordSaveReview, {
+        labels,
+        review: {
+          kind: "update",
+          ticket: "choice",
+          origin: "https://atlas.example",
+          accounts: [
+            { id: "a", username: "personal@atlas.example" },
+            { id: "b", username: "work@atlas.example" },
+          ],
+        },
+        onconfirm: vi.fn(),
+        oncancel: vi.fn(),
+      });
+      const dialog = view.getByRole("dialog").element();
+      await view.getByRole("radio", { name: "work@atlas.example" }).click();
+      expect(parseFloat(getComputedStyle(dialog).animationDuration)).toBeLessThan(0.001);
+      expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+      await page.screenshot({ path: `../../../../../target/look/passwords/review-${mode}.png` });
+      await view.rerender({
+        labels,
+        review: {
+          kind: "save",
+          ticket: "long",
+          origin: "https://atlas.example",
+          username: "x".repeat(200),
+        },
+        onconfirm: vi.fn(),
+        oncancel: vi.fn(),
+      });
+      expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+    } finally {
+      if (before[0]) root.dataset.theme = before[0];
+      else delete root.dataset.theme;
+      if (before[1]) root.dataset.reduceMotion = before[1];
+      else delete root.dataset.reduceMotion;
+      await page.viewport(900, 600);
+    }
+  });
+}
 
 test("declining never confirms the pending action", async () => {
   const confirm = vi.fn();

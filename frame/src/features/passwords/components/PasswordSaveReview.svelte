@@ -198,6 +198,15 @@
     transition: background-color var(--motion-fast) var(--ease-out);
   }
 
+  .choice:hover {
+    background: var(--color-fill-active);
+  }
+
+  .choice:focus-within {
+    outline: 1px solid var(--color-accent);
+    outline-offset: -1px;
+  }
+
   .choice:has(:checked) {
     background: var(--color-accent-soft);
     box-shadow: inset 3px 0 var(--color-accent);
@@ -208,6 +217,7 @@
   }
 
   .action {
+    transition: background-color var(--motion-fast) var(--ease-out);
     min-block-size: 32px;
     padding-inline: 10px;
     border: 1px solid transparent;
@@ -230,18 +240,25 @@
     background: var(--color-accent-soft);
   }
 
-  .primary,
-  .primary:not(:disabled):hover {
+  .primary {
     background: var(--color-accent);
     color: var(--color-on-accent);
     border-color: var(--color-menu-separator);
     font-weight: 630;
   }
 
+  .primary:focus-visible {
+    outline-offset: 2px;
+  }
+
+  .primary:not(:disabled):hover {
+    background: var(--color-accent-hover);
+  }
+
   @keyframes unfold {
     from {
       opacity: 0;
-      transform: translateY(-5px) scale(0.975);
+      transform: translateY(-3px);
     }
   }
 </style>

@@ -7665,6 +7665,7 @@ dependencies = [
  "windows",
  "zephium-agentic",
  "zephium-core",
+ "zephium-credentials",
  "zephium-private-fs",
 ]
 

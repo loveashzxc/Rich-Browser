@@ -124,7 +124,7 @@ button {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--color-text) 22%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
 }
 
 /* Pointer focus is shown by the control's own state. Only keyboard focus

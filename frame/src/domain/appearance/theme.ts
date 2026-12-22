@@ -10,6 +10,7 @@ import {
   resolveTheme,
   sameSpec,
   seedVars,
+  withAccent,
   type ThemeSpec,
 } from "./palette";
 
@@ -18,6 +19,7 @@ export type Appearance = "system" | "light" | "dark";
 /** The stored customization, as preference values. */
 export type Customization = {
   theme: string;
+  accent?: string;
   custom: string;
   /** `ui.theme-contrast`, 0 to 100. */
   level: string;
@@ -57,6 +59,7 @@ export function applyCustomization(next: Customization) {
 
 const fields = {
   "ui.theme": "theme",
+  "ui.folio-accent": "accent",
   "ui.theme-custom": "custom",
   "ui.theme-contrast": "level",
   "ui.contrast": "contrast",
@@ -101,7 +104,10 @@ function render() {
   if (customization === null) return;
   const root = document.documentElement;
   const raised = customization.contrast;
-  const spec = draft ?? resolveTheme(customization.theme, customization.custom).spec;
+  const spec = withAccent(
+    draft ?? resolveTheme(customization.theme, customization.custom).spec,
+    customization.accent,
+  );
   const level = raised ? 100 : (draftLevel ?? contrastOf(customization.level));
   const vars = seedVars(spec, level);
   // Graphite keeps its literal tokens: only a chosen theme derives a ladder.

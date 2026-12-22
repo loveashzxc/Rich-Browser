@@ -15,6 +15,8 @@
   import { ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons";
   import EmptyState from "$shared/ui/EmptyState";
   import Button from "$shared/ui/Button";
+  import type { Snippet } from "svelte";
+  let { vault }: { vault?: Snippet<[profile: string]> } = $props();
   const loaders = {
     language: () => import("./sections/LanguagePage.svelte"),
     appearance: () => import("./sections/AppearancePage.svelte"),
@@ -135,6 +137,14 @@
                   >{/each}
               </div>{/if}
           {:else if current.id === "newtab"}<NewTabPage />
+          {:else if current.id === "passwords"}
+            <LazyView
+              loader={loaders.passwords}
+              loadingLabel={m.surface_loading()}
+              failureLabel={m.surface_render_failed()}
+              retryLabel={m.surface_retry()}
+              >{#snippet children(View)}<View {vault} />{/snippet}</LazyView
+            >
           {:else if loader}<LazyView
               {loader}
               loadingLabel={m.surface_loading()}

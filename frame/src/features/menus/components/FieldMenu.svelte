@@ -1,7 +1,7 @@
 <script lang="ts">
   /** The menu of chrome's own text fields and of words that can be copied.
    *  Nothing of it is native's: the field stays as it was beneath it. */
-  import { onDestroy, onMount, untrack } from "svelte";
+  import { flushSync, onDestroy, onMount, untrack } from "svelte";
   import { chromeMenu } from "$domain/chrome-menu";
   import { pageMenu } from "$domain/page-menu";
   import * as m from "$shared/i18n/messages";
@@ -32,7 +32,13 @@
     // A field inside a row with a menu of its own is the nearer of the two.
     event.preventDefault();
     event.stopPropagation();
-    close(shown, true);
+    if (shown) {
+      // Detach the previous focus layer before restoring the field. Otherwise
+      // its deferred focus-out callback runs after that layer was destroyed.
+      const prior = shown;
+      flushSync(() => (shown = null));
+      prior.borrowed.end(true);
+    }
     for (const other of [pageMenu, chromeMenu]) {
       const menu = other.current();
       if (menu) other.close(menu.request, true);

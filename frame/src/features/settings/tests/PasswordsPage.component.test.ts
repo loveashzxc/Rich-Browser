@@ -4,10 +4,17 @@ import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import PasswordsPage from "../components/sections/PasswordsPage.svelte";
 
-const native = vi.hoisted(() => ({ preference: vi.fn(), private: vi.fn(() => false) }));
+const native = vi.hoisted(() => ({
+  preference: vi.fn(),
+  vault: vi.fn(),
+  private: vi.fn(() => false),
+}));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
-  return mockBindings({ passwordManagerPreference: native.preference });
+  return mockBindings({
+    passwordManagerPreference: native.preference,
+    passwordSettings: native.vault,
+  });
 });
 vi.mock("$domain/profiles", () => ({
   profiles: {
@@ -67,6 +74,7 @@ test("refusal requires a fresh read and never reports a successful switch", asyn
 
 test("private chrome cannot request a persistent preference", async () => {
   native.preference.mockReset();
+  native.vault.mockClear();
   native.private.mockReturnValue(true);
   try {
     const view = await render(PasswordsPage);
@@ -74,6 +82,7 @@ test("private chrome cannot request a persistent preference", async () => {
       .element(view.getByRole("button", { name: "Password manager" }))
       .not.toBeInTheDocument();
     expect(native.preference).not.toHaveBeenCalled();
+    expect(native.vault).not.toHaveBeenCalled();
     await view.unmount();
   } finally {
     native.private.mockReturnValue(false);

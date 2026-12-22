@@ -9,6 +9,7 @@
     theme.applyCustomization({
       theme: preferences.value("ui.theme"),
       custom: preferences.value("ui.theme-custom"),
+      accent: preferences.value("ui.folio-accent"),
       level: preferences.value("ui.theme-contrast"),
       contrast: preferences.value("ui.contrast") === "true",
       font: preferences.value("ui.font"),

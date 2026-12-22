@@ -435,6 +435,51 @@ impl Hub {
         Ok(conn)
     }
 
+    #[cfg(all(windows, debug_assertions, feature = "windows-namespace-validation"))]
+    pub(crate) fn validation_vault<T>(
+        &mut self,
+        anchor: &zephium_private_fs::NativeStorageAnchor,
+        profile: ProfileId,
+        operation: impl FnOnce(&std::path::Path) -> Option<T>,
+    ) -> Option<T> {
+        if self.password_manager(profile, None).ok()?.at_launch != PasswordManager::Rich {
+            return None;
+        }
+        filesystem::validation_vault(self.dir.as_deref()?, anchor, profile, operation)
+    }
+
+    #[cfg(all(windows, feature = "work-execution"))]
+    fn protected_passwords(
+        &self,
+    ) -> rusqlite::Result<Option<zephium_private_fs::NativePasswordStorage>> {
+        self.windows_work_storage
+            .as_ref()
+            .map(WindowsWorkStorage::password_storage)
+            .transpose()
+            .map(Option::flatten)
+            .map_err(|_| invalid_data("protected vault unavailable"))
+    }
+
+    #[cfg(all(windows, feature = "work-execution"))]
+    pub(crate) fn password_vault<T>(
+        &mut self,
+        profile: ProfileId,
+        operation: impl FnOnce(&mut zephium_credentials::passwords::PasswordStore) -> Option<T>,
+    ) -> Option<T> {
+        use zephium_credentials::passwords::{PasswordStore, StoreIdentity};
+        if self.password_manager(profile, None).ok()?.at_launch != PasswordManager::Rich {
+            return None;
+        }
+        let storage = self.protected_passwords().ok()??;
+        let scope = StoreIdentity::new(&profile.to_string())?;
+        storage
+            .with_database(profile.bytes(), |path| {
+                let mut vault = PasswordStore::open(path, scope).ok()?;
+                operation(&mut vault)
+            })
+            .ok()?
+    }
+
     pub(crate) fn password_manager(
         &mut self,
         profile: ProfileId,

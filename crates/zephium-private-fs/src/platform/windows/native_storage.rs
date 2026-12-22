@@ -19,6 +19,8 @@ use windows::Win32::UI::Shell::{FOLDERID_Profile, SHGetKnownFolderPath, KF_FLAG_
 const ANCHOR: &str = ".richbrowser-native-v1";
 const LEASE: &str = ".zephium-native-anchor-lock-v1";
 
+mod passwords;
+pub use passwords::NativePasswordStorage;
 mod work;
 pub use work::{NativeWorkStorageAnchor, NativeWorkStorageFile};
 #[cfg(feature = "windows-work-test-fixtures")]
@@ -123,6 +125,11 @@ pub struct NativeStorageFile {
     security: security::SecuritySnapshot,
 }
 
+enum Root {
+    Application(NativeApplication),
+    Passwords(NativeApplication),
+}
+
 impl NativeStorageAnchor {
     /// Creates or admits the fixed product/QA anchor and takes its exclusive lease.
     ///
@@ -153,7 +160,13 @@ impl NativeStorageAnchor {
         application: NativeApplication,
         session: Option<&NativeSession>,
     ) -> Result<Self, PrivateFsError> {
-        Self::prepare_under_impl_inner(profile, application, session, false, false)
+        Self::prepare_under_impl_inner(
+            profile,
+            Root::Application(application),
+            session,
+            false,
+            false,
+        )
     }
 
     #[cfg(feature = "windows-work-test-fixtures")]
@@ -163,7 +176,7 @@ impl NativeStorageAnchor {
     ) -> Result<Self, PrivateFsError> {
         Self::prepare_under_impl_inner(
             profile,
-            NativeApplication::ExtensionQa,
+            Root::Application(NativeApplication::ExtensionQa),
             Some(session),
             true,
             false,
@@ -177,7 +190,7 @@ impl NativeStorageAnchor {
     ) -> Result<Self, PrivateFsError> {
         Self::prepare_under_impl_inner(
             profile,
-            NativeApplication::ExtensionQa,
+            Root::Application(NativeApplication::ExtensionQa),
             Some(session),
             false,
             true,
@@ -186,19 +199,23 @@ impl NativeStorageAnchor {
 
     fn prepare_under_impl_inner(
         profile: &Path,
-        application: NativeApplication,
+        root: Root,
         session: Option<&NativeSession>,
         fresh_session: bool,
         existing_only: bool,
     ) -> Result<Self, PrivateFsError> {
-        if application != NativeApplication::ExtensionQa && session.is_some() {
+        if !matches!(root, Root::Application(NativeApplication::ExtensionQa)) && session.is_some() {
             return Err(PrivateFsError::Unsafe);
         }
         let (drive, mut directories) = pin_profile(profile)?;
         let mut mutated = false;
         let result = (|| {
             let mut path = profile.to_path_buf();
-            for name in [ANCHOR, application.component()] {
+            let component = match root {
+                Root::Application(app) => app.component().to_owned(),
+                Root::Passwords(app) => format!("{}.passwords", app.component()),
+            };
+            for name in [ANCHOR, component.as_str()] {
                 append_anchor(&mut directories, name, &mut mutated, false, existing_only)?;
                 path.push(name);
             }

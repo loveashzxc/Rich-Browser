@@ -64,6 +64,12 @@ impl Hub {
             // cannot authorize deleting bodies from the private Work journal.
             #[cfg(all(target_os = "windows", feature = "work-execution"))]
             self.authorize_windows_work_artifact_deletion(profile)?;
+            #[cfg(all(windows, feature = "work-execution"))]
+            if let Some(storage) = self.protected_passwords()? {
+                storage
+                    .authorize_removal(profile.bytes())
+                    .map_err(|_| invalid_data("protected vault removal admission failed"))?;
+            }
             self.commit_prepared_session(prepared, Some(profile))?;
             Ok(ProfileDeletionAuthorizeOutcome::Authorized)
         } else if already_authorized {
@@ -219,6 +225,12 @@ impl Hub {
             // obligation still exists, before removing the final tombstone.
             #[cfg(all(target_os = "windows", feature = "work-execution"))]
             self.purge_windows_work_artifacts(entry.profile)?;
+            #[cfg(all(windows, feature = "work-execution"))]
+            if let Some(storage) = self.protected_passwords()? {
+                storage
+                    .purge(entry.profile.bytes())
+                    .map_err(|_| invalid_data("protected vault removal incomplete"))?;
+            }
             resolutions.push((
                 entry.profile,
                 prior_process,
@@ -374,6 +386,12 @@ impl Hub {
         // a crash or unavailable journal repeats this purge on the next try.
         #[cfg(all(target_os = "windows", feature = "work-execution"))]
         self.purge_windows_work_artifacts(profile)?;
+        #[cfg(all(windows, feature = "work-execution"))]
+        if let Some(storage) = self.protected_passwords()? {
+            storage
+                .purge(profile.bytes())
+                .map_err(|_| invalid_data("protected vault removal incomplete"))?;
+        }
         let prior_completion = deletion
             .local_unlink_process
             .is_some_and(|generation| generation != self.deletion_process_generation);
@@ -478,6 +496,10 @@ fn purge_profile_file(dir: &Path, profile: ProfileId) -> rusqlite::Result<()> {
     // This provides fail-closed logical deletion and overwrites SQLite cells
     // where the filesystem honors those writes. It is not a promise of
     // physical secure erasure on copy-on-write filesystems or SSD media.
+    let vault = super::filesystem::password_vault_files(dir, profile);
+    for path in &vault {
+        regular_file_exists(path)?;
+    }
     // Notes go first: if erasing them fails, the database and its journal
     // authorization remain and the whole cleanup is retried.
     for owner in ["notes", "media", "work-frames"] {
@@ -493,6 +515,11 @@ fn purge_profile_file(dir: &Path, profile: ProfileId) -> rusqlite::Result<()> {
         }
     }
     remove_extension_profile_artifacts(dir, profile)?;
+    for path in vault {
+        if regular_file_exists(&path)? {
+            remove_file_if_present(&path)?;
+        }
+    }
     let path = dir.join(format!("profile-{profile}.sqlite"));
     if regular_file_exists(&path)? {
         let scrub = scrub_profile_database(&path);

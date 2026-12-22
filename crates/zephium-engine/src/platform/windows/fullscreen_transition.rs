@@ -48,9 +48,9 @@ struct State {
 }
 
 const MAX_HOLD: Duration = Duration::from_secs(4);
-const FADE: Duration = Duration::from_millis(180);
+const FADE: Duration = Duration::from_millis(110);
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(64);
-const PAGE_SETTLE: Duration = Duration::from_millis(200);
+const PAGE_SETTLE: Duration = SAMPLE_INTERVAL;
 // A visual hint only. No page data is returned and this cannot grant a view
 // permission to display. Native geometry and the stage's admission remain owners.
 const SAMPLE: &str = r#"(() => {

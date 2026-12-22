@@ -23,7 +23,7 @@
   let invalid = $state(false);
 
   const fields = [
-    { id: "accent", label: m.look_accent },
+    { id: "accent", label: m.look_accent_theme },
     { id: "bg", label: m.look_background },
     { id: "fg", label: m.look_foreground },
   ] as const;

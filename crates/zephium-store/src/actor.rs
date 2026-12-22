@@ -76,6 +76,9 @@ fn history_url_allowed(value: &str) -> bool {
         })
 }
 
+#[cfg(all(windows, feature = "work-execution"))]
+type VaultJob = Box<dyn FnOnce(Option<&mut Hub>) + Send>;
+
 type PendingVisits = HashMap<(ProfileId, String), String>;
 type BlockerConfigUpdateDone = Box<dyn FnOnce(BlockerConfigUpdateOutcome) + Send>;
 type BlockerConfigLoadDone = Box<dyn FnOnce(BlockerConfigLoadOutcome) + Send>;
@@ -331,6 +334,8 @@ enum Cmd {
     ),
     LoadProfileBlockerConfig(ProfileId, BlockerConfigLoadDone),
     LoadProfileBlockerSites(ProfileId, BlockerSiteLoadDone),
+    #[cfg(all(windows, feature = "work-execution"))]
+    Vault(VaultJob),
     PasswordManager(
         ProfileId,
         Option<(PasswordManager, PasswordManager)>,
@@ -529,6 +534,53 @@ pub struct SqliteStore {
 }
 
 impl SqliteStore {
+    /// Execute one short operation after queued profile changes. Never wait for
+    /// user consent inside this closure. Results follow file revalidation.
+    #[cfg(all(windows, feature = "work-execution"))]
+    pub fn password_vault<T: Send + 'static>(
+        &self,
+        profile: ProfileId,
+        operation: impl FnOnce(&mut zephium_credentials::passwords::PasswordStore) -> Option<T>
+            + Send
+            + 'static,
+        done: impl FnOnce(Option<T>) + Send + 'static,
+    ) -> bool {
+        let Ok(lifecycle) = self.lifecycle.try_read() else {
+            return false;
+        };
+        if lifecycle.terminal_admitted || self.shutdown_clean.load(Ordering::Acquire) {
+            return false;
+        }
+        self.tx
+            .try_send(Cmd::Vault(Box::new(move |hub| {
+                done(hub.and_then(|hub| hub.password_vault(profile, operation)));
+            })))
+            .is_ok()
+    }
+
+    /// Synthetic Windows validation only. Run after pending profile changes and
+    /// close the connection inside the operation, before the next queued deletion.
+    #[cfg(all(windows, debug_assertions, feature = "windows-namespace-validation"))]
+    pub fn validation_vault<T: Send + 'static>(
+        &self,
+        anchor: Arc<zephium_private_fs::NativeStorageAnchor>,
+        profile: ProfileId,
+        operation: impl FnOnce(&Path) -> Option<T> + Send + 'static,
+        done: impl FnOnce(Option<T>) + Send + 'static,
+    ) -> bool {
+        let Ok(lifecycle) = self.lifecycle.try_read() else {
+            return false;
+        };
+        if lifecycle.terminal_admitted || self.shutdown_clean.load(Ordering::Acquire) {
+            return false;
+        }
+        self.tx
+            .try_send(Cmd::Vault(Box::new(move |hub| {
+                done(hub.and_then(|hub| hub.validation_vault(&anchor, profile, operation)));
+            })))
+            .is_ok()
+    }
+
     /// After an explicit startup recovery choice, preserves the current
     /// bounded session bytes and restarts without tabs, retaining draft scopes.
     pub fn set_aside_startup_session(&self) -> Option<(SessionLoad, Option<std::path::PathBuf>)> {
@@ -2133,6 +2185,11 @@ fn actor(
                     continue;
                 }
                 done(hub.time_report(profile, &query).ok());
+            }
+            #[cfg(all(windows, feature = "work-execution"))]
+            Some(Cmd::Vault(job)) => {
+                let ready = flush(&mut hub, &mut pending);
+                job(ready.then_some(&mut hub));
             }
             Some(Cmd::PasswordManager(profile, change, done)) => {
                 // Commit pending removals as well as additions before resolving the ID.

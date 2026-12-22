@@ -9,9 +9,20 @@ import {
   presets,
   resolveTheme,
   serializeTheme,
+  withAccent,
 } from "../palette";
 
 const nord = resolveTheme("nord", "").spec;
+
+it("overrides both modes without rewriting a space or accepting arbitrary CSS", () => {
+  const custom = structuredClone(nord);
+  const sky = withAccent(custom, "sky");
+  expect(sky.light.accent).toBe("#205da9");
+  expect(sky.dark.accent).toBe("#88baff");
+  expect(sky.dark.bg).toBe(nord.dark.bg);
+  expect(withAccent(custom, "auto")).toEqual(nord);
+  expect(withAccent(custom, "url(evil)")).toBe(custom);
+});
 
 describe("theme storage", () => {
   it("names every preset once, Zephium first", () => {

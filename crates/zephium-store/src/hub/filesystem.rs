@@ -233,6 +233,50 @@ fn same_file_identity(before: &FileIdentity, after: &FileIdentity) -> bool {
     before == after
 }
 
+#[cfg(all(windows, debug_assertions, feature = "windows-namespace-validation"))]
+pub(super) fn validation_vault<T>(
+    dir: &Path,
+    anchor: &zephium_private_fs::NativeStorageAnchor,
+    profile: ProfileId,
+    operation: impl FnOnce(&Path) -> Option<T>,
+) -> Option<T> {
+    use zephium_private_fs::PrivateEntryName;
+    anchor.verify().ok()?;
+    if std::fs::canonicalize(anchor.directory()).ok()? != dir {
+        return None;
+    }
+    let [wal, shm, journal, path] = password_vault_files(dir, profile);
+    // SQLite can replay a stale journal on open. The validation path only
+    // admits cleanly closed fixtures and never discards recovery evidence.
+    let clean = || {
+        [&wal, &shm, &journal]
+            .into_iter()
+            .all(|sidecar| matches!(regular_file_exists(sidecar), Ok(false)))
+    };
+    if !clean() {
+        return None;
+    }
+    let name = PrivateEntryName::new(path.file_name()?.to_str()?).ok()?;
+    let guard = if regular_file_exists(&path).ok()? {
+        anchor.hold_file(&name).ok()?
+    } else {
+        anchor.create_file(&name).ok()?
+    };
+    guard.verify(anchor).ok()?;
+    let result = operation(&path);
+    guard.verify(anchor).ok()?;
+    if !clean() {
+        return None;
+    }
+    result
+}
+
+// Keep the database last so a failed sidecar removal remains retryable.
+pub(super) fn password_vault_files(dir: &Path, profile: ProfileId) -> [PathBuf; 4] {
+    ["-wal", "-shm", "-journal", ""]
+        .map(|suffix| dir.join(format!("profile-{profile}.passwords.sqlite{suffix}")))
+}
+
 pub(super) fn profile_artifacts_exist(dir: &Path, profile: ProfileId) -> rusqlite::Result<bool> {
     let base = dir.join(format!("profile-{profile}.sqlite"));
     let owned = profile_owned_artifacts(dir, profile)?;
@@ -243,6 +287,7 @@ pub(super) fn profile_artifacts_exist(dir: &Path, profile: ProfileId) -> rusqlit
             path.push(suffix);
             PathBuf::from(path)
         })
+        .chain(password_vault_files(dir, profile))
         .chain(owned)
         .chain(extension_profile_artifacts(dir, profile)?)
     {

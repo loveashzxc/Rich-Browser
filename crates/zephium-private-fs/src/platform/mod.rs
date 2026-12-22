@@ -21,8 +21,8 @@ pub(crate) use unix::*;
 pub use windows::native_storage::NativeWorkStorageTestSession;
 #[cfg(target_os = "windows")]
 pub use windows::native_storage::{
-    NativeApplication, NativeSession, NativeStorageAnchor, NativeStorageFile,
-    NativeWorkStorageAnchor, NativeWorkStorageFile,
+    NativeApplication, NativePasswordStorage, NativeSession, NativeStorageAnchor,
+    NativeStorageFile, NativeWorkStorageAnchor, NativeWorkStorageFile,
 };
 #[cfg(target_os = "windows")]
 pub(crate) use windows::*;

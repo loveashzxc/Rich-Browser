@@ -242,7 +242,7 @@
   }
 
   .row.selected .glyph {
-    color: var(--color-text);
+    color: var(--color-accent);
   }
 
   .text {
@@ -272,7 +272,7 @@
   /* The part the typing accounts for carries the weight; the rest recedes. */
   mark {
     background: none;
-    color: var(--color-text);
+    color: color-mix(in srgb, var(--color-accent) 72%, var(--color-text));
     font-weight: 550;
   }
 

@@ -52,6 +52,7 @@ it("groups sections as Browser, Work and App with stable ids", async () => {
     "newtab",
     "search",
     "privacy",
+    "passwords",
     "focus",
     "performance",
     "extensions",
@@ -59,6 +60,22 @@ it("groups sections as Browser, Work and App with stable ids", async () => {
   expect(listed("browser").indexOf("extensions")).toBe(listed("browser").indexOf("profiles") + 1);
   expect(listed("work")).toEqual(["work", "ai", "skills", "memory", "sites", "mcp"]);
   expect(listed("app")).toEqual(["features", "shortcuts", "about"]);
+});
+
+it("keeps the password preview out of release navigation and search", async () => {
+  vi.resetModules();
+  vi.stubEnv("DEV", false);
+  try {
+    const model = await import("../lib/settings-model");
+    expect(model.sections.map(({ id }) => id)).not.toContain("passwords");
+    expect(model.searchSections("passwords").map(({ id }) => id)).not.toContain("passwords");
+    expect(model.searchSettings("passwords").map(({ section }) => section)).not.toContain(
+      "passwords",
+    );
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
 });
 
 it("finds every real tab option", async () => {

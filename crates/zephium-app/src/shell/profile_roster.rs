@@ -8,6 +8,7 @@ use zephium_ipc::{ProfileAvatarStyleView, ProfileAvatarView, ProfileEntryView, P
 
 #[derive(Default)]
 pub(super) struct RosterState {
+    password_scope: Option<(ProfileId, WindowId, Option<ItemId>, Arc<()>)>,
     avatars: std::collections::HashMap<ProfileId, ProfileAvatar>,
     /// The tab each profile had in front when the window last left it.
     left_at: std::collections::HashMap<ProfileId, ItemId>,
@@ -334,6 +335,39 @@ impl Shell {
         let native = self.commit(effects);
         self.project_profiles();
         mutation_result(native)
+    }
+
+    fn password_owner(&self, profile: ProfileId) -> Option<(WindowId, Option<ItemId>)> {
+        let window = self.windows.focused()?;
+        (self.bootstrapped
+            && self.shutdown_result.is_none()
+            && !self.private_shown()
+            && window.profile == profile
+            && self.active_browser_page() == Some(crate::BrowserPage::Settings)
+            && self.rostered(profile)
+            && !self.restart_profiles.contains(&profile))
+        .then_some((window.id, window.active))
+    }
+
+    pub(super) fn revoke_password_scope(&mut self) {
+        if let Some((profile, window, item, _)) = &self.roster.password_scope {
+            if self.password_owner(*profile) != Some((*window, *item)) {
+                self.roster.password_scope = None;
+            }
+        }
+    }
+
+    pub(super) fn password_settings_scope(
+        &mut self,
+        profile: ProfileId,
+    ) -> Option<std::sync::Weak<()>> {
+        self.revoke_password_scope();
+        let (window, item) = self.password_owner(profile)?;
+        let lease = self
+            .roster
+            .password_scope
+            .get_or_insert_with(|| (profile, window, item, Arc::new(())));
+        Some(Arc::downgrade(&lease.3))
     }
 
     pub(super) fn password_manager_preference(

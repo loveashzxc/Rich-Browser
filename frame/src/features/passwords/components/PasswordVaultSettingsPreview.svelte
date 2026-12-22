@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Download04Icon, Search01Icon, Shield01Icon, ViewIcon } from "@hugeicons/core-free-icons";
   import Icon from "$shared/ui/Icon";
+  import PasswordEntryEditor, { type EntryActions } from "./PasswordEntryEditor.svelte";
   import IconButton from "$shared/ui/IconButton";
 
   type DisplayEntry = {
@@ -43,6 +44,7 @@
     onreveal,
     onimport,
     onhealth,
+    editor,
   }: {
     labels: Labels;
     status?: "available" | "unavailable";
@@ -53,16 +55,18 @@
     onreveal: (id: string) => void;
     onimport: () => void;
     onhealth: () => void;
+    editor?: { scope: string; actions: EntryActions };
   } = $props();
 
   // Only an explicit native result can be rendered. Never put it in search data.
   let query = $state("");
   let selected = $state<string | null>(null);
+  const search = $derived(query.trim().toLowerCase());
   const visible = $derived(
     status === "available"
       ? entries.filter((entry) =>
           [entry.origin, entry.username, entry.note ?? ""].some((text) =>
-            text.toLowerCase().includes(query.trim().toLowerCase()),
+            text.toLowerCase().includes(search),
           ),
         )
       : [],
@@ -205,6 +209,17 @@
                   ? labels.proving
                   : labels.protect}
             </p>
+            {#if editor}
+              {#key entry}
+                <PasswordEntryEditor
+                  scope={editor.scope}
+                  actions={editor.actions}
+                  {entry}
+                  noteLabel={labels.note}
+                  onstart={() => onhide?.()}
+                />
+              {/key}
+            {/if}
           </div>
         {/key}
       {/if}
@@ -217,6 +232,8 @@
     display: grid;
     gap: 12px;
     inline-size: min(100%, 754px);
+    margin-inline: auto;
+    padding: 14px;
     font-size: var(--text-body);
   }
 
@@ -235,13 +252,21 @@
     margin: 0;
   }
 
+  h2 {
+    font-size: var(--text-title);
+    font-weight: 650;
+    line-height: 1.3;
+    margin-block-end: 4px;
+  }
+
   h3 {
+    font-weight: 620;
     margin-block-end: 8px;
   }
 
   .muted,
   dt {
-    color: var(--color-faint);
+    color: var(--color-muted);
   }
 
   .muted {
@@ -260,6 +285,15 @@
     background: var(--color-fill);
     color: inherit;
     font: inherit;
+  }
+
+  .action {
+    transition: background-color var(--motion-fast) var(--ease-out);
+  }
+
+  .action:hover,
+  .search:focus-within {
+    background: var(--color-accent-soft);
   }
 
   .search input {
@@ -281,6 +315,8 @@
 
   .vault-card {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
     align-content: start;
     min-inline-size: 0;
     padding: 11px 12px;
@@ -303,6 +339,7 @@
     display: flex;
     align-items: center;
     justify-content: flex-start;
+    flex-wrap: wrap;
     gap: 5px;
     inline-size: 100%;
     min-block-size: 48px;
@@ -355,14 +392,21 @@
     font-weight: 650;
   }
 
+  .current .monogram {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
   .account-text {
     display: grid;
     flex: 1;
-    min-inline-size: 0;
+    min-inline-size: min(112px, 100%);
     overflow-wrap: anywhere;
   }
 
   .warning {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
     padding: 2px 6px;
     border-radius: var(--radius-capsule);
     background: var(--color-fill);
@@ -389,10 +433,25 @@
     overflow-wrap: anywhere;
   }
 
+  .password output {
+    min-inline-size: 0;
+    white-space: pre-wrap;
+    user-select: text;
+  }
+
   .password {
     display: flex;
     align-items: center;
     justify-content: space-between;
+  }
+
+  .detail:has(:global([data-editing="true"]))
+    :is(.entry-note, .password, dt:not(:first-child), .muted) {
+    display: none;
+  }
+
+  .detail:has(:global([data-editing="true"])) dl {
+    margin: 0;
   }
 
   .entry-note {

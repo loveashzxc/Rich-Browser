@@ -77,6 +77,7 @@
     const next = {
       theme: wornTheme,
       custom: wornCustom,
+      accent: preferences.value("ui.folio-accent"),
       level: preferences.value("ui.theme-contrast"),
       contrast: preferences.value("ui.contrast") === "true",
       font: preferences.value("ui.font"),
