@@ -66,12 +66,12 @@ mod onboarding_host;
 mod overlay;
 mod page_source;
 
+mod passwords;
 mod platform;
 mod presence;
 mod private_window;
 #[cfg(target_os = "windows")]
 mod privileged_runtime_windows;
-mod passwords;
 mod profiles;
 mod recently_closed;
 mod relaunch;
