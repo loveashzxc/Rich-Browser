@@ -2,7 +2,7 @@
  *  the menu key. The list says what it offers and what a choice does. */
 import type { MenuEntry } from "$shared/ui/Menu";
 
-export type RowMenu = {
+type RowMenu = {
   request: number;
   x: number;
   y: number;
