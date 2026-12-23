@@ -78,7 +78,7 @@ function serve(all: HistoryVisitView[]) {
     const floor = window === null ? 0 : Math.floor(Date.now() / 1000) - window;
     const matching = all
       .filter((entry) => !removed.includes(entry.url))
-      .filter((entry) => Number(entry.visited_at) >= floor)
+      .filter((entry) => Number(entry.visited_at) >= Math.max(floor, Number(call.span?.since ?? 0)))
       .filter((entry) => !needle || entry.title.toLowerCase().includes(needle))
       .filter((entry) => !call.before || Number(entry.id) < Number(call.before));
     const visits = matching.slice(0, call.limit);
@@ -103,8 +103,8 @@ test.each([0, 12, 23])("groups visits under the day they happened at %i:30", asy
   render(HistoryPage);
 
   await expect.element(page.getByText("Rust Book")).toBeVisible();
-  await expect.element(page.getByText("Today")).toBeVisible();
-  await expect.element(page.getByText("Yesterday")).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: /Today/u })).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: /Yesterday/u })).toBeVisible();
 });
 
 test("narrows the list to what the reader typed", async () => {
@@ -194,32 +194,22 @@ test("an armed clear stands down when the reader presses Escape", async () => {
   expect(native.history.mock.calls.some((call) => call[1].kind === "clear")).toBe(false);
 });
 
-test("the range the reader picks narrows the list and scopes the clear", async () => {
-  const recent = visit("Just now", 60);
-  const old = visit("Last week", 6 * DAY);
-  serve([recent, old]);
+test("day buttons narrow the list and the period scopes only the clear", async () => {
+  serve([visit("Just now", 0), visit("Last week", 6 * DAY)]);
   render(HistoryPage);
   await expect.element(page.getByText("Last week")).toBeVisible();
 
-  await page.getByRole("button", { name: "Show" }).click();
-  await page.getByRole("option", { name: "Last hour" }).click();
-
-  await vi.waitFor(() => {
-    const last = native.history.mock.calls.at(-1)?.[1];
-    expect(last).toMatchObject({ kind: "page", range: "hour" });
-  });
+  await page.getByRole("radio", { name: "Today" }).click();
   await vi.waitFor(() => expect(page.getByText("Last week").elements()).toHaveLength(0));
   await expect.element(page.getByText("Just now")).toBeVisible();
 
-  // Clear removes exactly the scope being shown, never more.
-  await page.getByRole("button", { name: "Clear" }).click();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "Period to clear" }).click();
+  await page.getByRole("option", { name: "Last hour" }).click();
+  expect(native.history.mock.calls.some((call) => call[1].kind === "clear")).toBe(false);
   await page.getByRole("button", { name: "Clear the last hour?" }).click();
   await vi.waitFor(() =>
-    expect(
-      native.history.mock.calls.some(
-        (call) => call[1].kind === "clear" && call[1].range === "hour",
-      ),
-    ).toBe(true),
+    expect(native.history).toHaveBeenCalledWith("profile", { kind: "clear", range: "hour" }),
   );
 });
 

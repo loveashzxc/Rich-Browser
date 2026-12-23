@@ -7,7 +7,6 @@
     Bookmark02Icon,
     Delete02Icon,
     Folder01Icon,
-    Globe02Icon,
     PencilEdit02Icon,
   } from "@hugeicons/core-free-icons";
   import type { BookmarkView } from "$shared/ipc/bindings";
@@ -20,9 +19,9 @@
   import { createPointerDrag } from "$shared/lib/pointer-drag.svelte";
   import Button from "$shared/ui/Button";
   import EmptyState from "$shared/ui/EmptyState";
-  import FavIcon from "$shared/ui/FavIcon";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
+  import SiteMark from "$shared/ui/SiteMark";
   import * as m from "$shared/i18n/messages";
   import { BookmarksSession } from "../lib/bookmarks-session.svelte";
   import * as compose from "../lib/compose.svelte";
@@ -449,12 +448,11 @@
         >
           {#if renaming === item.id}
             <span class="glyph"
-              >{#if folder}<Icon icon={Folder01Icon} size={16} />{:else}<FavIcon
+              >{#if folder}<Icon icon={Folder01Icon} size={16} />{:else}<SiteMark
                   image={favicons.mark(item.icon, item.url)?.image ?? null}
                   tone={favicons.mark(item.icon, item.url)?.tone}
-                  size={16}
-                  lit
-                  fallback={Globe02Icon}
+                  name={hostOf(item.url ?? "")}
+                  size={24}
                 />{/if}</span
             >
             <input
@@ -489,12 +487,11 @@
               onpointercancel={drag.cancel}
             >
               <span class="glyph"
-                >{#if folder}<Icon icon={Folder01Icon} size={16} />{:else}<FavIcon
+                >{#if folder}<Icon icon={Folder01Icon} size={16} />{:else}<SiteMark
                     image={favicons.mark(item.icon, item.url)?.image ?? null}
                     tone={favicons.mark(item.icon, item.url)?.tone}
-                    size={16}
-                    lit
-                    fallback={Globe02Icon}
+                    name={hostOf(item.url ?? "")}
+                    size={24}
                   />{/if}</span
               >
               <span class="lines"
@@ -502,7 +499,10 @@
                     >{hostOf(item.url ?? "")}</span
                   >{/if}</span
               >{#if folder}<span class="chevron" aria-hidden="true"
-                  ><Icon icon={ArrowRight01Icon} size={13} /></span
+                  ><span class="count">{item.children}</span><Icon
+                    icon={ArrowRight01Icon}
+                    size={13}
+                  /></span
                 >{/if}
             </button>
             {#if confirming === item.id}
@@ -569,12 +569,11 @@
     aria-hidden="true"
   >
     <span class="glyph"
-      >{#if carried.url === null}<Icon icon={Folder01Icon} size={14} />{:else}<FavIcon
+      >{#if carried.url === null}<Icon icon={Folder01Icon} size={14} />{:else}<SiteMark
           image={favicons.mark(carried.icon, carried.url)?.image ?? null}
           tone={favicons.mark(carried.icon, carried.url)?.tone}
+          name={hostOf(carried.url ?? "")}
           size={14}
-          lit
-          fallback={Globe02Icon}
         />{/if}</span
     ><span class="ghost-title">{carried.title}</span>
   </div>
@@ -642,6 +641,13 @@
     color: var(--color-warning);
   }
 
+  @keyframes row-in {
+    from {
+      opacity: 0;
+      translate: 8px 0;
+    }
+  }
+
   .list {
     flex: 1;
     min-height: 0;
@@ -659,6 +665,7 @@
     min-height: 53px;
     border-radius: var(--radius-control);
     transition: background-color var(--motion-instant) var(--ease-smooth);
+    animation: row-in var(--motion-fast) var(--ease-smooth) backwards;
   }
 
   .row:hover,
@@ -674,7 +681,7 @@
 
   .open {
     display: grid;
-    grid-template-columns: 16px minmax(0, 1fr) auto;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
     flex: 1;
     align-items: center;
     gap: 11px;
@@ -697,8 +704,16 @@
 
   .row > .glyph {
     flex: none;
-    width: 16px;
+    width: 24px;
     margin-inline: 10px;
+  }
+
+  /* A folder stands on the same tile a site's mark does. */
+  .row .glyph:has(> :global(svg)) {
+    height: 24px;
+    border-radius: var(--radius-inset);
+    background: color-mix(in srgb, var(--color-mark-amber) 14%, transparent);
+    color: var(--color-mark-amber);
   }
 
   .lines {
@@ -742,9 +757,16 @@
   }
 
   .chevron {
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     color: var(--color-faint);
+  }
+
+  .count {
+    color: var(--color-muted);
+    font-size: var(--text-label);
+    font-variant-numeric: tabular-nums;
   }
 
   .row:hover .chevron,
@@ -921,6 +943,7 @@
       transition: none;
     }
 
+    .row,
     .undo {
       animation: none;
     }

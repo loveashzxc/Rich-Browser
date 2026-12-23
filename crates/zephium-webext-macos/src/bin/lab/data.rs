@@ -88,6 +88,7 @@ pub fn download(id: u64, filename: &str, state: DownloadState) -> DownloadItem {
             revision: "00000001".into(),
             created_at: "1700000000".into(),
             filename: filename.into(),
+            file_kind: zephium_core::downloads::DownloadKind::of(filename),
             source: "https://files.example".into(),
             source_is_context: false,
             insecure: false,

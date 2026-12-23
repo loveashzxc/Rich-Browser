@@ -24,6 +24,7 @@ test("resuming after a pause starts a fresh time-left estimate", async () => {
     revision: "00000001",
     created_at: "1",
     filename: "resume.zip",
+    file_kind: "file",
     source: "https://example.com/",
     state: "receiving",
     received: "0",
@@ -91,6 +92,7 @@ test("retrying a live error while loading more reconciles the loaded history", a
     revision: "00000001",
     created_at: "1",
     filename: "older.zip",
+    file_kind: "file",
     source: "https://example.com",
     source_is_context: false,
     state: "completed",
@@ -149,6 +151,7 @@ test("native completion replaces cancellation with ID-scoped open and reveal act
     revision: "00000001",
     created_at: "1",
     filename: "fixture.txt",
+    file_kind: "file",
     source: "https://example.com",
     source_is_context: false,
     state: "receiving",
@@ -215,6 +218,7 @@ test("a folder the system refused says so once and offers another folder", async
     revision: "00000004",
     created_at: "1",
     filename: "Terax_0.8.6_aarch64.dmg",
+    file_kind: "file",
     source: "https://terax.app",
     source_is_context: false,
     state: "failed",
@@ -266,6 +270,7 @@ test.each<[DownloadError, string]>([
       revision: "00000001",
       created_at: "1",
       filename: "fixture.txt",
+      file_kind: "file",
       source: "https://example.com",
       source_is_context: false,
       state: "failed",
@@ -310,6 +315,7 @@ test("retry resumes a retained interrupted transfer by ID and keeps cancellation
     revision: "00000001",
     created_at: "1",
     filename: "fixture.txt",
+    file_kind: "file",
     source: "https://example.com",
     source_is_context: false,
     state: "paused",
@@ -362,6 +368,7 @@ test("a resumable short response explains retry without presenting a finished co
     revision: "00000001",
     created_at: "1",
     filename: "fixture.txt",
+    file_kind: "file",
     source: "https://example.com",
     source_is_context: false,
     state: "paused",
@@ -434,6 +441,7 @@ const base: DownloadView = {
   revision: "00000001",
   created_at: "1",
   filename: "setup.exe",
+  file_kind: "file",
   source: "https://example.com",
   source_is_context: false,
   state: "receiving",
@@ -696,5 +704,48 @@ test("deleting a held download sends the discard and no keep", async () => {
   expect(native.call).toHaveBeenCalledWith(profile, { kind: "discard", id: base.id });
   expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "keep", id: base.id });
   await expect.element(page.getByText("Cancelled · example.com")).toBeVisible();
+  await screen.unmount();
+});
+
+test("search and kinds are asked of native history, and the cross only forgets", async () => {
+  const profile = "0000000000000000000000000f";
+  const done: DownloadView = {
+    id: "00000000000000000000000002",
+    revision: "00000001",
+    created_at: "1",
+    filename: "older.zip",
+    file_kind: "archive",
+    source: "https://example.com",
+    state: "completed",
+    received: "100",
+    total: "100",
+    error: null,
+    insecure: false,
+  };
+  native.call.mockReset();
+  native.call.mockImplementation(async (_profile: string, call: DownloadCall) =>
+    call.kind === "list"
+      ? {
+          kind: "page",
+          entries: call.filter?.text === "nothing" ? [] : [done],
+          next: null,
+          supported: true,
+          cleanup: { running: false, error: null },
+        }
+      : call.kind === "updates"
+        ? { kind: "updates", entries: [], removed: [], cleanup: { running: false, error: null } }
+        : { kind: "accepted" },
+  );
+  const screen = await render(DownloadsList, { profile });
+  await screen.getByRole("radio", { name: "Archives" }).click();
+  await expect
+    .poll(() => native.call.mock.calls.at(-1)?.[1])
+    .toEqual({ kind: "list", before: null, limit: 50, filter: { text: "", group: "archives" } });
+  await screen.getByRole("searchbox", { name: "Find a file" }).fill("nothing");
+  await expect.element(screen.getByText("Nothing found.")).toBeVisible();
+  await screen.getByRole("searchbox", { name: "Find a file" }).fill("");
+  await screen.getByRole("button", { name: "Remove from list: older.zip" }).click();
+  await expect.poll(() => native.call.mock.calls.map(([, call]) => call.kind)).toContain("forget");
+  expect(native.call.mock.calls.map(([, call]) => call.kind)).not.toContain("delete_file");
   await screen.unmount();
 });

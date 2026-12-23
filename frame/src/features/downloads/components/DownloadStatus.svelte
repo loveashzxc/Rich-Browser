@@ -146,7 +146,7 @@
     onpointerleave={() => (hovered = false)}
   >
     <button class="body" type="button" onclick={onopen} aria-label={m.download_show_status()}>
-      <FileGlyph filename={current.filename} size={30} alert={problem} />
+      <FileGlyph kind={current.file_kind} size={30} alert={problem} />
       <span class="copy">
         <strong title={current.filename}>{current.filename}</strong>
         <span class="line"

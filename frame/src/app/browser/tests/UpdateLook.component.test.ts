@@ -17,6 +17,7 @@ const receiving = {
   revision: "1",
   created_at: "2026-10-04T10:00:00Z",
   filename: "Example.zip",
+  file_kind: "archive" as const,
   source: "https://example.com",
   state: "receiving" as const,
   received: "48000000",

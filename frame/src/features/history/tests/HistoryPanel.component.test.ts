@@ -80,11 +80,11 @@ test("retries a failed history search without dropping its query", async () => {
   expect(native.history.mock.calls).toEqual([
     [
       "retry-profile",
-      { kind: "page", query: "rust", range: "everything", before: null, limit: 100 },
+      { kind: "page", query: "rust", range: "everything", span: null, before: null, limit: 100 },
     ],
     [
       "retry-profile",
-      { kind: "page", query: "rust", range: "everything", before: null, limit: 100 },
+      { kind: "page", query: "rust", range: "everything", span: null, before: null, limit: 100 },
     ],
   ]);
 });

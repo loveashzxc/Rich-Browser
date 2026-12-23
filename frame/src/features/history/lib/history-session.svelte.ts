@@ -3,10 +3,12 @@ import type {
   HistoryCall,
   HistoryError,
   HistoryRange,
+  HistorySpan,
   HistoryVisitView,
 } from "$shared/ipc/bindings";
 import { commands } from "$shared/ipc/bindings";
 import { observe } from "$shared/lib/observe";
+import { daySpan, type HistoryView } from "./history-model";
 
 const PAGE_SIZE = 100;
 const SEARCH_DEBOUNCE_MS = 180;
@@ -21,8 +23,12 @@ export class HistorySession {
 
   visits = $state.raw<HistoryVisitView[]>([]);
   query = $state("");
-  /** How far back the list reaches, and what Clear removes. */
+  /** Which days the list shows. Separate from what Clear removes. */
+  view = $state<HistoryView>("all");
+  /** How far back Clear reaches. */
   range = $state<HistoryRange>("everything");
+  /** Fixed by the first page, so midnight cannot split one listing. */
+  private span: HistorySpan | null = null;
   loading = $state(false);
   busy = $state(false);
   error = $state<HistoryError | null>(null);
@@ -71,6 +77,8 @@ export class HistorySession {
     this.cursor = null;
     this.query = "";
     this.range = "everything";
+    this.view = "all";
+    this.span = null;
     this.error = null;
     this.loading = false;
     this.busy = false;
@@ -85,9 +93,14 @@ export class HistorySession {
   }
 
   scope(range: HistoryRange) {
-    if (range === this.range) return;
     this.range = range;
+  }
+
+  show(view: HistoryView) {
+    if (view === this.view) return;
+    this.view = view;
     this.cursor = null;
+    this.visits = [];
     void this.reload();
   }
 
@@ -97,10 +110,12 @@ export class HistorySession {
     if (!more) clearTimeout(this.searchTimer);
     const generation = ++this.listing;
     this.loading = true;
+    if (!more) this.span = daySpan(this.view);
     const response = await this.call({
       kind: "page",
       query: this.query.trim(),
-      range: this.range,
+      range: "everything",
+      span: this.span,
       before: more ? this.cursor : null,
       limit: PAGE_SIZE,
     });
@@ -138,7 +153,7 @@ export class HistorySession {
     this.error = response?.kind === "error" ? response.error : "unavailable";
   }
 
-  /** Removes exactly what the list is showing. */
+  /** Removes the chosen stretch back from now, whatever the list shows. */
   async clear() {
     if (this.busy) return;
     this.busy = true;

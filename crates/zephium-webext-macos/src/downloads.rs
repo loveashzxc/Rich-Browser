@@ -465,6 +465,7 @@ mod tests {
             revision: "00000001".into(),
             created_at: "1700000000".into(),
             filename: "report.pdf".into(),
+            file_kind: zephium_core::downloads::DownloadKind::Document,
             source: "https://files.example".into(),
             source_is_context: false,
             insecure: false,

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { HistoryResponse, HistoryVisitView } from "$shared/ipc/bindings";
+import { daySpan } from "../lib/history-model";
 import { HistorySession, historySession } from "../lib/history-session.svelte";
 
 const native = vi.hoisted(() => ({ call: vi.fn() }));
@@ -74,18 +75,19 @@ test.each(["page", "error"])(
   },
 );
 
-test("changing the range runs the pending search only once", async () => {
+test("changing the day runs the pending search only once", async () => {
   vi.useFakeTimers();
   native.call.mockResolvedValue({ kind: "page", visits: [], next: null });
   const session = new HistorySession("profile");
   await session.start();
 
   session.search("rust");
-  session.scope("week");
+  session.show("today");
   expect(native.call).toHaveBeenLastCalledWith("profile", {
     kind: "page",
     query: "rust",
-    range: "week",
+    range: "everything",
+    span: { since: expect.any(String), until: null },
     before: null,
     limit: 100,
   });
@@ -163,3 +165,12 @@ test.each(["forget", "clear"] as const)(
     session.stop();
   },
 );
+
+test("today and yesterday are local calendar days, midnight to midnight", () => {
+  const now = new Date(2026, 9, 26, 0, 0, 30);
+  const at = (day: number) => String(new Date(2026, 9, day).getTime() / 1000);
+  expect(daySpan("all", now)).toBeNull();
+  expect(daySpan("today", now)).toEqual({ since: at(26), until: null });
+  // A clock change can make this day 23 or 25 hours long.
+  expect(daySpan("yesterday", now)).toEqual({ since: at(25), until: at(26) });
+});

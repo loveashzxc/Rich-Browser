@@ -4831,6 +4831,7 @@ fn downloads_are_profile_scoped_and_recover_interrupted_native_ownership() {
         DownloadStoreCall::List {
             before: None,
             limit: 10,
+            filter: None,
             session: DownloadId::generate(),
             active: Vec::new(),
         },
@@ -4839,6 +4840,32 @@ fn downloads_are_profile_scoped_and_recover_interrupted_native_ownership() {
     };
     assert_eq!(page.len(), 1);
     assert_eq!(page[0].state, DownloadState::Interrupted);
+    // A filtered page reaches past rows that do not match, to the older one.
+    let mut newer = record.clone();
+    newer.id = DownloadId::generate();
+    newer.filename = "movie.mp4".into();
+    newer.state = DownloadState::Cancelled;
+    assert!(matches!(
+        hub.download_call(profile, DownloadStoreCall::Save(Box::new(newer))),
+        DownloadStoreReply::Saved
+    ));
+    let DownloadStoreReply::Page(found) = hub.download_call(
+        profile,
+        DownloadStoreCall::List {
+            before: None,
+            limit: 1,
+            filter: Some(DownloadFilter {
+                text: page[0].filename.to_uppercase(),
+                group: None,
+            }),
+            session: DownloadId::generate(),
+            active: Vec::new(),
+        },
+    ) else {
+        panic!("filtered download page")
+    };
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].id, id);
     record.revision = 2;
     assert!(matches!(
         hub.download_call(profile, DownloadStoreCall::Save(Box::new(record))),

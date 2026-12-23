@@ -1152,7 +1152,7 @@ export type DocumentNode_Serialize = {
 
 export type DoubleTap = "off" | "command" | "option";
 
-export type DownloadCall = { kind: "updates" } | { kind: "retry_cleanup" } | { kind: "list"; before: string | null; limit: number } | { kind: "cancel"; id: string } |
+export type DownloadCall = { kind: "updates" } | { kind: "retry_cleanup" } | { kind: "list"; before: string | null; limit: number; filter?: DownloadFilter | null } | { kind: "cancel"; id: string } |
 /**  Stops receiving and keeps what was received for `Resume`. */
 { kind: "pause"; id: string } | { kind: "resume"; id: string } |
 /**  Publishes a finished download that was held for its type. */
@@ -1184,6 +1184,21 @@ export type DownloadError = "invalid" | "unavailable" | "unsupported" | "capacit
  *  again.
  */
 "closed";
+
+/**  Narrows the list: words from the file's name or its site, and a kind. */
+export type DownloadFilter = {
+	text: string,
+	group: DownloadGroup | null,
+};
+
+/**  The kinds offered above the list; everything else shows only under all. */
+export type DownloadGroup = "documents" | "images" | "videos" | "archives";
+
+/**
+ *  What sort of file a name suggests. The one source for a row's mark and for
+ *  the kinds the list can be narrowed to.
+ */
+export type DownloadKind = "image" | "video" | "audio" | "archive" | "document" | "sheet" | "code" | "app" | "file";
 
 /**
  *  The default saves straight to the system Downloads folder, as other
@@ -1227,6 +1242,7 @@ export type DownloadView = {
 	revision: string,
 	created_at: string,
 	filename: string,
+	file_kind: DownloadKind,
 	source: string,
 	/**  For origin-less generated data, the displayed origin is page context. */
 	source_is_context?: boolean,
@@ -1449,11 +1465,10 @@ export type HistoryCall =
  *  seconds cross as decimal strings; JavaScript never parses a Rust i64.
  */
 { kind: "page"; query: string;
-/**
- *  How far back the list reaches. The same scope Clear operates on,
- *  so clearing removes exactly what the reader is looking at.
- */
-range: HistoryRange; before: string | null; limit: number } | { kind: "forget"; urls: string[] } | { kind: "clear"; range: HistoryRange } |
+/**  How far back the list reaches, counted back from now. */
+range: HistoryRange;
+/**  Narrows the list to a stretch of time, such as one local day. */
+span?: HistorySpan | null; before: string | null; limit: number } | { kind: "forget"; urls: string[] } | { kind: "clear"; range: HistoryRange } |
 /**  The tabs most recently closed in this profile, newest first. */
 { kind: "closed_tabs" } |
 /**  Reopens one of them, named by the id `ClosedTabs` gave. */
@@ -1466,6 +1481,15 @@ export type HistoryRange = "hour" | "day" | "week" | "everything";
 export type HistoryResponse = { kind: "page"; visits: HistoryVisitView[];
 /**  Cursor for the following page, absent once the list is exhausted. */
 next: string | null } | { kind: "removed"; count: number } | { kind: "closed_tabs"; tabs: ClosedTabView[] } | { kind: "reopened" } | { kind: "error"; error: HistoryError };
+
+/**
+ *  Unix seconds as decimal strings: from `since`, and before `until` if given.
+ *  The surface computes them, since it knows where the reader's days begin.
+ */
+export type HistorySpan = {
+	since: string,
+	until: string | null,
+};
 
 /**
  *  One recorded visit. Visits are not deduplicated by address: a history list

@@ -1060,19 +1060,37 @@ fn run_with(
                 zephium_ipc::HistoryCall::Page {
                     query,
                     range,
+                    span,
                     before,
                     limit,
                 } => {
                     let before = before
                         .as_deref()
                         .and_then(|cursor| cursor.parse::<i64>().ok());
-                    let since = range.window_seconds().map(|window| now_secs() - window);
-                    let visits =
-                        store.history_page(profile, &query, since, before, u32::from(limit));
+                    let floor = range.window_seconds().map(|window| now_secs() - window);
+                    let span = span.as_ref().and_then(zephium_ipc::HistorySpan::bounds);
+                    let since = floor.max(span.map(|(since, _)| since));
+                    let until = span.and_then(|(_, until)| until);
+                    // The store pages by id and bounds only below, so a span
+                    // that ends before now reads past the newer visits.
+                    let mut cursor = before;
+                    let mut visits = Vec::new();
+                    let more = loop {
+                        let page =
+                            store.history_page(profile, &query, since, cursor, u32::from(limit));
+                        let full = page.len() == usize::from(limit);
+                        cursor = page.last().map(|visit| visit.id);
+                        visits.extend(
+                            page.into_iter()
+                                .filter(|visit| until.is_none_or(|end| visit.visited_at < end)),
+                        );
+                        if !full || visits.len() >= usize::from(limit) {
+                            break full || visits.len() > usize::from(limit);
+                        }
+                    };
+                    visits.truncate(usize::from(limit));
                     // A full page implies there may be more; a short one is the end.
-                    let next = (visits.len() == usize::from(limit))
-                        .then(|| visits.last().map(|visit| visit.id))
-                        .flatten();
+                    let next = more.then(|| visits.last().map(|visit| visit.id)).flatten();
                     StoreReadResult::HistorySurface {
                         token,
                         profile,

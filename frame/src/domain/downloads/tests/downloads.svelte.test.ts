@@ -27,6 +27,7 @@ const entry: DownloadView = {
   revision: "00000001",
   created_at: "1",
   filename: "fixture.txt",
+  file_kind: "file",
   source: "https://example.com",
   source_is_context: false,
   state: "receiving",
@@ -87,6 +88,7 @@ test.each([false, true])(
       kind: "list",
       before: first.id,
       limit: 50,
+      filter: null,
     });
     if (liveUpdate) {
       host.call.mockResolvedValueOnce({
@@ -169,6 +171,7 @@ test("pagination resumes after the oldest retained download when a page was trim
     kind: "list",
     before: item(3).id,
     limit: 50,
+    filter: null,
   });
   expect(session.entries.at(-1)?.id).toBe(item(2).id);
   expect(session.next).toBeNull();

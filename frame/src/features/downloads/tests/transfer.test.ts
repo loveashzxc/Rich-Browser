@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { DownloadView } from "$shared/ipc/bindings";
-import { downloadKind, filenameParts } from "$domain/downloads";
+import { filenameParts } from "$domain/downloads";
 import { TransferRate, formatTimeLeft, transferLine } from "../lib/transfer";
 
 const entry = (received: number, total: number | null): DownloadView => ({
@@ -8,6 +8,7 @@ const entry = (received: number, total: number | null): DownloadView => ({
   revision: "1",
   created_at: "1",
   filename: "a.zip",
+  file_kind: "archive",
   source: "https://a.example",
   state: "receiving",
   received: String(received),
@@ -52,15 +53,6 @@ test.each([
   [2048, "2 KB of 1 KB"],
 ])("does not estimate time with %i bytes received out of 1024", (received, summary) => {
   expect(transferLine(entry(received, 1024), 1024)).toBe(summary);
-});
-
-test("a file's kind comes from its name", () => {
-  expect(downloadKind("Photo.HEIC")).toBe("image");
-  expect(downloadKind("setup.dmg")).toBe("app");
-  expect(downloadKind("report.pdf")).toBe("document");
-  expect(downloadKind("ledger.xlsx")).toBe("sheet");
-  expect(downloadKind(".bashrc")).toBe("file");
-  expect(downloadKind("archive")).toBe("file");
 });
 
 test("a long name keeps its extension in view", () => {

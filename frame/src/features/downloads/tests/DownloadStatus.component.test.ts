@@ -20,6 +20,7 @@ const entry: DownloadView = {
   revision: "00000001",
   created_at: "1",
   filename: "setup.exe",
+  file_kind: "file",
   source: "https://example.com",
   source_is_context: false,
   state: "receiving",

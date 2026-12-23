@@ -153,6 +153,14 @@
   /* The accent is the warm key colour. A chosen space tint still replaces
      it; untinted, the key is the one hue the interface carries. */
   --color-accent: #ff9e7c;
+
+  /* Six quiet hues for marks: file kinds and site letters, never text. */
+  --color-mark-rose: #e39ac4;
+  --color-mark-amber: #dcb16a;
+  --color-mark-violet: #b7a3ee;
+  --color-mark-coral: #ea9b86;
+  --color-mark-green: #8cc79c;
+  --color-mark-blue: #8fb6ea;
   --color-accent-hover: color-mix(in oklab, var(--color-accent) 84%, #fff);
 
   /* The accent as text. It is the accent itself unless a chosen colour needs
@@ -806,6 +814,12 @@
   --color-on-lit: #f7f6f4;
   --color-lit-soft: rgb(37 37 41 / 0.12);
   --color-accent: #a94229;
+  --color-mark-rose: #a3407c;
+  --color-mark-amber: #8a5a0b;
+  --color-mark-violet: #6b4fb8;
+  --color-mark-coral: #a84b36;
+  --color-mark-green: #2f7449;
+  --color-mark-blue: #2f64a8;
   --color-on-accent: #f7f6f4;
   --color-key-soft: #cc7456;
   --color-ring: var(--color-accent);

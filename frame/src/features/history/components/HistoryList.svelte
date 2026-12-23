@@ -1,12 +1,12 @@
 <script lang="ts">
   import {
+    Cancel01Icon,
     CopyLinkIcon,
     Delete02Icon,
-    Globe02Icon,
     LayoutTwoColumnIcon,
     LinkSquare02Icon,
   } from "@hugeicons/core-free-icons";
-  import FavIcon from "$shared/ui/FavIcon";
+  import SiteMark from "$shared/ui/SiteMark";
   import IconButton from "$shared/ui/IconButton";
   import { favicons } from "$domain/favicons";
   import * as notices from "$session/notice.svelte";
@@ -51,7 +51,9 @@
   $effect(() =>
     everyWhileVisible(60_000, () => {
       const now = new Date();
-      if (now.getDate() !== today.getDate()) today = now;
+      if (now.toDateString() === today.toDateString()) return;
+      today = now;
+      if (session.view !== "all") void session.reload();
     }),
   );
 
@@ -205,13 +207,7 @@
           }
         }}
       >
-        <FavIcon
-          image={site?.image ?? null}
-          tone={site?.tone}
-          size={16}
-          lit
-          fallback={Globe02Icon}
-        />
+        <SiteMark image={site?.image ?? null} tone={site?.tone} name={hostOf(row.visit.url)} />
         <span class="lines"
           ><span class="title"
             >{#if range}{row.visit.title.slice(0, range[0])}<mark
@@ -223,7 +219,7 @@
         <time datetime={at.toISOString()}>{timeLabel(at)}</time>
         <span class="forget"
           ><IconButton
-            icon={Delete02Icon}
+            icon={Cancel01Icon}
             label={m.history_forget()}
             size={14}
             buttonSize={22}
@@ -303,7 +299,7 @@
      title ran into it. */
   .visit {
     display: grid;
-    grid-template-columns: 16px minmax(0, 1fr) auto 62px 22px;
+    grid-template-columns: 18px minmax(0, 1fr) auto 62px 22px;
     align-items: center;
     gap: 10px;
     padding: 0 10px;
@@ -366,6 +362,7 @@
     visibility: visible;
   }
 
+  .visit:focus-within .forget,
   .visit.selected .forget {
     visibility: visible;
   }

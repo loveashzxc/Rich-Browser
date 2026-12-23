@@ -123,10 +123,15 @@ impl Hub {
             DownloadStoreCall::List {
                 before,
                 limit,
+                filter,
                 session,
                 active,
             } => {
-                if limit == 0 || limit > MAX_DOWNLOAD_PAGE || active.len() > MAX_ACTIVE_DOWNLOADS {
+                if limit == 0
+                    || limit > MAX_DOWNLOAD_PAGE
+                    || active.len() > MAX_ACTIVE_DOWNLOADS
+                    || filter.as_ref().is_some_and(|filter| !filter.validate())
+                {
                     return Ok(DownloadStoreReply::Error(DownloadError::Invalid));
                 }
                 // A previous process cannot still own a native operation. Do
@@ -134,14 +139,25 @@ impl Hub {
                 let active = serde_json::to_string(&active)
                     .map_err(|_| invalid_data("invalid active download cohort"))?;
                 conn.execute("UPDATE downloads SET terminal=1,revision=min(revision+1,4294967295),payload=json_set(payload,'$.revision',min(revision+1,4294967295),'$.state','interrupted','$.error','unavailable') WHERE terminal=0 AND (session<>?1 OR id NOT IN (SELECT value FROM json_each(?2)))", params![session.to_string(),active])?;
+                // A filter is applied here, not in SQL, whose case folding
+                // stops at ASCII. History is capped at ten thousand rows.
                 let mut query = conn.prepare_cached("SELECT payload FROM downloads WHERE (?1 IS NULL OR id<?1) ORDER BY id DESC LIMIT ?2")?;
-                let rows = query
-                    .query_map(params![before.map(|id| id.to_string()), limit], |row| {
-                        row.get::<_, String>(0)
-                    })?;
+                let rows = query.query_map(
+                    params![
+                        before.map(|id| id.to_string()),
+                        filter.as_ref().map_or(i64::from(limit), |_| -1)
+                    ],
+                    |row| row.get::<_, String>(0),
+                )?;
                 let mut records = Vec::new();
                 for row in rows {
-                    records.push(decode_record(&row?)?);
+                    let record = decode_record(&row?)?;
+                    if filter.as_ref().is_none_or(|filter| filter.matches(&record)) {
+                        records.push(record);
+                        if records.len() == limit as usize {
+                            break;
+                        }
+                    }
                 }
                 Ok(DownloadStoreReply::Page(records))
             }

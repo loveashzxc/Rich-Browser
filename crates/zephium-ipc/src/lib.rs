@@ -1091,9 +1091,11 @@ pub enum HistoryCall {
     /// seconds cross as decimal strings; JavaScript never parses a Rust i64.
     Page {
         query: String,
-        /// How far back the list reaches. The same scope Clear operates on,
-        /// so clearing removes exactly what the reader is looking at.
+        /// How far back the list reaches, counted back from now.
         range: HistoryRange,
+        /// Narrows the list to a stretch of time, such as one local day.
+        #[serde(default)]
+        span: Option<HistorySpan>,
         before: Option<String>,
         limit: u16,
     },
@@ -1115,6 +1117,26 @@ pub enum HistoryCall {
     ReopenClosed {
         id: String,
     },
+}
+
+/// Unix seconds as decimal strings: from `since`, and before `until` if given.
+/// The surface computes them, since it knows where the reader's days begin.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(deny_unknown_fields)]
+pub struct HistorySpan {
+    pub since: String,
+    pub until: Option<String>,
+}
+
+impl HistorySpan {
+    pub fn bounds(&self) -> Option<(i64, Option<i64>)> {
+        let since = self.since.parse().ok()?;
+        let until = match &self.until {
+            Some(until) => Some(until.parse().ok().filter(|until| *until > since)?),
+            None => None,
+        };
+        Some((since, until))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -1148,11 +1170,13 @@ impl HistoryCall {
         match self {
             Self::Page {
                 query,
+                span,
                 before,
                 limit,
                 ..
             } => {
                 query.len() <= MAX_HISTORY_QUERY_BYTES
+                    && span.as_ref().is_none_or(|span| span.bounds().is_some())
                     && *limit > 0
                     && *limit <= MAX_HISTORY_PAGE_LIMIT
                     && before

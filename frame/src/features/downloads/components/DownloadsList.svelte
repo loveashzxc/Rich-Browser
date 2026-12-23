@@ -21,7 +21,15 @@
     finished,
     formatDownloadBytes,
   } from "$domain/downloads";
-  import type { DownloadError, DownloadState, DownloadView } from "$shared/ipc/bindings";
+  import type {
+    DownloadError,
+    DownloadFilter,
+    DownloadGroup,
+    DownloadState,
+    DownloadView,
+  } from "$shared/ipc/bindings";
+  import SearchField from "$shared/ui/SearchField";
+  import SegmentedControl from "$shared/ui/SegmentedControl";
   import Button from "$shared/ui/Button";
   import EmptyState from "$shared/ui/EmptyState";
   import Icon from "$shared/ui/Icon";
@@ -32,13 +40,44 @@
   import { downloadDetail, downloadErrors, downloadReason } from "../lib/errors";
 
   let { profile }: { profile: string } = $props();
+  let query = $state("");
+  let group = $state("all");
+  let filter = $state.raw<DownloadFilter | null>(null);
+  function narrow() {
+    const text = query.trim();
+    filter =
+      text || group !== "all"
+        ? { text, group: group === "all" ? null : (group as DownloadGroup) }
+        : null;
+  }
+  // Typing settles before native history is read again.
+  let typing: ReturnType<typeof setTimeout> | undefined;
+  function search() {
+    clearTimeout(typing);
+    typing = setTimeout(narrow, 150);
+  }
+  $effect(() => () => clearTimeout(typing));
+
   let session = $state.raw(untrack(() => new DownloadSession(profile)));
+  /** Nothing is called empty before its first read has answered. */
+  let ready = $state(false);
   $effect(() => {
-    const next = new DownloadSession(profile);
+    const next = new DownloadSession(profile, filter);
     session = next;
-    void next.start();
+    ready = false;
+    void next.start().then(() => {
+      if (session === next) ready = true;
+    });
     return () => next.stop();
   });
+
+  const groups = [
+    { value: "all", label: m.download_group_all() },
+    { value: "documents", label: m.download_group_documents() },
+    { value: "images", label: m.download_group_images() },
+    { value: "videos", label: m.download_group_videos() },
+    { value: "archives", label: m.download_group_archives() },
+  ];
 
   const labels: Record<DownloadState, () => string> = {
     pending: m.download_pending,
@@ -268,6 +307,34 @@
   aria-label={m.browser_downloads_title()}
   aria-busy={session.loading}
 >
+  <div class="tools">
+    <div class="find">
+      <SearchField
+        label={m.download_search()}
+        placeholder={m.download_search()}
+        bind:value={query}
+        oninput={search}
+        inputProps={{
+          maxlength: 80,
+          onkeydown: (event) => {
+            if (event.key !== "Escape" || !query) return;
+            event.preventDefault();
+            query = "";
+            narrow();
+          },
+        }}
+      />
+    </div>
+    <div class="kinds">
+      <SegmentedControl
+        label={m.download_group_label()}
+        options={groups}
+        bind:value={group}
+        size="compact"
+        onchange={narrow}
+      />
+    </div>
+  </div>
   {#if session.deletedUnsaved}
     <div class="notice" role="alert">{m.download_deleted_unsaved()}</div>
   {/if}
@@ -294,7 +361,8 @@
   {/if}
   {#if !session.supported}<p class="notice" role="status">{m.download_error_unsupported()}</p>{/if}
   {#if !session.entries.length && !session.error}
-    {#if session.loading}<p class="loading" role="status">{m.download_loading()}</p>
+    {#if !ready || session.loading}<p class="loading" role="status">{m.download_loading()}</p>
+    {:else if filter}<p class="loading" role="status">{m.download_search_empty()}</p>
     {:else}<EmptyState title={m.download_empty_title()} description={m.download_empty()}>
         {#snippet icon()}<Icon icon={Download04Icon} size={22} />{/snippet}
       </EmptyState>{/if}
@@ -302,7 +370,7 @@
   {#each days as group, index (group.label)}
     <div class="day">
       <h3>{group.label}</h3>
-      {#if index === 0 && clearable}<Button
+      {#if index === 0 && clearable && !filter}<Button
           size="compact"
           variant="ghost"
           aria-label={m.download_clear_label()}
@@ -326,20 +394,23 @@
               disabled={session.busy}
               onclick={() => void session.perform({ kind: "open", id: entry.id })}
             >
-              <FileGlyph filename={entry.filename} />
+              <FileGlyph kind={entry.file_kind} />
               <span class="copy"
                 >{@render name(entry)}<span class="line"
                   ><span class="complete">{m.download_completed()} · </span>{line(entry)}</span
                 ></span
               >
             </button>{:else}<div class="body">
-              <FileGlyph filename={entry.filename} alert={problem} />
+              <FileGlyph kind={entry.file_kind} alert={problem} />
               <span class="copy"
-                >{@render name(entry)}<span
-                  class="line"
-                  title={entry.error
-                    ? downloadDetail(entry.error, entry.state === "paused")
-                    : undefined}>{line(entry)}</span
+                >{@render name(entry)}<span class="line"
+                  ><span
+                    title={entry.error
+                      ? downloadDetail(entry.error, entry.state === "paused")
+                      : undefined}>{line(entry)}</span
+                  >{#if entry.state === "failed" || entry.state === "interrupted"}<span
+                      >{` · ${m.download_restart_on_site()}`}</span
+                    >{/if}</span
                 >
                 {#if entry.state === "receiving" || entry.state === "pending"}<span
                     class="track"
@@ -379,6 +450,13 @@
                   >{m.download_discard()}</Button
                 ></span
               >{/if}
+            {#if entry.state === "paused" && entry.can_toggle_transfer}<Button
+                size="compact"
+                variant="secondary"
+                disabled={session.busy}
+                onclick={() => void session.perform({ kind: "resume", id: entry.id })}
+                >{entry.error ? m.download_resume() : m.download_resume_paused()}</Button
+              >{/if}
             <div class="quick">
               {#if entry.state === "receiving" && entry.can_toggle_transfer}<IconButton
                   icon={PauseIcon}
@@ -387,20 +465,37 @@
                   buttonSize={32}
                   disabled={session.busy}
                   onclick={() => void session.perform({ kind: "pause", id: entry.id })}
-                />{:else if entry.state === "paused" && entry.can_toggle_transfer}<IconButton
-                  icon={PlayIcon}
-                  label={entry.error ? m.download_resume() : m.download_resume_paused()}
+                />{:else if entry.state === "completed"}<span class="words"
+                  ><Button
+                    size="compact"
+                    variant="secondary"
+                    disabled={session.busy}
+                    onclick={() => void session.perform({ kind: "open", id: entry.id })}
+                    >{m.launcher_open()}</Button
+                  ><Button
+                    size="compact"
+                    variant="ghost"
+                    disabled={session.busy}
+                    onclick={() => void session.perform({ kind: "reveal", id: entry.id })}
+                    >{m.download_reveal()}</Button
+                  ></span
+                ><span class="marks"
+                  ><IconButton
+                    icon={FolderOpenIcon}
+                    label={m.download_reveal()}
+                    size={16}
+                    buttonSize={32}
+                    disabled={session.busy}
+                    onclick={() => void session.perform({ kind: "reveal", id: entry.id })}
+                  /></span
+                >{/if}
+              {#if finished(entry)}<IconButton
+                  icon={Cancel01Icon}
+                  label={m.download_forget_named({ name: entry.filename })}
                   size={16}
                   buttonSize={32}
                   disabled={session.busy}
-                  onclick={() => void session.perform({ kind: "resume", id: entry.id })}
-                />{:else if entry.state === "completed"}<IconButton
-                  icon={FolderOpenIcon}
-                  label={m.download_reveal()}
-                  size={16}
-                  buttonSize={32}
-                  disabled={session.busy}
-                  onclick={() => void session.perform({ kind: "reveal", id: entry.id })}
+                  onclick={() => void session.perform({ kind: "forget", id: entry.id })}
                 />{/if}
             </div>
             {#if hasMenu(entry)}<IconButton
@@ -474,6 +569,30 @@
     align-content: start;
     gap: 2px;
     min-width: 0;
+    container-type: inline-size;
+  }
+
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-block-end: 8px;
+  }
+
+  .find {
+    flex: 1 1 220px;
+  }
+
+  /* A narrow panel scrolls the kinds rather than cutting their names. */
+  .kinds {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .kinds > :global(*) {
+    min-width: max-content;
   }
 
   .notice {
@@ -540,7 +659,17 @@
     gap: 4px;
     padding-inline-end: 6px;
     border-radius: var(--radius-file);
-    transition: background-color var(--motion-instant) var(--ease-smooth);
+    transition:
+      background-color var(--motion-instant) var(--ease-smooth),
+      opacity var(--motion-fast) var(--ease-smooth),
+      translate var(--motion-fast) var(--ease-smooth);
+  }
+
+  @starting-style {
+    li {
+      opacity: 0;
+      translate: 0 4px;
+    }
   }
 
   li:hover,
@@ -711,6 +840,8 @@
   .quick {
     display: flex;
     flex: none;
+    align-items: center;
+    gap: 2px;
     opacity: 0;
     transition: opacity var(--motion-instant) var(--ease-smooth);
   }
@@ -718,6 +849,25 @@
   li:hover .quick,
   li:focus-within .quick {
     opacity: 1;
+  }
+
+  .words {
+    display: flex;
+    gap: 2px;
+  }
+
+  .marks {
+    display: none;
+  }
+
+  @container (width < 560px) {
+    .words {
+      display: none;
+    }
+
+    .marks {
+      display: flex;
+    }
   }
 
   /* The approved .options block: wide rows on the hover fill, 13px corners. */

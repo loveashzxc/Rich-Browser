@@ -20,28 +20,6 @@ export function formatDownloadBytes(value: string | null): string {
   return `${(at === 0 ? integers : fractions).format(bytes / 1024 ** at)} ${units[at]}`;
 }
 
-export type DownloadKind =
-  "image" | "video" | "audio" | "archive" | "document" | "sheet" | "code" | "app" | "file";
-
-const KINDS: Record<string, DownloadKind> = {};
-for (const [kind, extensions] of [
-  ["image", "png jpg jpeg gif webp avif heic heif svg bmp tif tiff ico raw psd"],
-  ["video", "mp4 mov m4v webm mkv avi wmv"],
-  ["audio", "mp3 m4a aac wav flac ogg opus aiff"],
-  ["archive", "zip rar 7z tar gz tgz bz2 xz zst"],
-  ["document", "pdf doc docx rtf txt md pages odt epub key ppt pptx odp"],
-  ["sheet", "csv tsv xls xlsx numbers ods"],
-  ["code", "js mjs ts json html css xml yaml yml toml rs py rb go java swift sh sql wasm"],
-  ["app", "dmg pkg app exe msi msix deb rpm appimage apk ipa"],
-] as const)
-  for (const extension of extensions.split(" ")) KINDS[extension] = kind;
-
-/** What sort of file a name suggests, for its glyph. */
-export function downloadKind(filename: string): DownloadKind {
-  const dot = filename.lastIndexOf(".");
-  return (dot > 0 && KINDS[filename.slice(dot + 1).toLowerCase()]) || "file";
-}
-
 /** A name split so the extension stays readable when the stem is truncated. */
 export function filenameParts(filename: string): { stem: string; extension: string } {
   const dot = filename.lastIndexOf(".");

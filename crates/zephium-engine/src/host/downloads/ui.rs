@@ -197,7 +197,11 @@ impl Downloads {
         self.ensure_timer();
         let private = matches!(partition, Partition::Ephemeral(_));
         match call {
-            DownloadCall::List { before, limit } => {
+            DownloadCall::List {
+                before,
+                limit,
+                filter,
+            } => {
                 if private {
                     self.ui_reply(token, DownloadStoreReply::Page(Vec::new()));
                 } else {
@@ -207,6 +211,7 @@ impl Downloads {
                         DownloadStoreCall::List {
                             before: before.and_then(|id| DownloadId::parse(&id)),
                             limit,
+                            filter,
                             session: self.session,
                             active: self
                                 .active
@@ -369,7 +374,14 @@ impl Downloads {
             return;
         }
         match (call, reply) {
-            (DownloadCall::List { before, limit }, DownloadStoreReply::Page(mut records)) => {
+            (
+                DownloadCall::List {
+                    before,
+                    limit,
+                    filter,
+                },
+                DownloadStoreReply::Page(mut records),
+            ) => {
                 let full = records.len() == limit as usize;
                 for (owner, record) in self.recent.borrow().iter() {
                     if owner.profile() == partition.profile() {
@@ -390,6 +402,7 @@ impl Downloads {
                     before
                         .as_ref()
                         .is_none_or(|before| record.id.to_string() < *before)
+                        && filter.as_ref().is_none_or(|filter| filter.matches(record))
                 });
                 records.sort_by_key(|record| std::cmp::Reverse(record.id));
                 let more = full || records.len() > limit as usize;

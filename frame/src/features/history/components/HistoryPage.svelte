@@ -8,10 +8,12 @@
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
   import SearchField from "$shared/ui/SearchField";
+  import SegmentedControl from "$shared/ui/SegmentedControl";
   import Select from "$shared/ui/Select";
   import { surface as browser } from "$domain/surface";
   import { tabs } from "$domain/tabs";
   import * as m from "$shared/i18n/messages";
+  import type { HistoryView } from "../lib/history-model";
   import { historySession } from "../lib/history-session.svelte";
   import HistoryList from "./HistoryList.svelte";
 
@@ -34,12 +36,19 @@
     });
   });
 
+  const views = [
+    { value: "all", label: m.history_range_all_short() },
+    { value: "today", label: m.history_today() },
+    { value: "yesterday", label: m.history_yesterday() },
+  ];
   const ranges = [
     { value: "everything", label: m.history_range_all() },
     { value: "hour", label: m.history_range_hour() },
     { value: "day", label: m.history_range_day() },
     { value: "week", label: m.history_range_week() },
   ];
+  // Nothing at all to remove, as far as this list can tell.
+  let bare = $derived(session.empty && session.view === "all" && !query.trim());
   let confirmLabel = $derived(
     {
       everything: m.history_clear_confirm_all(),
@@ -56,10 +65,6 @@
   // Clearing cannot be undone, so the button states what it is about to remove
   // and only acts on a second, deliberate press.
   function clear() {
-    if (!armed) {
-      armed = true;
-      return;
-    }
     armed = false;
     void session.clear();
   }
@@ -93,23 +98,32 @@
             session.search(value);
           }}
         />
-        <Select
+        <SegmentedControl
           label={m.history_range()}
-          labelHidden
-          options={ranges}
-          value={session.range}
-          onchange={(value) => {
-            armed = false;
-            session.scope(value as HistoryRange);
-          }}
+          options={views}
+          value={session.view}
+          onchange={(value) => session.show(value as HistoryView)}
         />
         <Button
-          variant={armed ? "danger" : "secondary"}
-          disabled={session.busy || session.empty}
-          onblur={() => (armed = false)}
-          onclick={clear}>{armed ? confirmLabel : m.history_clear()}</Button
+          variant="secondary"
+          disabled={session.busy || bare}
+          aria-expanded={armed}
+          onclick={() => (armed = !armed)}>{m.history_clear()}</Button
         >
       </div>
+      {#if armed}
+        <div class="bar removal">
+          <Select
+            label={m.history_clear_period()}
+            labelHidden
+            options={ranges}
+            value={session.range}
+            onchange={(value) => session.scope(value as HistoryRange)}
+          />
+          <Button variant="danger" disabled={session.busy} onclick={clear}>{confirmLabel}</Button>
+          <Button variant="ghost" onclick={() => (armed = false)}>{m.action_cancel()}</Button>
+        </div>
+      {/if}
     </div>
 
     {#if session.error}
@@ -124,8 +138,16 @@
     {:else if session.empty}
       <div class="empty">
         <EmptyState
-          title={query.trim() ? m.history_no_matches() : m.browser_history_empty()}
-          description={query.trim() ? m.history_no_matches_help() : m.history_empty_help()}
+          title={query.trim()
+            ? m.history_no_matches()
+            : session.view === "all"
+              ? m.browser_history_empty()
+              : m.history_day_empty()}
+          description={query.trim()
+            ? m.history_no_matches_help()
+            : session.view === "all"
+              ? m.history_empty_help()
+              : m.history_day_empty_help()}
         >
           {#snippet icon()}<Icon icon={Clock01Icon} size={28} />{/snippet}
         </EmptyState>
@@ -164,8 +186,14 @@
     padding-inline-end: max(var(--library-gutter), calc((100% - var(--library-column)) / 2 + 12px));
   }
 
+  .removal {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
   .bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     min-width: 0;
@@ -173,7 +201,7 @@
   }
 
   .bar :global(.ui-search) {
-    flex: 1;
+    flex: 1 1 200px;
     min-width: 0;
   }
 

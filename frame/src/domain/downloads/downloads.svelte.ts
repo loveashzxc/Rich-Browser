@@ -6,6 +6,7 @@ import type {
   DownloadError,
   DownloadPreferences,
   DownloadResponse,
+  DownloadFilter,
   DownloadView,
 } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
@@ -43,9 +44,13 @@ export class DownloadSession {
   private removedDuringLoad = new SvelteSet<string>();
   private cleanupUpdatedDuringLoad = false;
   private updatedDuringLoad = new SvelteSet<string>();
+  private filter: DownloadFilter | null;
+  private unlisted = new SvelteSet<string>();
 
-  constructor(profile: string) {
+  /** A filtered session lists only what native matching returns for it. */
+  constructor(profile: string, filter: DownloadFilter | null = null) {
     this.profile = profile;
+    this.filter = filter;
   }
 
   get error() {
@@ -126,6 +131,14 @@ export class DownloadSession {
         for (const entry of response.entries) {
           if (this.loading) this.updatedDuringLoad.add(entry.id);
           const old = records.get(entry.id);
+          // Under a filter a new download is native's to judge: read once more.
+          if (!old && this.filter) {
+            if (!this.unlisted.has(entry.id)) {
+              this.unlisted.add(entry.id);
+              void this.reload();
+            }
+            continue;
+          }
           if (
             !old ||
             entry.revision > old.revision ||
@@ -192,6 +205,7 @@ export class DownloadSession {
           kind: "list",
           before,
           limit: 50,
+          filter: this.filter,
         });
         if (generation !== this.generation) return;
         if (response.kind !== "page") {
@@ -240,6 +254,7 @@ export class DownloadSession {
         kind: "list",
         before: more ? this.next : null,
         limit: 50,
+        filter: this.filter,
       });
       if (generation !== this.generation) return;
       if (response.kind === "page") {

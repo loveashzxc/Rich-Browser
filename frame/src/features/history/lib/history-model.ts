@@ -1,4 +1,4 @@
-import type { HistoryVisitView } from "$shared/ipc/bindings";
+import type { HistorySpan, HistoryVisitView } from "$shared/ipc/bindings";
 
 /** A visit row, or the heading that opens the day it belongs to. */
 export type HistoryRow =
@@ -77,6 +77,18 @@ export function toRows(
     rows.push({ kind: "visit", id: `visit:${visit.id}`, day, visit });
   }
   return rows;
+}
+
+export type HistoryView = "all" | "today" | "yesterday";
+
+/** Local calendar days, so a clock change makes a day shorter or longer. */
+export function daySpan(view: HistoryView, now = new Date()): HistorySpan | null {
+  if (view === "all") return null;
+  const midnight = (back: number) =>
+    String(new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).getTime() / 1000);
+  return view === "today"
+    ? { since: midnight(0), until: null }
+    : { since: midnight(1), until: midnight(0) };
 }
 
 export { matchRange } from "$shared/lib/match-range";

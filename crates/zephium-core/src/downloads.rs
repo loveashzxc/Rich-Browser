@@ -174,6 +174,7 @@ impl DownloadRecord {
             revision: format!("{:08x}", self.revision),
             created_at: self.created_at.to_string(),
             filename: self.filename.clone(),
+            file_kind: DownloadKind::of(&self.filename),
             source: self.source.clone(),
             source_is_context: self.source_is_context,
             state: self.state,
@@ -208,6 +209,7 @@ pub struct DownloadView {
     pub revision: String,
     pub created_at: String,
     pub filename: String,
+    pub file_kind: DownloadKind,
     pub source: String,
     /// For origin-less generated data, the displayed origin is page context.
     #[serde(default)]
@@ -267,6 +269,98 @@ impl DownloadPreferences {
     }
 }
 
+/// What sort of file a name suggests. The one source for a row's mark and for
+/// the kinds the list can be narrowed to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum DownloadKind {
+    Image,
+    Video,
+    Audio,
+    Archive,
+    Document,
+    Sheet,
+    Code,
+    App,
+    File,
+}
+
+impl DownloadKind {
+    pub fn of(filename: &str) -> Self {
+        let Some((stem, extension)) = filename.rsplit_once('.') else {
+            return Self::File;
+        };
+        if stem.is_empty() {
+            return Self::File;
+        }
+        match extension.to_ascii_lowercase().as_str() {
+            "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "heic" | "heif" | "svg" | "bmp"
+            | "tif" | "tiff" | "ico" | "raw" | "psd" => Self::Image,
+            "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" | "wmv" => Self::Video,
+            "mp3" | "m4a" | "aac" | "wav" | "flac" | "ogg" | "opus" | "aiff" => Self::Audio,
+            "zip" | "rar" | "7z" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "zst" => Self::Archive,
+            "pdf" | "doc" | "docx" | "rtf" | "txt" | "md" | "pages" | "odt" | "epub" | "key"
+            | "ppt" | "pptx" | "odp" => Self::Document,
+            "csv" | "tsv" | "xls" | "xlsx" | "numbers" | "ods" => Self::Sheet,
+            "js" | "mjs" | "ts" | "json" | "html" | "css" | "xml" | "yaml" | "yml" | "toml"
+            | "rs" | "py" | "rb" | "go" | "java" | "swift" | "sh" | "sql" | "wasm" => Self::Code,
+            "dmg" | "pkg" | "app" | "exe" | "msi" | "msix" | "deb" | "rpm" | "appimage" | "apk"
+            | "ipa" => Self::App,
+            _ => Self::File,
+        }
+    }
+}
+
+/// The kinds offered above the list; everything else shows only under all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum DownloadGroup {
+    Documents,
+    Images,
+    Videos,
+    Archives,
+}
+
+pub const MAX_DOWNLOAD_QUERY_BYTES: usize = 256;
+
+/// Narrows the list: words from the file's name or its site, and a kind.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(deny_unknown_fields)]
+pub struct DownloadFilter {
+    pub text: String,
+    pub group: Option<DownloadGroup>,
+}
+
+impl DownloadFilter {
+    pub fn validate(&self) -> bool {
+        self.text.len() <= MAX_DOWNLOAD_QUERY_BYTES && !self.text.contains('\0')
+    }
+
+    pub fn matches(&self, record: &DownloadRecord) -> bool {
+        let kind = DownloadKind::of(&record.filename);
+        let grouped = self.group.is_none_or(|group| {
+            matches!(
+                (group, kind),
+                (
+                    DownloadGroup::Documents,
+                    DownloadKind::Document | DownloadKind::Sheet
+                ) | (DownloadGroup::Images, DownloadKind::Image)
+                    | (DownloadGroup::Videos, DownloadKind::Video)
+                    | (DownloadGroup::Archives, DownloadKind::Archive)
+            )
+        });
+        let text = self.text.trim().to_lowercase();
+        let host = record
+            .source
+            .split_once("://")
+            .map_or(record.source.as_str(), |(_, host)| host);
+        grouped
+            && (text.is_empty()
+                || record.filename.to_lowercase().contains(&text)
+                || host.to_lowercase().contains(&text))
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum DownloadCall {
@@ -275,6 +369,8 @@ pub enum DownloadCall {
     List {
         before: Option<String>,
         limit: u32,
+        #[serde(default)]
+        filter: Option<DownloadFilter>,
     },
     Cancel {
         id: String,
@@ -335,8 +431,13 @@ pub enum DownloadCall {
 impl DownloadCall {
     pub fn validate(&self) -> bool {
         match self {
-            Self::List { before, limit } => {
-                *limit > 0
+            Self::List {
+                before,
+                limit,
+                filter,
+            } => {
+                filter.as_ref().is_none_or(DownloadFilter::validate)
+                    && *limit > 0
                     && *limit <= MAX_DOWNLOAD_PAGE
                     && before.as_ref().is_none_or(|id| canonical_id(id))
             }
@@ -689,6 +790,7 @@ pub enum DownloadStoreCall {
     List {
         before: Option<DownloadId>,
         limit: u32,
+        filter: Option<DownloadFilter>,
         session: DownloadId,
         active: Vec<DownloadId>,
     },
@@ -847,6 +949,49 @@ mod tests {
         }
     }
     #[test]
+    fn a_filter_narrows_by_kind_and_by_words_from_the_name_or_the_site() {
+        let record = |filename: &str, source: &str| DownloadRecord {
+            id: DownloadId::generate(),
+            session: DownloadId::generate(),
+            revision: 1,
+            created_at: 1,
+            filename: filename.into(),
+            source: source.into(),
+            source_is_context: false,
+            state: DownloadState::Cancelled,
+            received: 0,
+            total: None,
+            error: None,
+            destination: None,
+            staging: None,
+            staging_identity: None,
+            identity: None,
+            writer: None,
+            writer_released: false,
+            insecure: false,
+        };
+        let filter = |text: &str, group| DownloadFilter {
+            text: text.into(),
+            group,
+        };
+        let sheet = record("Смета.XLSX", "https://files.example.com");
+        assert!(filter("смет", None).matches(&sheet));
+        assert!(filter(" EXAMPLE ", Some(DownloadGroup::Documents)).matches(&sheet));
+        assert!(!filter("https", None).matches(&sheet));
+        assert!(!filter("", Some(DownloadGroup::Archives)).matches(&sheet));
+        assert!(filter("", Some(DownloadGroup::Archives))
+            .matches(&record("a.7z", "https://example.com")));
+        assert_eq!(DownloadKind::of(".png"), DownloadKind::File);
+        assert_eq!(DownloadKind::of("setup.EXE"), DownloadKind::App);
+        assert!(!DownloadCall::List {
+            before: None,
+            limit: 1,
+            filter: Some(filter(&"ы".repeat(129), None)),
+        }
+        .validate());
+    }
+
+    #[test]
     fn terminal_progress_samples_cannot_invalidate_persistence_acknowledgements() {
         let mut record = DownloadRecord {
             id: DownloadId::generate(),
@@ -892,12 +1037,14 @@ mod tests {
         .validate());
         assert!(!DownloadCall::List {
             before: None,
-            limit: 101
+            limit: 101,
+            filter: None
         }
         .validate());
         assert!(DownloadCall::List {
             before: None,
-            limit: 100
+            limit: 100,
+            filter: None
         }
         .validate());
     }

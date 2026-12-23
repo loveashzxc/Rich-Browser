@@ -358,7 +358,7 @@ test("site bookmarks are two lines: name over domain, in a 53px row", async () =
   );
 });
 
-test("folders end in a chevron, not a count, and the top level has no crumb row", async () => {
+test("folders end in their count and a chevron, and the top level has no crumb row", async () => {
   native.call.mockImplementation(async (_profile: string, call: BookmarkCall) => answer(call));
   const screen = await render(BookmarksPanel, { profile: "p", query: "" });
   await expect.element(screen.getByRole("button", { name: /Zephium/u })).toBeVisible();

@@ -1678,6 +1678,30 @@
     animation: folio-panel-out 105ms ease-out forwards;
   }
 
+  /* Bookmarks stand as a drawer: the window's height, in from its side. */
+  .folio-panel[data-panel="bookmarks"] {
+    block-size: calc(100dvh - var(--panel-top, 89px) - 12px);
+    animation: folio-drawer-in var(--motion-base) var(--ease-emphasized) backwards;
+  }
+
+  .folio-panel[data-panel="bookmarks"].leaving {
+    animation: folio-drawer-out var(--motion-fast) var(--ease-smooth) forwards;
+  }
+
+  @keyframes folio-drawer-in {
+    from {
+      opacity: 0;
+      translate: 24px 0;
+    }
+  }
+
+  @keyframes folio-drawer-out {
+    to {
+      opacity: 0;
+      translate: 16px 0;
+    }
+  }
+
   .folio-panel > :global(*) {
     flex: none;
   }
@@ -1703,12 +1727,16 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .folio-panel {
+    .folio-panel,
+    .folio-panel[data-panel="bookmarks"],
+    .folio-panel[data-panel="bookmarks"].leaving {
       animation: none;
     }
   }
 
-  :global(:root[data-reduce-motion="true"]) .folio-panel {
+  :global(:root[data-reduce-motion="true"]) .folio-panel,
+  :global(:root[data-reduce-motion="true"]) .folio-panel[data-panel="bookmarks"],
+  :global(:root[data-reduce-motion="true"]) .folio-panel[data-panel="bookmarks"].leaving {
     animation: none;
   }
 </style>

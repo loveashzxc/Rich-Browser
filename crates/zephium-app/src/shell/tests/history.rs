@@ -33,6 +33,7 @@ fn scoped(query: &str, limit: u16, range: HistoryRange) -> HistoryCall {
     HistoryCall::Page {
         query: query.into(),
         range,
+        span: None,
         before: None,
         limit,
     }
