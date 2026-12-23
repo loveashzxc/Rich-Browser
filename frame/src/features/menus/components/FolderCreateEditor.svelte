@@ -182,8 +182,7 @@
       {#if failed || invalid}<span role="alert">{m.resource_save_failed()}</span>{/if}
       <div class="draft-actions">
         <button type="button" disabled={pending} onclick={onfinish}>{m.action_cancel()}</button>
-        <button type="submit" disabled={pending} form="folder-draft"
-          >{m.tab_folder_group_selection()}</button
+        <button type="submit" disabled={pending} form="folder-draft">{m.tab_folder_create()}</button
         >
       </div>
     {/if}
@@ -215,12 +214,17 @@
   }
 
   .draft-actions button:last-child {
-    background: var(--row-active);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
     font-weight: 600;
   }
 
-  .draft-actions button:hover {
+  .draft-actions button:not(:last-child):hover {
     background: var(--row-hover);
+  }
+
+  .draft-actions button:last-child:hover {
+    background: color-mix(in srgb, var(--color-accent) 88%, var(--color-text));
   }
 
   [role="alert"] {

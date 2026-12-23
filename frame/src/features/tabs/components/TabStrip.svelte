@@ -85,6 +85,15 @@
         !entry.node.kind.appearance?.show_title,
     ),
   );
+  const titledFolderWidth = $derived(
+    visibleToday.reduce(
+      (width, entry) =>
+        entry.kind === "folder" && !compactTodayFolders.includes(entry)
+          ? width + folderRoom(entry.key)
+          : width,
+      0,
+    ),
+  );
   // Reserve only the badge's measured single-digit width and additional
   // count digits, not the former title slot. Ordinary tab bases stay fixed.
   const compactFolderWidth = $derived(
@@ -95,6 +104,29 @@
     ),
   );
   let rail = $state<HTMLElement>();
+
+  // A folder asks for as much of the strip as its name needs, within reason,
+  // and gives it up with the tabs. The strip's basis has to be a definite
+  // size, so the names are measured rather than left to the layout.
+  let folderRooms = $state.raw<ReadonlyMap<string, number>>(new Map());
+  const folderRoom = (key: string) => folderRooms.get(key) ?? 132;
+  $effect(() => {
+    void visiblePinned;
+    void visibleToday;
+    const rooms: [string, number][] = [];
+    for (const row of rail?.querySelectorAll<HTMLElement>(".strip-folder") ?? []) {
+      const key = row.dataset.motionKey;
+      const title = row.querySelector<HTMLElement>(".group-title");
+      const button = title?.parentElement;
+      if (!key || !title || !button) continue;
+      const text = document.createRange();
+      text.selectNodeContents(title);
+      const around = button.getBoundingClientRect().width - title.getBoundingClientRect().width;
+      const needed = Math.ceil(text.getBoundingClientRect().width + around) + 1;
+      rooms.push([key, Math.max(90, Math.min(260, needed))]);
+    }
+    folderRooms = new Map(rooms);
+  });
   const selection = new TabSelection();
   $effect(() => onNativePageClick(() => selection.clear()));
   const selectionOrder = $derived(tabsOf([...visiblePinned, ...visibleToday]).map((tab) => tab.id));
@@ -362,6 +394,7 @@
             expanded={!entry.node.kind.collapsed}
             ontoggle={() => toggleFolder(entry)}
             compact
+            room={folderRoom(entry.key)}
             class="strip-folder"
           />
         {:else}
@@ -432,6 +465,7 @@
     class="strip-scroller"
     style:--tab-count={tabsOf(visibleToday).length}
     style:--folder-count={visibleTodayFolders - compactTodayFolders.length}
+    style:--folder-width={titledFolderWidth + "px"}
     style:--compact-folder-count={compactTodayFolders.length}
     style:--compact-folder-width={compactFolderWidth + "px"}
     data-tauri-drag-region
@@ -453,6 +487,7 @@
             expanded={!entry.node.kind.collapsed}
             ontoggle={() => toggleFolder(entry)}
             compact
+            room={folderRoom(entry.key)}
             class="strip-folder"
           />
         {:else}
@@ -609,7 +644,7 @@
       max(
         0px,
         calc(
-          var(--tab-count, 0) * 173px + var(--folder-count, 0) * 132px +
+          var(--tab-count, 0) * 173px + var(--folder-width, 0px) +
             var(--compact-folder-width, 0px) +
             (var(--tab-count, 0) + var(--folder-count, 0) + var(--compact-folder-count, 0) - 1) *
             3px
@@ -640,9 +675,9 @@
 
   .strip-tabs > :global(.strip-folder),
   .strip-pinned > :global(.strip-folder) {
-    flex: 0 1 132px;
+    flex: 0 1 var(--folder-room);
     min-width: 90px;
-    max-width: 132px;
+    max-width: var(--folder-room);
   }
 
   .strip-tabs > :global(.strip-folder[data-compact-folder]),
@@ -673,6 +708,18 @@
 
   .strip-tabs > :global(.top-tab[data-split-mark]) {
     min-inline-size: 88px;
+  }
+
+  /* The pair takes two tabs' room between them, the mark on their seam
+     included, and gives it up evenly. */
+  .strip-tabs > :global(.top-tab[data-split-mark="start"]:has(> .split-seam)) {
+    flex: 0 0.92 188px;
+    min-inline-size: 110px;
+  }
+
+  .strip-tabs > :global(.top-tab[data-split-mark="start"]:has(> .split-seam) + .top-tab) {
+    flex: 0 1.095 158px;
+    min-inline-size: 82px;
   }
 
   .strip-new {
@@ -710,18 +757,6 @@
     flex: none;
     align-items: center;
     gap: 4px;
-  /* The pair takes two tabs' room between them, the mark on their seam
-     included, and gives it up evenly. */
-  .strip-tabs > :global(.top-tab[data-split-mark="start"]:has(> .split-seam)) {
-    flex: 0 0.92 188px;
-    min-inline-size: 110px;
-  }
-
-  .strip-tabs > :global(.top-tab[data-split-mark="start"]:has(> .split-seam) + .top-tab) {
-    flex: 0 1.095 158px;
-    min-inline-size: 82px;
-  }
-
   }
 
   /* The native caption buttons stand over the strip's trailing corner on

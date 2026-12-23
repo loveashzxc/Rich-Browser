@@ -20,6 +20,7 @@
     ontoggle,
     motionKey,
     hidden = false,
+    room,
     class: className = "",
   }: {
     motionKey?: string;
@@ -35,6 +36,8 @@
     editable?: boolean;
     ontoggle?: () => void;
     hidden?: boolean;
+    /** How wide its slot in the strip is, given the space. */
+    room?: number;
     class?: string;
   } = $props();
 
@@ -80,13 +83,18 @@
       return;
     const clipped = button.getBoundingClientRect();
     if (clipped.width <= 0 || !uiCommands.claimCreatedFolder(id)) return;
-    const x = Math.max(
-      0,
-      Math.min(window.innerWidth - 1, clipped.left + Math.min(12, clipped.width / 2)),
-    );
-    const y = Math.max(0, Math.min(window.innerHeight - 1, clipped.bottom));
-    button.focus({ preventScroll: true });
-    tabs.openFolderMenu(id, x, y, true);
+    // The strip gives a new folder the room its name needs before the editor
+    // is anchored to it.
+    void tick().then(() => {
+      const settled = button.getBoundingClientRect();
+      const x = Math.max(
+        0,
+        Math.min(window.innerWidth - 1, settled.left + Math.min(12, settled.width / 2)),
+      );
+      const y = Math.max(0, Math.min(window.innerHeight - 1, settled.bottom));
+      button.focus({ preventScroll: true });
+      tabs.openFolderMenu(id, x, y, true);
+    });
   });
 
   async function endRename() {
@@ -152,6 +160,7 @@
   {hidden}
   class={[className, "rich-folder-hue"]}
   data-cover={cover}
+  style:--folder-room={room === undefined ? undefined : `${room}px`}
   data-folder-color={appearance?.color ?? undefined}
   data-motion-key={motionKey}
   data-compact-folder={(compact && !expanded && !showTitle) || undefined}
@@ -303,7 +312,7 @@
   }
 
   .rename-field[aria-invalid="true"] {
-    outline: 1px solid var(--color-accent);
+    outline: 1px solid var(--color-danger);
   }
 
   .rail-editor {

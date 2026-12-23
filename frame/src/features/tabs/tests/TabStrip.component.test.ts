@@ -863,3 +863,21 @@ test.each(["clipped", "visible", "moved"] as const)(
     expect(chip(screen.container, "b")).not.toBeNull();
   },
 );
+
+test("a folder's name has the room it needs while there is any, and gives it up with the tabs", async () => {
+  const name = "Studio, design and materials";
+  const title = (container: HTMLElement) => {
+    const element = container.querySelector<HTMLElement>(".strip-tabs .group-title")!;
+    return element.scrollWidth - element.clientWidth;
+  };
+  const folder = { color: "blue", show_title: true };
+  const wide = await strip(undefined, 1, 1366, [], true, null, folder, false, name);
+  await expect.poll(() => title(wide.container)).toBeLessThanOrEqual(0);
+  const last = chip(wide.container, "x0").getBoundingClientRect();
+  const add = wide.container.querySelector(".strip-new")!.getBoundingClientRect();
+  expect(Math.abs(last.width - 173)).toBeLessThan(2);
+  expect(add.left - last.right).toBeLessThan(8);
+  wide.unmount();
+  const narrow = await strip(undefined, 8, 670, [], true, null, folder, false, name);
+  await expect.poll(() => title(narrow.container)).toBeGreaterThan(0);
+});
