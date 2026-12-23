@@ -114,6 +114,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** Each snapshot is newer than any an earlier test left behind. */
+let stamp = 7;
+
 async function shellOverNewTab(tabOverrides: Partial<TabView> = {}) {
   await page.viewport(1100, 700);
   await surface.init();
@@ -131,7 +134,7 @@ async function shellOverNewTab(tabOverrides: Partial<TabView> = {}) {
     kind: { type: "tab", tab_id: tab.id },
   }));
   emitNativeEvent("itemsChanged", {
-    projection_revision: revision(7),
+    projection_revision: revision(++stamp),
     profile: null,
     spaces: [],
     active_space_id: null,
@@ -288,28 +291,42 @@ test("vertical, light and dark: the band profile menu stands inside the window o
 });
 
 for (const layout of ["vertical", "horizontal"] as const) {
-  test(`${layout}: the resting address text stands on the page area's centre at any width`, async () => {
+  test(`${layout}: the resting address text stands on its field's centre at any width`, async () => {
     native.layout = layout;
     const screen = await shellOverNewTab();
-    for (const width of [1366, 1700]) {
-      await page.viewport(width, 800);
-      const input = screen.container.querySelector<HTMLInputElement>("[data-zephium-address]")!;
-      const area = screen.container.querySelector<HTMLElement>("[data-page-area]")!;
-      await expect
-        .poll(
-          () => {
-            const box = input.getBoundingClientRect();
-            const style = getComputedStyle(input);
-            const left = box.left + parseFloat(style.paddingLeft);
-            const right = box.right - parseFloat(style.paddingRight);
-            const text = (left + right) / 2;
-            const stage = area.getBoundingClientRect();
-            return Math.abs(text - (stage.left + stage.width / 2)) <= 1;
-          },
-          { timeout: 3000 },
-        )
-        .toBe(true);
-    }
+    const centred = async (told: string) => {
+      for (const width of [1024, 1366, 2560]) {
+        await page.viewport(width, 800);
+        const input = screen.container.querySelector<HTMLInputElement>("[data-zephium-address]")!;
+        const field = input.closest<HTMLElement>(".address-field")!;
+        await expect
+          .poll(
+            () => {
+              const box = input.getBoundingClientRect();
+              const style = getComputedStyle(input);
+              const left = box.left + parseFloat(style.paddingLeft);
+              const right = box.right - parseFloat(style.paddingRight);
+              const around = field.getBoundingClientRect();
+              return Math.abs((left + right) / 2 - (around.left + around.right) / 2);
+            },
+            { timeout: 3000, message: `${told}, ${width}` },
+          )
+          .toBeLessThanOrEqual(1);
+      }
+    };
+    await centred("new tab");
+    const show = (change: Partial<TabView>) =>
+      emitNativeEvent("tabChanged", { ...tabs.activeTab()!, ...change });
+    show({ projection_revision: revision(++stamp), url: `https://${"long.".repeat(30)}example/` });
+    await centred("a long address");
+    show({
+      projection_revision: revision(++stamp),
+      capture: { camera: "active", microphone: "none", navigation_id: "0000000000000001" },
+    });
+    await expect
+      .poll(() => screen.container.querySelector(".address-field .find-glyph"))
+      .toBeNull();
+    await centred("a camera in use");
   });
 }
 

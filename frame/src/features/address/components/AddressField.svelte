@@ -81,36 +81,29 @@
   let failed = $state(false);
   // What hangs from the field (its tray) is as wide as the field.
   let fieldWidth = $state(0);
-  /** How far the resting text must be pushed to stand on the page area's
-   *  centre: positive pads the leading edge, negative the trailing one. */
+  /** How far the resting text must be pushed to stand on the field's centre:
+   *  positive pads the leading edge, negative the trailing one. */
   let centering = $state(0);
 
-  // The text rests on the middle of the page, whichever layout the field is
-  // in and however wide the column or window is: the new tab's search sits
-  // there too, and the two must share one axis.
+  // The text rests on the middle of the field, whatever stands beside it: the
+  // glyph or the capture control before it, the tray after it. The clip
+  // is measured, not the input, whose own box may follow its padding.
   $effect(() => {
-    if (!input) return;
-    const area = input.closest(".shell")?.querySelector<HTMLElement>("[data-page-area]");
-    if (!area) return;
+    const clip = input?.parentElement;
+    if (!clip || !fieldBox) return;
     const measure = () => {
-      const at = input.getBoundingClientRect();
-      const page = area.getBoundingClientRect();
-      if (at.width === 0 || page.width === 0) return;
-      const wanted = 2 * (page.left + page.width / 2 - (at.left + at.width / 2));
+      const at = clip.getBoundingClientRect();
+      const field = fieldBox!.getBoundingClientRect();
+      if (at.width === 0) return;
+      const wanted = field.left + field.right - at.left - at.right;
       const room = Math.max(0, at.width - 160); // keep 160px of text visible
       centering = Math.round(Math.max(-room, Math.min(room, wanted)) * 2) / 2;
     };
-    // The field's own padding never moves its box, so measuring the box is
-    // stable however the padding last was.
     const watcher = new ResizeObserver(measure);
-    watcher.observe(input);
-    watcher.observe(area);
-    window.addEventListener("resize", measure);
+    watcher.observe(clip);
+    watcher.observe(fieldBox);
     measure();
-    return () => {
-      watcher.disconnect();
-      window.removeEventListener("resize", measure);
-    };
+    return () => watcher.disconnect();
   });
   let composing = false;
   let draft = $state("");
@@ -482,11 +475,9 @@
     {/if}
 
     <!--
-      Resting, the text centres on the field rather than on the input. The
-      trailing tray takes 26px and the field's own gutters differ by 6px, so
-      the input's centre sits 10px left of the field's; padding twice that on
-      the leading edge puts it back. Editing drops the padding and returns to
-      the start, where a long URL has to begin.
+      Resting, the text centres on the field rather than on the input, by the
+      padding measured above. Editing drops the padding and returns to the
+      start, where a long URL has to begin.
     -->
     <span class="address-clip">
       <!-- Stays mounted and correct while find borrows the field: native

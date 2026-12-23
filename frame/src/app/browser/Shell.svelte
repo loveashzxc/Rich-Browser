@@ -921,7 +921,7 @@
         </div>{/if}
       {#if !horizontal}{@render endControls()}{/if}
       {#if horizontal && splitting}<div class="flex shrink-0 items-center gap-1">
-          <p class="text-[12px] text-accent" aria-live="polite">{m.choose_split()}</p>
+          <p class="text-[12px] text-accent-text" aria-live="polite">{m.choose_split()}</p>
           <Button variant="ghost" bind:ref={splitCancel} onclick={() => finishSplit()}
             >{m.action_cancel()}</Button
           >
@@ -971,7 +971,7 @@
 
                 <HidingBar />
                 {#if splitting}<div class="flex shrink-0 items-center gap-1 px-3 pb-1">
-                    <p class="flex-1 text-[12px] text-accent" aria-live="polite">
+                    <p class="flex-1 text-[12px] text-accent-text" aria-live="polite">
                       {m.choose_split()}
                     </p>
                     <Button variant="ghost" bind:ref={splitCancel} onclick={() => finishSplit()}
@@ -1061,7 +1061,7 @@
             {/snippet}
           </Dock>{/if}{/snippet}{#snippet settingsNavigation()}{@render settingsStageNav()}{/snippet}</Sidebar
     >
-    <div class="stage-column" data-page-area>
+    <div class="stage-column">
       {#if browserPage.navigationFailed()}<div class="navigation-error" role="alert">
           {m.browser_nav_failed()}
         </div>{/if}

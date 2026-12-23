@@ -360,7 +360,7 @@ test("pressing elsewhere, the page taking focus, scrolling it and moving on all 
   await shell();
   let context = await open();
   document
-    .querySelector("[data-page-area]")!
+    .querySelector(".stage-column")!
     .dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
   await closed(context);
 
