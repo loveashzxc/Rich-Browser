@@ -134,6 +134,13 @@ export const fields = {
     description: m.general_login_help,
     initial: false,
   },
+  "general.background": {
+    section: "general",
+    label: m.settings_background,
+    description: m.settings_background_about,
+    initial: true,
+    windowsOnly: true,
+  },
   "general.startup": {
     section: "general",
     label: m.pref_general_startup,

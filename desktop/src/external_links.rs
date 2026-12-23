@@ -76,6 +76,7 @@ pub(crate) fn adopt(app: &tauri::AppHandle) {
 
 pub(crate) fn bring_forward(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN_LABEL) {
+        background::shown(&window);
         let _ = window.unminimize();
         let _ = window.set_focus();
     }

@@ -89,7 +89,7 @@ zbus = { version = "=5.17.0", default-features = false, features = ["async-io"] 
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 # Exercise native parent paint without creating a WebView or user profile.
-tauri = { workspace = true, features = ["unstable"] }
+tauri = { workspace = true, features = ["unstable", "tray-icon"] }
 windows = { version = "0.61", features = ["Win32_Graphics_Gdi"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]

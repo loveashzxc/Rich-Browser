@@ -312,6 +312,8 @@ pub struct Shell {
     pending_visit_titles: std::collections::HashSet<ItemId>,
     time: time::TimeState,
     window_visible: bool,
+    /// Hidden with no window to come back to on the taskbar, until shown.
+    background: bool,
     window_focused: bool,
     // Cells because every relayout, which takes `&self`, re-checks that the
     // fullscreen page may still be fullscreen and drops it at once if not.
@@ -585,6 +587,7 @@ impl Shell {
             last_visits: std::collections::HashMap::new(),
             pending_visit_titles: std::collections::HashSet::new(),
             window_visible: true,
+            background: false,
             window_focused: false,
             content_fullscreen: std::cell::Cell::new(None),
             host_fullscreen: std::cell::Cell::new(false),
@@ -1096,6 +1099,9 @@ impl Shell {
                 let _ = self.operation_media_player(id, action);
             }
             Command::SetWindowVisible(visible) => {
+                if visible {
+                    self.background = false;
+                }
                 if self.window_visible != visible {
                     self.window_visible = visible;
                     // Do not immediately suspend a page that was actively in
@@ -1117,6 +1123,10 @@ impl Shell {
                     self.maintain_views();
                 }
             }
+            Command::EnterBackground {
+                keep_capture,
+                reply,
+            } => reply.finish(self.enter_background(keep_capture)),
             Command::BrowserChromeRestored { revision, applied } => {
                 self.browser_chrome_restored(revision, applied)
             }

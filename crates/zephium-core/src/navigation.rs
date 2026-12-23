@@ -958,6 +958,9 @@ mod tests {
             Some("https://example.com/a?b=1".into())
         );
         assert!(external_target("http://example.com").is_some());
+        // The browser's own service arguments are never links.
+        assert!(external_target("--background").is_none());
+        assert!(external_target("--quit").is_none());
         for refused in [
             "javascript:alert(1)",
             "data:text/html,hi",

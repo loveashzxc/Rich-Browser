@@ -488,6 +488,8 @@ fn request_flush(
 
 fn ask_to_quit_anyway(app: &tauri::AppHandle, answer: impl FnOnce(bool) + Send + 'static) {
     use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+    // Quitting from the notification area leaves the question a window.
+    super::external_links::bring_forward(app);
     app.dialog()
         .message(menu_text::message(
             "native_unsaved_changes_message",

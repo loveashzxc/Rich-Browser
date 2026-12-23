@@ -627,6 +627,13 @@ pub enum Command {
     /// windows hide native content views so the engine can lower their memory
     /// priority and, after the normal idle grace, suspend them.
     SetWindowVisible(bool),
+    /// The window is about to hide while the browser stays running: private
+    /// tabs close and the page in front may sleep. Unless `keep_capture`, a
+    /// live camera or microphone stops this and is reported instead.
+    EnterBackground {
+        keep_capture: bool,
+        reply: BackgroundReply,
+    },
     /// OS focus is separate from visibility: background pages may keep playing
     /// audio, but they may not initiate or retain browser-owned device consent.
     SetWindowFocused(bool),
@@ -1102,6 +1109,32 @@ pub enum Command {
 }
 
 type Completion<T> = Arc<Mutex<Option<Box<dyn FnOnce(T) + Send>>>>;
+
+/// Whether a camera or microphone kept the browser from going to the
+/// background.
+#[derive(Clone)]
+pub struct BackgroundReply(Completion<bool>);
+impl BackgroundReply {
+    pub fn new(done: impl FnOnce(bool) + Send + 'static) -> Self {
+        Self(Arc::new(Mutex::new(Some(Box::new(done)))))
+    }
+    pub fn finish(self, capturing: bool) {
+        let done = self
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        if let Some(done) = done {
+            done(capturing);
+        }
+    }
+}
+
+impl fmt::Debug for BackgroundReply {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("BackgroundReply")
+    }
+}
 
 #[derive(Clone)]
 pub struct ResourceCompletion(Completion<zephium_core::resources::ResourceReply>);

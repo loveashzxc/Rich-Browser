@@ -37,6 +37,7 @@ const defaults = {
   "ui.folio-colors": "",
   "ui.contrast": "false",
   "search.history": "true",
+  "app.background": "true",
   "tabs.new-position": "end",
   "tabs.after-close": "next",
   "tabs.switch-to-open": "true",

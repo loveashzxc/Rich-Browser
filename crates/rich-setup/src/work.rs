@@ -77,6 +77,30 @@ fn no_space(folder: &Path, missing: u64) -> Problem {
     }
 }
 
+/// The first version that can wait hidden next to the clock.
+const HIDES_SINCE: &str = "1.3.0";
+
+/// Asks a browser waiting hidden next to the clock to close, saving as "Quit
+/// Completely" does. One with an open window ignores this and is reported.
+fn close_hidden(folder: &Path, version: &str) {
+    // An older browser would only come forward.
+    if is_newer(HIDES_SINCE, version) || !system::browser_open(folder) {
+        return;
+    }
+    if Command::new(folder.join(PROGRAM))
+        .arg("--quit")
+        .current_dir(folder)
+        .spawn()
+        .is_err()
+    {
+        return;
+    }
+    let asked = std::time::Instant::now();
+    while asked.elapsed() < std::time::Duration::from_secs(20) && system::browser_open(folder) {
+        std::thread::sleep(LOOK_EVERY);
+    }
+}
+
 /// Everything that can refuse an install before a byte is written.
 fn check_install(install: &Install, payload: &Payload) -> Result<(), Problem> {
     let installed = system::installed();
@@ -86,6 +110,7 @@ fn check_install(install: &Install, payload: &Payload) -> Result<(), Problem> {
                 version: installed.version.clone(),
             });
         }
+        close_hidden(&installed.folder, &installed.version);
         if system::browser_open(&installed.folder) {
             return Err(Problem::BrowserOpen { removing: false });
         }
@@ -225,6 +250,9 @@ fn run_remove(folder: &Path, data: bool, tell: &impl Fn(Event)) -> Result<(), St
         }
         .into());
     }
+    if let Some(installed) = system::installed() {
+        close_hidden(folder, &installed.version);
+    }
     if system::browser_open(folder) {
         return Err(Problem::BrowserOpen { removing: true }.into());
     }
@@ -234,14 +262,17 @@ fn run_remove(folder: &Path, data: bool, tell: &impl Fn(Event)) -> Result<(), St
     let copy = private.path().join(UNINSTALLER);
     std::fs::copy(folder.join(UNINSTALLER), &copy).map_err(failed)?;
     tell(Event::Committed);
-    let code = run(
-        &copy,
-        &remove_arguments(folder, data),
-        private.path(),
-        || {},
-    )
+    let removed = || !is_installed_in(folder) && !folder.join(PROGRAM).exists();
+    let arguments = remove_arguments(folder, data);
+    // Windows can hold a freshly written program for a moment, and the
+    // uninstaller then stops without saying why.
+    let code = patiently(REMOVE_WAIT, REMOVE_PAUSE, || {
+        let code = run(&copy, &arguments, private.path(), || {})?;
+        let done = (code == Some(0) && removed()) || system::browser_open(folder);
+        Ok((done, code))
+    })
     .map_err(failed)?;
-    if code == Some(0) && !is_installed_in(folder) && !folder.join(PROGRAM).exists() {
+    if code == Some(0) && removed() {
         let left = own_data.map(OwnData::remove).unwrap_or_default();
         return if left.is_empty() {
             Ok(())
@@ -258,6 +289,26 @@ fn run_remove(folder: &Path, data: bool, tell: &impl Fn(Event)) -> Result<(), St
         }
     }
     .into())
+}
+
+const REMOVE_WAIT: std::time::Duration = std::time::Duration::from_secs(12);
+const REMOVE_PAUSE: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Repeats `attempt` until it is done or `limit` has passed, and returns what
+/// the last one said.
+fn patiently<T>(
+    limit: std::time::Duration,
+    pause: std::time::Duration,
+    mut attempt: impl FnMut() -> io::Result<(bool, T)>,
+) -> io::Result<T> {
+    let started = std::time::Instant::now();
+    loop {
+        let (done, said) = attempt()?;
+        if done || started.elapsed() + pause >= limit {
+            return Ok(said);
+        }
+        std::thread::sleep(pause);
+    }
 }
 
 /// Only the folder Windows has on record is ever removed.
@@ -316,4 +367,34 @@ pub fn folder_to_remove() -> Option<(PathBuf, bool)> {
     }
     let own = std::env::current_exe().ok()?.parent()?.to_owned();
     is_installed_in(&own).then_some((own, false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn a_removal_is_tried_again_until_it_works_or_the_time_is_up() {
+        let pause = Duration::from_millis(1);
+        let mut tries = 0;
+        let third = patiently(Duration::from_secs(5), pause, || {
+            tries += 1;
+            Ok((tries == 3, tries))
+        });
+        assert_eq!(third.unwrap(), 3);
+
+        let mut tries = 0;
+        let last = patiently(Duration::from_millis(20), pause, || {
+            tries += 1;
+            Ok((false, tries))
+        })
+        .unwrap();
+        assert!(last > 1 && last == tries);
+
+        let refused = patiently::<()>(Duration::from_secs(5), pause, || {
+            Err(io::Error::other("cannot start"))
+        });
+        assert!(refused.is_err());
+    }
 }

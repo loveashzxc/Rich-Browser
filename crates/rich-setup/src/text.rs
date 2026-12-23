@@ -212,9 +212,9 @@ impl Language {
                 if *removing {
                     say(
                         "Не удалось удалить браузер",
-                        &format!("Удаление остановилось с кодом {code}."),
+                        &format!("Удаление остановилось с кодом {code}.\nПодождите несколько секунд и нажмите «Повторить»."),
                         "The browser was not removed",
-                        &format!("Removal stopped with code {code}."),
+                        &format!("Removal stopped with code {code}.\nWait a few seconds and press Try again."),
                     )
                 } else {
                     say(

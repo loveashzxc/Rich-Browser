@@ -74,6 +74,7 @@ pub const KEYS: &[&str] = &[
     "work.favourite-models",
     "zoom.default",
     "privacy.smartscreen",
+    "app.background",
 ];
 
 /// SmartScreen ships on. Only an explicit persisted false disables the
@@ -379,6 +380,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "work.enabled"
         | "notes.enabled"
         | "tasks.enabled"
+        | "app.background"
         | "time.enabled"
         | "work.screenshots"
         | "ui.contrast"

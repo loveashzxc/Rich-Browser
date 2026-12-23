@@ -51,7 +51,13 @@ pub(crate) fn finish_after_cleanup(app: &tauri::AppHandle, cleanup_succeeded: bo
         let env = app.env();
         if let Err(error) = tauri::process::current_binary(&env).and_then(|path| {
             std::process::Command::new(path)
-                .args(env.args_os.iter().skip(1))
+                // A restart the person asked for comes back with its window.
+                .args(
+                    env.args_os
+                        .iter()
+                        .skip(1)
+                        .filter(|argument| *argument != login_item::BACKGROUND_ARGUMENT),
+                )
                 .spawn()
         }) {
             write_diagnostic(format_args!(

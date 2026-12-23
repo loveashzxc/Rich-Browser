@@ -2347,3 +2347,30 @@ fn watermark_reclaim_starts_only_one_probe_for_one_excess_view() {
         1
     );
 }
+
+#[test]
+fn the_page_in_front_sleeps_only_in_the_background_and_is_never_discarded_there() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let active = active_id(&screen);
+    navigate_and_commit(&mut shell, active, "example.com");
+    shell.residency.dormant_min = std::time::Duration::ZERO;
+    let asleep = |engine: &FakeEngine| {
+        engine
+            .calls()
+            .iter()
+            .any(|call| call == &format!("dormant {active}"))
+    };
+
+    shell.handle(Command::SetWindowVisible(false));
+    shell.handle(Command::Tick);
+    assert!(!asleep(&engine), "minimized");
+
+    shell.handle(Command::EnterBackground {
+        keep_capture: false,
+        reply: crate::BackgroundReply::new(|_| {}),
+    });
+    shell.handle(Command::Tick);
+    assert!(asleep(&engine));
+    assert!(shell.discard_protected_leaves().contains(&active));
+}

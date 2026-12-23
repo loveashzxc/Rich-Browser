@@ -1337,3 +1337,36 @@ fn a_location_request_macos_refuses_tells_chrome_so() {
     assert_eq!(prompt.kinds, [PagePermissionKindView::Geolocation]);
     assert!(prompt.blocked_by_system);
 }
+
+#[test]
+fn a_live_camera_is_reported_before_anything_closes() {
+    use zephium_core::ports::engine::{CaptureDeviceState, MediaCaptureState};
+    let (mut shell, engine, _screen, _queue, _profile, item) =
+        ready_shell(Arc::new(FakeStore::default()));
+    let enter = |shell: &mut Shell, keep_capture| {
+        let (answer, asked) = std::sync::mpsc::channel();
+        shell.handle(Command::EnterBackground {
+            keep_capture,
+            reply: crate::BackgroundReply::new(move |capturing| answer.send(capturing).unwrap()),
+        });
+        asked.try_recv().expect("an answer")
+    };
+    let navigation = shell.presentation.presented_navigations[&item].0;
+    shell.handle(Command::Engine(EngineEvent::MediaCaptureChanged {
+        id: item,
+        navigation,
+        state: MediaCaptureState {
+            camera: CaptureDeviceState::Active,
+            microphone: CaptureDeviceState::Muted,
+        },
+    }));
+
+    assert!(enter(&mut shell, false));
+    assert!(!shell.background);
+    assert!(engine.erasure_requests().is_empty());
+
+    assert!(!enter(&mut shell, true));
+    assert!(shell.background);
+    shell.handle(Command::SetWindowVisible(true));
+    assert!(!shell.background);
+}

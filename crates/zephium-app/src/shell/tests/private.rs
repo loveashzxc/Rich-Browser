@@ -353,3 +353,25 @@ fn going_back_from_a_page_in_front_returns_to_browse_first() {
     assert!(!shell.private_shown());
     assert_eq!(active_id(&screen), regular);
 }
+
+fn background(shell: &mut Shell, keep_capture: bool) -> bool {
+    let (answer, asked) = std::sync::mpsc::channel();
+    shell.handle(Command::EnterBackground {
+        keep_capture,
+        reply: crate::BackgroundReply::new(move |capturing| answer.send(capturing).unwrap()),
+    });
+    asked.try_recv().expect("an answer")
+}
+
+#[test]
+fn going_to_the_background_closes_the_private_window() {
+    let (mut shell, engine, _screen, _store) = browsed();
+    let regular_profile = profile(&shell);
+    shell.handle(Command::Run("window.newPrivate".into()));
+    let private_profile = profile(&shell);
+
+    assert!(!background(&mut shell, false));
+
+    assert_eq!(profile(&shell), regular_profile);
+    assert_eq!(engine.erasure_requests(), vec![private_profile]);
+}

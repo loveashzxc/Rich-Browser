@@ -444,11 +444,7 @@ impl Overlay {
             return;
         };
 
-        {
-            let _ = main.unminimize();
-            let _ = main.show();
-            let _ = main.set_focus();
-        }
+        crate::external_links::bring_forward(main.app_handle());
     }
     fn cancel_search(&self, session_id: String) {
         if let Some(shell) = self.window.app_handle().try_state::<zephium_app::Handle>() {

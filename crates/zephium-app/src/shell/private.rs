@@ -148,6 +148,23 @@ impl Shell {
         mutation_result(self.end_private_session())
     }
 
+    /// Returns whether a live camera or microphone refused the move.
+    pub(super) fn enter_background(&mut self, keep_capture: bool) -> bool {
+        let capturing = !keep_capture
+            && self.items.view_ids().iter().any(|id| {
+                self.items
+                    .tab(*id)
+                    .and_then(|tab| tab.capture.as_ref())
+                    .is_some_and(|(_, state)| state.is_capturing())
+            });
+        if !capturing {
+            // A private window closes for real; nothing private stays behind.
+            let _ = self.operation_close_private();
+            self.background = true;
+        }
+        capturing
+    }
+
     fn begin_private_session(&mut self) -> OperationDisposition {
         let Some(regular) = self.windows.focused().map(|win| Scope {
             profile: win.profile,

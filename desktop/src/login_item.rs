@@ -24,10 +24,28 @@ fn from_service_status(raw: isize) -> LoginItemStatus {
     }
 }
 
+/// Marks a launch Windows made at login, which shows no window.
+pub(crate) const BACKGROUND_ARGUMENT: &str = "--background";
+
 /// The `Run` value: the quoted executable, so a path with spaces launches.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn run_value(exe: &str) -> String {
+    format!("\"{exe}\" {BACKGROUND_ARGUMENT}")
+}
+
+/// The value versions before 1.3 wrote, which opened a window.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn earlier_run_value(exe: &str) -> String {
     format!("\"{exe}\"")
+}
+
+/// Whether a launch writes the entry, and whether the once-only default is
+/// spent by it. Opening at login is on by default: it is turned on at the
+/// first launch and never again, and never against Windows' own switch.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn at_launch(current: Option<&str>, exe: &str, approved: bool, decided: bool) -> bool {
+    current == Some(earlier_run_value(exe).as_str())
+        || (!decided && approved && current != Some(run_value(exe).as_str()))
 }
 
 /// Task Manager writes a 12-byte `StartupApproved\Run` record whose first
@@ -131,22 +149,55 @@ mod windows {
             .map(|path| path.display().to_string())
     }
 
-    pub(super) fn status() -> LoginItemStatus {
-        let Some(exe) = exe() else {
-            return LoginItemStatus::default();
-        };
-        let registered = read(RUN, RRF_RT_REG_SZ).is_some_and(|bytes| {
+    fn registered() -> Option<String> {
+        read(RUN, RRF_RT_REG_SZ).map(|bytes| {
             let units: Vec<u16> = bytes
                 .chunks_exact(2)
                 .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
                 .take_while(|unit| *unit != 0)
                 .collect();
-            String::from_utf16_lossy(&units) == super::run_value(&exe)
+            String::from_utf16_lossy(&units)
+        })
+    }
+
+    fn approved() -> bool {
+        super::startup_approved(read(APPROVED, RRF_RT_REG_BINARY).as_deref())
+    }
+
+    fn register(exe: &str) -> bool {
+        let data: Vec<u8> = wide(&super::run_value(exe))
+            .into_iter()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        write(RUN, REG_SZ, &data)
+    }
+
+    /// Returns whether the default is now spent.
+    pub(super) fn at_launch(decided: bool) -> bool {
+        let Some(exe) = exe() else {
+            return false;
+        };
+        // Only an installed browser registers itself; a build run from where
+        // it was compiled, for tests or development, never does.
+        let installed = std::path::Path::new(&exe)
+            .parent()
+            .is_some_and(|folder| folder.join("uninstall.exe").is_file());
+        if !installed {
+            return false;
+        }
+        !super::at_launch(registered().as_deref(), &exe, approved(), decided) || register(&exe)
+    }
+
+    pub(super) fn status() -> LoginItemStatus {
+        let Some(exe) = exe() else {
+            return LoginItemStatus::default();
+        };
+        let registered = registered().is_some_and(|value| {
+            value == super::run_value(&exe) || value == super::earlier_run_value(&exe)
         });
-        let approved = super::startup_approved(read(APPROVED, RRF_RT_REG_BINARY).as_deref());
         LoginItemStatus {
             supported: true,
-            enabled: registered && approved,
+            enabled: registered && approved(),
             needs_approval: false,
         }
     }
@@ -159,17 +210,31 @@ mod windows {
         let Some(exe) = exe() else {
             return;
         };
-        let data: Vec<u8> = wide(&super::run_value(&exe))
-            .into_iter()
-            .flat_map(u16::to_le_bytes)
-            .collect();
-        if write(RUN, REG_SZ, &data) {
+        if register(&exe) {
             // Turning it on here overrides an earlier Task Manager disable.
             let mut record = [0u8; 12];
             record[0] = 2;
             let _ = write(APPROVED, REG_BINARY, &record);
         }
     }
+}
+
+/// Run once the browser has started.
+#[cfg(target_os = "windows")]
+pub(crate) fn follow_launch() {
+    const DECIDED: &str = "app.autostart-decided";
+    if tauri::is_dev() {
+        return;
+    }
+    tauri::async_runtime::spawn_blocking(|| {
+        let Some(store) = APP_STORE.get() else {
+            return;
+        };
+        let decided = store.app_setting(DECIDED).is_some();
+        if windows::at_launch(decided) && !decided {
+            let _ = store.set_app_setting(DECIDED.into(), "yes".into());
+        }
+    });
 }
 
 fn status() -> LoginItemStatus {
@@ -240,10 +305,25 @@ mod tests {
     }
 
     #[test]
+    fn opening_at_login_is_turned_on_once_and_never_against_the_person() {
+        let exe = r"C:\Rich\RichBrowser.exe";
+        let (now, before) = (run_value(exe), earlier_run_value(exe));
+        assert!(at_launch(None, exe, true, false), "first launch");
+        assert!(!at_launch(None, exe, true, true), "turned off in settings");
+        assert!(!at_launch(None, exe, false, false), "forbidden in Windows");
+        assert!(!at_launch(Some(&now), exe, true, false), "already there");
+        assert!(at_launch(Some(&before), exe, false, true), "older entry");
+        assert!(
+            at_launch(Some("\"D:\\gone.exe\""), exe, true, false),
+            "moved"
+        );
+    }
+
+    #[test]
     fn run_value_quotes_the_executable_and_approval_reads_task_manager() {
         assert_eq!(
             run_value(r"C:\Program Files\Zephium\Zephium.exe"),
-            r#""C:\Program Files\Zephium\Zephium.exe""#
+            r#""C:\Program Files\Zephium\Zephium.exe" --background"#
         );
         assert!(startup_approved(None));
         assert!(startup_approved(Some(&[2, 0, 0, 0])));

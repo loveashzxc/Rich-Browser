@@ -4,6 +4,8 @@
   import ImportBrowserData from "../ImportBrowserData.svelte";
   import ExportBrowserData from "../ExportBrowserData.svelte";
   import DownloadPreferences from "../DownloadPreferences.svelte";
+  import PreferenceSwitch from "../PreferenceSwitch.svelte";
+  import { IS_WINDOWS } from "$shared/platform";
   import LoginItemRow from "../LoginItemRow.svelte";
   import LanguageRow from "../LanguageRow.svelte";
   import StartupPages from "../StartupPages.svelte";
@@ -57,7 +59,10 @@
     >{/if}
 </div>
 <SettingsGroup title={m.general_startup_title()}
-  ><LoginItemRow /><PreferenceSelect
+  >{#if IS_WINDOWS}<PreferenceSwitch
+      id="general.background"
+      preference="app.background"
+    />{/if}<LoginItemRow /><PreferenceSelect
     id="general.startup"
     preference="tabs.startup"
   />{#if preferences.value("tabs.startup") === "pages"}<StartupPages />{/if}<HomePageRow

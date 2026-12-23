@@ -23,6 +23,7 @@ compile_error!("file workflows QA requires a Windows debug build");
 compile_error!("resource UI QA is macOS debug-only");
 
 mod about;
+mod background;
 #[cfg(feature = "adblock-qa")]
 mod blocker_bench;
 mod blocker_service;
@@ -174,6 +175,8 @@ macro_rules! diagnostic {
 const SCROLLBAR_CSS: &str = "::-webkit-scrollbar{width:10px;height:10px;background:transparent}::-webkit-scrollbar-thumb{background:rgba(140,140,150,.45);border-radius:8px;border:2px solid transparent;background-clip:padding-box}::-webkit-scrollbar-thumb:hover{background:rgba(140,140,150,.75);background-clip:padding-box}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-button{display:none}::-webkit-scrollbar-corner{background:transparent}";
 
 static APP_STARTED: OnceLock<std::time::Instant> = OnceLock::new();
+/// Closes the running browser; a launch that finds none does nothing.
+const QUIT_ARGUMENT: &str = "--quit";
 static APP_STORE: OnceLock<Arc<SqliteStore>> = OnceLock::new();
 // Work provider futures (reqwest, rustls) run on these workers; the 2 MiB
 // tokio default overflowed the same handshake on the agent runtime worker.
@@ -780,6 +783,10 @@ fn on_main_window_mapped(window: &WebviewWindow) {
 fn on_main_window_mapped(_window: &WebviewWindow) {}
 
 fn show_initialized_main_window(window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    if background::stay_hidden(window) {
+        return Ok(());
+    }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         // Tao implements Window::show as gtk_window.show_all(), which also
@@ -8800,8 +8807,12 @@ fn finish_browser_setup(
                 if material::theme_changed(key, value) {
                     reinstall_native_materials(&emit_handle);
                 }
+                background::follow_preference(key, value);
                 if let Some(keymap) = emit_handle.try_state::<keymap::Keymap>() {
                     let language = key == "ui.language" && menu_text::set_language(Some(value));
+                    if language {
+                        background::translate(&emit_handle);
+                    }
                     if keymap.follow_preference(key, value) || language {
                         keymap.rebuild_menu_bar(&emit_handle);
                     }
@@ -8838,17 +8849,7 @@ fn finish_browser_setup(
         Projection::HostFullscreen(active) => content_fullscreen::follow(&emit_handle, active),
         Projection::RaiseWindow => {
             let app = emit_handle.clone();
-            let _ = emit_handle.run_on_main_thread(move || {
-                let Some(main) = app.get_webview_window(MAIN_LABEL) else {
-                    return;
-                };
-
-                {
-                    let _ = main.unminimize();
-                    let _ = main.show();
-                    let _ = main.set_focus();
-                }
-            });
+            let _ = emit_handle.run_on_main_thread(move || external_links::bring_forward(&app));
         }
         Projection::RuntimeStatus(status) => {
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_RUNTIME_STATUS, &status)
@@ -9143,9 +9144,11 @@ fn finish_browser_setup(
                     tauri::WindowEvent::Resized(size)
                         if !window_shutdown.terminal_started() =>
                     {
-                        let minimized = resize_window
-                            .is_minimized()
-                            .unwrap_or(size.width == 0 || size.height == 0);
+                        // A window hidden in the background stays at rest.
+                        let minimized = background::hidden()
+                            || resize_window
+                                .is_minimized()
+                                .unwrap_or(size.width == 0 || size.height == 0);
                         resize_shell.dispatch(Command::SetWindowVisible(!minimized));
                         #[cfg(target_os = "windows")]
                         platform::imp::set_chrome_minimized(&resize_window, minimized);
@@ -9173,7 +9176,8 @@ fn finish_browser_setup(
                     tauri::WindowEvent::ScaleFactorChanged { .. }
                         if !window_shutdown.terminal_started() =>
                     {
-                        let minimized = resize_window.is_minimized().unwrap_or(false);
+                        let minimized = background::hidden()
+                            || resize_window.is_minimized().unwrap_or(false);
                         resize_shell.dispatch(Command::SetWindowVisible(!minimized));
                         #[cfg(target_os = "windows")]
                         platform::imp::set_chrome_minimized(&resize_window, minimized);
@@ -9197,6 +9201,9 @@ fn finish_browser_setup(
                     // shell command queued before close has been snapshotted.
                     tauri::WindowEvent::CloseRequested { api, .. } => {
                         api.prevent_close();
+                        if background::close_requested(&exit_handle) {
+                            return;
+                        }
                         let owner=window_shutdown.clone();
                         let app=exit_handle.clone();
                         let shell=resize_shell.clone();
@@ -9508,6 +9515,9 @@ fn finish_browser_setup(
         // completed, and both trusted navigations were admitted.
         diagnostic!("startup-probe: Linux privileged WebViews are hardened and composed");
     }
+    // Last, so the close button only ever hides a browser that started.
+    #[cfg(target_os = "windows")]
+    background::install(app, app_setting("app.background").as_deref());
     Ok(())
 }
 
@@ -9583,6 +9593,22 @@ pub fn run() {
         // stale instance holding the global hotkey and the profile dbs)
         // focuses the running window and exits.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // The installer asks a browser hidden in the background to close
+            // with everything saved, as "Quit Completely" does. An open
+            // window is left to the person.
+            if argv.iter().any(|argument| argument == QUIT_ARGUMENT) {
+                if background::hidden() {
+                    app.exit(0);
+                }
+                return;
+            }
+            // Windows starting a browser that already runs asks for nothing.
+            if argv
+                .iter()
+                .any(|argument| argument == login_item::BACKGROUND_ARGUMENT)
+            {
+                return;
+            }
             external_links::bring_forward(app);
             external_links::hand_off(app, argv.into_iter().skip(1), true);
         }));
@@ -9617,6 +9643,10 @@ pub fn run() {
         // until the app-managed shell publishes authoritative ownership.
         .manage(StartupBlocker::default())
         .setup(move |app| {
+            // Nothing was running to be asked to close.
+            if std::env::args().any(|argument| argument == QUIT_ARGUMENT) {
+                std::process::exit(0);
+            }
             let setup_result: SetupResult = (|| {
                 let shutdown = app.try_state::<ShutdownCoordinator>().ok_or_else(|| {
                     std::io::Error::other("shutdown coordinator state is unavailable")

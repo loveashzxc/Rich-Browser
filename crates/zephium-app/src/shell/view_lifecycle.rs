@@ -1863,7 +1863,9 @@ impl Shell {
     }
 
     fn minimized_active_page(&self, id: ItemId) -> bool {
-        if self.window_visible {
+        // In the background the page in front may sleep like any other; it is
+        // still never discarded, so nothing typed into it is lost.
+        if self.window_visible || self.background {
             return false;
         }
         let Some(window) = self.windows.focused() else {
