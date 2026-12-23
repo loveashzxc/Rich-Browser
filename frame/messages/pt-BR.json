@@ -3486,7 +3486,7 @@
   "page_menu_show_controls": "Mostrar controles",
   "page_menu_paste_plain": "Colar sem formatação",
   "page_menu_inspect": "Inspecionar elemento",
-  "tab_folder_color": "Cor do grupo",
+  "tab_folder_color": "Cor da pasta",
   "tab_folder_color_default": "Padrão",
   "tab_folder_color_red": "Vermelho",
   "tab_folder_color_orange": "Laranja",
@@ -3494,8 +3494,8 @@
   "tab_folder_color_green": "Verde",
   "tab_folder_color_blue": "Azul",
   "tab_folder_color_purple": "Roxo",
-  "tab_folder_add_tab": "Nova aba no grupo",
-  "tab_folder_pin": "Fixar grupo",
-  "tab_folder_unpin": "Desafixar grupo",
-  "tab_folder_always_title": "Sempre mostrar o nome do grupo"
+  "tab_folder_add_tab": "Nova aba na pasta",
+  "tab_folder_pin": "Fixar pasta",
+  "tab_folder_unpin": "Desafixar pasta",
+  "tab_folder_always_title": "Sempre mostrar o nome"
 }

@@ -3486,7 +3486,7 @@
   "page_menu_show_controls": "컨트롤 표시",
   "page_menu_paste_plain": "서식 없이 붙여넣기",
   "page_menu_inspect": "요소 검사",
-  "tab_folder_color": "그룹 색상",
+  "tab_folder_color": "폴더 색상",
   "tab_folder_color_default": "기본값",
   "tab_folder_color_red": "빨간색",
   "tab_folder_color_orange": "주황색",
@@ -3494,8 +3494,8 @@
   "tab_folder_color_green": "녹색",
   "tab_folder_color_blue": "파란색",
   "tab_folder_color_purple": "보라색",
-  "tab_folder_add_tab": "그룹에 새 탭 추가",
-  "tab_folder_pin": "그룹 고정",
-  "tab_folder_unpin": "그룹 고정 해제",
-  "tab_folder_always_title": "그룹 이름 항상 표시"
+  "tab_folder_add_tab": "폴더에 새 탭 추가",
+  "tab_folder_pin": "폴더 고정",
+  "tab_folder_unpin": "폴더 고정 해제",
+  "tab_folder_always_title": "이름 항상 표시"
 }

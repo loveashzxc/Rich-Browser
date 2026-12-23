@@ -3257,7 +3257,6 @@
   "native_quit_rich_browser": "Quit Rich Browser",
   "native_rich_browser": "Rich Browser",
   "native_about_rich_browser": "About Rich Browser",
-  "native_about_rich_browser": "About Rich Browser",
   "native_services": "Services",
   "native_hide_zephium": "Hide Rich Browser",
   "native_hide_others": "Hide Others",
@@ -3621,7 +3620,7 @@
   "page_menu_show_controls": "Show Controls",
   "page_menu_paste_plain": "Paste Without Formatting",
   "page_menu_inspect": "Inspect Element",
-  "tab_folder_color": "Group color",
+  "tab_folder_color": "Folder Color",
   "tab_folder_color_default": "Default",
   "tab_folder_color_red": "Red",
   "tab_folder_color_orange": "Orange",
@@ -3629,8 +3628,8 @@
   "tab_folder_color_green": "Green",
   "tab_folder_color_blue": "Blue",
   "tab_folder_color_purple": "Purple",
-  "tab_folder_add_tab": "New Tab in Group",
-  "tab_folder_pin": "Pin Group",
-  "tab_folder_unpin": "Unpin Group",
-  "tab_folder_always_title": "Always Show Group Name"
+  "tab_folder_add_tab": "New Tab in Folder",
+  "tab_folder_pin": "Pin Folder",
+  "tab_folder_unpin": "Unpin Folder",
+  "tab_folder_always_title": "Always Show Name"
 }

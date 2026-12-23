@@ -3486,7 +3486,7 @@
   "page_menu_show_controls": "Denetimleri göster",
   "page_menu_paste_plain": "Biçimlendirmeden yapıştır",
   "page_menu_inspect": "Öğeyi incele",
-  "tab_folder_color": "Grup rengi",
+  "tab_folder_color": "Klasör rengi",
   "tab_folder_color_default": "Varsayılan",
   "tab_folder_color_red": "Kırmızı",
   "tab_folder_color_orange": "Turuncu",
@@ -3494,8 +3494,8 @@
   "tab_folder_color_green": "Yeşil",
   "tab_folder_color_blue": "Mavi",
   "tab_folder_color_purple": "Mor",
-  "tab_folder_add_tab": "Gruba yeni sekme ekle",
-  "tab_folder_pin": "Grubu sabitle",
-  "tab_folder_unpin": "Grubun sabitlemesini kaldır",
-  "tab_folder_always_title": "Grup adını her zaman göster"
+  "tab_folder_add_tab": "Klasöre yeni sekme ekle",
+  "tab_folder_pin": "Klasörü sabitle",
+  "tab_folder_unpin": "Klasörün sabitlemesini kaldır",
+  "tab_folder_always_title": "Adı her zaman göster"
 }

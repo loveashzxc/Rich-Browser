@@ -3486,7 +3486,7 @@
   "page_menu_show_controls": "Mostra controlli",
   "page_menu_paste_plain": "Incolla senza formattazione",
   "page_menu_inspect": "Ispeziona elemento",
-  "tab_folder_color": "Colore del gruppo",
+  "tab_folder_color": "Colore della cartella",
   "tab_folder_color_default": "Predefinito",
   "tab_folder_color_red": "Rosso",
   "tab_folder_color_orange": "Arancione",
@@ -3494,8 +3494,8 @@
   "tab_folder_color_green": "Verde",
   "tab_folder_color_blue": "Blu",
   "tab_folder_color_purple": "Viola",
-  "tab_folder_add_tab": "Nuova scheda nel gruppo",
-  "tab_folder_pin": "Fissa gruppo",
-  "tab_folder_unpin": "Sblocca gruppo",
-  "tab_folder_always_title": "Mostra sempre il nome del gruppo"
+  "tab_folder_add_tab": "Nuova scheda nella cartella",
+  "tab_folder_pin": "Fissa cartella",
+  "tab_folder_unpin": "Sblocca cartella",
+  "tab_folder_always_title": "Mostra sempre il nome"
 }

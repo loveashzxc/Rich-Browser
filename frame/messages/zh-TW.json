@@ -3486,7 +3486,7 @@
   "page_menu_show_controls": "顯示控制項",
   "page_menu_paste_plain": "貼上為純文字",
   "page_menu_inspect": "檢查元素",
-  "tab_folder_color": "群組色彩",
+  "tab_folder_color": "資料夾色彩",
   "tab_folder_color_default": "預設",
   "tab_folder_color_red": "紅色",
   "tab_folder_color_orange": "橘色",
@@ -3494,8 +3494,8 @@
   "tab_folder_color_green": "綠色",
   "tab_folder_color_blue": "藍色",
   "tab_folder_color_purple": "紫色",
-  "tab_folder_add_tab": "在群組中新增分頁",
-  "tab_folder_pin": "釘選群組",
-  "tab_folder_unpin": "取消釘選群組",
-  "tab_folder_always_title": "一律顯示群組名稱"
+  "tab_folder_add_tab": "在資料夾中新增分頁",
+  "tab_folder_pin": "釘選資料夾",
+  "tab_folder_unpin": "取消釘選資料夾",
+  "tab_folder_always_title": "一律顯示名稱"
 }

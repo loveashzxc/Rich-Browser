@@ -6088,19 +6088,19 @@ fn build_tab_folder_menu(
     let palette = Submenu::with_id_and_items(
         app,
         "tabmenu.folderPalette",
-        menu_text::message("tab_folder_color", "Group color"),
+        menu_text::message("tab_folder_color", "Folder Color"),
         true,
         &entries,
     )?;
     let add = MenuItemBuilder::with_id(
         "tabmenu.folderAddTab",
-        menu_text::message("tab_folder_add_tab", "New Tab in Group"),
+        menu_text::message("tab_folder_add_tab", "New Tab in Folder"),
     )
     .build(app)?;
     let (pin_id, pin_key, pin_fallback) = if context.pinned {
-        ("tabmenu.folderUnpin", "tab_folder_unpin", "Unpin Group")
+        ("tabmenu.folderUnpin", "tab_folder_unpin", "Unpin Folder")
     } else {
-        ("tabmenu.folderPin", "tab_folder_pin", "Pin Group")
+        ("tabmenu.folderPin", "tab_folder_pin", "Pin Folder")
     };
     let pin =
         MenuItemBuilder::with_id(pin_id, menu_text::message(pin_key, pin_fallback)).build(app)?;
@@ -6111,7 +6111,7 @@ fn build_tab_folder_menu(
     };
     let title = CheckMenuItemBuilder::with_id(
         flag,
-        menu_text::message("tab_folder_always_title", "Always Show Group Name"),
+        menu_text::message("tab_folder_always_title", "Always Show Name"),
     )
     .checked(context.show_title)
     .build(app)?;

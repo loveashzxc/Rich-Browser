@@ -3486,7 +3486,7 @@
   "page_menu_show_controls": "コントロールを表示",
   "page_menu_paste_plain": "書式なしでペースト",
   "page_menu_inspect": "要素を検証",
-  "tab_folder_color": "グループの色",
+  "tab_folder_color": "フォルダーの色",
   "tab_folder_color_default": "既定",
   "tab_folder_color_red": "赤",
   "tab_folder_color_orange": "オレンジ",
@@ -3494,8 +3494,8 @@
   "tab_folder_color_green": "緑",
   "tab_folder_color_blue": "青",
   "tab_folder_color_purple": "紫",
-  "tab_folder_add_tab": "グループに新しいタブ",
-  "tab_folder_pin": "グループを固定",
-  "tab_folder_unpin": "グループの固定を解除",
-  "tab_folder_always_title": "グループ名を常に表示"
+  "tab_folder_add_tab": "フォルダーに新しいタブ",
+  "tab_folder_pin": "フォルダーを固定",
+  "tab_folder_unpin": "フォルダーの固定を解除",
+  "tab_folder_always_title": "名前を常に表示"
 }

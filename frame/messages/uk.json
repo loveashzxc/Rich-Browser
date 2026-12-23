@@ -3486,7 +3486,7 @@
   "page_menu_show_controls": "Показувати елементи керування",
   "page_menu_paste_plain": "Вставити без форматування",
   "page_menu_inspect": "Перевірити елемент",
-  "tab_folder_color": "Колір групи",
+  "tab_folder_color": "Колір папки",
   "tab_folder_color_default": "Типовий",
   "tab_folder_color_red": "Червоний",
   "tab_folder_color_orange": "Помаранчевий",
@@ -3494,8 +3494,8 @@
   "tab_folder_color_green": "Зелений",
   "tab_folder_color_blue": "Синій",
   "tab_folder_color_purple": "Фіолетовий",
-  "tab_folder_add_tab": "Додати вкладку до групи",
-  "tab_folder_pin": "Закріпити групу",
-  "tab_folder_unpin": "Відкріпити групу",
-  "tab_folder_always_title": "Завжди показувати назву групи"
+  "tab_folder_add_tab": "Нова вкладка в папці",
+  "tab_folder_pin": "Закріпити папку",
+  "tab_folder_unpin": "Відкріпити папку",
+  "tab_folder_always_title": "Завжди показувати назву"
 }

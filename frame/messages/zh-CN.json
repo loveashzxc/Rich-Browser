@@ -3486,7 +3486,7 @@
   "page_menu_show_controls": "显示控件",
   "page_menu_paste_plain": "粘贴为纯文本",
   "page_menu_inspect": "检查元素",
-  "tab_folder_color": "分组颜色",
+  "tab_folder_color": "文件夹颜色",
   "tab_folder_color_default": "默认",
   "tab_folder_color_red": "红色",
   "tab_folder_color_orange": "橙色",
@@ -3494,8 +3494,8 @@
   "tab_folder_color_green": "绿色",
   "tab_folder_color_blue": "蓝色",
   "tab_folder_color_purple": "紫色",
-  "tab_folder_add_tab": "在分组中新建标签页",
-  "tab_folder_pin": "固定分组",
-  "tab_folder_unpin": "取消固定分组",
-  "tab_folder_always_title": "始终显示分组名称"
+  "tab_folder_add_tab": "在文件夹中新建标签页",
+  "tab_folder_pin": "固定文件夹",
+  "tab_folder_unpin": "取消固定文件夹",
+  "tab_folder_always_title": "始终显示名称"
 }
