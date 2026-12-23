@@ -1506,9 +1506,17 @@ These inherited properties must not be overstated:
   startup.
   Raw content requires Settings4, disables password autosave and general autofill, and
   reads both values back before navigation. Only a constructed human view in a
-  persistent profile then turns both back on, so WebView2 saves and fills
-  passwords and forms in that profile's data folder; private and agent views
-  keep them off. It also disables browser accelerator keys
+  persistent profile then turns general autofill back on, and password autosave
+  too unless the profile started with Rich Browser as its password manager.
+  WebView2 keeps the password setting per page, so it is set on every view, not
+  once for the profile. Private and agent views keep both off.
+  In a Rich Browser profile an ordinary view also gets the password script, in an
+  isolated world of the top HTTPS document. The page never receives the vault,
+  account names or the offer to save; the interface receives only that a tab has
+  something to show, and asks for the rest while its card is open. An answer is
+  bound to the tab, profile, document and vault revision it was asked for and is
+  checked again after Windows Hello. A child window that its page sized or placed
+  gets no passwords. It also disables browser accelerator keys
   and default context menus and requires Settings7 to hide PDF Save, Save As, and Print.
   Privileged downloads remain denied; raw human views use the native download adapter. Both view classes replace Wry's
   broader default browser arguments with only the `msWebOOUI`/`msPdfOOUI` suppressions,

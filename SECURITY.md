@@ -17,7 +17,7 @@ Rich Browser stores provider API keys and MCP connection
 secrets (including OAuth tokens and environment values marked secret) in Windows
 Credential Manager, an OS-managed vault, not plaintext settings files. Credential Manager is scoped to the Windows user,
 not to the Rich Browser executable; it does not exclude malicious processes running
-as that user. Rich Browser does not maintain its own website-password vault.
+as that user.
 
 On Windows, WebView2 owns cookies and site storage beneath
 `%APPDATA%\app.richbrowser\web-content\profiles\<id>\EBWebView` (the development
@@ -28,9 +28,25 @@ apply to new children and Windows propagates them to existing inheriting childre
 explicit or protected child ACLs are not reset. This is filesystem access control,
 not encryption or protection against other processes running as the same user.
 
-WebView2's own password autosave and autofill are on in ordinary tabs and keep
-what they save in the profile's WebView2 data. They are off in private tabs, in
-pages an agent controls and in the browser's own interface.
+Each profile chooses who keeps its website passwords. With WebView2, the default
+for existing profiles, WebView2's own password autosave and autofill are on in
+ordinary tabs and keep what they save in the profile's WebView2 data. With Rich
+Browser, WebView2's password autosave is off in the profile's tabs, and its logins
+are in a separate encrypted vault whose key Windows protects for the current user
+(DPAPI). Rich Browser never reads or deletes what WebView2 saved earlier. Neither
+manager works in private tabs, in pages an agent controls or in the browser's own
+interface.
+
+The Rich Browser vault fills a login only when the person picks it, only in the top
+document of the exact HTTPS origin it was saved for, and never submits the form.
+Showing, copying, filling, changing or deleting a saved login asks Windows Hello
+each time. This guards against someone at an unlocked computer. It does not guard
+against malicious software running as the same Windows user, and a filled password
+is readable by the page it was filled into. A copied password is marked to stay out
+of the clipboard history and cloud clipboard and is cleared after 45 seconds or when
+the browser closes; other programs can read it until then, and a crash leaves it
+there.
+
 WebView2 owns its cookie encryption and keys; Rich Browser adds no app-bound layer.
 The pinned SDK exposes no supported app-bound encryption or custom storage-key
 hook. DPAPI-wrapped cookie keys do not protect against another process running as
