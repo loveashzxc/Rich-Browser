@@ -113,6 +113,7 @@
   "vault_generator": "Генератор",
   "vault_generator_another": "Ещё вариант",
   "vault_refused_cancelled": "Подтверждение Windows Hello отменено. Ничего не изменилось.",
+  "vault_refused_away": "Пароль не показан: окно сейчас неактивно. Повторите ещё раз.",
   "vault_refused_denied": "Windows Hello не подтвердил личность. Ничего не изменилось.",
   "vault_refused_unavailable": "Windows Hello или сейф сейчас недоступны. Ничего не изменилось.",
   "vault_refused_busy": "Уже открыт другой запрос Windows Hello.",

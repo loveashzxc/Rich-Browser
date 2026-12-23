@@ -235,6 +235,20 @@ mod native {
         false
     }
 
+    /// Hands the keyboard back to chrome's page. After its prompt Windows
+    /// brings the window to the front but may leave the page without focus,
+    /// and a page without focus shows no password. Another window in front
+    /// keeps its keyboard.
+    fn focus_chrome(caller: &WebviewWindow) {
+        let window = caller.clone();
+        let _ = caller.run_on_main_thread(move || {
+            if window.hwnd().is_ok_and(|own| in_front(own.0 as isize)) {
+                // The page only: the window's own call would raise it.
+                let _ = AsRef::<tauri::Webview>::as_ref(&window).set_focus();
+            }
+        });
+    }
+
     impl From<HelloError> for PasswordRefusal {
         fn from(error: HelloError) -> Self {
             match error {
@@ -570,6 +584,9 @@ mod native {
                             Some(vault.reveal(&key, permit))
                         })
                         .await;
+                        if !copy {
+                            focus_chrome(&caller);
+                        }
                         match value {
                             Some(Ok(value)) if copy => Some(Ok(copied(&caller, value).await)),
                             value => value.map(|value| {

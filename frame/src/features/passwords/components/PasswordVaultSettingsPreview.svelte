@@ -41,6 +41,7 @@
     show: string;
     proving: string;
     cancelled: string;
+    away: string;
     protect: string;
     copyName: string;
     copied: string;

@@ -108,6 +108,7 @@
   "vault_generator": "生成器",
   "vault_generator_another": "换一个",
   "vault_refused_cancelled": "Windows Hello 已取消。未做任何更改。",
+  "vault_refused_away": "此窗口未处于活动状态，因此未显示密码。请重试。",
   "vault_refused_denied": "Windows Hello 未能识别您。未做任何更改。",
   "vault_refused_unavailable": "Windows Hello 或保险库目前不可用。未做任何更改。",
   "vault_refused_busy": "另一个 Windows Hello 请求已打开。",

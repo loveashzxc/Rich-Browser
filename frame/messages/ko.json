@@ -108,6 +108,7 @@
   "vault_generator": "생성기",
   "vault_generator_another": "다른 비밀번호",
   "vault_refused_cancelled": "Windows Hello가 취소되었습니다. 변경된 내용이 없습니다.",
+  "vault_refused_away": "이 창이 활성 상태가 아니어서 비밀번호를 표시하지 않았습니다. 다시 시도하세요.",
   "vault_refused_denied": "Windows Hello가 사용자를 확인하지 못했습니다. 변경된 내용이 없습니다.",
   "vault_refused_unavailable": "지금은 Windows Hello 또는 보관함을 사용할 수 없습니다. 변경된 내용이 없습니다.",
   "vault_refused_busy": "다른 Windows Hello 요청이 이미 열려 있습니다.",

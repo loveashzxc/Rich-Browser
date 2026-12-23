@@ -59,6 +59,7 @@
         show: m.vault_show(),
         proving: m.vault_verifying(),
         cancelled: m.vault_refused_cancelled(),
+        away: m.vault_refused_away(),
         protect: m.vault_protect(),
         copyName: m.vault_copy_name(),
         copied: m.preview_copied(),

@@ -108,6 +108,7 @@
   "vault_generator": "Oluşturucu",
   "vault_generator_another": "Başka bir öneri",
   "vault_refused_cancelled": "Windows Hello iptal edildi. Hiçbir şey değişmedi.",
+  "vault_refused_away": "Bu pencere etkin olmadığı için parola gösterilmedi. Tekrar deneyin.",
   "vault_refused_denied": "Windows Hello sizi tanımadı. Hiçbir şey değişmedi.",
   "vault_refused_unavailable": "Windows Hello veya kasa şu anda kullanılamıyor. Hiçbir şey değişmedi.",
   "vault_refused_busy": "Başka bir Windows Hello isteği zaten açık.",

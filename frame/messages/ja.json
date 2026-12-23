@@ -108,6 +108,7 @@
   "vault_generator": "ジェネレーター",
   "vault_generator_another": "別の候補",
   "vault_refused_cancelled": "Windows Hello がキャンセルされました。変更はありません。",
+  "vault_refused_away": "このウィンドウがアクティブではないため、パスワードを表示しませんでした。もう一度お試しください。",
   "vault_refused_denied": "Windows Hello で本人確認できませんでした。変更はありません。",
   "vault_refused_unavailable": "Windows Hello または保管庫を現在利用できません。変更はありません。",
   "vault_refused_busy": "別の Windows Hello の要求がすでに開いています。",

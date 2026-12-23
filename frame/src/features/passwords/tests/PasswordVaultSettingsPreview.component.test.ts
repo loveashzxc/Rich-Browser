@@ -20,6 +20,7 @@ const labels = {
   show: "Request Windows Hello",
   proving: "Waiting for Windows Hello",
   cancelled: "Windows Hello was cancelled. Password stays hidden.",
+  away: "Not shown: the window is not active.",
   protect: "A password is shown only after Windows Hello.",
   copyName: "Copy username",
   copied: "Copied",
@@ -88,6 +89,57 @@ test("a late verification cannot reveal a previously selected account after retu
   await new Promise((resolve) => requestAnimationFrame(resolve));
   expect(view.getByText("late-marker").query()).toBeNull();
   await expect.element(view.getByLabelText(labels.hidden)).toBeVisible();
+  await view.unmount();
+});
+
+/** A vault whose Windows Hello has answered, in a page with this focus. */
+async function answered(focused: () => boolean) {
+  const focus = vi.spyOn(document, "hasFocus").mockImplementation(focused);
+  const view = await render(PasswordVault, {
+    labels,
+    status: "available",
+    scope: "fixture-1",
+    entries,
+    reveal: vi.fn(async () => ({ value: "synthetic-marker" })),
+    ...requests(),
+  });
+  await view.getByRole("button", { name: labels.show }).click();
+  return { view, focus, secret: view.getByText("synthetic-marker") };
+}
+
+test("a password waits for the keyboard to come back and stay", async () => {
+  let focused = false;
+  const { view, focus, secret } = await answered(() => focused);
+  await vi.waitFor(() => expect(focus).toHaveBeenCalled());
+  expect(secret.query()).toBeNull();
+  // One passing moment of focus is not a return.
+  focus.mockImplementationOnce(() => true);
+  const calls = focus.mock.calls.length;
+  await vi.waitFor(() => expect(focus.mock.calls.length).toBeGreaterThan(calls + 2));
+  expect(secret.query()).toBeNull();
+  focused = true;
+  await expect.element(secret).toBeVisible();
+  focus.mockRestore();
+  await view.unmount();
+});
+
+test("a password that cannot be shown says so", async () => {
+  const { view, focus, secret } = await answered(() => false);
+  await expect.element(view.getByText(labels.away), { timeout: 3000 }).toBeVisible();
+  expect(secret.query()).toBeNull();
+  await expect.element(view.getByLabelText(labels.hidden)).toBeVisible();
+  await expect.element(view.getByRole("button", { name: labels.show })).toBeEnabled();
+  focus.mockRestore();
+  await view.unmount();
+});
+
+test("leaving the window hides a shown password at once", async () => {
+  const { view, focus, secret } = await answered(() => true);
+  await expect.element(secret).toBeVisible();
+  window.dispatchEvent(new Event("blur"));
+  await expect.element(view.getByLabelText(labels.hidden)).toBeVisible();
+  expect(secret.query()).toBeNull();
+  focus.mockRestore();
   await view.unmount();
 });
 

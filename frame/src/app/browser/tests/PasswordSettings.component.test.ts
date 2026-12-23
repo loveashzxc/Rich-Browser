@@ -87,6 +87,7 @@ function vaultFixture() {
       show: "Verify",
       proving: "Verifying",
       cancelled: "Cancelled",
+      away: "Not in front",
       protect: "Locked",
       copyName: "Copy username",
       copied: "Copied",

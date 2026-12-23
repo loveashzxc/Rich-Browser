@@ -108,6 +108,7 @@
   "vault_generator": "Generator",
   "vault_generator_another": "Neuer Vorschlag",
   "vault_refused_cancelled": "Windows Hello wurde abgebrochen. Nichts wurde geändert.",
+  "vault_refused_away": "Das Passwort wurde nicht angezeigt, weil dieses Fenster nicht aktiv ist. Versuche es noch einmal.",
   "vault_refused_denied": "Windows Hello hat Sie nicht erkannt. Nichts wurde geändert.",
   "vault_refused_unavailable": "Windows Hello oder der Tresor ist gerade nicht verfügbar. Nichts wurde geändert.",
   "vault_refused_busy": "Eine andere Windows Hello-Anfrage ist bereits offen.",

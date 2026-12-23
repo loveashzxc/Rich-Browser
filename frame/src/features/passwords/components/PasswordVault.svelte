@@ -31,6 +31,8 @@
   } = $props();
 
   const RETURN_MS = 1500;
+  /** The focus may still move while windows close; a password waits for it to stay. */
+  const SETTLED = 3;
   let generation = 0;
   let verification = $state<View["verification"]>("locked");
   let said = $state<string | null>(null);
@@ -46,9 +48,13 @@
   /** Windows Hello's window may keep the focus a moment after it answered. */
   async function returned() {
     const until = performance.now() + RETURN_MS;
-    while (!document.hidden && !document.hasFocus() && performance.now() < until)
+    let held = 0;
+    while (!document.hidden && performance.now() < until) {
+      held = document.hasFocus() ? held + 1 : 0;
+      if (held === SETTLED) return true;
       await new Promise((resolve) => setTimeout(resolve, 40));
-    return !document.hidden && document.hasFocus();
+    }
+    return false;
   }
 
   $effect.pre(() => {
@@ -73,7 +79,10 @@
     if (!current()) return;
     // Only a password on screen needs the person in front of it.
     if (show && "value" in answer && !(await returned())) {
-      if (current()) hide();
+      if (current()) {
+        hide();
+        said = labels.away;
+      }
       return;
     }
     if (!current()) return;

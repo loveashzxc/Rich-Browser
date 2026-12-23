@@ -108,6 +108,7 @@
   "vault_generator": "Generador",
   "vault_generator_another": "Otra opción",
   "vault_refused_cancelled": "Se canceló Windows Hello. No ha cambiado nada.",
+  "vault_refused_away": "No se mostró la contraseña porque esta ventana no está activa. Inténtalo de nuevo.",
   "vault_refused_denied": "Windows Hello no te ha reconocido. No ha cambiado nada.",
   "vault_refused_unavailable": "Windows Hello o la bóveda no están disponibles ahora. No ha cambiado nada.",
   "vault_refused_busy": "Ya hay otra solicitud de Windows Hello abierta.",

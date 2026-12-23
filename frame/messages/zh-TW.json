@@ -108,6 +108,7 @@
   "vault_generator": "產生器",
   "vault_generator_another": "換一個",
   "vault_refused_cancelled": "Windows Hello 已取消。未做任何變更。",
+  "vault_refused_away": "此視窗不在使用中，因此未顯示密碼。請再試一次。",
   "vault_refused_denied": "Windows Hello 無法辨識您。未做任何變更。",
   "vault_refused_unavailable": "Windows Hello 或保管庫目前無法使用。未做任何變更。",
   "vault_refused_busy": "另一個 Windows Hello 要求已開啟。",
