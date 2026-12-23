@@ -3497,5 +3497,6 @@
   "tab_folder_add_tab": "Nueva pestaña en la carpeta",
   "tab_folder_pin": "Fijar carpeta",
   "tab_folder_unpin": "Desfijar carpeta",
-  "tab_folder_always_title": "Mostrar siempre el nombre"
+  "tab_folder_always_title": "Mostrar siempre el nombre",
+  "look_accent_own": "Propio"
 }

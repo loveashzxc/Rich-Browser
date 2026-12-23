@@ -21,6 +21,7 @@
     --seed-bg: var(--seed-dark-bg);
     --seed-fg: var(--seed-dark-fg);
     --seed-accent: var(--seed-dark-accent);
+    --seed-accent-text: var(--seed-dark-accent-text);
     --seed-on-accent: var(--seed-dark-on-accent);
     --seed-k: calc(0.5 + var(--seed-contrast, 50) / 100);
     --color-canvas: var(--seed-bg);
@@ -93,6 +94,8 @@
 
     /* The theme's accent, which a quick tint (tint.css) still replaces. */
     --color-accent: var(--seed-accent);
+    --color-accent-text: var(--seed-accent-text);
+    --color-key-soft: var(--color-accent);
     --color-accent-hover: color-mix(in oklab, var(--seed-accent) 84%, #fff);
     --color-on-accent: var(--seed-on-accent);
     --color-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
@@ -105,7 +108,9 @@
     --seed-bg: var(--seed-light-bg);
     --seed-fg: var(--seed-light-fg);
     --seed-accent: var(--seed-light-accent);
+    --seed-accent-text: var(--seed-light-accent-text);
     --seed-on-accent: var(--seed-light-on-accent);
+    --color-key-soft: var(--color-accent);
 
     /* Elevation goes to white in light, and the chrome steps toward the ink. */
     --color-chrome: color-mix(in oklab, var(--seed-fg) calc(4.5% * var(--seed-k)), var(--seed-bg));

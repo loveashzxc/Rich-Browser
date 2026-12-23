@@ -204,7 +204,7 @@
     >
       <div class="flex items-center gap-3">
         <span
-          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control-compact bg-accent-soft text-accent"
+          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control-compact bg-accent-soft text-accent-text"
           aria-hidden="true"
         >
           <Icon {icon} size={19} />

@@ -3616,5 +3616,6 @@
   "tab_folder_add_tab": "Новая вкладка в папке",
   "tab_folder_pin": "Закрепить папку",
   "tab_folder_unpin": "Открепить папку",
-  "tab_folder_always_title": "Всегда показывать название"
+  "tab_folder_always_title": "Всегда показывать название",
+  "look_accent_own": "Свой"
 }

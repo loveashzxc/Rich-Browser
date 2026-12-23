@@ -296,7 +296,7 @@
   }
 
   .download .head > :global(svg) {
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 
   .title {

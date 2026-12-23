@@ -346,7 +346,7 @@
 
   .media-control[data-muted],
   .media-control[aria-pressed="true"]:not(.media-toggle) {
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 
   .media-small {
@@ -458,7 +458,7 @@
   }
 
   .media-live {
-    color: var(--color-accent);
+    color: var(--color-accent-text);
     font-weight: 600;
   }
 

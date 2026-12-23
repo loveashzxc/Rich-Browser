@@ -1,4 +1,9 @@
 /* The space tint replaces the accent only. Graphite (default) stays neutral. */
+:root[data-tint]:not([data-tint="graphite"]) {
+  --color-accent-text: var(--color-accent);
+  --color-key-soft: var(--color-accent);
+}
+
 :root[data-tint="sky"] {
   --color-accent: var(--color-tint-sky);
   --color-track-on: #3b82e6;

@@ -3497,5 +3497,6 @@
   "tab_folder_add_tab": "Nova aba na pasta",
   "tab_folder_pin": "Fixar pasta",
   "tab_folder_unpin": "Desafixar pasta",
-  "tab_folder_always_title": "Sempre mostrar o nome"
+  "tab_folder_always_title": "Sempre mostrar o nome",
+  "look_accent_own": "Personalizado"
 }

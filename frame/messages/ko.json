@@ -3497,5 +3497,6 @@
   "tab_folder_add_tab": "폴더에 새 탭 추가",
   "tab_folder_pin": "폴더 고정",
   "tab_folder_unpin": "폴더 고정 해제",
-  "tab_folder_always_title": "이름 항상 표시"
+  "tab_folder_always_title": "이름 항상 표시",
+  "look_accent_own": "직접 선택"
 }

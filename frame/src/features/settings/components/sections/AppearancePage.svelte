@@ -14,6 +14,7 @@
   import Select from "$shared/ui/Select";
   import Switch from "$shared/ui/Switch";
   import Slider from "$shared/ui/Slider";
+  import ColorWell from "$shared/ui/ColorWell";
   import SegmentedControl from "$shared/ui/SegmentedControl";
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
@@ -103,17 +104,27 @@
     description={m.look_accent_desc()}
   >
     <div class="accent-choice">
-      <span class="sample" aria-hidden="true"></span>
+      {#if editor.accent.id === "own"}
+        <ColorWell
+          label={m.look_accent()}
+          hexLabel={m.look_hex({ name: m.look_accent() })}
+          value={editor.accent[windowMode]}
+          invalidLabel={m.look_hex_invalid()}
+          onchange={(hex) => editor.setAccent(hex)}
+        />
+      {:else}
+        <span class="sample" aria-hidden="true" style:background={editor.accent[windowMode]}></span>
+      {/if}
       <Select
         label={m.look_accent()}
         labelHidden
-        value={preferences.value("ui.folio-accent")}
+        value={editor.accent.id}
         disabled={preferences.saving()}
         options={fields["appearance.accent"].options.map(({ value, label }) => ({
           value,
           label: label(),
         }))}
-        onchange={(value) => void preferences.set("ui.folio-accent", value)}
+        onchange={(value) => editor.setAccent(value === "own" ? editor.accent[windowMode] : value)}
       />
     </div>
   </SettingsRow>
@@ -233,7 +244,6 @@
     inline-size: 15px;
     block-size: 15px;
     border-radius: 50%;
-    background: var(--color-accent);
     box-shadow: 0 0 0 3px var(--color-accent-soft);
     transition:
       background-color var(--motion-fast) var(--ease-out),

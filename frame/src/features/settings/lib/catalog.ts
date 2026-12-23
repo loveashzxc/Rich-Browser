@@ -200,6 +200,7 @@ export const fields = {
       { value: "teal", label: m.settings_teal },
       { value: "lavender", label: m.settings_lavender },
       { value: "orchid", label: m.settings_orchid },
+      { value: "own", label: m.look_accent_own },
     ],
   },
   "appearance.zoom": {

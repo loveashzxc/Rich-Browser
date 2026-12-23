@@ -138,6 +138,6 @@
   }
 
   nav .settings-nav-item[aria-current="page"] :global(svg) {
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 </style>

@@ -390,7 +390,7 @@
     border: 0;
     border-radius: var(--radius-control);
     background: transparent;
-    color: var(--color-accent);
+    color: var(--color-accent-text);
     font: inherit;
     font-size: var(--text-label);
     transition: background-color var(--motion-fast) var(--ease-out);
@@ -503,7 +503,7 @@
   }
 
   .current .end {
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 
   .detail-head {

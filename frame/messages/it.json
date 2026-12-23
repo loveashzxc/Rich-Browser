@@ -3497,5 +3497,6 @@
   "tab_folder_add_tab": "Nuova scheda nella cartella",
   "tab_folder_pin": "Fissa cartella",
   "tab_folder_unpin": "Sblocca cartella",
-  "tab_folder_always_title": "Mostra sempre il nome"
+  "tab_folder_always_title": "Mostra sempre il nome",
+  "look_accent_own": "Personale"
 }

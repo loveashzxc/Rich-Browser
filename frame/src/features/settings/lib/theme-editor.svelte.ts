@@ -8,9 +8,11 @@ const EDIT_SETTLE_MS = 380;
 export function createThemeEditor() {
   let draft = $state<ThemeSpec | null>(null);
   let draftLevel = $state<number | null>(null);
+  let draftAccent = $state<string | null>(null);
   let failed = $state(false);
   let timer: ReturnType<typeof setTimeout> | null = null;
   let levelTimer: ReturnType<typeof setTimeout> | null = null;
+  let accentTimer: ReturnType<typeof setTimeout> | null = null;
 
   const stored = $derived(
     palette.resolveTheme(preferences.value("ui.theme"), preferences.value("ui.theme-custom")),
@@ -20,17 +22,32 @@ export function createThemeEditor() {
   const selected = $derived(draft ? palette.CUSTOM_THEME : stored.id);
   const level = $derived(draftLevel ?? palette.contrastOf(preferences.value("ui.theme-contrast")));
 
-  const write = writer(["ui.theme-custom", "ui.theme", "ui.theme-contrast"], (ok) => {
-    failed = !ok;
-    if (timer === null) {
-      draft = null;
-      theme.previewTheme(null);
-    }
-    if (levelTimer === null) {
-      draftLevel = null;
-      theme.previewContrast(null);
-    }
-  });
+  const storedAccent = $derived(draftAccent ?? preferences.value("ui.folio-accent"));
+
+  const write = writer(
+    ["ui.theme-custom", "ui.theme", "ui.theme-contrast", "ui.folio-accent"],
+    (ok) => {
+      failed = !ok;
+      if (timer === null) {
+        draft = null;
+        theme.previewTheme(null);
+      }
+      if (levelTimer === null) {
+        draftLevel = null;
+        theme.previewContrast(null);
+      }
+      if (accentTimer === null) {
+        draftAccent = null;
+        theme.customize("ui.folio-accent", preferences.value("ui.folio-accent"));
+      }
+    },
+  );
+
+  function flushAccent() {
+    if (accentTimer !== null) clearTimeout(accentTimer);
+    accentTimer = null;
+    if (draftAccent !== null) write.want({ "ui.folio-accent": draftAccent });
+  }
 
   function flushLevel() {
     if (levelTimer !== null) clearTimeout(levelTimer);
@@ -96,7 +113,28 @@ export function createThemeEditor() {
       return failed;
     },
     choose,
-    edit(mode: Mode, field: "bg" | "fg" | "accent", hex: string) {
+    /** The accent as it was chosen, for either mode. */
+    get accent() {
+      return palette.chosenAccent(current, storedAccent);
+    },
+    /** `auto`, a ready colour or `#rrggbb`, shown at once and written once a
+     *  drag through the picker rests. */
+    setAccent(value: string) {
+      draftAccent = value;
+      failed = false;
+      theme.customize("ui.folio-accent", value);
+      if (value === "auto") {
+        const plain = palette.withoutKeptAccent(current);
+        if (plain !== current) show(plain);
+      }
+      if (accentTimer !== null) clearTimeout(accentTimer);
+      accentTimer = setTimeout(flushAccent, EDIT_SETTLE_MS);
+    },
+    /** The theme with the accent it is worn with, as it is shared. */
+    get worn() {
+      return palette.withAccent(current, storedAccent);
+    },
+    edit(mode: Mode, field: "bg" | "fg", hex: string) {
       const from = base();
       show({ ...from, [mode]: { ...from[mode], [field]: hex } });
     },
@@ -122,6 +160,7 @@ export function createThemeEditor() {
     dispose() {
       flush();
       flushLevel();
+      flushAccent();
     },
   };
 }

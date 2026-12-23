@@ -196,7 +196,7 @@
     border: 0;
     background: none;
     font: inherit;
-    color: var(--color-accent);
+    color: var(--color-accent-text);
     cursor: pointer;
   }
 

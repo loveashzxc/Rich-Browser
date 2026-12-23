@@ -242,7 +242,7 @@
   }
 
   .row.selected .glyph {
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 
   .text {
@@ -272,7 +272,7 @@
   /* The part the typing accounts for carries the weight; the rest recedes. */
   mark {
     background: none;
-    color: color-mix(in srgb, var(--color-accent) 72%, var(--color-text));
+    color: color-mix(in srgb, var(--color-accent-text) 72%, var(--color-text));
     font-weight: 550;
   }
 
@@ -405,7 +405,7 @@
   }
 
   .row.suggest .glyph {
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 
   .row.suggest .title {
@@ -424,7 +424,7 @@
 
   .row.suggest.selected .title,
   .row.suggest.selected .detail {
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 
   @media (prefers-reduced-motion: reduce) {

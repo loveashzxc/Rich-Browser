@@ -326,7 +326,7 @@
 
   .live,
   .result:hover {
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 
   .locate {

@@ -3497,5 +3497,6 @@
   "tab_folder_add_tab": "在資料夾中新增分頁",
   "tab_folder_pin": "釘選資料夾",
   "tab_folder_unpin": "取消釘選資料夾",
-  "tab_folder_always_title": "一律顯示名稱"
+  "tab_folder_always_title": "一律顯示名稱",
+  "look_accent_own": "自訂"
 }

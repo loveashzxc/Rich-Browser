@@ -25,15 +25,54 @@ const accents = new Map<string, [string, string]>([
   ["orchid", ["#943d8e", "#eb9fe5"]],
 ]);
 
+/** An accent that was set in a theme's own colours before the accent had one
+ *  place to be chosen. Set for one mode only, it now serves both. */
+function keptAccent(spec: ThemeSpec): [string, string] | null {
+  const origin = spec.from === undefined ? undefined : preset(spec.from);
+  if (!origin) return null;
+  const light = spec.light.accent !== origin.light.accent;
+  const dark = spec.dark.accent !== origin.dark.accent;
+  if (!light && !dark) return null;
+  return [
+    light ? spec.light.accent : spec.dark.accent,
+    dark ? spec.dark.accent : spec.light.accent,
+  ];
+}
+
+/** What `ui.folio-accent` means over a theme: its name, or `own` for a colour
+ *  of the person's, and the colour as it was chosen. */
+export function chosenAccent(
+  spec: ThemeSpec,
+  choice = "auto",
+): { id: string } & Record<Mode, string> {
+  if (HEX.test(choice)) return { id: "own", light: choice, dark: choice };
+  const named = accents.get(choice);
+  const pair = named ?? keptAccent(spec) ?? [spec.light.accent, spec.dark.accent];
+  const id = named ? choice : keptAccent(spec) ? "own" : "auto";
+  return { id, light: pair[0], dark: pair[1] };
+}
+
 /** Keep the stored seeds intact when switching between spaces and overrides. */
 export function withAccent(spec: ThemeSpec, choice = "auto"): ThemeSpec {
-  const pair = accents.get(choice);
-  if (!pair) return spec;
+  const { id, light, dark } = chosenAccent(spec, choice);
+  if (id === "auto") return spec;
   return {
     ...spec,
-    light: { ...spec.light, accent: pair[0] },
-    dark: { ...spec.dark, accent: pair[1] },
+    light: { ...spec.light, accent: light },
+    dark: { ...spec.dark, accent: dark },
   };
+}
+
+/** A theme back on the accent it was made with. */
+export function withoutKeptAccent(spec: ThemeSpec): ThemeSpec {
+  const origin = keptAccent(spec) && preset(spec.from!);
+  return origin
+    ? {
+        ...spec,
+        light: { ...spec.light, accent: origin.light.accent },
+        dark: { ...spec.dark, accent: origin.dark.accent },
+      }
+    : spec;
 }
 
 export const DEFAULT_THEME = "zephium";
@@ -166,23 +205,46 @@ function luminance(hex: string): number {
 const toHex = (rgb: number[]) =>
   `#${rgb.map((channel) => Math.round(channel).toString(16).padStart(2, "0")).join("")}`;
 
+const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+const mix = (from: string, to: string, share: number) => {
+  const target = channels(to);
+  return toHex(channels(from).map((channel, i) => channel + (target[i]! - channel) * share));
+};
+
+/** The accent as it can be seen: unchanged where it already stands `least`
+ *  apart from every ground, else taken toward white or black until it does. */
+function legible(accent: string, grounds: number[], least: number): string {
+  const end = grounds[0]! < 0.18 ? "#ffffff" : "#000000";
+  for (let share = 0; share < 1; share += 0.04) {
+    const shade = mix(accent, end, share);
+    if (grounds.every((ground) => ratio(luminance(shade), ground) >= least)) return shade;
+  }
+  return end;
+}
+
 /** Ink to set on the accent: white, or the accent taken nearly to black,
  *  whichever reads better against it. */
 export function onAccent(accent: string): string {
   const lum = luminance(accent);
   const dark = toHex(channels(accent).map((channel) => channel * 0.16));
-  const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-  return contrast(lum, 1) >= contrast(lum, luminance(dark)) ? "#ffffff" : dark;
+  return ratio(lum, 1) >= ratio(lum, luminance(dark)) ? "#ffffff" : dark;
 }
 
 /** The custom properties a scope needs to derive its whole ladder. */
 export function seedVars(spec: ThemeSpec, contrast: number): Record<string, string> {
   const vars: Record<string, string> = { "--seed-contrast": String(contrast) };
   for (const mode of ["light", "dark"] as const) {
-    const { bg, fg, accent } = spec[mode];
+    const { bg, fg } = spec[mode];
+    // The page and the step farthest from it toward the ink, where the accent
+    // is hardest to see: a menu in dark, the chrome in light (axes/palette.css).
+    const step = (mode === "dark" ? 0.192 : 0.045) * (0.5 + contrast / 100);
+    const grounds = [bg, mix(bg, fg, step)].map(luminance);
+    const accent = legible(spec[mode].accent, grounds, 3);
     vars[`--seed-${mode}-bg`] = bg;
     vars[`--seed-${mode}-fg`] = fg;
     vars[`--seed-${mode}-accent`] = accent;
+    vars[`--seed-${mode}-accent-text`] = legible(spec[mode].accent, grounds, 4.5);
     vars[`--seed-${mode}-on-accent`] = onAccent(accent);
   }
   return vars;

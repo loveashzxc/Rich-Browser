@@ -622,7 +622,7 @@
   }
 
   li:is([data-state="failed"], [data-state="interrupted"]) .line {
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 
   .track {

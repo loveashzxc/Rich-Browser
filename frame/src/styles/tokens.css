@@ -150,6 +150,10 @@
      it; untinted, the key is the one hue the interface carries. */
   --color-accent: #ff9e7c;
   --color-accent-hover: color-mix(in oklab, var(--color-accent) 84%, #fff);
+
+  /* The accent as text. It is the accent itself unless a chosen colour needs
+     more contrast to be read than to be seen (domain/appearance/palette.ts). */
+  --color-accent-text: var(--color-accent);
   --color-on-accent: #1e1e22;
   --color-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
   --color-ring: var(--color-accent);

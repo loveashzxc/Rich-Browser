@@ -150,7 +150,7 @@
 }
 
 .ui-menu-item[data-highlighted]:not([data-danger="true"]) .ui-menu-icon {
-  color: var(--color-accent);
+  color: var(--color-accent-text);
 }
 
 .ui-menu-item[data-danger="true"][data-highlighted] {

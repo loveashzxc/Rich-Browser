@@ -234,10 +234,18 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "sidebar.width" => value
             .parse::<u16>()
             .is_ok_and(|width| (180..=460).contains(&width) && value == width.to_string()),
-        "ui.folio-accent" => matches!(
-            value,
-            "auto" | "orange" | "sky" | "sage" | "rose" | "teal" | "lavender" | "orchid"
-        ),
+        // A ready accent, or a colour of the person's own.
+        "ui.folio-accent" => {
+            matches!(
+                value,
+                "auto" | "orange" | "sky" | "sage" | "rose" | "teal" | "lavender" | "orchid"
+            ) || value.strip_prefix('#').is_some_and(|hex| {
+                hex.len() == 6
+                    && hex
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            })
+        }
         "ui.accent" => matches!(
             value,
             "graphite" | "sky" | "sage" | "rose" | "amber" | "teal" | "lavender" | "orchid"
@@ -599,11 +607,13 @@ mod tests {
             assert!(!value_allowed("sidebar.width", width), "{width:?}");
         }
         for accent in [
-            "auto", "orange", "sky", "sage", "rose", "teal", "lavender", "orchid",
+            "auto", "orange", "sky", "sage", "rose", "teal", "lavender", "orchid", "#0000ff",
         ] {
             assert!(value_allowed("ui.folio-accent", accent));
         }
-        assert!(!value_allowed("ui.folio-accent", "url(evil)"));
+        for accent in ["url(evil)", "#0000FF", "#00f", "#0000ff;", "0000ff", "own"] {
+            assert!(!value_allowed("ui.folio-accent", accent), "{accent:?}");
+        }
         assert!(value_allowed("ui.accent", "sage"));
         assert!(value_allowed("ui.accent", "orchid"));
         assert!(!value_allowed("ui.accent", "purple"));

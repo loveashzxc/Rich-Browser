@@ -3497,5 +3497,6 @@
   "tab_folder_add_tab": "Klasöre yeni sekme ekle",
   "tab_folder_pin": "Klasörü sabitle",
   "tab_folder_unpin": "Klasörün sabitlemesini kaldır",
-  "tab_folder_always_title": "Adı her zaman göster"
+  "tab_folder_always_title": "Adı her zaman göster",
+  "look_accent_own": "Kendi rengin"
 }

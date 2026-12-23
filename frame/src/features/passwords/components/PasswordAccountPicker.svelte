@@ -179,7 +179,7 @@
     min-block-size: 38px;
     border-block-start: 1px solid var(--color-menu-separator);
     border-radius: 0 0 var(--radius-row) var(--radius-row);
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 
   .account:where(:enabled):hover,

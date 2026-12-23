@@ -23,7 +23,6 @@
   let invalid = $state(false);
 
   const fields = [
-    { id: "accent", label: m.look_accent_theme },
     { id: "bg", label: m.look_background },
     { id: "fg", label: m.look_foreground },
   ] as const;
@@ -34,7 +33,7 @@
   async function copy() {
     try {
       await navigator.clipboard.writeText(
-        palette.encodeShare({ spec: editor.current, contrast: editor.contrast }),
+        palette.encodeShare({ spec: editor.worn, contrast: editor.contrast }),
       );
       notices.show(m.look_copied());
     } catch {

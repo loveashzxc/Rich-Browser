@@ -3497,5 +3497,6 @@
   "tab_folder_add_tab": "フォルダーに新しいタブ",
   "tab_folder_pin": "フォルダーを固定",
   "tab_folder_unpin": "フォルダーの固定を解除",
-  "tab_folder_always_title": "名前を常に表示"
+  "tab_folder_always_title": "名前を常に表示",
+  "look_accent_own": "カスタム"
 }

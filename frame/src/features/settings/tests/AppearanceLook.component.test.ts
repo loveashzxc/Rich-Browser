@@ -75,6 +75,32 @@ for (const mode of ["dark", "light"] as const) {
   });
 }
 
+for (const mode of ["dark", "light"] as const) {
+  test(`One's own accent serves ${mode}, leaves no orange behind and is chosen in one place`, async () => {
+    await page.viewport(920, 820);
+    native.settings = { appearance: mode, "ui.folio-accent": "auto" };
+    document.documentElement.dataset.theme = mode;
+    await preferences.init();
+    const screen = await render(AppearanceStage);
+    const root = document.documentElement;
+    const token = (name: string) => getComputedStyle(root).getPropertyValue(name).trim();
+    await screen.getByRole("button", { name: "Accent", exact: true }).click();
+    await page.getByRole("option", { name: "Your own", exact: true }).click();
+    const hex = screen.getByRole("textbox", { name: "Accent hex code", exact: true });
+    await hex.fill("0000ff");
+    hex.element().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await expect.poll(() => native.settings["ui.folio-accent"]).toBe("#0000ff");
+    await expect.element(hex).toHaveValue("0000FF");
+    if (mode === "light") expect(token("--color-accent")).toBe("#0000ff");
+    else expect(token("--color-accent")).not.toBe("#0000ff");
+    expect(token("--color-key-soft")).toBe(token("--color-accent"));
+    expect(screen.container.querySelectorAll('input[type="color"]')).toHaveLength(3);
+    hex.element().scrollIntoView({ block: "center" });
+    await settle();
+    await page.screenshot({ path: `${shots}/own-accent-${mode}.png` });
+  });
+}
+
 for (const [id, mode, material] of cases) {
   test(`Appearance in ${id}, ${mode}, ${material}`, async () => {
     await page.viewport(1100, 1200);
@@ -94,18 +120,18 @@ test("editing a preset forks it into Custom and writes once it rests", async () 
   document.documentElement.dataset.theme = "dark";
   await preferences.init();
   const screen = await render(AppearanceStage);
-  const accent = screen.getByRole("textbox", { name: "Accent hex code" });
-  await accent.fill("ff5500");
-  await (accent.element() as HTMLInputElement).dispatchEvent(
+  const ground = screen.getByRole("textbox", { name: "Background hex code" });
+  await ground.fill("102030");
+  await (ground.element() as HTMLInputElement).dispatchEvent(
     new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
   );
   await expect
-    .poll(() => document.documentElement.style.getPropertyValue("--seed-dark-accent"))
-    .toBe("#ff5500");
+    .poll(() => document.documentElement.style.getPropertyValue("--seed-dark-bg"))
+    .toBe("#102030");
   expect(native.settings["ui.theme"]).toBe("nord");
   await expect.poll(() => native.settings["ui.theme"], { timeout: 3000 }).toBe("custom");
   expect(JSON.parse(native.settings["ui.theme-custom"]!)).toMatchObject({
-    dark: { accent: "#ff5500" },
+    dark: { bg: "#102030" },
     from: "nord",
   });
   await expect.element(screen.getByText("Based on Nord").first()).toBeVisible();

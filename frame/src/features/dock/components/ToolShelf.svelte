@@ -402,7 +402,7 @@
     display: grid;
     flex: none;
     place-items: center;
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 
   /* The account glyph where no picture has been chosen, small. */
@@ -490,7 +490,7 @@
     display: grid;
     place-items: center;
     flex: none;
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 
   .shelf-close {
@@ -645,7 +645,7 @@
   /* Open and set aside: lit, so the way back reads as a way back. */
   .shelf-private[data-aside] {
     background: var(--row-active);
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 
   /* A private window is not another of your profiles: a hairline keeps it
@@ -703,7 +703,7 @@
   }
 
   .shelf :global(.shelf-item[aria-current="true"] .ui-menu-icon) {
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 
   /* Each row settles in behind the one below it, so the stack reads as

@@ -29,7 +29,7 @@
     display: flex;
     gap: 11px;
     align-items: center;
-    color: var(--color-accent);
+    color: var(--color-accent-text);
     margin: 0 0 10px;
   }
 

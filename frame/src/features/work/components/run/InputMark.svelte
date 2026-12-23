@@ -123,6 +123,6 @@
   }
 
   .lit .tile.folder {
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 </style>

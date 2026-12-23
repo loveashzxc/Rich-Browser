@@ -554,7 +554,7 @@
 
   .seg button[aria-pressed="true"] {
     background: var(--color-raised);
-    color: var(--color-accent);
+    color: var(--color-accent-text);
     box-shadow: var(--shadow-studio-segment);
   }
 

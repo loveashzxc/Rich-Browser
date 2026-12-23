@@ -223,7 +223,7 @@
   }
 
   .segment[aria-checked="true"] {
-    color: var(--color-accent);
+    color: var(--color-accent-text);
   }
 
   .segmented[data-icon-only="true"] .segment {
