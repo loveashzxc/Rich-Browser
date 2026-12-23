@@ -3498,5 +3498,7 @@
   "tab_folder_pin": "釘選資料夾",
   "tab_folder_unpin": "取消釘選資料夾",
   "tab_folder_always_title": "一律顯示名稱",
-  "look_accent_own": "自訂"
+  "look_accent_own": "自訂",
+  "tab_split_actions": "並排頁面的操作",
+  "tab_folder_create": "建立"
 }

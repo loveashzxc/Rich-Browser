@@ -3498,5 +3498,7 @@
   "tab_folder_pin": "폴더 고정",
   "tab_folder_unpin": "폴더 고정 해제",
   "tab_folder_always_title": "이름 항상 표시",
-  "look_accent_own": "직접 선택"
+  "look_accent_own": "직접 선택",
+  "tab_split_actions": "나란히 연 페이지 작업",
+  "tab_folder_create": "만들기"
 }

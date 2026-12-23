@@ -523,6 +523,8 @@ pub enum ChromeMenuGlyphView {
     StopCapture,
     ClearData,
     Open,
+    Unsplit,
+    Swap,
     OpenNewTab,
     Rename,
     Delete,

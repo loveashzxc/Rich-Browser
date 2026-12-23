@@ -1058,133 +1058,211 @@
   border-start-end-radius: 0;
 }
 
-/* The split surface sits inside the folder. Pane order comes from Rust,
-   independently of the order of the tabs, including after a swap. */
+/* Pages shown side by side share one contour, drawn in pieces by the rows
+   themselves: a wrapper would stand between a drag target and its list. The
+   folder's cover lies under it, the current tab's plate over it. */
 .tab-thread[data-split-mark] {
-  --pane-edge: color-mix(in srgb, var(--color-label-secondary) 42%, transparent);
-  --pane-fill: color-mix(in srgb, var(--color-label-secondary) 13%, transparent);
+  --pane-edge: color-mix(in srgb, var(--color-text) 23%, transparent);
+  --pane-fill: color-mix(in srgb, var(--color-text) 6.5%, transparent);
 }
 
-.tab-thread[data-split-mark]:not([data-selected="true"]) > .tab-open {
-  background-color: var(--pane-fill);
+.rich-folder-hue[data-cover][data-split-mark]::after {
+  z-index: -2;
 }
 
-.tab-thread[data-split-mark] > .tab-open {
-  box-shadow: inset 0 0 0 1px var(--pane-edge);
-}
-
-/* Continue the inner plate only between adjacent panes, never across
-   folders, tiled pins or a section boundary. */
-.top-tab:is([data-split-mark="start"], [data-split-mark="middle"]) > .tab-open::before,
-.tab-list-rows:not([data-tile-row])
-  > :is([data-split-mark="start"], [data-split-mark="middle"])
-  > .tab-open::before {
+.tab-thread:is([data-split-mark="start"], [data-split-mark="middle"], [data-split-mark="end"])
+  > .tab-open::after,
+.rail-list
+  > .tab-thread:is(
+    [data-split-mark="start"],
+    [data-split-mark="middle"],
+    [data-split-mark="end"]
+  )::before {
   content: "";
   position: absolute;
-  pointer-events: none;
-  background: var(--pane-fill);
-}
-
-.top-tab:is([data-split-mark="start"], [data-split-mark="middle"]) > .tab-open::before {
-  inset-block: 0;
-  inset-inline-start: 100%;
-  inline-size: 3px;
-  box-shadow:
-    inset 0 1px var(--pane-edge),
-    inset 0 -1px var(--pane-edge);
-}
-
-.tab-list-rows:not([data-tile-row])
-  > :is([data-split-mark="start"], [data-split-mark="middle"])
-  > .tab-open::before {
-  inset-inline: 0;
-  inset-block-start: 100%;
-  block-size: var(--sidebar-row-gap);
-  box-shadow:
-    inset 1px 0 var(--pane-edge),
-    inset -1px 0 var(--pane-edge);
-}
-
-.top-tab:is([data-split-mark="start"], [data-split-mark="middle"]) > .tab-open {
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
-}
-
-.top-tab:is([data-split-mark="end"], [data-split-mark="middle"]) > .tab-open {
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
-}
-
-.tab-list-rows:not([data-tile-row])
-  > :is([data-split-mark="start"], [data-split-mark="middle"])
-  > .tab-open {
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
-}
-
-.tab-list-rows:not([data-tile-row])
-  > :is([data-split-mark="end"], [data-split-mark="middle"])
-  > .tab-open {
-  border-start-start-radius: 0;
-  border-start-end-radius: 0;
-}
-
-.tab-thread[data-split-mark] > :is(.tab-open, button[data-plate])::after {
-  content: "";
-  flex: none;
-  inline-size: 13px;
-  block-size: 11px;
+  z-index: -1;
+  inset: 0;
   box-sizing: border-box;
-  border: 1px solid currentcolor;
-  border-radius: 3px;
-  background: linear-gradient(90deg, transparent 44%, currentcolor 44% 56%, transparent 56%);
-  color: var(--color-label-secondary);
+  border: 1px solid var(--pane-edge);
+  border-radius: var(--radius-row);
+  background: var(--pane-fill);
   pointer-events: none;
 }
 
-.tab-thread[data-pane="0"] > :is(.tab-open, button[data-plate])::after {
-  box-shadow: inset 5px 0 currentcolor;
+/* The row gives its plate to the tab inside the contour. */
+li.tab-thread.rich-folder-hue:is(
+    [data-split-mark="start"],
+    [data-split-mark="middle"],
+    [data-split-mark="end"]
+  ) {
+  background: none;
+  box-shadow: none;
 }
 
-.tab-thread[data-pane="1"] > :is(.tab-open, button[data-plate])::after {
-  box-shadow: inset -5px 0 currentcolor;
+.tab-thread > .tab-open[data-plate] {
+  border-radius: calc(var(--radius-row) - 2px);
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
 }
 
-.tab-thread[data-split-mark] > .tab-open {
-  gap: 5px;
+.tab-thread:hover > .tab-open[data-plate] {
+  background-color: var(--row-hover);
 }
 
-.tab-thread[data-split-mark]:has(.tab-close):not(:has(.tab-status)) > .tab-open::after {
-  margin-inline-end: 22px;
-}
-
-.tab-thread[data-split-mark]:has(.tab-close) > .tab-open > .tab-label {
-  margin-inline-end: 0;
-}
-
-@container (max-width: 112px) {
-  .top-tab[data-split-mark]:not(:hover, :focus-within):has(.tab-close):not(:has(.tab-status))
-    > .tab-open::after {
-    margin-inline-end: 0;
-  }
-}
-
-.top-tab[data-split-mark]:not(.top-tab-pinned) > .tab-open {
-  padding-inline: 7px;
-}
-
-:is(
-    .top-tab-pinned,
-    [data-tile-row] > .tab-thread,
-    .tab-thread:has(> button[data-plate])
-  )[data-split-mark]
-  > :is(.tab-open, button[data-plate])::after {
-  position: absolute;
-  inset-inline-end: 0;
-  inset-block-end: 1px;
-  inline-size: 11px;
-  block-size: 9px;
+.tab-thread[data-selected="true"] > .tab-open[data-plate] {
   background-color: var(--color-page);
+}
+
+.tab-thread[data-multi-selected="true"] > .tab-open[data-plate] {
+  background-color: color-mix(in srgb, var(--color-accent) 16%, var(--color-page));
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.tab-thread:has(> .tab-open[data-plate]) > .tab-status {
+  position: absolute;
+  inset-inline-end: 2px;
+}
+
+.tab-thread:has(> .tab-open[data-plate]):has(> .tab-status) > .tab-open > .tab-label {
+  margin-inline-end: 46px;
+}
+
+.tab-thread[data-split-mark] > .split-seam {
+  margin-inline-end: 4px;
+}
+
+.tab-thread[data-split-mark]:has(> .split-seam) > .tab-close {
+  inset-inline-end: 31px;
+}
+
+/* Across the strip. */
+.top-tab[data-split-mark="start"] {
+  padding: 2px 0 2px 2px;
+}
+
+.top-tab[data-split-mark="middle"] {
+  padding: 2px 0;
+}
+
+.top-tab[data-split-mark="end"] {
+  padding: 2px 2px 2px 0;
+}
+
+.top-tab:is([data-split-mark="start"], [data-split-mark="middle"]) > .tab-open::after {
+  inset-inline-end: -3px;
+  border-inline-end: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.top-tab:is([data-split-mark="end"], [data-split-mark="middle"]) > .tab-open::after {
+  border-inline-start: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+/* With no mark on the seam, a hairline is. */
+.top-tab:is([data-split-mark="start"], [data-split-mark="middle"]):not(:has(> .split-seam))
+  > .tab-open::after {
+  background:
+    linear-gradient(var(--pane-edge), var(--pane-edge)) no-repeat right 1px center / 1px 16px,
+    var(--pane-fill);
+}
+
+.top-tab[data-split-mark="start"][data-selected="true"]::before {
+  inset-inline-start: 4px;
+}
+
+.top-tab[data-split-mark="start"] > .split-seam {
+  margin-inline: 2px -1px;
+}
+
+.top-tab[data-split-mark="end"] > .split-seam {
+  margin-inline: 2px;
+}
+
+.top-tab:is([data-split-mark="start"], [data-split-mark="end"]):has(> .split-seam)
+  > :is(.tab-close, .tab-status) {
+  inset-inline-end: 29px;
+}
+
+/* Down the column: the mark stands at the end of the rows, halfway down the
+   contour. */
+.tab-thread-vertical[data-split-mark="start"] {
+  z-index: 1;
+  padding: 2px 2px 0;
+}
+
+.tab-thread-vertical[data-split-mark="middle"] {
+  padding: 0 2px;
+}
+
+.tab-thread-vertical[data-split-mark="end"] {
+  padding: 0 2px 2px;
+}
+
+.tab-thread-vertical:is([data-split-mark="start"], [data-split-mark="middle"]) > .tab-open::after,
+.rail-list > .tab-thread:is([data-split-mark="start"], [data-split-mark="middle"])::before {
+  inset-block-end: calc(-1 * var(--sidebar-row-gap));
+  border-block-end: 0;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.tab-thread-vertical:is([data-split-mark="end"], [data-split-mark="middle"]) > .tab-open::after,
+.rail-list > .tab-thread:is([data-split-mark="end"], [data-split-mark="middle"])::before {
+  border-block-start: 0;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+.tab-thread-vertical > .tab-open[data-plate] {
+  padding-inline: calc(var(--tab-indent) - 2px) 30px;
+}
+
+.tab-thread-vertical > .tab-open[data-plate] ~ :is(.tab-close, .tab-status) {
+  inset-inline-end: 32px;
+}
+
+.tab-thread-vertical > .tab-open[data-plate] ~ .split-seam {
+  --split-half: calc((var(--split-count) - 1) / 2 * (100% + var(--sidebar-row-gap)));
+
+  position: absolute;
+  inset-block-start: calc(50% - var(--split-half));
+  inset-inline-end: 1px;
+  translate: 0 -50%;
+}
+
+.tab-thread-vertical[data-split-mark="start"] > .tab-open[data-plate] ~ .split-seam {
+  inset-block-start: calc(50% + var(--split-half));
+}
+
+.rail-list
+  > .tab-thread:is([data-split-mark="start"], [data-split-mark="middle"], [data-split-mark="end"]) {
+  display: grid;
+  width: var(--row-sidebar);
+  height: var(--row-sidebar);
+}
+
+.rail-list
+  > .tab-thread:is([data-split-mark="start"], [data-split-mark="middle"], [data-split-mark="end"])
+  > .rail-item {
+  width: auto;
+  height: auto;
+  border-radius: calc(var(--radius-row) - 2px);
+}
+
+/* On a tab that is only its mark, a sign of its place in the pair. */
+.split-badge {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: grid;
+  border-radius: 4px;
+  background-color: var(--color-page);
+  color: var(--color-text);
+  pointer-events: none;
 }
 
 @media (forced-colors: active) {

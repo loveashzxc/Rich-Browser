@@ -165,7 +165,7 @@ test("the compact rail shows a folded split partner and leaves its sibling hidde
     ["p", "detached"],
     ["b", "detached"],
   ]);
-  await expect.element(screen.getByRole("button", { name: "Separate tabs" })).toBeVisible();
+  expect(screen.container.querySelectorAll(".split-badge")).toHaveLength(2);
 });
 
 test("middle-click opens a tab below the compact rail without activating its controls", async () => {
@@ -217,4 +217,47 @@ test("New Space from the menu bar asks for it in the column, not in a panel besi
   emitNativeEvent("uiCommand", "space.new");
   await vi.waitFor(() => expect(requests.pending()?.kind).toBe("new"));
   expect(sidebar.isCompact()).toBe(false);
+});
+
+test("a pair in the compact rail shares one contour and says which side each tab is on", async () => {
+  await tabs.init();
+  const entries = ["a", "b", "c"].map((id) => tabFixture({ id, title: id }));
+  const tree = sidebarTree(
+    entries.map(({ id }) => ({
+      id,
+      parent_id: null,
+      section: "today" as const,
+      kind: { type: "tab" as const, tab_id: id },
+    })),
+    entries,
+  );
+  emitNativeEvent("itemsChanged", {
+    projection_revision: revision(++projection),
+    profile: null,
+    spaces: [],
+    active_space_id: null,
+    nodes: tree.today.map((entry) => entry.node),
+    tabs: entries,
+    active: "a",
+    split_group: { members: ["a", "b"] },
+  });
+  const { container } = await render(TabRail, {
+    entries,
+    treeEntries: tree.today,
+    onSelect: () => {},
+  });
+  const rows = [...container.querySelectorAll<HTMLElement>("[data-zephium-tab-id]")];
+  expect(rows.map((row) => row.dataset.splitMark)).toEqual(["start", "end", undefined]);
+  const [first, second, third] = rows.map((row) => row.getBoundingClientRect());
+  expect(first!.width).toBe(third!.width);
+  expect(second!.height).toBe(third!.height);
+  expect(rows[0]!.querySelector(".rail-item")!.getBoundingClientRect().width).toBe(
+    first!.width - 4,
+  );
+  expect(container.querySelectorAll(".split-badge")).toHaveLength(2);
+  if (import.meta.env.VITE_FOLIO_SHOTS)
+    await page.screenshot({
+      path: import.meta.env.VITE_FOLIO_SHOTS + "/rail-joined.png",
+      element: container,
+    });
 });

@@ -15,6 +15,8 @@
   import CaptureControl from "$shared/ui/CaptureControl";
   import AudioControl from "$shared/ui/AudioControl";
   import { tabs } from "$domain/tabs";
+  import SplitGlyph from "$shared/ui/SplitGlyph";
+  import SplitSeam from "./SplitSeam.svelte";
   import type { SplitMark } from "../lib/sidebar-model";
   import { closeOnMiddleClick } from "../lib/middle-click";
 
@@ -24,6 +26,7 @@
     cover,
     folderColor,
     splitMark,
+    tiled = false,
     active,
     selected = false,
     multiSelecting = false,
@@ -46,6 +49,8 @@
     cover?: SplitMark;
     folderColor?: string;
     splitMark?: SplitMark;
+    /** Drawn as its mark alone, among other marks. */
+    tiled?: boolean;
     active: boolean;
     selected?: boolean;
     multiSelecting?: boolean;
@@ -75,12 +80,17 @@
   let labelClass = $derived(useDisplayTitle ? "sr-only" : "tab-label");
   const indent = $derived(8 + Math.min(depth, 8) * 13);
   const name = $derived(tabTitle(tab) || m.untitled_tab());
+  // One contour runs around neighbours shown side by side, with one mark for
+  // them all.
+  const joined = $derived(splitMark !== undefined && splitMark !== "detached");
+  const members = $derived(tabs.splitGroup()?.members ?? []);
+  const seamed = $derived(!joined || splitMark === (members.length === 2 ? "start" : "end"));
 </script>
 
 <li
   {hidden}
   data-motion-key={`tab:${tab.id}`}
-  data-plate
+  data-plate={joined ? undefined : ""}
   data-zephium-tab-id={tab.id}
   data-zephium-tab-url={tab.url ?? ""}
   data-zephium-projection-revision={tab.projection_revision}
@@ -100,12 +110,12 @@
   <button
     type="button"
     class="tab-open"
+    data-plate={joined ? "" : undefined}
     title={tabs.canSplitByClick(tab.id)
       ? tabs.closesSplitByClick(tab.id)
         ? m.tab_split_alt_separate()
         : m.tab_split_alt_click()
       : undefined}
-    style:padding-inline-start={`${indent}px`}
     aria-current={active ? "page" : undefined}
     aria-pressed={multiSelecting ? selected : undefined}
     aria-label={splitMark ? [name, m.tab_split_group()].join(" — ") : name}
@@ -158,6 +168,13 @@
     >
       <Icon icon={Cancel01Icon} size={12} />
     </button>
+  {/if}
+  {#if splitMark && tiled}
+    <span class="split-badge"
+      ><SplitGlyph count={members.length} current={members.indexOf(tab.id)} size={12} /></span
+    >
+  {:else if splitMark && seamed}
+    <SplitSeam id={tab.id} {joined} />
   {/if}
 </li>
 
@@ -223,7 +240,7 @@
     align-self: stretch;
     gap: 10px;
     min-width: 0;
-    padding-inline-end: 4px;
+    padding-inline: var(--tab-indent) 4px;
     border: 0;
     border-radius: inherit;
     background: transparent;

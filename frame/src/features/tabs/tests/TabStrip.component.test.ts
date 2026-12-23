@@ -22,9 +22,7 @@ const native = vi.hoisted(() => ({
   folderMenu: vi.fn(async () => true),
   tabMenu: vi.fn(async () => true),
   split: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
-  unsplit: vi.fn(async () => ({ accepted: true, operation_id: null })),
   detach: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
-  swap: vi.fn(async () => ({ accepted: true, operation_id: null })),
   toggle: vi.fn(async (_active: string, _other: string) => ({
     accepted: true,
     operation_id: null,
@@ -44,9 +42,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabMenuPopup: native.tabMenu,
     tabsSplit: native.split,
     tabsToggleClickedSplit: native.toggle,
-    tabsUnsplit: native.unsplit,
     tabsLeaveSplit: native.detach,
-    tabsSwapSplitPair: native.swap,
     tabDragOver: native.dragOver,
     tabDrop: async () => ({ accepted: true, operation_id: null }),
   });
@@ -65,9 +61,7 @@ afterEach(() => {
   native.folder.mockClear();
   native.folderMenu.mockClear();
   native.tabMenu.mockClear();
-  native.swap.mockClear();
   native.split.mockClear();
-  native.unsplit.mockClear();
   native.detach.mockClear();
   native.toggle.mockClear();
   native.dragOver.mockClear();
@@ -233,7 +227,7 @@ test("Ctrl and Shift select chips without activation and arm the group menu", as
   expect(picked).toEqual([]);
 });
 
-test("a pinned/open split keeps both chips in native order and swaps in native pane order", async () => {
+test("a pinned/open split keeps both chips in native order with one menu between them", async () => {
   const screen = await strip(() => {}, 0, 900, [], false, ["b", "p1"]);
   const order = () =>
     [...screen.container.querySelectorAll<HTMLElement>("[data-zephium-tab-id]")].map(
@@ -246,8 +240,17 @@ test("a pinned/open split keeps both chips in native order and swaps in native p
     expect(chip(screen.container, id).dataset.splitMark).toBe("detached");
     expect(openButton(screen.container, id).getAttribute("aria-label")).toContain("Split group");
   }
-  await screen.getByRole("button", { name: "Swap panes" }).click();
-  expect(native.swap).toHaveBeenCalledExactlyOnceWith("b", "p1");
+  // A pinned tab is its mark alone: it wears a sign, and the menu is the other's.
+  expect(chip(screen.container, "p1").querySelector(".split-badge")).not.toBeNull();
+  const marks = screen.container.querySelectorAll<HTMLButtonElement>("[data-split-seam]");
+  expect(marks).toHaveLength(1);
+  marks[0]!.click();
+  expect(native.tabMenu).toHaveBeenCalledExactlyOnceWith(
+    "b",
+    expect.any(Number),
+    expect.any(Number),
+    expect.objectContaining({ split_only: true, selection: ["b", "p1"] }),
+  );
   expect(order()).toEqual(["p1", "e1", "a", "b", "c"]);
 });
 
@@ -440,21 +443,29 @@ test("dropping a tab on the pinned marks pins it at their end", async () => {
   expect(native.setEssential).not.toHaveBeenCalled();
 });
 
-test("Separate tabs stays visible beyond the overflow and is reachable by keyboard", async () => {
+test("the one mark on a pair's seam scrolls with it and opens its menu from the keyboard", async () => {
   const screen = await strip(() => {}, 15, 670, [], false, ["a", "b"]);
-  const actions = screen.container.querySelector("[data-split-actions]")!;
-  const separate = screen.getByRole("button", { name: "Separate tabs" });
-  expect(actions.closest(".strip-scroller")).toBeNull();
-  expect(actions.querySelectorAll("[data-zephium-tab-id]")).toHaveLength(0);
-  expect(separate.element().getBoundingClientRect().right).toBeLessThan(670);
-  expect(chip(screen.container, "a").getBoundingClientRect().width).toBeGreaterThanOrEqual(77);
-  expect(chip(screen.container, "b").getBoundingClientRect().width).toBeGreaterThanOrEqual(77);
-  await expect.element(separate).toBeVisible();
-  (screen.getByRole("button", { name: "Swap panes" }).element() as HTMLButtonElement).focus();
-  await userEvent.tab();
-  expect(document.activeElement).toBe(separate.element());
+  const marks = screen.container.querySelectorAll<HTMLButtonElement>("[data-split-seam]");
+  expect(marks).toHaveLength(1);
+  const mark = marks[0]!;
+  const [a, b] = ["a", "b"].map((id) => chip(screen.container, id));
+  expect(a!.contains(mark)).toBe(true);
+  const plate = openButton(screen.container, "a").getBoundingClientRect();
+  const seam = mark.getBoundingClientRect();
+  const next = openButton(screen.container, "b").getBoundingClientRect();
+  expect(seam.left).toBeGreaterThanOrEqual(plate.right);
+  expect(seam.right).toBeLessThanOrEqual(next.left);
+  expect(Math.abs(plate.width - next.width)).toBeLessThan(6);
+  expect(a!.getBoundingClientRect().width).toBeGreaterThanOrEqual(77);
+  expect(b!.getBoundingClientRect().width).toBeGreaterThanOrEqual(77);
+  mark.focus();
   await userEvent.keyboard("{Enter}");
-  expect(native.unsplit).toHaveBeenCalledExactlyOnceWith();
+  expect(native.tabMenu).toHaveBeenCalledExactlyOnceWith(
+    "a",
+    seam.left,
+    seam.bottom + 4,
+    expect.objectContaining({ split_only: true, selection: ["a", "b"] }),
+  );
   expect(screen.container.querySelectorAll("[data-split-mark]")).toHaveLength(2);
 });
 
@@ -696,7 +707,6 @@ test("Alt-clicking the partner asks native to separate the current top-strip pai
   expect(partner.title).toContain("separate");
   partner.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
   expect(native.toggle).toHaveBeenCalledExactlyOnceWith("a", "b");
-  expect(native.unsplit).not.toHaveBeenCalled();
   const rightAlt = new MouseEvent("click", { bubbles: true, altKey: true });
   Object.defineProperty(rightAlt, "getModifierState", {
     value: (key: string) => key === "AltGraph",
@@ -776,6 +786,10 @@ if (shots) {
     { width: 670, theme: "light", split: ["b", "p1"], folded: true, extra: 7 },
     { width: 1024, theme: "dark", split: ["c", "b"], folded: false, extra: 1 },
     { width: 1366, theme: "light", split: ["c", "b"], folded: false, extra: 1 },
+    { width: 1367, theme: "dark", split: ["b", "c", "x0"], folded: false, extra: 1 },
+    { width: 1368, theme: "dark", split: ["a", "b", "c"], folded: undefined, extra: 1 },
+    { width: 1368, theme: "light", split: ["a", "b", "c"], folded: undefined, extra: 1 },
+    { width: 671, theme: "dark", split: ["a", "b"], folded: undefined, extra: 3 },
   ])("captures the $width px $theme tab strip", async ({ width, theme, split, folded, extra }) => {
     document.documentElement.dataset.theme = theme;
     const previousBackground = document.body.style.background;
@@ -786,7 +800,7 @@ if (shots) {
         extra,
         width,
         [],
-        true,
+        folded !== undefined,
         split,
         { color: "blue", show_title: true },
         folded,
@@ -820,11 +834,11 @@ test.each(["clipped", "visible", "moved"] as const)(
       return a.right > r.left && a.left < r.right;
     };
     expect(intersects()).toBe(scenario === "visible");
-    const separate = screen.getByRole("button", { name: "Separate tabs" });
+    const separate = screen.getByRole("button", { name: "Actions for the pages side by side" });
     await expect.element(separate).toBeVisible();
     (separate.element() as HTMLButtonElement).focus();
     await userEvent.keyboard("{Enter}");
-    expect(native.unsplit).toHaveBeenCalledOnce();
+    expect(native.tabMenu).toHaveBeenCalledOnce();
     const other = screen
       .getByRole("button", { name: "New tab", exact: true })
       .element() as HTMLButtonElement;

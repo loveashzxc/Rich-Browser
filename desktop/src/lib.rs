@@ -1996,7 +1996,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             tabs_set_pinned,
             tabs_folder,
             tab_rename,
-            tabs_swap_split_pair,
             essentials_keep,
             essentials_release,
             profile_rename,
@@ -2017,7 +2016,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             work_pane_set_rect,
             work_pane_hide,
             tabs_split,
-            tabs_unsplit,
             tabs_toggle_clicked_split,
             tabs_leave_split,
             chrome_menu_popup,
@@ -3309,30 +3307,6 @@ fn tab_rename(
     )
 }
 
-#[tauri::command]
-#[specta::specta]
-fn tabs_swap_split_pair(
-    caller: WebviewWindow,
-    shell: State<'_, Handle>,
-    first: String,
-    second: String,
-) -> zephium_ipc::OperationAdmission {
-    if !authorize(&caller, CallerPolicy::Main, "tabs_swap_split_pair")
-        || !bounded(&first, MAX_ITEM_ID_BYTES)
-        || !bounded(&second, MAX_ITEM_ID_BYTES)
-    {
-        return rejected_operation();
-    }
-    let (Some(first), Some(second)) = (ItemId::parse(&first), ItemId::parse(&second)) else {
-        return rejected_operation();
-    };
-    dispatch_operation(
-        caller.app_handle(),
-        &shell,
-        Command::SwapSplitPair { first, second },
-    )
-}
-
 /// Onboarding keeps a site by its catalog id; native owns the address and
 /// the mark, so chrome can never pin an arbitrary URL through this path.
 #[tauri::command]
@@ -3736,18 +3710,6 @@ fn tabs_toggle_clicked_split(
         Command::ToggleClickedSplit { active, other },
     )
 }
-#[tauri::command]
-#[specta::specta]
-fn tabs_unsplit(
-    caller: WebviewWindow,
-    shell: State<'_, Handle>,
-) -> zephium_ipc::OperationAdmission {
-    if !authorize(&caller, CallerPolicy::Main, "tabs_unsplit") {
-        return rejected_operation();
-    }
-    dispatch_operation(caller.app_handle(), &shell, Command::Unsplit)
-}
-
 #[tauri::command]
 #[specta::specta]
 fn tabs_leave_split(
@@ -4627,7 +4589,21 @@ fn execute_tab_menu_action(
                 dispatch_operation(app, &shell, Command::UndoTabArrangement)
             });
     }
-    if !selection.is_empty() {
+    if action == "splitSwap" {
+        let (Some(shell), [first, second]) = (app.try_state::<Handle>(), selection.as_slice())
+        else {
+            return rejected_operation();
+        };
+        return dispatch_operation(
+            app,
+            &shell,
+            Command::SwapSplitPair {
+                first: *first,
+                second: *second,
+            },
+        );
+    }
+    if !selection.is_empty() && action != "unsplit" {
         use zephium_app::{TabArrangementAction, TabBatchAction};
         if action == "selectionCopy" {
             return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &"tab.selection.copyLinks")
@@ -6234,7 +6210,7 @@ fn tab_menu_popup(
     let Some(selection) = parse_tab_menu_selection(item, &context.selection) else {
         return false;
     };
-    if context.media_only && !selection.is_empty() {
+    if context.media_only && !selection.is_empty() || context.split_only && selection.is_empty() {
         return false;
     }
     let Ok(menu) = build_tab_menu(&app, context) else {
@@ -7507,6 +7483,10 @@ struct TabMenuContext {
     /// Only what acts on the page's camera, microphone and sound, for the
     /// in-use indicator.
     media_only: bool,
+    /// Only what acts on the pages shown side by side, which `selection`
+    /// names in their order on screen.
+    #[serde(default)]
+    split_only: bool,
     folder_actions: bool,
     inside_folder: bool,
     folders: Vec<TabMenuFolderView>,
@@ -7864,11 +7844,36 @@ fn build_tab_selection_menu(
     Menu::with_items(handle, &items)
 }
 
+/// What the mark between the pages shown side by side opens.
+fn build_split_menu(
+    handle: &tauri::AppHandle,
+    pair: bool,
+) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItemBuilder};
+    let separate = MenuItemBuilder::with_id(
+        "tabmenu.unsplit",
+        menu_text::message("tab_split_separate", "Separate tabs"),
+    )
+    .build(handle)?;
+    if !pair {
+        return Menu::with_items(handle, &[&separate]);
+    }
+    let swap = MenuItemBuilder::with_id(
+        "tabmenu.splitSwap",
+        menu_text::message("tab_split_swap", "Swap tabs"),
+    )
+    .build(handle)?;
+    Menu::with_items(handle, &[&swap, &separate])
+}
+
 fn build_tab_menu(
     handle: &tauri::AppHandle,
     context: TabMenuContext,
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{Menu, MenuItemBuilder, PredefinedMenuItem};
+    if context.split_only {
+        return build_split_menu(handle, context.selection.len() == 2);
+    }
     if !context.selection.is_empty() {
         return build_tab_selection_menu(handle, context);
     }
@@ -11173,7 +11178,7 @@ mod tests {
         let row = crate::frame_sources::SRC_FEATURES_SIDEBAR_TABS_TABROW_SVELTE;
         let strip = crate::frame_sources::SRC_FEATURES_TABS_TABSTRIP_SVELTE;
         let chip = crate::frame_sources::SRC_FEATURES_TABS_TABCHIP_SVELTE;
-        let split_actions = crate::frame_sources::SRC_FEATURES_SIDEBAR_TABS_SPLITGROUPROW_SVELTE;
+        let split_seam = crate::frame_sources::SRC_FEATURES_TABS_SPLITSEAM_SVELTE;
         let address = crate::frame_sources::SRC_FEATURES_SIDEBAR_ADDRESS_ADDRESSFIELD_SVELTE;
         let tabs = crate::frame_sources::SRC_DOMAIN_TABS_TABS_SVELTE_TS;
 
@@ -11223,12 +11228,13 @@ mod tests {
         assert!(strip.contains("{#each visiblePinned as entry, index (entry.key)}"));
         assert!(strip.contains("{#each visibleToday as entry, index (entry.key)}"));
         assert_eq!(markup(strip).matches("<TabChip").count(), 3);
-        assert!(strip.contains("<SplitGroupRow {members}"));
-        // Split controls may query the active row to return keyboard focus.
-        // Their markup must never own a presentation binding or render a row.
-        let actions_template = markup(split_actions);
+        // The split's mark may query the active row to return keyboard focus.
+        // Its markup must never own a presentation binding or render a row.
+        let actions_template = markup(split_seam);
         assert!(!actions_template.contains("<TabRow"));
         assert!(!actions_template.contains("<TabChip"));
+        assert_eq!(markup(row).matches("<SplitSeam").count(), 1);
+        assert_eq!(markup(chip).matches("<SplitSeam").count(), 1);
         for sentinel in [
             "data-zephium-tab-id",
             "data-zephium-tab-url",

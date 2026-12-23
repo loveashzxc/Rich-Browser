@@ -3,6 +3,7 @@
   import { Cancel01Icon, Globe02Icon } from "@hugeicons/core-free-icons";
   import type { TabView } from "$shared/ipc/bindings";
   import FavIcon from "$shared/ui/FavIcon";
+  import SplitGlyph from "$shared/ui/SplitGlyph";
   import Icon from "$shared/ui/Icon";
   import { favicons } from "$domain/favicons";
   import CaptureControl from "$shared/ui/CaptureControl";
@@ -93,6 +94,10 @@
     />
     <span data-zephium-tab-label class="sr-only">{tab.title}</span>
   </button>
+  {#if tabs.inSplit(tab.id)}{@const members = tabs.splitGroup()?.members ?? []}<span
+      class="split-badge"
+      ><SplitGlyph count={members.length} current={members.indexOf(tab.id)} size={12} /></span
+    >{/if}
   {#if tab.audio}
     <AudioControl
       audio={tab.audio}

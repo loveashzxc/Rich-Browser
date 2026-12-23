@@ -15,6 +15,8 @@
   import CaptureControl from "$shared/ui/CaptureControl";
   import AudioControl from "$shared/ui/AudioControl";
   import { tabs } from "$domain/tabs";
+  import SplitGlyph from "$shared/ui/SplitGlyph";
+  import SplitSeam from "./SplitSeam.svelte";
   import type { SplitMark } from "../lib/sidebar-model";
   import { closeOnMiddleClick } from "../lib/middle-click";
 
@@ -69,6 +71,11 @@
   // supplies no icon, and the chip should say which.
   let fallback = $derived(tabMark(tab));
   let name = $derived(tabTitle(tab) || m.untitled_tab());
+  // One contour runs around neighbours shown side by side; the plate of the
+  // current one is then the tab alone, and one mark stands for them all.
+  const joined = $derived(splitMark !== undefined && splitMark !== "detached");
+  const members = $derived(tabs.splitGroup()?.members ?? []);
+  const seamed = $derived(!joined || splitMark === (members.length === 2 ? "start" : "end"));
 </script>
 
 <!--
@@ -78,7 +85,7 @@
 -->
 <li
   data-motion-key={`tab:${tab.id}`}
-  data-plate
+  data-plate={joined ? undefined : ""}
   data-zephium-tab-id={tab.id}
   data-zephium-tab-url={tab.url ?? ""}
   data-zephium-projection-revision={tab.projection_revision}
@@ -97,6 +104,7 @@
   <button
     type="button"
     class="tab-open"
+    data-plate={joined ? "" : undefined}
     title={tabs.canSplitByClick(tab.id)
       ? [
           pinned ? name : null,
@@ -136,7 +144,7 @@
     <AudioControl
       audio={tab.audio}
       size={16}
-      offset={8}
+      offset={splitMark === "start" ? 10 : 8}
       onToggle={(muted) => void tabs.setMuted(tab.id, muted)}
     />
   {/if}
@@ -160,6 +168,13 @@
     >
       <Icon icon={Cancel01Icon} size={13} />
     </button>
+  {/if}
+  {#if splitMark && pinned}
+    <span class="split-badge"
+      ><SplitGlyph count={members.length} current={members.indexOf(tab.id)} size={12} /></span
+    >
+  {:else if splitMark && seamed}
+    <SplitSeam id={tab.id} {joined} />
   {/if}
 </li>
 

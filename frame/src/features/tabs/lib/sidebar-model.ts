@@ -164,8 +164,9 @@ export function splitMembers(
 }
 
 /**
- * Join neighbouring members only where their section and parent agree.
- * Membership stays visible elsewhere without changing the order or the keyed row.
+ * Join the members when all of them stand in a row under one parent. Members
+ * apart from one another each carry the group's mark on their own row; the
+ * order and the keyed rows never change.
  */
 export function sidebarSplitMarks(
   entries: readonly SidebarEntry[],
@@ -175,19 +176,23 @@ export function sidebarSplitMarks(
   if (!members.length) return marks;
 
   const ids = new Set(members);
-  function joins(entry: SidebarTabEntry, other: SidebarEntry | undefined): boolean {
-    return (
-      other?.kind === "tab" &&
-      ids.has(other.tab.id) &&
-      other.node.section === entry.node.section &&
-      other.node.parent_id === entry.node.parent_id
+  const held = entries.flatMap((entry, index) =>
+    entry.kind === "tab" && ids.has(entry.tab.id) ? [{ entry, index }] : [],
+  );
+  const first = held[0];
+  const joined =
+    held.length === members.length &&
+    held.every(
+      ({ entry, index }, at) =>
+        index === first!.index + at &&
+        entry.node.section === first!.entry.node.section &&
+        entry.node.parent_id === first!.entry.node.parent_id,
     );
-  }
-  entries.forEach((entry, index) => {
-    if (entry.kind !== "tab" || !ids.has(entry.tab.id)) return;
-    const before = joins(entry, entries[index - 1]);
-    const after = joins(entry, entries[index + 1]);
-    marks.set(entry.tab.id, before ? (after ? "middle" : "end") : after ? "start" : "detached");
+  held.forEach(({ entry }, at) => {
+    marks.set(
+      entry.tab.id,
+      !joined ? "detached" : at === 0 ? "start" : at === held.length - 1 ? "end" : "middle",
+    );
   });
   return marks;
 }

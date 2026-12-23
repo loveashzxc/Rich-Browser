@@ -164,14 +164,11 @@ const onActive = (fn: (id: string) => void) => () => {
 export const changeFolder = (request: TabFolderRequest) => settle(commands.tabsFolder(request));
 export const renameTab = (id: string, title: string | null) =>
   settle(commands.tabRename(id, title));
-export const swapSplitPair = (first: string, second: string) =>
-  settle(commands.tabsSwapSplitPair(first, second));
 export const setMuted = (id: string, muted: boolean) => settle(commands.tabSetMuted(id, muted));
 export const reloadActive = onActive((id) => void commands.tabsReload(id));
 export const backActive = onActive((id) => void commands.tabsBack(id));
 export const forwardActive = onActive((id) => void commands.tabsForward(id));
 export const split = (other: string) => void commands.tabsSplit(other);
-export const unsplit = () => settle(commands.tabsUnsplit());
 export function paneIndex(id: string) {
   const members = state.split_group?.members;
   if (members?.length !== 2) return undefined;
@@ -313,6 +310,19 @@ export function openMediaMenu(id: string, x: number, y: number) {
   menuSelection = null;
   menuTarget = id;
   void commands.tabMenuPopup(id, x, y, tabMenuContext(id, true));
+}
+
+/** What can be done about the pages side by side, from the mark on one of them. */
+export function openSplitMenu(id: string, x: number, y: number) {
+  const members = state.split_group?.members;
+  if (!members?.includes(id)) return;
+  menuSelection = null;
+  menuTarget = null;
+  void commands.tabMenuPopup(id, x, y, {
+    ...tabMenuContext(id),
+    split_only: true,
+    selection: [...members],
+  });
 }
 
 /** The browser interface's own menu; `page` says a web page is in front. */

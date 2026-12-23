@@ -289,7 +289,8 @@
           cascade={cascadeFrom + index}
           tab={unit.tab}
           folderColor={unit.folderColor}
-          splitMark={marks.get(unit.tab.id)}
+          splitMark={tiled && marks.has(unit.tab.id) ? "detached" : marks.get(unit.tab.id)}
+          {tiled}
           active={unit.tab.id === tabs.activeId()}
           selected={selectedIds.includes(unit.tab.id)}
           multiSelecting={selectedIds.length >= 2}

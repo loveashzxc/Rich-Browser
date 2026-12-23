@@ -3498,5 +3498,7 @@
   "tab_folder_pin": "Закріпити папку",
   "tab_folder_unpin": "Відкріпити папку",
   "tab_folder_always_title": "Завжди показувати назву",
-  "look_accent_own": "Власний"
+  "look_accent_own": "Власний",
+  "tab_split_actions": "Дії з парою",
+  "tab_folder_create": "Створити"
 }

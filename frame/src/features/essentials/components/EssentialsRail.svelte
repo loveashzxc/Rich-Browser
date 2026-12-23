@@ -9,6 +9,7 @@
   import { tabs } from "$domain/tabs";
   import type { TabView } from "$shared/ipc/bindings";
   import FavIcon from "$shared/ui/FavIcon";
+  import SplitGlyph from "$shared/ui/SplitGlyph";
   import CaptureControl from "$shared/ui/CaptureControl";
   import AudioControl from "$shared/ui/AudioControl";
   import { favicons } from "$domain/favicons";
@@ -104,6 +105,10 @@
         />
         <span data-zephium-tab-label class="sr-only">{tab.title}</span>
       </button>
+      {#if tabs.inSplit(tab.id)}{@const members = tabs.splitGroup()?.members ?? []}<span
+          class="split-badge"
+          ><SplitGlyph count={members.length} current={members.indexOf(tab.id)} size={12} /></span
+        >{/if}
       {#if tab.audio}<AudioControl
           audio={tab.audio}
           size={16}

@@ -126,6 +126,12 @@ describe("authoritative sidebar model", () => {
       ["outside", "detached"],
       ["c", "detached"],
     ]);
+    // Two neighbours of a larger group apart from the third stand on their own.
+    expect([...sidebarSplitMarks(tree.today, ["b", "c", "outside"])]).toEqual([
+      ["outside", "detached"],
+      ["b", "detached"],
+      ["c", "detached"],
+    ]);
     expect(tree.today.map((entry) => entry.key)).toEqual([
       "folder:first",
       "tab:a",

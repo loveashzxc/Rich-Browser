@@ -3498,5 +3498,7 @@
   "tab_folder_pin": "Ordner anheften",
   "tab_folder_unpin": "Ordner lösen",
   "tab_folder_always_title": "Namen immer anzeigen",
-  "look_accent_own": "Eigene Farbe"
+  "look_accent_own": "Eigene Farbe",
+  "tab_split_actions": "Aktionen für die Seiten nebeneinander",
+  "tab_folder_create": "Erstellen"
 }

@@ -3498,5 +3498,7 @@
   "tab_folder_pin": "Fixar pasta",
   "tab_folder_unpin": "Desafixar pasta",
   "tab_folder_always_title": "Sempre mostrar o nome",
-  "look_accent_own": "Personalizado"
+  "look_accent_own": "Personalizado",
+  "tab_split_actions": "Ações das páginas lado a lado",
+  "tab_folder_create": "Criar"
 }

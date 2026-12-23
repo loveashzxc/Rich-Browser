@@ -24,7 +24,6 @@
   import { untrack, type Snippet } from "svelte";
   import type { TabTileProps } from "../lib/tab-tile";
   import TabChip from "./TabChip.svelte";
-  import SplitGroupRow from "./SplitGroupRow.svelte";
   import FolderRow from "./FolderRow.svelte";
   import RailSpaces from "./RailSpaces.svelte";
   import * as requests from "../lib/space-requests.svelte";
@@ -71,7 +70,6 @@
   const visibleToday = $derived(visibleFolderEntries(today, tabs.activeId(), members));
   const pinnedCovers = $derived(folderCovers(visiblePinned));
   const todayCovers = $derived(folderCovers(visibleToday));
-  const pinnedMarks = $derived(sidebarSplitMarks(visiblePinned, members));
   const todayMarks = $derived(sidebarSplitMarks(visibleToday, members));
   const pinnedFolderCounts = $derived(folderTabCounts(pinned));
   const todayFolderCounts = $derived(folderTabCounts(today));
@@ -373,7 +371,7 @@
             {tab}
             folderColor={entry.folderColor}
             cover={pinnedCovers.get(entry.key)}
-            splitMark={pinnedMarks.get(tab.id)}
+            splitMark={members.includes(tab.id) ? "detached" : undefined}
             active={tab.id === tabs.activeId()}
             selected={selectedIds.includes(tab.id)}
             multiSelecting={selectedIds.length >= 2}
@@ -499,9 +497,6 @@
     data-tauri-drag-region
     aria-hidden="true"
   ></div>
-  {#if members.length}
-    <SplitGroupRow {members} />
-  {/if}
   <div class="strip-trailing">{@render trailing?.()}</div>
   <span class="strip-caption" aria-hidden="true"></span>
 </nav>
@@ -715,6 +710,18 @@
     flex: none;
     align-items: center;
     gap: 4px;
+  /* The pair takes two tabs' room between them, the mark on their seam
+     included, and gives it up evenly. */
+  .strip-tabs > :global(.top-tab[data-split-mark="start"]:has(> .split-seam)) {
+    flex: 0 0.92 188px;
+    min-inline-size: 110px;
+  }
+
+  .strip-tabs > :global(.top-tab[data-split-mark="start"]:has(> .split-seam) + .top-tab) {
+    flex: 0 1.095 158px;
+    min-inline-size: 82px;
+  }
+
   }
 
   /* The native caption buttons stand over the strip's trailing corner on

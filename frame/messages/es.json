@@ -3498,5 +3498,7 @@
   "tab_folder_pin": "Fijar carpeta",
   "tab_folder_unpin": "Desfijar carpeta",
   "tab_folder_always_title": "Mostrar siempre el nombre",
-  "look_accent_own": "Propio"
+  "look_accent_own": "Propio",
+  "tab_split_actions": "Acciones de las páginas en paralelo",
+  "tab_folder_create": "Crear"
 }

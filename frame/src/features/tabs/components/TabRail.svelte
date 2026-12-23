@@ -30,7 +30,7 @@
     visibleFolderEntries,
     type SidebarEntry,
   } from "../lib/sidebar-model";
-  import SplitGroupRow from "./SplitGroupRow.svelte";
+  import SplitGlyph from "$shared/ui/SplitGlyph";
   import { dropOnTabFolder, tabFolderDropTarget } from "../lib/tab-folder-drop";
   import { isSplitClick } from "../lib/tab-selection";
   import FolderRow from "./FolderRow.svelte";
@@ -181,9 +181,6 @@
 {#if space && spaces}<div class="rail-spaces-slot" data-cascade style:--cascade={0}>
     <RailSpaces active={space} {roomy} />
   </div>{/if}
-{#if members.length}
-  <div class="rail-split-actions"><SplitGroupRow {members} vertical /></div>
-{/if}
 <div
   bind:this={stage}
   class="rail-stage"
@@ -284,6 +281,13 @@
                 />
                 <span data-zephium-tab-label class="sr-only">{tab.title}</span>
               </button>
+              {#if splitMark}<span class="split-badge"
+                  ><SplitGlyph
+                    count={members.length}
+                    current={members.indexOf(tab.id)}
+                    size={12}
+                  /></span
+                >{/if}
               {#if tab.capture}<span class="rail-capture"
                   ><CaptureControl
                     badge
@@ -344,12 +348,6 @@
   />{/if}
 
 <style>
-  .rail-split-actions {
-    display: grid;
-    flex: none;
-    justify-content: center;
-  }
-
   .rail-list .rail-item[aria-current="page"]::before {
     content: "";
     position: absolute;

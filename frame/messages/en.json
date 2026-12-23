@@ -3632,5 +3632,7 @@
   "tab_folder_pin": "Pin Folder",
   "tab_folder_unpin": "Unpin Folder",
   "tab_folder_always_title": "Always Show Name",
-  "look_accent_own": "Your own"
+  "look_accent_own": "Your own",
+  "tab_split_actions": "Actions for the pages side by side",
+  "tab_folder_create": "Create"
 }

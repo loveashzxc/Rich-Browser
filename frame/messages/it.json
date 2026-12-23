@@ -3498,5 +3498,7 @@
   "tab_folder_pin": "Fissa cartella",
   "tab_folder_unpin": "Sblocca cartella",
   "tab_folder_always_title": "Mostra sempre il nome",
-  "look_accent_own": "Personale"
+  "look_accent_own": "Personale",
+  "tab_split_actions": "Azioni per le pagine affiancate",
+  "tab_folder_create": "Crea"
 }

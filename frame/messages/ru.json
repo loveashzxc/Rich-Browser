@@ -2744,7 +2744,7 @@
   "bookmarks_new_folder_name": "Новая папка",
   "tab_split_group": "Разделённый экран",
   "tab_split_swap": "Поменять местами",
-  "tab_split_separate": "Отдельные вкладки",
+  "tab_split_separate": "Разъединить",
   "tab_split_alt_click": "Alt + клик: открыть рядом с активной вкладкой",
   "tab_split_alt_separate": "Alt + клик: разъединить вкладки",
   "tab_split_drop": "Отпустите, чтобы открыть рядом",
@@ -3617,5 +3617,7 @@
   "tab_folder_pin": "Закрепить папку",
   "tab_folder_unpin": "Открепить папку",
   "tab_folder_always_title": "Всегда показывать название",
-  "look_accent_own": "Свой"
+  "look_accent_own": "Свой",
+  "tab_split_actions": "Действия с парой",
+  "tab_folder_create": "Создать"
 }

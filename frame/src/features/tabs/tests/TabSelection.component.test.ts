@@ -25,8 +25,6 @@ const native = vi.hoisted(() => ({
   menu: vi.fn(async () => true),
   folderMenu: vi.fn(async () => true),
   split: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
-  unsplit: vi.fn(async () => ({ accepted: true, operation_id: null })),
-  swap: vi.fn(async () => ({ accepted: true, operation_id: null })),
   toggle: vi.fn(async (_active: string, _other: string) => ({
     accepted: true,
     operation_id: null,
@@ -46,8 +44,6 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabFolderMenuPopup: native.folderMenu,
     tabsSplit: native.split,
     tabsToggleClickedSplit: native.toggle,
-    tabsUnsplit: native.unsplit,
-    tabsSwapSplitPair: native.swap,
     tabSetMuted: native.mute,
     spacesMoveTab: native.move,
     tabDragOver: async () => {},
@@ -466,8 +462,16 @@ test("a mixed pinned/open split leaves both rows in their original lists", async
   expect(row("b").closest("nav")?.getAttribute("aria-label")).toBe("Open tabs");
   expect(row("a").dataset.splitMark).toBe("detached");
   expect(row("b").dataset.splitMark).toBe("detached");
-  await screen.getByRole("button", { name: "Swap panes" }).click();
-  expect(native.swap).toHaveBeenCalledExactlyOnceWith("b", "a");
+  const marks = screen.getByRole("button", { name: "Actions for the pages side by side" });
+  // The pinned tab is its mark alone here, and wears a sign.
+  expect(row("a").querySelector(".split-badge")).not.toBeNull();
+  await marks.click();
+  expect(native.menu).toHaveBeenCalledExactlyOnceWith(
+    "b",
+    expect.any(Number),
+    expect.any(Number),
+    expect.objectContaining({ split_only: true, selection: ["b", "a"] }),
+  );
 });
 
 function splitAcrossFolders(): SidebarNodeView[] {
@@ -643,14 +647,17 @@ test("keyboard separation preserves the rows and restores focus after projection
   const { screen, row, button, publish } = await list({ split: ["a", "b"] });
   const a = row("a");
   const b = row("b");
-  const separate = screen.getByRole("button", { name: "Separate tabs" });
+  const separate = screen.getByRole("button", { name: "Actions for the pages side by side" });
   await expect.element(separate).toBeVisible();
   (separate.element() as HTMLButtonElement).focus();
   await userEvent.keyboard("{Enter}");
-  expect(native.unsplit).toHaveBeenCalledExactlyOnceWith();
+  expect(native.menu).toHaveBeenCalledOnce();
   expect(native.close).not.toHaveBeenCalled();
   expect(native.activate).not.toHaveBeenCalled();
   expect(row("a").dataset.splitMark).toBe("start");
+  const seam = separate.element().getBoundingClientRect();
+  const middle = (a.getBoundingClientRect().top + b.getBoundingClientRect().bottom) / 2;
+  expect(Math.abs((seam.top + seam.bottom) / 2 - middle)).toBeLessThanOrEqual(1);
   publish({ split_group: null });
   await expect.poll(() => document.activeElement).toBe(button("a"));
   expect(row("a")).toBe(a);
@@ -658,14 +665,15 @@ test("keyboard separation preserves the rows and restores focus after projection
   expect(row("a").dataset.splitMark).toBeUndefined();
 });
 
-test("a larger split keeps one separation control and every pane can be focused", async () => {
+test("a larger split keeps one mark and every pane can be focused", async () => {
   const extra = ["e", "f", "g", "h"].map((id) => tabFixture({ id, title: "Tab " + id }));
   const { screen, row, button } = await list({
     all: [...open, ...extra],
     split: ["h", "d", "b", "e", "g", "c", "f", "a"],
   });
-  await expect.element(screen.getByRole("button", { name: "Separate tabs" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Swap panes" }).query()).toBeNull();
+  await expect
+    .element(screen.getByRole("button", { name: "Actions for the pages side by side" }))
+    .toBeVisible();
   expect(
     [...screen.container.querySelectorAll<HTMLElement>("[data-split-mark]")].map(
       (element) => element.dataset.zephiumTabId,
@@ -696,7 +704,6 @@ test("Alt-only clicks split from the active sidebar tab without resetting an exi
   ]);
   click("c", { altKey: true });
   expect(native.toggle).toHaveBeenLastCalledWith("a", "c");
-  expect(native.unsplit).not.toHaveBeenCalled();
 
   click("d", { shiftKey: true, altKey: true });
   expect(native.toggle).toHaveBeenCalledTimes(3);
@@ -923,6 +930,19 @@ if (shots) {
           path: shots + "/vertical-expanded-" + theme + ".png",
           element: screen.container,
         });
+        screen.unmount();
+        for (const split of [
+          ["a", "b"],
+          ["b", "c", "d"],
+        ]) {
+          const side = await list({ split });
+          await settledAnimations(side.screen.container);
+          await page.screenshot({
+            path: shots + "/vertical-joined-" + split.length + "-" + theme + ".png",
+            element: side.screen.container,
+          });
+          side.screen.unmount();
+        }
       } finally {
         document.body.style.background = previousBackground;
         delete document.documentElement.dataset.theme;
@@ -951,11 +971,11 @@ test.each(["clipped", "visible", "moved"] as const)(
       return a.bottom > r.top && a.top < r.bottom;
     };
     expect(intersects()).toBe(scenario === "visible");
-    const separate = screen.getByRole("button", { name: "Separate tabs" });
+    const separate = screen.getByRole("button", { name: "Actions for the pages side by side" });
     await expect.element(separate).toBeVisible();
     (separate.element() as HTMLButtonElement).focus();
     await userEvent.keyboard("{Enter}");
-    expect(native.unsplit).toHaveBeenCalledOnce();
+    expect(native.menu).toHaveBeenCalledOnce();
     const other = screen
       .getByRole("button", { name: "New tab", exact: true })
       .element() as HTMLButtonElement;

@@ -3,6 +3,7 @@ import {
   Add01Icon,
   ArrowLeft01Icon,
   ArrowRight01Icon,
+  ArrowDataTransferHorizontalIcon,
   ArrowTurnBackwardIcon,
   Bookmark02Icon,
   BookmarkAdd01Icon,
@@ -50,6 +51,19 @@ import type { MenuEntry } from "$shared/ui/Menu";
 
 type Item = Extract<MenuEntry, { kind: "item" }>;
 
+const stroke = {
+  stroke: "currentColor",
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  strokeWidth: "1.5",
+};
+/** Two halves drawn apart. The set has no such icon. */
+const UnsplitIcon: IconSvgElement = [
+  ["path", { d: "M9 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4", ...stroke, key: "0" }],
+  ["path", { d: "M15 5h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4", ...stroke, key: "1" }],
+  ["path", { d: "M12 3v18", ...stroke, key: "2" }],
+];
+
 const GLYPHS: Record<ChromeMenuGlyphView, IconSvgElement> = {
   back: ArrowLeft01Icon,
   forward: ArrowRight01Icon,
@@ -63,6 +77,8 @@ const GLYPHS: Record<ChromeMenuGlyphView, IconSvgElement> = {
   pin: PinIcon,
   unpin: PinOffIcon,
   split: LayoutTwoColumnIcon,
+  unsplit: UnsplitIcon,
+  swap: ArrowDataTransferHorizontalIcon,
   close: Cancel01Icon,
   close_many: CancelCircleIcon,
   sleep: Moon02Icon,

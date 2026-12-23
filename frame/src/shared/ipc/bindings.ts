@@ -151,7 +151,6 @@ export const commands = {
 	tabsSetPinned: (id: string, pinned: boolean, before: string | null) => __TAURI_INVOKE<OperationAdmission>("tabs_set_pinned", { id, pinned, before }),
 	tabsFolder: (request: TabFolderRequest) => __TAURI_INVOKE<OperationAdmission>("tabs_folder", { request }),
 	tabRename: (id: string, title: string | null) => __TAURI_INVOKE<OperationAdmission>("tab_rename", { id, title }),
-	tabsSwapSplitPair: (first: string, second: string) => __TAURI_INVOKE<OperationAdmission>("tabs_swap_split_pair", { first, second }),
 	/**
 	 *  Onboarding keeps a site by its catalog id; native owns the address and
 	 *  the mark, so chrome can never pin an arbitrary URL through this path.
@@ -203,7 +202,6 @@ export const commands = {
 	workPaneSetRect: (rect: WorkPaneRect, generation: number) => __TAURI_INVOKE<void>("work_pane_set_rect", { rect, generation }),
 	workPaneHide: () => __TAURI_INVOKE<OperationAdmission>("work_pane_hide"),
 	tabsSplit: (other: string) => __TAURI_INVOKE<OperationAdmission>("tabs_split", { other }),
-	tabsUnsplit: () => __TAURI_INVOKE<OperationAdmission>("tabs_unsplit"),
 	tabsToggleClickedSplit: (active: string, other: string) => __TAURI_INVOKE<OperationAdmission>("tabs_toggle_clicked_split", { active, other }),
 	tabsLeaveSplit: (id: string) => __TAURI_INVOKE<OperationAdmission>("tabs_leave_split", { id }),
 	/**
@@ -1008,7 +1006,7 @@ export type ChromeMenuEventView = {
 };
 
 /**  What a row of an interface menu is about, for the mark drawn before it. */
-export type ChromeMenuGlyphView = "back" | "forward" | "reload" | "duplicate" | "copy_link" | "bookmark_add" | "bookmarks" | "folder" | "essential" | "pin" | "unpin" | "split" | "close" | "close_many" | "sleep" | "mute" | "unmute" | "stop_capture" | "clear_data" | "open" | "open_new_tab" | "rename" | "delete" | "new_tab" | "reopen" | "private" | "window" | "sidebar" | "protection" | "hide_elements" | "extension" | "options" | "settings" | "notes" | "tasks" | "time" | "history" | "downloads" | "space" | "site" | "minimize" | "maximize";
+export type ChromeMenuGlyphView = "back" | "forward" | "reload" | "duplicate" | "copy_link" | "bookmark_add" | "bookmarks" | "folder" | "essential" | "pin" | "unpin" | "split" | "unsplit" | "swap" | "close" | "close_many" | "sleep" | "mute" | "unmute" | "stop_capture" | "clear_data" | "open" | "open_new_tab" | "rename" | "delete" | "new_tab" | "reopen" | "private" | "window" | "sidebar" | "protection" | "hide_elements" | "extension" | "options" | "settings" | "notes" | "tasks" | "time" | "history" | "downloads" | "space" | "site" | "minimize" | "maximize";
 
 export type ChromeMenuItemView = {
 	kind: ChromeMenuKindView,
@@ -2845,6 +2843,11 @@ export type TabMenuContext = {
 	 *  in-use indicator.
 	 */
 	media_only: boolean,
+	/**
+	 *  Only what acts on the pages shown side by side, which `selection`
+	 *  names in their order on screen.
+	 */
+	split_only?: boolean,
 	folder_actions: boolean,
 	inside_folder: boolean,
 	folders: TabMenuFolderView[],

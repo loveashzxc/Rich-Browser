@@ -3498,5 +3498,7 @@
   "tab_folder_pin": "固定文件夹",
   "tab_folder_unpin": "取消固定文件夹",
   "tab_folder_always_title": "始终显示名称",
-  "look_accent_own": "自定义"
+  "look_accent_own": "自定义",
+  "tab_split_actions": "并排页面的操作",
+  "tab_folder_create": "创建"
 }

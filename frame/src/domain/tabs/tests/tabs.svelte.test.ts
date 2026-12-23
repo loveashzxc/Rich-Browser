@@ -36,7 +36,6 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsBack: vi.fn(),
     tabsForward: vi.fn(),
     tabsSplit: vi.fn(),
-    tabsUnsplit: vi.fn(),
     sidebarSetHidden: async () => {},
     sidebarPeek: async () => {},
     sidebarSetWidth: vi.fn(),

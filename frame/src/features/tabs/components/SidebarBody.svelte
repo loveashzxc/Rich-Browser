@@ -4,8 +4,7 @@
   import { Add01Icon } from "@hugeicons/core-free-icons";
   import { tabs } from "$domain/tabs";
   import Icon from "$shared/ui/Icon";
-  import { splitMembers, type SidebarEntry } from "../lib/sidebar-model";
-  import SplitGroupRow from "./SplitGroupRow.svelte";
+  import type { SidebarEntry } from "../lib/sidebar-model";
   import TabList from "./TabList.svelte";
   import TabSelectionBar from "./TabSelectionBar.svelte";
   import { TabSelection } from "../lib/tab-selection.svelte";
@@ -34,7 +33,6 @@
 
   const selection = new TabSelection();
   $effect(() => onNativePageClick(() => selection.clear()));
-  const members = $derived(splitMembers(tabs.splitGroup(), tabs.tabs()));
   const backgroundClick = openOnBackgroundMiddleClick(tabs.open);
   export function clearSelection() {
     selection.clear();
@@ -119,9 +117,6 @@
   use:spaceSwipe={{ canStep, step: stepSpace, sheet: () => sheet, peek: (on) => (peeking = on) }}
 >
   <div bind:this={sheet} class="space-sheet">
-    {#if members.length}
-      <div class="sidebar-split-actions"><SplitGroupRow {members} /></div>
-    {/if}
     {#if peeking && before}<SpacePeek space={before} side="prev" />{/if}
     <div
       data-sheet="current"
@@ -168,13 +163,6 @@
 </div>
 
 <style>
-  .sidebar-split-actions {
-    display: flex;
-    flex: none;
-    justify-content: flex-end;
-    padding-inline: var(--sidebar-inset);
-  }
-
   /* The spaces side by side as one sheet; only the middle one is the list. */
   .space-stage {
     position: relative;
