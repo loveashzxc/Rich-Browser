@@ -1004,7 +1004,6 @@
   "work_source_truncated": "Estratto troncato",
   "work_source_complete": "Estratto completo acquisito",
   "work_source_bytes": "Fonte originale: {bytes} byte",
-  "resource_new": "Nuovo",
   "resource_close": "Chiudi",
   "resource_search": "Cerca",
   "resource_show_active": "Attivi",

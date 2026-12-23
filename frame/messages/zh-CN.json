@@ -1004,7 +1004,6 @@
   "work_source_truncated": "已截断的摘录",
   "work_source_complete": "完整的已捕获摘录",
   "work_source_bytes": "原始来源：{bytes} 字节",
-  "resource_new": "新建",
   "resource_close": "关闭",
   "resource_search": "搜索",
   "resource_show_active": "使用中",

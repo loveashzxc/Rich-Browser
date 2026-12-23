@@ -1070,7 +1070,6 @@
   "work_source_truncated": "Truncated excerpt",
   "work_source_complete": "Complete captured excerpt",
   "work_source_bytes": "Original source: {bytes} bytes",
-  "resource_new": "New",
   "resource_close": "Close",
   "resource_search": "Search",
   "resource_show_active": "Active",

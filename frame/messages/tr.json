@@ -1004,7 +1004,6 @@
   "work_source_truncated": "Kısaltılmış alıntı",
   "work_source_complete": "Tam yakalanmış alıntı",
   "work_source_bytes": "Özgün kaynak: {bytes} bayt",
-  "resource_new": "Yeni",
   "resource_close": "Kapat",
   "resource_search": "Ara",
   "resource_show_active": "Etkin",

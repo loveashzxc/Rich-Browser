@@ -1004,7 +1004,6 @@
   "work_source_truncated": "잘린 발췌문",
   "work_source_complete": "전체 캡처된 발췌문",
   "work_source_bytes": "원본 출처: {bytes}바이트",
-  "resource_new": "새로 만들기",
   "resource_close": "닫기",
   "resource_search": "검색",
   "resource_show_active": "사용 중",

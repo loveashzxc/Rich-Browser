@@ -1004,7 +1004,6 @@
   "work_source_truncated": "Trecho truncado",
   "work_source_complete": "Trecho capturado completo",
   "work_source_bytes": "Origem original: {bytes} bytes",
-  "resource_new": "Novo",
   "resource_close": "Fechar",
   "resource_search": "Pesquisar",
   "resource_show_active": "Ativos",

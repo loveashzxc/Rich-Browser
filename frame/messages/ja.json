@@ -1004,7 +1004,6 @@
   "work_source_truncated": "省略された抜粋",
   "work_source_complete": "取得された完全な抜粋",
   "work_source_bytes": "元の情報源：{bytes}バイト",
-  "resource_new": "新規",
   "resource_close": "閉じる",
   "resource_search": "検索",
   "resource_show_active": "使用中",

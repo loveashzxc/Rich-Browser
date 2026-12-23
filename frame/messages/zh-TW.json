@@ -1004,7 +1004,6 @@
   "work_source_truncated": "已截斷的摘錄",
   "work_source_complete": "完整擷取的摘錄",
   "work_source_bytes": "原始來源：{bytes} 位元組",
-  "resource_new": "新增",
   "resource_close": "關閉",
   "resource_search": "搜尋",
   "resource_show_active": "使用中",

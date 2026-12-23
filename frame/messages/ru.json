@@ -1069,7 +1069,6 @@
   "work_source_truncated": "Усеченный фрагмент",
   "work_source_complete": "Полный сохраненный фрагмент",
   "work_source_bytes": "Исходный файл: {bytes} байт",
-  "resource_new": "Новый",
   "resource_close": "Закрыть",
   "resource_search": "Поиск",
   "resource_show_active": "Активные",

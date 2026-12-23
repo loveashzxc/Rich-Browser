@@ -1004,7 +1004,6 @@
   "work_source_truncated": "Скорочений фрагмент",
   "work_source_complete": "Повний збережений фрагмент",
   "work_source_bytes": "Початкове джерело: {bytes} байт",
-  "resource_new": "Новий",
   "resource_close": "Закрити",
   "resource_search": "Пошук",
   "resource_show_active": "Активні",

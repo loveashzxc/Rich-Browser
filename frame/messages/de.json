@@ -1004,7 +1004,6 @@
   "work_source_truncated": "Gekürzter Auszug",
   "work_source_complete": "Vollständiger erfasster Auszug",
   "work_source_bytes": "Originalquelle: {bytes} Byte",
-  "resource_new": "Neu",
   "resource_close": "Schließen",
   "resource_search": "Suchen",
   "resource_show_active": "Aktiv",
