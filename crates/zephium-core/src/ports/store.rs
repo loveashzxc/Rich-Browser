@@ -537,6 +537,26 @@ pub trait Store {
     /// History is per-profile; the adapter must ignore profiles it does not
     /// persist (incognito never reaches disk).
     fn record_visit(&self, profile: ProfileId, url: String, title: String);
+    /// Takes in how far a tab has read `page`, a key from
+    /// [`crate::resume::page_key`].
+    fn resume_note(
+        &self,
+        _profile: ProfileId,
+        _page: String,
+        _tab: crate::ids::ItemId,
+        _scroll: crate::resume::ScrollMetrics,
+    ) {
+    }
+    /// Asks where another tab stopped on `page`. The answer comes later on the
+    /// receiver; a closed one means nowhere.
+    fn resume_offer(
+        &self,
+        _profile: ProfileId,
+        _page: String,
+        _tab: crate::ids::ItemId,
+    ) -> std::sync::mpsc::Receiver<Option<crate::resume::ResumePoint>> {
+        std::sync::mpsc::channel().1
+    }
     /// App-level settings (keymap, launcher prefs) live outside profiles.
     fn app_setting(&self, key: &str) -> Option<String>;
     /// Reads an authoritative value, including a confirmed absent setting.

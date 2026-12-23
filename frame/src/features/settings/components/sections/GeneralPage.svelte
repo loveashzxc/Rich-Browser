@@ -62,7 +62,8 @@
   >{#if IS_WINDOWS}<PreferenceSwitch
       id="general.background"
       preference="app.background"
-    />{/if}<LoginItemRow /><PreferenceSelect
+    /><PreferenceSwitch id="general.resume" preference="general.resume" />{/if}<LoginItemRow
+  /><PreferenceSelect
     id="general.startup"
     preference="tabs.startup"
   />{#if preferences.value("tabs.startup") === "pages"}<StartupPages />{/if}<HomePageRow

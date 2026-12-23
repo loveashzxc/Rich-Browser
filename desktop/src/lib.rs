@@ -8808,6 +8808,10 @@ fn finish_browser_setup(
                     reinstall_native_materials(&emit_handle);
                 }
                 background::follow_preference(key, value);
+                #[cfg(target_os = "windows")]
+                if key == "general.resume" {
+                    zephium_engine::set_resume_enabled(value != "false");
+                }
                 if let Some(keymap) = emit_handle.try_state::<keymap::Keymap>() {
                     let language = key == "ui.language" && menu_text::set_language(Some(value));
                     if language {
@@ -9518,6 +9522,8 @@ fn finish_browser_setup(
     // Last, so the close button only ever hides a browser that started.
     #[cfg(target_os = "windows")]
     background::install(app, app_setting("app.background").as_deref());
+    #[cfg(target_os = "windows")]
+    zephium_engine::set_resume_enabled(app_setting("general.resume").as_deref() != Some("false"));
     Ok(())
 }
 

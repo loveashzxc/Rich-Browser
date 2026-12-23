@@ -50,6 +50,8 @@ mod pane_geometry;
 mod platform;
 pub use host::downloads::set_download_folder_names;
 #[cfg(target_os = "windows")]
+pub use host::resume::{set_resume_enabled, set_resume_label};
+#[cfg(target_os = "windows")]
 pub use host::{
     close_page_menu, close_page_menu_on_scroll, follow_page_menu_window, pointer_over_page,
     pointer_over_page_at,
@@ -1523,6 +1525,10 @@ impl WebviewEngine {
         {
             self.run(move || {
                 host::try_with(move |host| {
+                    if host.resume.is_none() {
+                        host.resume = Some(host::resume::Resume::new(store.clone()));
+                        host.schedule_resume_tick();
+                    }
                     if host.downloads.is_none() {
                         host.downloads =
                             Some(host::downloads::Downloads::new(store, Arc::new(notify)));

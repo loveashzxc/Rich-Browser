@@ -85,6 +85,7 @@ pub(crate) fn set_language(preference: Option<&str>) -> bool {
             ]
             .map(|(key, english)| text(key, english)),
         );
+        zephium_engine::set_resume_label(text("resume_continue", "Continue where you left off"));
     }
     true
 }

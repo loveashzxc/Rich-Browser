@@ -23,6 +23,7 @@ mod page_permissions;
 mod popup_sites;
 pub mod profile_avatars;
 mod resources;
+mod resume;
 mod session;
 mod settings;
 mod time;

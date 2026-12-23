@@ -4980,6 +4980,29 @@ fn clearing_downloads_since_keeps_older_and_live_records() {
 }
 
 #[test]
+fn a_reading_place_goes_with_history_and_stays_in_its_profile() {
+    let mut hub = Hub::in_memory().unwrap();
+    hub.save(&sample()).unwrap();
+    let profile = ProfileId::from(1);
+    let (writer, reader) = (ItemId::from(7), ItemId::from(8));
+    let scroll = zephium_core::resume::ScrollMetrics::new(4_000.0, 800.0, 9_000.0).unwrap();
+    let page = "https://a.example/long";
+    hub.resume_note(ProfileId::from(99), page, writer, scroll);
+    assert!(hub
+        .resume_offer(ProfileId::from(99), page, reader)
+        .is_none());
+    hub.resume_note(profile, page, writer, scroll);
+    assert!(hub.resume_offer(profile, page, reader).is_some());
+    assert!(hub
+        .forget_history_urls_checked(profile, &[page.into()])
+        .is_some());
+    assert!(hub.resume_offer(profile, page, reader).is_none());
+    hub.resume_note(profile, page, writer, scroll);
+    assert!(hub.clear_history_checked(profile, None).is_some());
+    assert!(hub.resume_offer(profile, page, reader).is_none());
+}
+
+#[test]
 fn download_preferences_are_validated_and_persist_only_in_registered_profiles() {
     use zephium_core::downloads::*;
     let mut hub = Hub::in_memory().unwrap();

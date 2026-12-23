@@ -141,6 +141,13 @@ export const fields = {
     initial: true,
     windowsOnly: true,
   },
+  "general.resume": {
+    section: "general",
+    label: m.settings_resume,
+    description: m.settings_resume_about,
+    initial: true,
+    windowsOnly: true,
+  },
   "general.startup": {
     section: "general",
     label: m.pref_general_startup,

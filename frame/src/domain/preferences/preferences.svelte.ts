@@ -38,6 +38,7 @@ const defaults = {
   "ui.contrast": "false",
   "search.history": "true",
   "app.background": "true",
+  "general.resume": "true",
   "tabs.new-position": "end",
   "tabs.after-close": "next",
   "tabs.switch-to-open": "true",

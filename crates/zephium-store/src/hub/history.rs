@@ -422,6 +422,7 @@ impl Hub {
                     }
                 }
             }
+            super::resume::edit(&tx, |book| book.forget(urls))?;
             tx.commit()?;
             Ok(removed)
         });
@@ -468,6 +469,7 @@ impl Hub {
                 }
                 None => tx.execute("DELETE FROM search_queries", [])?,
             };
+            super::resume::edit(&tx, |book| book.clear(since))?;
             // A page's icon is kept under its address, which is history.
             match since {
                 Some(since) => {

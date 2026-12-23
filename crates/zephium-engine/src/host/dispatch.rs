@@ -317,6 +317,8 @@ pub(crate) fn install(
             #[cfg(target_os = "windows")]
             downloads: None,
             #[cfg(target_os = "windows")]
+            resume: None,
+            #[cfg(target_os = "windows")]
             passwords: None,
             #[cfg(any(target_os="macos",target_os="windows"))]
             native_open_authority,

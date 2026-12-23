@@ -25,6 +25,8 @@ mod download_files;
 #[cfg(target_os = "windows")]
 pub(crate) mod downloads;
 mod element_picker;
+#[cfg(target_os = "windows")]
+pub(crate) mod resume;
 
 mod extension_browser_surface;
 mod favicon;
@@ -543,6 +545,8 @@ pub(crate) struct EngineHost {
     native_resource_accounting_failed: bool,
     navigation_snapshots: HashMap<ItemId, NavigationSnapshot>,
     partitions: HashMap<ItemId, Partition>,
+    #[cfg(target_os = "windows")]
+    pub(crate) resume: Option<resume::Resume>,
     // A ProfileId can never change between disk-backed and ephemeral native
     // storage in one process. Closing, crashing, or erasing a profile does not
     // relax this binding and therefore cannot resurrect a UDF in private mode.

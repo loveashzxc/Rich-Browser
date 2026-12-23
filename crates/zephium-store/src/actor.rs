@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 use zephium_agentic::{AgentAuditCompletion, AgentAuditDelivery};
 use zephium_core::blocker::{BlockerConfig, BlockerConfigRevision, BlockerSitePreferences};
 use zephium_core::downloads::{DownloadStoreCall, DownloadStoreReply};
+use zephium_core::ids::ItemId;
 use zephium_core::ids::ProfileId;
 use zephium_core::item::sanitize_page_title;
 use zephium_core::navigation;
@@ -35,6 +36,7 @@ use zephium_core::ports::store::{
     UserscriptCatalogMutationOutcome, MAX_CHATS, MAX_FAVICON_BATCH_ORIGINS,
 };
 use zephium_core::profiles::{OldPasswords, ProfileAvatar, ProfileKind};
+use zephium_core::resume::{ResumePoint, ScrollMetrics};
 use zephium_core::session::{
     PersistedKind, SessionState, MAX_RECENTLY_CLOSED_TABS, MAX_SESSION_ITEMS,
     MAX_SESSION_NAME_CHARS, MAX_SESSION_PROFILES, MAX_SESSION_SPACES, MAX_SPLIT_DEPTH,
@@ -412,6 +414,8 @@ enum Cmd {
         reply: Sender<Result<Vec<HistoryVisit>, HistoryPageError>>,
     },
     ForgetHistoryUrls(ProfileId, Vec<String>, Sender<Option<u32>>),
+    ResumeNote(ProfileId, String, ItemId, ScrollMetrics),
+    ResumeOffer(ProfileId, String, ItemId, Sender<Option<ResumePoint>>),
     ImportHistory(
         ProfileId,
         Vec<zephium_core::ports::store::ImportedVisit>,
@@ -1701,6 +1705,24 @@ impl Store for SqliteStore {
             .unwrap_or(HistoryReply::Failed)
     }
 
+    fn resume_note(&self, profile: ProfileId, page: String, tab: ItemId, scroll: ScrollMetrics) {
+        // A full queue loses one reading of a scroll that will be read again.
+        let _ = self
+            .tx
+            .try_send(Cmd::ResumeNote(profile, page, tab, scroll));
+    }
+
+    fn resume_offer(
+        &self,
+        profile: ProfileId,
+        page: String,
+        tab: ItemId,
+    ) -> mpsc::Receiver<Option<ResumePoint>> {
+        let (tx, rx) = mpsc::channel();
+        let _ = self.tx.try_send(Cmd::ResumeOffer(profile, page, tab, tx));
+        rx
+    }
+
     fn clear_history(&self, profile: ProfileId, since: Option<i64>) -> u32 {
         self.clear_history_checked(profile, since)
             .unwrap_or_default()
@@ -2418,6 +2440,12 @@ fn actor(
                 } else {
                     HistoryReply::Failed
                 });
+            }
+            Some(Cmd::ResumeNote(profile, page, tab, scroll)) => {
+                hub.resume_note(profile, &page, tab, scroll);
+            }
+            Some(Cmd::ResumeOffer(profile, page, tab, reply)) => {
+                let _ = reply.send(hub.resume_offer(profile, &page, tab));
             }
             Some(Cmd::ClearHistory(profile, since, reply)) => {
                 let session_durable = hub.knows(profile) || flush(&mut hub, &mut pending);

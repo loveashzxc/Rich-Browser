@@ -381,6 +381,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "notes.enabled"
         | "tasks.enabled"
         | "app.background"
+        | "general.resume"
         | "time.enabled"
         | "work.screenshots"
         | "ui.contrast"
