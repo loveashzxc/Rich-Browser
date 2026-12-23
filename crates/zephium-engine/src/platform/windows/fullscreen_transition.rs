@@ -1,4 +1,6 @@
-//! Conceals intermediate host/controller geometry during element fullscreen.
+//! Conceals intermediate host/controller geometry during element fullscreen:
+//! the window's last picture is stretched over it, or, where none could be
+//! taken, the window dims for a moment.
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
@@ -9,10 +11,10 @@ use webview2_com::ExecuteScriptCompletedHandler;
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller;
 
 use windows::core::{BOOL, PCWSTR};
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, GetMonitorInfoW, GetStockObject, MonitorFromWindow, BLACK_BRUSH, HBRUSH,
-    MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    BeginPaint, ClientToScreen, EndPaint, GetStockObject, InvalidateRect, UpdateWindow,
+    BLACK_BRUSH, HBRUSH, PAINTSTRUCT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
@@ -20,6 +22,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+use super::fullscreen_frame::{monitor, screen_rect, Frame, CLEAR};
 use crate::fullscreen::{window_settled, ScreenRect, WindowPlacement};
 
 thread_local! {
@@ -35,6 +38,8 @@ struct State {
     fading: Option<Instant>,
     placement: WindowPlacement,
     animate: bool,
+    /// Gone with the cover, and absent when none could be taken.
+    frame: Option<Frame>,
     controller: Option<ICoreWebView2Controller>,
     entering: bool,
     restore: Option<ScreenRect>,
@@ -49,6 +54,8 @@ struct State {
 
 const MAX_HOLD: Duration = Duration::from_secs(4);
 const FADE: Duration = Duration::from_millis(110);
+/// How long the window takes to darken when there is no picture to show.
+const DIM: Duration = Duration::from_millis(120);
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(64);
 const PAGE_SETTLE: Duration = SAMPLE_INTERVAL;
 // A visual hint only. No page data is returned and this cannot grant a view
@@ -63,6 +70,7 @@ const SAMPLE: &str = r#"(() => {
 
 impl State {
     fn detach(&mut self) -> (HWND, Option<HWND>, usize, Option<ICoreWebView2Controller>) {
+        self.frame = None;
         (
             self.parent,
             self.cover.take(),
@@ -147,7 +155,12 @@ impl FullscreenTransition {
         }
         .is_ok()
             && animation.as_bool();
-        if unsafe { SetLayeredWindowAttributes(cover, COLORREF(0), 255, LWA_ALPHA) }.is_err() {
+        let frame = unsafe { IsWindowVisible(parent).as_bool() && !IsIconic(parent).as_bool() }
+            .then(|| Frame::take(parent, placement.client, !entering))
+            .flatten();
+        let alpha = if frame.is_none() && animate { 0 } else { 255 };
+        if unsafe { SetLayeredWindowAttributes(cover, CLEAR, alpha, look(frame.as_ref())) }.is_err()
+        {
             let _ = unsafe { DestroyWindow(cover) };
             return None;
         }
@@ -161,6 +174,7 @@ impl FullscreenTransition {
             fading: None,
             placement,
             animate,
+            frame,
             controller,
             entering,
             restore,
@@ -172,7 +186,7 @@ impl FullscreenTransition {
             stable: now,
             page_ready: false,
         }));
-        let timer = unsafe { SetTimer(None, 0, 16, Some(tick)) };
+        let timer = unsafe { SetTimer(None, 0, USER_TIMER_MINIMUM, Some(tick)) };
         if timer == 0 {
             return None;
         }
@@ -212,15 +226,6 @@ impl FullscreenTransition {
     }
 }
 
-fn screen_rect(rect: RECT) -> ScreenRect {
-    ScreenRect {
-        left: rect.left,
-        top: rect.top,
-        right: rect.right,
-        bottom: rect.bottom,
-    }
-}
-
 fn placement(window: HWND) -> Option<WindowPlacement> {
     let mut outer = RECT::default();
     let mut client = RECT::default();
@@ -255,13 +260,7 @@ fn window_ready(
     entering: bool,
     restore: Option<ScreenRect>,
 ) -> bool {
-    let monitor = unsafe { MonitorFromWindow(parent, MONITOR_DEFAULTTONEAREST) };
-    let mut info = MONITORINFO {
-        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool()
-        && window_settled(placement, screen_rect(info.rcMonitor), entering, restore)
+    monitor(parent).is_some_and(|monitor| window_settled(placement, monitor, entering, restore))
 }
 
 fn sample_page(owner: &Rc<RefCell<State>>) {
@@ -375,32 +374,87 @@ unsafe extern "system" fn cover_proc(
 ) -> LRESULT {
     match msg {
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+        // Painting covers every pixel, so clearing first would only flash.
+        WM_ERASEBKGND if with_state(hwnd, |state| state.frame.is_some()) == Some(true) => {
+            LRESULT(1)
+        }
+        WM_PAINT => {
+            let mut paint = PAINTSTRUCT::default();
+            unsafe {
+                let target = BeginPaint(hwnd, &mut paint);
+                with_state(hwnd, |state| {
+                    let now = Instant::now();
+                    let client = placement(state.parent).map(|placed| placed.client);
+                    if let (Some(frame), Some(client)) = (&mut state.frame, client) {
+                        frame.follow(client, now);
+                        frame.paint(target, client, frame.progress(now, state.animate));
+                    }
+                });
+                let _ = EndPaint(hwnd, &paint);
+            }
+            LRESULT(0)
+        }
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
     }
 }
 
-fn position(parent: HWND, cover: HWND) {
-    let mut rect = RECT::default();
-    let mut origin = POINT::default();
+/// The state behind a cover, unless it is being changed right now.
+fn with_state<R>(cover: HWND, use_it: impl FnOnce(&mut State) -> R) -> Option<R> {
+    let found = TIMERS.with(|timers| {
+        timers
+            .borrow()
+            .values()
+            .filter_map(Weak::upgrade)
+            .find(|state| {
+                state
+                    .try_borrow()
+                    .is_ok_and(|state| state.cover == Some(cover))
+            })
+    })?;
+    let mut state = found.try_borrow_mut().ok()?;
+    Some(use_it(&mut state))
+}
+
+fn look(frame: Option<&Frame>) -> LAYERED_WINDOW_ATTRIBUTES_FLAGS {
+    if frame.is_some_and(|frame| frame.leaving) {
+        LWA_ALPHA | LWA_COLORKEY
+    } else {
+        LWA_ALPHA
+    }
+}
+
+fn redraw(cover: HWND) {
     unsafe {
-        if !IsWindowVisible(parent).as_bool()
-            || IsIconic(parent).as_bool()
-            || GetClientRect(parent, &mut rect).is_err()
-            || !ClientToScreen(parent, &mut origin).as_bool()
-        {
+        let _ = InvalidateRect(Some(cover), None, false);
+        let _ = UpdateWindow(cover);
+    }
+}
+
+fn position(parent: HWND, cover: HWND) {
+    let shown = unsafe { IsWindowVisible(parent).as_bool() && !IsIconic(parent).as_bool() };
+    let framed = with_state(cover, |state| {
+        state.frame.as_ref().map(|frame| frame.monitor)
+    });
+    let area = framed
+        .flatten()
+        .or_else(|| placement(parent).map(|placed| placed.client));
+    unsafe {
+        let Some(area) = area.filter(|_| shown) else {
             let _ = ShowWindow(cover, SW_HIDE);
             return;
-        }
+        };
         let _ = SetWindowPos(
             cover,
             Some(HWND_TOP),
-            origin.x,
-            origin.y,
-            rect.right,
-            rect.bottom,
+            area.left,
+            area.top,
+            area.right - area.left,
+            area.bottom - area.top,
             SWP_NOACTIVATE | SWP_SHOWWINDOW,
         );
     }
+    // Drawn before the screen shows it.
+    redraw(cover);
 }
 
 unsafe extern "system" fn parent_proc(
@@ -449,7 +503,7 @@ unsafe extern "system" fn tick(_: HWND, _: u32, timer: usize, _: u32) {
     let parent = current.parent;
     drop(current);
     let current = placement(parent);
-    let (cover, alpha) = {
+    let (cover, alpha, moving, flags) = {
         let Ok(mut state) = owner.try_borrow_mut() else {
             return;
         };
@@ -475,9 +529,14 @@ unsafe extern "system" fn tick(_: HWND, _: u32, timer: usize, _: u32) {
             close(&owner);
             return;
         }
+        let settled = match &state.frame {
+            Some(frame) => frame.settled(now, state.animate),
+            None => !state.animate || elapsed >= DIM,
+        };
         if state.fading.is_none()
             && (elapsed >= MAX_HOLD
-                || (state.page_ready
+                || (settled
+                    && state.page_ready
                     && state.layout_seen
                     && window_ready(parent, current, state.entering, state.restore)
                     && now.duration_since(state.changed) >= PAGE_SETTLE))
@@ -485,6 +544,9 @@ unsafe extern "system" fn tick(_: HWND, _: u32, timer: usize, _: u32) {
             state.fading = Some(now);
         }
         let alpha = match state.fading {
+            None if state.frame.is_none() && state.animate => {
+                (255.0 * (elapsed.as_secs_f64() / DIM.as_secs_f64()).min(1.0)) as u8
+            }
             None => 255,
             Some(_) if !state.animate => 0,
             Some(start) => {
@@ -493,15 +555,19 @@ unsafe extern "system" fn tick(_: HWND, _: u32, timer: usize, _: u32) {
                 (255.0 * (1.0 - fraction * fraction * (3.0 - 2.0 * fraction))) as u8
             }
         };
-        if alpha == 0 {
+        if alpha == 0 && state.fading.is_some() {
             drop(state);
             close(&owner);
             return;
         }
-        (state.cover, alpha)
+        let moving = state.fading.is_none() && !settled && state.frame.is_some();
+        (state.cover, alpha, moving, look(state.frame.as_ref()))
     };
     if let Some(cover) = cover {
-        let _ = unsafe { SetLayeredWindowAttributes(cover, COLORREF(0), alpha, LWA_ALPHA) };
+        if moving {
+            redraw(cover);
+        }
+        let _ = unsafe { SetLayeredWindowAttributes(cover, CLEAR, alpha, flags) };
     }
     sample_page(&owner);
 }
@@ -533,6 +599,60 @@ mod tests {
             assert!(!sample_matches(stale, bounds, true));
         }
         assert!(sample_matches("[1200,800,false,[]]", bounds, false));
+    }
+
+    /// A small window of the test's own, which never takes the focus.
+    fn host(style: WINDOW_STYLE, at: i32) -> HWND {
+        unsafe {
+            CreateWindowExW(
+                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                w!("STATIC"),
+                w!(""),
+                style,
+                at,
+                at,
+                80,
+                60,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        }
+    }
+
+    #[test]
+    fn a_shown_window_keeps_its_picture_and_a_missing_one_dims_softly() {
+        let shown = host(WS_POPUP | WS_VISIBLE, 0);
+        let transition = FullscreenTransition::new(shown, None, true, None).unwrap();
+        assert!(transition.0.borrow().frame.is_some());
+        let cover = transition.0.borrow().cover.unwrap();
+        assert_eq!(alpha(cover), 255, "the picture replaces the window at once");
+        close(&transition.0);
+        assert!(transition.0.borrow().frame.is_none(), "gone with its cover");
+        let _ = unsafe { DestroyWindow(shown) };
+
+        let hidden = host(WS_POPUP, 0);
+        let transition = FullscreenTransition::new(hidden, None, true, None).unwrap();
+        let cover = transition.0.borrow().cover.unwrap();
+        assert!(transition.0.borrow().frame.is_none());
+        if transition.0.borrow().animate {
+            assert_eq!(alpha(cover), 0, "never black at once");
+            let timer = transition.0.borrow().timer;
+            unsafe { tick(HWND::default(), 0, timer, 0) };
+            assert!(transition.active(), "still transparent is not finished");
+            transition.0.borrow_mut().began = Instant::now() - DIM;
+            unsafe { tick(HWND::default(), 0, timer, 0) };
+            assert_eq!(alpha(cover), 255);
+        }
+        let _ = unsafe { DestroyWindow(hidden) };
+    }
+
+    fn alpha(cover: HWND) -> u8 {
+        let mut alpha = 0;
+        unsafe { GetLayeredWindowAttributes(cover, None, Some(&mut alpha), None) }.unwrap();
+        alpha
     }
 
     #[test]

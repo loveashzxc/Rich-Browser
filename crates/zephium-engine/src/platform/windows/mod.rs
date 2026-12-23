@@ -47,6 +47,7 @@ pub use favicon::{install_favicon_observer, FaviconObserver};
 mod fullscreen;
 pub(crate) use automatic_pip::automatic_pip;
 mod fullscreen_transition;
+mod fullscreen_frame;
 pub(crate) mod password_page;
 pub(crate) use fullscreen::{exit_fullscreen, fullscreen_state};
 pub use fullscreen::{install_fullscreen_observer, FullscreenObserver};
