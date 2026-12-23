@@ -32,6 +32,9 @@ pub enum EngineDataCall {
         kinds: EngineDataKinds,
         since: Option<i64>,
     },
+    /// The logins the engine saved itself, all of them and nothing else.
+    /// Refused where the engine still keeps the profile's passwords.
+    EnginePasswords,
     /// The sites the profile holds data for.
     Sites,
     /// Everything stored for `site`: its registrable domain or exact host.

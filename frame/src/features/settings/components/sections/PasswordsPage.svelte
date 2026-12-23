@@ -8,6 +8,7 @@
   import SettingsRow from "$shared/ui/SettingsRow";
   import Select from "$shared/ui/Select";
   import Button from "$shared/ui/Button";
+  import OldPasswords from "../OldPasswords.svelte";
 
   import type { Snippet } from "svelte";
 
@@ -88,6 +89,11 @@
       <span role="status">{m.settings_unavailable()}</span>
     {/if}
   </SettingsRow>
+  {#if !busy && profile && preference?.at_launch === "rich"}
+    {#key profile.id}
+      <OldPasswords profile={profile.id} name={profile.name} />
+    {/key}
+  {/if}
   {#if !busy && profile && !preference}
     <p role="alert">{m.settings_protection_change_failed()}</p>
   {:else if preference?.restart_required}

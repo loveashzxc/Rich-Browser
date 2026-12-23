@@ -175,6 +175,21 @@ impl Shell {
                 [history, cookies, cache, downloads],
                 done,
             ),
+            BrowsingDataCall::OldPasswords => {
+                self.engine.browsing_data_call(
+                    partition,
+                    EngineDataCall::EnginePasswords,
+                    EngineDataCompletion::new(move |reply| {
+                        done.finish(match reply {
+                            EngineDataReply::Cleared => BrowsingDataResponse::Cleared,
+                            EngineDataReply::Failed(why) => error(failure(why)),
+                            EngineDataReply::PartlyCleared | EngineDataReply::Sites { .. } => {
+                                error(BrowsingDataError::Failed)
+                            }
+                        })
+                    }),
+                );
+            }
             BrowsingDataCall::Sites => {
                 self.engine.browsing_data_call(
                     partition,

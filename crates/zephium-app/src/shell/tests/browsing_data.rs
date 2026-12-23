@@ -110,6 +110,53 @@ fn cookies_and_cache_reach_the_engine_for_the_focused_profile_and_range() {
 }
 
 #[test]
+fn old_passwords_reach_only_the_focused_profile_and_only_success_says_cleared() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, engine, _screen, _queue) = browsed(store);
+    let profile = focused_profile(&shell);
+
+    let answer = dispatch(&mut shell, profile, BrowsingDataCall::OldPasswords);
+    assert_eq!(answered(&answer), BrowsingDataResponse::Cleared);
+    {
+        let calls = engine.data_calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0.profile(), profile);
+        assert_eq!(calls[0].1, EngineDataCall::EnginePasswords);
+    }
+    assert!(engine.download_calls.lock().unwrap().is_empty());
+
+    for (reply, error) in [
+        (
+            EngineDataReply::Failed(EngineDataFailure::Failed),
+            BrowsingDataError::Failed,
+        ),
+        (
+            EngineDataReply::Failed(EngineDataFailure::Unsupported),
+            BrowsingDataError::Unavailable,
+        ),
+        (EngineDataReply::PartlyCleared, BrowsingDataError::Failed),
+    ] {
+        set_reply(&engine, reply);
+        let answer = dispatch(&mut shell, profile, BrowsingDataCall::OldPasswords);
+        assert_eq!(answered(&answer), BrowsingDataResponse::Error { error });
+    }
+
+    let asked = engine.data_calls.lock().unwrap().len();
+    let answer = dispatch(
+        &mut shell,
+        ProfileId::generate(),
+        BrowsingDataCall::OldPasswords,
+    );
+    assert_eq!(
+        answered(&answer),
+        BrowsingDataResponse::Error {
+            error: BrowsingDataError::Invalid
+        }
+    );
+    assert_eq!(engine.data_calls.lock().unwrap().len(), asked);
+}
+
+#[test]
 fn all_time_clears_without_a_date() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, engine, _screen, _queue) = browsed(store);

@@ -18,7 +18,7 @@ use zephium_core::browsing_data::{
     EngineDataReply,
 };
 
-use crate::data_kinds::{merge_sites, webview2_kinds};
+use crate::data_kinds::{merge_sites, webview2, webview2_kinds};
 
 /// Cookies one listing reads before the rest are left out.
 const MAX_COOKIES: u32 = 50_000;
@@ -76,6 +76,15 @@ pub(crate) fn clear(
         done.finish(EngineDataReply::Cleared);
         return;
     }
+    clear_bits(target, bits, since, done);
+}
+
+/// Removes every login WebView2 saved in the profile, and nothing else.
+pub(crate) fn clear_passwords(target: &DataTarget, done: EngineDataCompletion) {
+    clear_bits(target, webview2::PASSWORDS, None, done);
+}
+
+fn clear_bits(target: &DataTarget, bits: i32, since: Option<i64>, done: EngineDataCompletion) {
     let handler = ClearBrowsingDataCompletedHandler::create(Box::new(move |result| {
         done.finish(if result.is_ok() {
             EngineDataReply::Cleared

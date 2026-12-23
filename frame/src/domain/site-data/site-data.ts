@@ -47,6 +47,12 @@ export async function clearBrowsingData(
   return outcome(await call(profile, { kind: "clear", range, ...kinds }));
 }
 
+/** Removes for good every login WebView2 saved itself in the profile. Rich
+ *  Browser's own vault stays as it is. */
+export async function deleteOldPasswords(profile: string): Promise<boolean> {
+  return outcome(await call(profile, { kind: "old_passwords" })) === "cleared";
+}
+
 /** The sites the profile holds cookies and site data for, or null when they
  *  could not be listed. */
 export async function listSites(profile: string): Promise<SiteList | null> {

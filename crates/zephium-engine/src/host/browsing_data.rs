@@ -72,6 +72,16 @@ impl EngineHost {
         done: EngineDataCompletion,
     ) {
         use crate::platform::imp::browsing_data as native;
+        // While WebView2 keeps the passwords, they are the person's only copy.
+        if call == EngineDataCall::EnginePasswords
+            && !matches!(
+                self.password_keeper(partition),
+                super::passwords::PasswordKeeper::Rich(_)
+            )
+        {
+            done.finish(EngineDataReply::Failed(EngineDataFailure::Unsupported));
+            return;
+        }
         let reached =
             self.reach_durable_profile(partition, |view| native::DataTarget::of(view).ok());
         let Some((target, page)) = reached else {
@@ -88,6 +98,7 @@ impl EngineHost {
         };
         match call {
             EngineDataCall::Clear { kinds, since } => native::clear(&target, kinds, since, done),
+            EngineDataCall::EnginePasswords => native::clear_passwords(&target, done),
             EngineDataCall::Sites => native::sites(&target, done),
             EngineDataCall::ForgetSite { site, origins } => {
                 native::forget_site(&target, site, origins, done)

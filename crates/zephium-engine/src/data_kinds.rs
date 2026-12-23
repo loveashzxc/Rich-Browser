@@ -100,6 +100,7 @@ pub(crate) mod webview2 {
     pub(crate) const CACHE_STORAGE: i32 = 16;
     pub(crate) const COOKIES: i32 = 64;
     pub(crate) const DISK_CACHE: i32 = 256;
+    pub(crate) const PASSWORDS: i32 = 2048;
     pub(crate) const BROWSING_HISTORY: i32 = 4096;
     pub(crate) const SERVICE_WORKERS: i32 = 32768;
     /// Cookies, and the storage a page keeps for itself.
@@ -233,6 +234,20 @@ mod tests {
         assert!(plan[1..].iter().all(
             |step| matches!(step, WebKitStep::ModifiedSince { types, .. } if types == &WEBKIT_CACHE)
         ));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn saved_logins_are_a_kind_of_their_own() {
+        use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_BROWSING_DATA_KINDS_PASSWORD_AUTOSAVE;
+        assert_eq!(
+            webview2::PASSWORDS,
+            COREWEBVIEW2_BROWSING_DATA_KINDS_PASSWORD_AUTOSAVE.0
+        );
+        assert_eq!(
+            webview2_kinds(kinds(true, true, true)) & webview2::PASSWORDS,
+            0
+        );
     }
 
     #[test]

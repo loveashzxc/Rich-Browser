@@ -1,6 +1,7 @@
 export {
   clearBrowsingData,
   clearDataForPage,
+  deleteOldPasswords,
   forgetAllSites,
   forgetSite,
   listSites,

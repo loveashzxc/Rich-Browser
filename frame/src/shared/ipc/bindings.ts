@@ -960,6 +960,11 @@ export type BrowsingDataCall =
  *  site data; `downloads` is the download list, never the files.
  */
 { kind: "clear"; range: BrowsingDataRange; history: boolean; cookies: boolean; cache: boolean; downloads: boolean } |
+/**
+ *  The logins WebView2 saved before Rich Browser kept the profile's
+ *  passwords. They cannot be brought back or moved.
+ */
+{ kind: "old_passwords" } |
 /**  The sites the profile holds cookies and site data for. */
 { kind: "sites" } |
 /**  Everything stored for one site, named as `Sites` names it. */

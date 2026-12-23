@@ -1264,6 +1264,9 @@ pub enum BrowsingDataCall {
         cache: bool,
         downloads: bool,
     },
+    /// The logins WebView2 saved before Rich Browser kept the profile's
+    /// passwords. They cannot be brought back or moved.
+    OldPasswords,
     /// The sites the profile holds cookies and site data for.
     Sites,
     /// Everything stored for one site, named as `Sites` names it.
@@ -1283,7 +1286,7 @@ impl BrowsingDataCall {
                 downloads,
                 ..
             } => *history || *cookies || *cache || *downloads,
-            Self::Sites => true,
+            Self::OldPasswords | Self::Sites => true,
             Self::ForgetSite { site } => zephium_core::browsing_data::is_site_name(site),
             Self::ForgetPage { origin } => zephium_core::browsing_data::page_origin_host(origin)
                 .is_some_and(|host| zephium_core::browsing_data::is_site_name(&host)),
