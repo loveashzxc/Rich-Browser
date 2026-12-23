@@ -3576,6 +3576,8 @@
   "page_menu_bookmark": "ブックマークに追加",
   "page_menu_copy_page": "ページのアドレスをコピー",
   "page_menu_save_page": "ページを保存…",
+  "page_menu_translate": "Google 翻訳で翻訳",
+  "page_menu_translate_page": "ページを Google 翻訳で翻訳",
   "page_menu_print": "プリント…",
   "download_open_file": "ファイルを開く"
 }

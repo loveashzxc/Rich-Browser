@@ -3576,6 +3576,8 @@
   "page_menu_bookmark": "Yer imlerine ekle",
   "page_menu_copy_page": "Sayfa adresini kopyala",
   "page_menu_save_page": "Sayfayı kaydet…",
+  "page_menu_translate": "Google Çeviri ile çevir",
+  "page_menu_translate_page": "Sayfayı Google Çeviri ile çevir",
   "page_menu_print": "Yazdır…",
   "download_open_file": "Dosyayı aç"
 }

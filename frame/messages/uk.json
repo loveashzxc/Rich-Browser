@@ -3576,6 +3576,8 @@
   "page_menu_bookmark": "Додати до закладок",
   "page_menu_copy_page": "Копіювати адресу сторінки",
   "page_menu_save_page": "Зберегти сторінку…",
+  "page_menu_translate": "Перекласти в Google Перекладачі",
+  "page_menu_translate_page": "Перекласти сторінку в Google Перекладачі",
   "page_menu_print": "Друк…",
   "download_open_file": "Відкрити файл"
 }

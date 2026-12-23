@@ -171,3 +171,14 @@ test("what extensions add stands under one row, nested as they nest it", () => {
     { id: "5" },
   ]);
 });
+
+test("translation names its service and greys out a selection too long to send", () => {
+  const entries = pageEntries(
+    [{ ...item("translate_selection"), selectable: false }],
+    () => undefined,
+  );
+  expect(entries[0]).toMatchObject({
+    label: "Translate with Google Translate",
+    disabled: true,
+  });
+});

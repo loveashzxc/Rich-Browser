@@ -3695,6 +3695,8 @@
   "page_menu_bookmark": "Добавить в закладки",
   "page_menu_copy_page": "Копировать адрес страницы",
   "page_menu_save_page": "Сохранить страницу…",
+  "page_menu_translate": "Перевести в Google Переводчике",
+  "page_menu_translate_page": "Перевести страницу в Google Переводчике",
   "page_menu_print": "Печать…",
   "download_open_file": "Открыть файл"
 }

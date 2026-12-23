@@ -3576,6 +3576,8 @@
   "page_menu_bookmark": "添加到书签",
   "page_menu_copy_page": "拷贝网页地址",
   "page_menu_save_page": "保存网页…",
+  "page_menu_translate": "用 Google 翻译进行翻译",
+  "page_menu_translate_page": "用 Google 翻译翻译此页",
   "page_menu_print": "打印…",
   "download_open_file": "打开文件"
 }

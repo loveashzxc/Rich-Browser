@@ -24,6 +24,7 @@ import {
   Search01Icon,
   SlidersHorizontalIcon,
   TextSelectionIcon,
+  TranslateIcon,
   Undo02Icon,
 } from "@hugeicons/core-free-icons";
 import * as m from "$shared/i18n/messages";
@@ -78,6 +79,12 @@ const ROWS: Record<PageMenuCommandView, Row> = {
     label: () => m.page_menu_search({ text: "" }),
     icon: Search01Icon,
   },
+  translate_selection: {
+    group: "edit",
+    label: m.page_menu_translate,
+    icon: TranslateIcon,
+  },
+  translate_page: { group: "page", label: m.page_menu_translate_page, icon: TranslateIcon },
   paste: { group: "edit", label: m.native_paste, icon: ClipboardPasteIcon, keys: "Ctrl+V" },
   paste_without_formatting: {
     group: "edit",
@@ -187,6 +194,7 @@ export function pageEntries(
       icon: row.icon,
       hint: row.keys ?? shortcut(...(row.bound ?? [])),
       ...(item.checked === null ? {} : { checked: item.checked }),
+      ...(item.selectable ? {} : { disabled: true }),
     });
   }
   if (under(null).length >= 9) {

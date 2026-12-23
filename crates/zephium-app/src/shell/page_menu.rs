@@ -65,6 +65,9 @@ impl Shell {
                     let _ = self.operation_open_url(url.to_string(), true);
                 }
             }
+            PageMenuAction::TranslateSelection(url) | PageMenuAction::TranslatePage(url) => {
+                let _ = self.operation_open_url(url, true);
+            }
             PageMenuAction::BookmarkPage => {
                 let _ = self.operation_bookmark_page(Some(id));
             }
@@ -164,6 +167,8 @@ fn command(command: PageMenuCommand) -> PageMenuCommandView {
         From::Cut => To::Cut,
         From::Copy => To::Copy,
         From::SearchSelection => To::SearchSelection,
+        From::TranslateSelection => To::TranslateSelection,
+        From::TranslatePage => To::TranslatePage,
         From::Paste => To::Paste,
         From::PasteWithoutFormatting => To::PasteWithoutFormatting,
         From::SelectAll => To::SelectAll,

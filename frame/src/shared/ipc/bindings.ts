@@ -1948,7 +1948,7 @@ export type PageArea = {
 export type PageMenuChanged = PageMenuView | null;
 
 /**  One command of the page menu. Chrome names it in the person's language. */
-export type PageMenuCommandView = "open_link_in_new_tab" | "open_link_beside" | "open_link_private" | "copy_link_address" | "save_link" | "open_image_in_new_tab" | "save_image" | "copy_image" | "copy_image_address" | "save_media" | "loop" | "show_controls" | "picture_in_picture" | "undo" | "redo" | "cut" | "copy" | "search_selection" | "paste" | "paste_without_formatting" | "select_all" | "back" | "forward" | "reload" | "bookmark_page" | "copy_page_address" | "extension" | "save_page" | "print_page" | "inspect";
+export type PageMenuCommandView = "open_link_in_new_tab" | "open_link_beside" | "open_link_private" | "copy_link_address" | "save_link" | "open_image_in_new_tab" | "save_image" | "copy_image" | "copy_image_address" | "save_media" | "loop" | "show_controls" | "picture_in_picture" | "undo" | "redo" | "cut" | "copy" | "search_selection" | "translate_selection" | "translate_page" | "paste" | "paste_without_formatting" | "select_all" | "back" | "forward" | "reload" | "bookmark_page" | "copy_page_address" | "extension" | "save_page" | "print_page" | "inspect";
 
 export type PageMenuItemView = {
 	command: PageMenuCommandView,

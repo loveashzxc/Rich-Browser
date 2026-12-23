@@ -3710,6 +3710,8 @@
   "page_menu_bookmark": "Add to Bookmarks",
   "page_menu_copy_page": "Copy Page Address",
   "page_menu_save_page": "Save Page…",
+  "page_menu_translate": "Translate with Google Translate",
+  "page_menu_translate_page": "Translate page with Google Translate",
   "page_menu_print": "Print…",
   "download_open_file": "Open File"
 }

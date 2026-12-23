@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
-use windows::core::{BOOL, PWSTR};
+use windows::core::{Interface, BOOL, PWSTR};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::MapWindowPoints;
 use windows::Win32::System::Com::CoTaskMemFree;
@@ -613,7 +613,8 @@ fn read_rows(
 ) -> Option<Rows> {
     // SAFETY: the arguments of the event being handled.
     let items = unsafe { args.MenuItems() }.ok()?;
-    let subject = subject(args);
+    let mut subject = subject(args);
+    subject.private = in_private(controller);
     let selection = subject.selection.clone();
     let (mut back, mut forward) = (BOOL::default(), BOOL::default());
     // The runtime leaves Forward enabled with nowhere to go.
@@ -663,9 +664,10 @@ fn read_rows(
                             _ => None,
                         },
                         checked: None,
-                        selectable: true,
+                        selectable: choosable(&action),
                     });
-                    rows.1.push(Some(Choice::Own(action)));
+                    rows.1
+                        .push(choosable(&action).then_some(Choice::Own(action)));
                 }
                 continue;
             }
@@ -765,6 +767,24 @@ fn collect(
 
 /// What was clicked. The selection also keeps itself out of an extension's
 /// label. Whatever cannot be read is as if it were not there.
+fn choosable(action: &PageMenuAction) -> bool {
+    !matches!(action, PageMenuAction::TranslateSelection(url) if url.is_empty())
+}
+
+/// Unknown counts as private: nothing is offered to a translation service.
+fn in_private(controller: &ICoreWebView2Controller) -> bool {
+    let mut private = BOOL::from(true);
+    // SAFETY: an out pointer to a live stack value, on the view's thread.
+    let _ = unsafe {
+        controller
+            .CoreWebView2()
+            .and_then(|core| core.cast::<ICoreWebView2_13>())
+            .and_then(|core| core.Profile())
+            .and_then(|profile| profile.IsInPrivateModeEnabled(&mut private))
+    };
+    private.as_bool()
+}
+
 fn subject(args: &ICoreWebView2ContextMenuRequestedEventArgs) -> PageMenuSubject {
     let mut kind = COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND::default();
     let (mut selected, mut linked, mut editable) =
@@ -797,6 +817,7 @@ fn subject(args: &ICoreWebView2ContextMenuRequestedEventArgs) -> PageMenuSubject
                 .then(|| read_string(|value| target.SelectionText(value), usize::MAX))
                 .flatten(),
             editable: editable.as_bool(),
+            private: false,
             media: matches!(
                 kind,
                 COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE

@@ -3576,6 +3576,8 @@
   "page_menu_bookmark": "加入書籤",
   "page_menu_copy_page": "拷貝網頁位址",
   "page_menu_save_page": "儲存網頁…",
+  "page_menu_translate": "使用 Google 翻譯",
+  "page_menu_translate_page": "使用 Google 翻譯翻譯此頁",
   "page_menu_print": "列印…",
   "download_open_file": "打開檔案"
 }

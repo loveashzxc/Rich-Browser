@@ -460,6 +460,8 @@ pub enum PageMenuCommandView {
     Cut,
     Copy,
     SearchSelection,
+    TranslateSelection,
+    TranslatePage,
     Paste,
     PasteWithoutFormatting,
     SelectAll,

@@ -3576,6 +3576,8 @@
   "page_menu_bookmark": "Adicionar aos favoritos",
   "page_menu_copy_page": "Copiar endereço da página",
   "page_menu_save_page": "Salvar página…",
+  "page_menu_translate": "Traduzir com o Google Tradutor",
+  "page_menu_translate_page": "Traduzir a página com o Google Tradutor",
   "page_menu_print": "Imprimir…",
   "download_open_file": "Abrir arquivo"
 }

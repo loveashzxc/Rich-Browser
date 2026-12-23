@@ -3576,6 +3576,8 @@
   "page_menu_bookmark": "Zu Lesezeichen hinzufügen",
   "page_menu_copy_page": "Seitenadresse kopieren",
   "page_menu_save_page": "Seite speichern …",
+  "page_menu_translate": "Mit Google Übersetzer übersetzen",
+  "page_menu_translate_page": "Seite mit Google Übersetzer übersetzen",
   "page_menu_print": "Drucken …",
   "download_open_file": "Datei öffnen"
 }

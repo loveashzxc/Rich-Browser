@@ -27,6 +27,7 @@ pub enum PageMenuCommand {
     Cut,
     Copy,
     SearchSelection,
+    TranslateSelection,
     Paste,
     PasteWithoutFormatting,
     SelectAll,
@@ -35,6 +36,7 @@ pub enum PageMenuCommand {
     Reload,
     BookmarkPage,
     CopyPageAddress,
+    TranslatePage,
     /// An entry an installed extension added, or a group of them.
     Extension,
     SavePage,
@@ -89,6 +91,11 @@ pub enum PageMenuAction {
     OpenLinkBeside(String),
     OpenLinkPrivate(String),
     SearchSelection(String),
+    /// The address of Google Translate with the selected text, empty when the
+    /// text is too long for one: the row is then shown but cannot be chosen.
+    TranslateSelection(String),
+    /// The address of Google Translate showing the page.
+    TranslatePage(String),
     BookmarkPage,
     CopyPageAddress,
     SavePage,
@@ -101,6 +108,8 @@ impl PageMenuAction {
             Self::OpenLinkBeside(_) => PageMenuCommand::OpenLinkBeside,
             Self::OpenLinkPrivate(_) => PageMenuCommand::OpenLinkPrivate,
             Self::SearchSelection(_) => PageMenuCommand::SearchSelection,
+            Self::TranslateSelection(_) => PageMenuCommand::TranslateSelection,
+            Self::TranslatePage(_) => PageMenuCommand::TranslatePage,
             Self::BookmarkPage => PageMenuCommand::BookmarkPage,
             Self::CopyPageAddress => PageMenuCommand::CopyPageAddress,
             Self::SavePage => PageMenuCommand::SavePage,
@@ -125,6 +134,8 @@ pub struct PageMenuSubject {
     pub editable: bool,
     /// A picture, a video or a sound rather than the page around it.
     pub media: bool,
+    /// A private window sends nothing to a translation service.
+    pub private: bool,
 }
 
 impl PageMenuSubject {
@@ -142,6 +153,10 @@ impl PageMenuSubject {
             return Vec::new();
         }
         let query = self.selection.as_deref().and_then(search_text);
+        let translation = query.as_ref().filter(|_| !self.private).map(|_| {
+            let selection = self.selection.as_deref().unwrap_or_default();
+            Action::TranslateSelection(translate_text_address(selection).unwrap_or_default())
+        });
         if let Some(link) = self.link {
             let mut actions = Vec::new();
             if let Some(link) = web(link) {
@@ -149,25 +164,95 @@ impl PageMenuSubject {
                 actions.push(Action::OpenLinkPrivate(link));
             }
             actions.extend(query.map(Action::SearchSelection));
+            actions.extend(translation);
             return actions;
         }
-        if self.media || self.page.and_then(web).is_none() {
+        let Some(page) = self.page.and_then(web).filter(|_| !self.media) else {
             return Vec::new();
-        }
+        };
         match query {
-            Some(query) => vec![Action::SearchSelection(query), Action::PrintPage],
+            Some(query) => [Some(Action::SearchSelection(query)), translation]
+                .into_iter()
+                .flatten()
+                .chain([Action::PrintPage])
+                .collect(),
             None if self.selection.is_some() => vec![Action::PrintPage],
-            None => vec![
-                Action::BookmarkPage,
-                Action::CopyPageAddress,
-                Action::SavePage,
-                Action::PrintPage,
-            ],
+            None => {
+                let mut actions = vec![Action::BookmarkPage, Action::CopyPageAddress];
+                actions.extend(
+                    (!self.private)
+                        .then(|| translate_page_address(&page))
+                        .flatten()
+                        .map(Action::TranslatePage),
+                );
+                actions.extend([Action::SavePage, Action::PrintPage]);
+                actions
+            }
         }
     }
 }
 
 const MAX_LINK_BYTES: usize = 8 * 1024;
+/// The longest selection Google Translate takes in an address.
+const MAX_TRANSLATE_CHARS: usize = 2000;
+
+/// The language translations are into: the interface's.
+static TRANSLATE_INTO: std::sync::RwLock<&str> = std::sync::RwLock::new("en");
+
+pub fn set_translation_language(language: &'static str) {
+    *TRANSLATE_INTO
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = language;
+}
+
+fn translation_language() -> &'static str {
+    *TRANSLATE_INTO
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Google Translate with `selection` filled in; none for text too long to
+/// travel in an address, rather than a part of it.
+fn translate_text_address(selection: &str) -> Option<String> {
+    let text: String = selection.chars().take(MAX_TRANSLATE_CHARS + 1).collect();
+    let text = text.trim();
+    if text.is_empty() || selection.chars().count() > MAX_TRANSLATE_CHARS {
+        return None;
+    }
+    let mut url = url::Url::parse("https://translate.google.com/").ok()?;
+    url.query_pairs_mut()
+        .append_pair("sl", "auto")
+        .append_pair("tl", translation_language())
+        .append_pair("text", text)
+        .append_pair("op", "translate");
+    Some(url.into())
+}
+
+/// Google Translate showing `page`, for a page on the public web only: an
+/// address of this computer or its network is never sent out.
+fn translate_page_address(page: &str) -> Option<String> {
+    let parsed = url::Url::parse(page).ok()?;
+    let public = match parsed.host()? {
+        url::Host::Domain(name) => {
+            let name = name.trim_end_matches('.');
+            name.contains('.')
+                && ![".local", ".localhost", ".internal", ".lan", ".home.arpa"]
+                    .iter()
+                    .any(|suffix| name.ends_with(suffix))
+        }
+        // A bare address is as likely a router as a website.
+        url::Host::Ipv4(_) | url::Host::Ipv6(_) => false,
+    };
+    if !public || !parsed.username().is_empty() || parsed.password().is_some() {
+        return None;
+    }
+    let mut url = url::Url::parse("https://translate.google.com/translate").ok()?;
+    url.query_pairs_mut()
+        .append_pair("sl", "auto")
+        .append_pair("tl", translation_language())
+        .append_pair("u", page);
+    Some(url.into())
+}
 /// The longest selection that is still something to search for.
 const MAX_SEARCH_CHARS: usize = 300;
 /// How much of it the menu shows.
@@ -320,6 +405,19 @@ mod tests {
         };
         assert_eq!(
             rows(page()),
+            [
+                BookmarkPage,
+                CopyPageAddress,
+                TranslatePage,
+                SavePage,
+                PrintPage
+            ]
+        );
+        assert_eq!(
+            rows(PageMenuSubject {
+                private: true,
+                ..page()
+            }),
             [BookmarkPage, CopyPageAddress, SavePage, PrintPage]
         );
         let link = |url: &str| PageMenuSubject {
@@ -342,7 +440,22 @@ mod tests {
             selection: Some(text.into()),
             ..page()
         };
-        assert_eq!(rows(selected("lakes")), [SearchSelection, PrintPage]);
+        assert_eq!(
+            rows(selected("lakes")),
+            [SearchSelection, TranslateSelection, PrintPage]
+        );
+        assert_eq!(
+            rows(PageMenuSubject {
+                private: true,
+                ..selected("lakes")
+            }),
+            [SearchSelection, PrintPage]
+        );
+        let long = selected(&"a ".repeat(1_500)).actions();
+        assert!(
+            long.contains(&PageMenuAction::TranslateSelection(String::new())),
+            "too long for an address: shown, with nowhere to go"
+        );
         assert_eq!(rows(selected(" \n\u{200b}")), [PrintPage]);
         assert!(rows(PageMenuSubject {
             editable: true,
@@ -377,6 +490,29 @@ mod tests {
         );
         assert_eq!(search_label("lakes"), "lakes");
         assert_eq!(format!("{:?}", actions[0]), "SearchSelection");
+    }
+
+    #[test]
+    fn only_a_public_page_is_sent_to_the_translator() {
+        assert_eq!(
+            translate_page_address("https://ja.example.org/a?b=1&c=2").as_deref(),
+            Some("https://translate.google.com/translate?sl=auto&tl=en&u=https%3A%2F%2Fja.example.org%2Fa%3Fb%3D1%26c%3D2")
+        );
+        for kept in [
+            "http://localhost:8080/",
+            "http://192.168.0.1/",
+            "http://[::1]/",
+            "http://router/",
+            "http://nas.local/",
+            "https://wiki.corp.internal/",
+            "https://name:secret@example.org/",
+        ] {
+            assert_eq!(translate_page_address(kept), None, "{kept}");
+        }
+        assert_eq!(
+            translate_text_address(" hallo & bye ").as_deref(),
+            Some("https://translate.google.com/?sl=auto&tl=en&text=hallo+%26+bye&op=translate")
+        );
     }
 
     #[test]

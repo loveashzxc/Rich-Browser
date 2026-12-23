@@ -65,6 +65,7 @@ pub(crate) fn set_language(preference: Option<&str>) -> bool {
     if shown.as_ref().map(|(locale, _)| *locale) == wanted {
         return false;
     }
+    zephium_core::page_menu::set_translation_language(wanted.unwrap_or("en"));
     *shown = wanted.and_then(|locale| {
         let (_, text) = DICTIONARIES.iter().find(|(known, _)| *known == locale)?;
         Some((locale, serde_json::from_str(text).ok()?))

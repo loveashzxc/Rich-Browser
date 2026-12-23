@@ -3576,6 +3576,8 @@
   "page_menu_bookmark": "북마크에 추가",
   "page_menu_copy_page": "페이지 주소 복사",
   "page_menu_save_page": "페이지 저장…",
+  "page_menu_translate": "Google 번역으로 번역",
+  "page_menu_translate_page": "페이지를 Google 번역으로 번역",
   "page_menu_print": "인쇄…",
   "download_open_file": "파일 열기"
 }
