@@ -25,6 +25,7 @@ mod password_page;
 mod passwords;
 #[cfg(debug_assertions)]
 mod saved_logins;
+mod sound;
 
 struct Host(HWND);
 impl Host {

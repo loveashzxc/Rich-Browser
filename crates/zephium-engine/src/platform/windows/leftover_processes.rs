@@ -240,6 +240,40 @@ fn image_is(handle: &OwnedHandle, image: &str) -> bool {
         .is_some_and(|name| name.eq_ignore_ascii_case(image))
 }
 
+/// Whether `id` is a WebView2 process this very process started: one of its
+/// browsers, or a child of one. Another app's WebView2 is not.
+pub(super) fn started_here(id: u32) -> bool {
+    let live = |id| match open(id, PROCESS_QUERY_LIMITED_INFORMATION) {
+        Opened::Live(handle, created) => Some((handle, created)),
+        Opened::Gone | Opened::Unknown => None,
+    };
+    let own = std::process::id();
+    let mut next = live(id);
+    // The sound's process, then its browser.
+    for _ in 0..2 {
+        let Some((handle, created)) = next.take() else {
+            return false;
+        };
+        if !image_is(&handle, BROWSER_IMAGE) {
+            return false;
+        }
+        let Some((parent, (above, earlier))) =
+            parent_id(&handle).and_then(|parent| Some((parent, live(parent)?)))
+        else {
+            return false;
+        };
+        // A parent is older than its child; a younger one took over the id.
+        if earlier > created {
+            return false;
+        }
+        if parent == own {
+            return true;
+        }
+        next = Some((above, earlier));
+    }
+    false
+}
+
 /// The browser's children, each opened for `access`, or None when they cannot
 /// be listed. A child is only one created after the browser, so an id the
 /// browser's parent slot once pointed at is never taken for it; one that does
@@ -320,6 +354,22 @@ pub fn generation_report_lines(root: &str, report: &GenerationReport) -> Vec<Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_webview2_process_of_this_one_is_its_own_sound() {
+        assert!(!started_here(std::process::id()), "not a WebView2 process");
+        assert!(!started_here(0));
+        // Started here, but not WebView2.
+        let mut child = std::process::Command::new("cmd")
+            .args(["/c", "pause"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        assert!(!started_here(child.id()));
+        drop(child.stdin.take());
+        let _ = child.wait();
+    }
 
     #[test]
     fn an_orphan_is_ended_only_when_every_child_can_be_ended_too() {

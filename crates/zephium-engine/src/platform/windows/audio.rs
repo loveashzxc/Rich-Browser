@@ -77,6 +77,9 @@ pub fn install_audio_observer(
         let mut playing = windows_core::BOOL::default();
         // SAFETY: STA-owned core and an initialized out value.
         if unsafe { source.IsDocumentPlayingAudio(&mut playing) }.is_ok() {
+            if playing.as_bool() {
+                super::audio_sessions::sound_began();
+            }
             deliver(playing.as_bool());
         }
         Ok(())
