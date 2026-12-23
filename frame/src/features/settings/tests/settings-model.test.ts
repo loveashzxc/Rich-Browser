@@ -62,16 +62,14 @@ it("groups sections as Browser, Work and App with stable ids", async () => {
   expect(listed("app")).toEqual(["features", "shortcuts", "about"]);
 });
 
-it("keeps the password preview out of release navigation and search", async () => {
+it("offers the passwords in a release, in navigation and search", async () => {
   vi.resetModules();
   vi.stubEnv("DEV", false);
   try {
     const model = await import("../lib/settings-model");
-    expect(model.sections.map(({ id }) => id)).not.toContain("passwords");
-    expect(model.searchSections("passwords").map(({ id }) => id)).not.toContain("passwords");
-    expect(model.searchSettings("passwords").map(({ section }) => section)).not.toContain(
-      "passwords",
-    );
+    expect(model.sections.map(({ id }) => id)).toContain("passwords");
+    expect(model.searchSections("passwords").map(({ id }) => id)).toContain("passwords");
+    expect(model.searchSettings("passwords").map(({ section }) => section)).toContain("passwords");
   } finally {
     vi.unstubAllEnvs();
     vi.resetModules();

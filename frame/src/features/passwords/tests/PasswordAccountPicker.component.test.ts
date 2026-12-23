@@ -7,8 +7,6 @@ import PasswordAccountPicker from "../components/PasswordAccountPicker.svelte";
 const labels = {
   title: "Choose an account",
   close: "Close",
-  caption: (origin: string) =>
-    "Accounts for " + origin + ". Rich Browser will not submit the form.",
   empty: "No saved account for this exact site.",
   loading: "Checking accounts",
   unavailable: "Filling is unavailable for this page.",
@@ -16,7 +14,7 @@ const labels = {
 };
 
 const fixtures = [
-  { id: "work", origin: "https://atlas.example", username: "work@atlas.example" },
+  { id: "work", origin: "https://atlas.example", username: "work@atlas.example", note: "Team" },
   { id: "personal", origin: "https://atlas.example", username: "personal@atlas.example" },
   { id: "other", origin: "https://login.atlas.example", username: "other@atlas.example" },
 ];

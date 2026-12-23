@@ -8124,6 +8124,10 @@ fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
             shutdown.authorized_exit_code.store(1, Ordering::Release);
         }
     }
+    #[cfg(all(windows, feature = "work-product"))]
+    if matches!(&event, tauri::RunEvent::Exit) {
+        passwords::clipboard::clear(None);
+    }
     #[cfg(target_os = "linux")]
     if matches!(&event, tauri::RunEvent::Exit) {
         linux_global_shortcuts::shutdown(app);

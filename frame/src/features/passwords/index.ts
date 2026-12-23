@@ -3,3 +3,4 @@ export {
   default as PasswordWorkspace,
   type VaultSession,
 } from "./components/PasswordWorkspace.svelte";
+export const loadPagePasswords = () => import("./components/PagePasswords.svelte");

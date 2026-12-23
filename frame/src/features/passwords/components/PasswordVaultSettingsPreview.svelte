@@ -1,6 +1,19 @@
 <script lang="ts">
-  import { Download04Icon, Search01Icon, Shield01Icon, ViewIcon } from "@hugeicons/core-free-icons";
+  import {
+    Add01Icon,
+    ArrowRight01Icon,
+    Copy01Icon,
+    Download04Icon,
+    Shield01Icon,
+    SparklesIcon,
+    Tick02Icon,
+    ViewIcon,
+  } from "@hugeicons/core-free-icons";
+  import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
+  import SearchField from "$shared/ui/SearchField";
+  import { siteName } from "../lib/site";
+  import SiteIcon from "./SiteIcon.svelte";
   import PasswordEntryEditor, { type EntryActions } from "./PasswordEntryEditor.svelte";
   import IconButton from "$shared/ui/IconButton";
 
@@ -28,6 +41,11 @@
     proving: string;
     cancelled: string;
     protect: string;
+    copyName: string;
+    copied: string;
+    copyPassword: string;
+    add: string;
+    generator: string;
     importLabel: string;
     health: string;
     weak: string;
@@ -40,8 +58,13 @@
     entries,
     verification = "locked",
     revealed = null,
+    said = null,
     onhide,
     onreveal,
+    oncopyname,
+    oncopy,
+    onadd,
+    ongenerate,
     onimport,
     onhealth,
     editor,
@@ -51,8 +74,14 @@
     entries: readonly DisplayEntry[];
     verification?: "locked" | "verifying" | "cancelled";
     revealed?: { id: string; value: string } | null;
+    /** What came of the last request for this account, in words. */
+    said?: string | null;
     onhide?: () => void;
     onreveal: (id: string) => void;
+    oncopyname: (username: string) => void;
+    oncopy: (id: string) => void;
+    onadd: () => void;
+    ongenerate: () => void;
     onimport: () => void;
     onhealth: () => void;
     editor?: { scope: string; actions: EntryActions };
@@ -60,6 +89,7 @@
 
   // Only an explicit native result can be rendered. Never put it in search data.
   let query = $state("");
+  let field = $state<HTMLInputElement>();
   let selected = $state<string | null>(null);
   const search = $derived(query.trim().toLowerCase());
   const visible = $derived(
@@ -97,6 +127,13 @@
     };
   });
 
+  function find(event: KeyboardEvent) {
+    if (!event.ctrlKey || event.altKey || event.shiftKey || event.code !== "KeyK") return;
+    event.preventDefault();
+    field?.focus();
+    field?.select();
+  }
+
   function request() {
     if (showing) {
       onhide?.();
@@ -106,6 +143,7 @@
   }
 </script>
 
+<svelte:window onkeydown={find} />
 <section class="vault-preview">
   <header class="vault-head">
     <div>
@@ -114,12 +152,13 @@
     </div>
     {#if status === "available"}
       <div class="actions">
-        <button type="button" class="action" onclick={onimport}>
-          <Icon icon={Download04Icon} size={15} />{labels.importLabel}
-        </button>
-        <button type="button" class="action" onclick={onhealth}>
-          <Icon icon={Shield01Icon} size={15} />{labels.health}
-        </button>
+        <Button onclick={onimport}
+          ><Icon icon={Download04Icon} size={15} />{labels.importLabel}</Button
+        >
+        <Button onclick={onadd}><Icon icon={Add01Icon} size={15} />{labels.add}</Button>
+        <Button variant="primary" onclick={ongenerate}
+          ><Icon icon={SparklesIcon} size={15} />{labels.generator}</Button
+        >
       </div>
     {/if}
   </header>
@@ -127,21 +166,31 @@
   {#if status === "unavailable"}
     <p class="muted" role="status">{labels.unavailable}</p>
   {:else}
-    <label class="search">
-      <Icon icon={Search01Icon} size={15} />
-      <input
-        type="search"
-        aria-label={labels.search}
+    <div class="search">
+      <SearchField
+        label={labels.search}
         placeholder={labels.search}
-        maxlength="4096"
+        size="page"
+        inputProps={{ maxlength: 4096 }}
         oninput={() => onhide?.()}
         bind:value={query}
+        bind:ref={field}
       />
-    </label>
+      <span class="keys"
+        ><!-- The shared KeyHint would cost every launch two more requests. --><kbd>Ctrl</kbd><kbd
+          >K</kbd
+        ></span
+      >
+    </div>
 
     <div class="vault-grid">
-      <div class="vault-card">
-        <h3>{labels.saved} · {visible.length}</h3>
+      <div class="vault-list">
+        <div class="caption">
+          <h3>{labels.saved} · {visible.length}</h3>
+          <button type="button" class="check" onclick={onhealth}>
+            <Icon icon={Shield01Icon} size={14} />{labels.health}
+          </button>
+        </div>
         {#if visible.length === 0}
           <p class="muted" role="status">{labels.empty}</p>
         {:else}
@@ -158,15 +207,18 @@
                     selected = item.id;
                   }}
                 >
-                  <span class="monogram" aria-hidden="true"
-                    >{item.origin
-                      .replace(/^https:\/\//u, "")
-                      .slice(0, 1)
-                      .toUpperCase()}</span
+                  <SiteIcon origin={item.origin} size={36} />
+                  <span class="account-text"
+                    ><b>{siteName(item.origin)}</b><span>{item.username}</span></span
                   >
-                  <span class="account-text"><b>{item.origin}</b><span>{item.username}</span></span>
                   {#if item.weak}<span class="warning">{labels.weak}</span>{/if}
                   {#if item.reused}<span class="warning">{labels.reused}</span>{/if}
+                  <span class="end"
+                    ><Icon
+                      icon={entry?.id === item.id ? Tick02Icon : ArrowRight01Icon}
+                      size={14}
+                    /></span
+                  >
                 </button>
               </li>
             {/each}
@@ -177,12 +229,27 @@
       {#if entry}
         {#key entry.id}
           <div class="vault-card detail">
-            <h3>{entry.origin}</h3>
+            <div class="detail-head">
+              <SiteIcon origin={entry.origin} size={46} />
+              <div>
+                <h3>{siteName(entry.origin)}</h3>
+                <p class="muted">{entry.origin}</p>
+              </div>
+            </div>
             <dl>
               <dt>{labels.username}</dt>
-              <dd>{entry.username}</dd>
+              <dd class="value">
+                <span>{entry.username}</span>
+                <IconButton
+                  icon={Copy01Icon}
+                  label={labels.copyName}
+                  buttonSize={28}
+                  size={15}
+                  onclick={() => oncopyname(entry.username)}
+                />
+              </dd>
               <dt>{labels.password}</dt>
-              <dd class="password">
+              <dd class="value password">
                 {#if showing}
                   <output aria-label={labels.password} dir="ltr">{showing.value}</output>
                 {:else}
@@ -191,23 +258,35 @@
                   >
                 {/if}
                 <IconButton
+                  icon={Copy01Icon}
+                  label={labels.copyPassword}
+                  buttonSize={28}
+                  size={15}
+                  disabled={verification === "verifying"}
+                  onclick={() => oncopy(entry.id)}
+                />
+                <IconButton
                   icon={ViewIcon}
                   label={showing ? labels.hidden : labels.show}
-                  buttonSize={25}
+                  buttonSize={28}
                   size={15}
                   disabled={verification === "verifying"}
                   onclick={request}
                 />
               </dd>
-              <dt>{labels.note}</dt>
-              <dd class="entry-note">{entry.note ?? ""}</dd>
+              {#if entry.note}
+                <dt class="note">{labels.note}</dt>
+                <dd class="entry-note">{entry.note}</dd>
+              {/if}
             </dl>
-            <p class="muted" role="status">
-              {verification === "cancelled"
-                ? labels.cancelled
-                : verification === "verifying"
+            <p class="muted lock">
+              <Icon icon={Shield01Icon} size={15} />
+              <span role="status"
+                >{verification === "verifying"
                   ? labels.proving
-                  : labels.protect}
+                  : (said ??
+                    (verification === "cancelled" ? labels.cancelled : labels.protect))}</span
+              >
             </p>
             {#if editor}
               {#key entry}
@@ -273,37 +352,68 @@
     line-height: 1.4;
   }
 
-  .search,
-  .action {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    min-block-size: 32px;
-    padding-inline: 9px;
-    border: 0;
-    border-radius: var(--radius-control);
-    background: var(--color-fill);
-    color: inherit;
-    font: inherit;
+  .search {
+    position: relative;
   }
 
-  .action {
+  .search :global(input) {
+    padding-inline-end: 64px;
+  }
+
+  .keys {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 10px;
+    display: flex;
+    align-items: center;
+    pointer-events: none;
+  }
+
+  kbd {
+    padding: 2px 5px;
+    border-radius: var(--radius-inset);
+    background: var(--color-control);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  kbd + kbd {
+    margin-inline-start: 3px;
+  }
+
+  .caption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 10px;
+    margin: 0 4px 8px;
+  }
+
+  .caption h3 {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--text-label);
+  }
+
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-block-size: 28px;
+    padding-inline: 8px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-accent);
+    font: inherit;
+    font-size: var(--text-label);
     transition: background-color var(--motion-fast) var(--ease-out);
   }
 
-  .action:hover,
-  .search:focus-within {
+  .check:hover {
     background: var(--color-accent-soft);
-  }
-
-  .search input {
-    flex: 1;
-    min-inline-size: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    color: inherit;
-    font: inherit;
   }
 
   .vault-grid {
@@ -313,15 +423,19 @@
     gap: 12px;
   }
 
+  .vault-list {
+    min-inline-size: 0;
+  }
+
   .vault-card {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     overflow-wrap: anywhere;
     align-content: start;
     min-inline-size: 0;
-    padding: 11px 12px;
+    padding: 16px;
     border: 1px solid var(--color-menu-separator);
-    border-radius: var(--radius-panel);
+    border-radius: var(--radius-row);
     background: var(--color-float);
   }
 
@@ -339,12 +453,11 @@
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    flex-wrap: wrap;
-    gap: 5px;
+    gap: 10px;
     inline-size: 100%;
-    min-block-size: 48px;
+    min-block-size: 54px;
     transition: background-color var(--motion-fast) var(--ease-out);
-    padding: 5px 7px;
+    padding: 7px 10px;
     border: 1px solid transparent;
     border-radius: var(--radius-row);
     background: transparent;
@@ -374,79 +487,120 @@
     }
   }
 
-  .search:focus-within,
-  .action:focus-visible,
-  .account:focus-visible {
-    outline: 1px solid var(--color-accent);
-    outline-offset: -1px;
-  }
-
-  .monogram {
-    display: grid;
-    place-items: center;
-    flex: none;
-    inline-size: 32px;
-    block-size: 32px;
-    border-radius: var(--radius-control);
-    background: var(--color-fill);
-    font-weight: 650;
-  }
-
-  .current .monogram {
-    background: var(--color-accent);
-    color: var(--color-on-accent);
+  :is(.check, .account):focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
   }
 
   .account-text {
     display: grid;
     flex: 1;
-    min-inline-size: min(112px, 100%);
-    overflow-wrap: anywhere;
+    min-inline-size: 0;
+  }
+
+  .account-text > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .account-text b {
+    font-weight: 620;
+  }
+
+  .account-text span {
+    color: var(--color-muted);
+    font-size: var(--text-label);
+  }
+
+  .end {
+    flex: none;
+    color: var(--color-muted);
+  }
+
+  .current .end {
+    color: var(--color-accent);
+  }
+
+  .detail-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-block-end: 14px;
+  }
+
+  .detail-head > div {
+    min-inline-size: 0;
+  }
+
+  .detail-head h3 {
+    margin: 0;
+    font-size: var(--text-title);
+    font-weight: 650;
+    line-height: 1.25;
+  }
+
+  .detail-head p {
+    font-size: var(--text-label);
   }
 
   .warning {
-    max-inline-size: 100%;
-    overflow-wrap: anywhere;
-    padding: 2px 6px;
+    flex: none;
+    padding: 2px 7px;
     border-radius: var(--radius-capsule);
-    background: var(--color-fill);
-    color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-warning) 16%, transparent);
+    color: var(--color-warning);
     font-size: var(--text-caption);
   }
 
   dl {
     display: grid;
-    gap: 4px;
-    margin: 0 0 10px;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
   }
 
   dt {
+    padding-block-start: 10px;
+    border-block-start: 1px solid var(--color-menu-separator);
     font-size: var(--text-caption);
   }
 
   dd {
-    min-block-size: 27px;
-    margin: 0 0 5px;
-    padding: 4px 8px;
-    border-radius: var(--radius-inset);
-    background: var(--color-fill);
+    min-block-size: 28px;
+    margin: 0 0 10px;
     overflow-wrap: anywhere;
   }
 
-  .password output {
+  .value {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .value > :first-child {
+    flex: 1;
     min-inline-size: 0;
+  }
+
+  .lock {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: var(--text-label);
+  }
+
+  .lock > :global(svg) {
+    flex: none;
+    color: var(--color-success);
+  }
+
+  .password output {
     white-space: pre-wrap;
     user-select: text;
   }
 
-  .password {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
   .detail:has(:global([data-editing="true"]))
-    :is(.entry-note, .password, dt:not(:first-child), .muted) {
+    :is(.entry-note, .password, dt:not(:first-child), .lock) {
     display: none;
   }
 
@@ -455,7 +609,6 @@
   }
 
   .entry-note {
-    min-block-size: 50px;
     white-space: pre-wrap;
   }
 </style>

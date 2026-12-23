@@ -372,7 +372,9 @@ export const commands = {
 	saved: PasswordManagerV1,
 	restart_required: boolean,
 } | null, null>(__TAURI_INVOKE("password_manager_preference", { profile, change })),
-	passwordSettings: (profile: string, scope: string | null, action: VaultAction) => typedError<{ kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } | { kind: "done" } | { kind: "cancelled" } | { kind: "refused"; reason: PasswordRefusal } | null, null>(__TAURI_INVOKE("password_settings", { profile, scope, action })),
+	passwordSettings: (profile: string, scope: string | null, action: VaultAction) => typedError<{ kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } |
+/**  On the clipboard, for this long. */
+{ kind: "copied"; seconds: number } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } | { kind: "done" } | { kind: "cancelled" } | { kind: "refused"; reason: PasswordRefusal } | null, null>(__TAURI_INVOKE("password_settings", { profile, scope, action })),
 	pagePasswords: (tab: string, action: PagePasswordAction) => typedError<PagePasswordReply, null>(__TAURI_INVOKE("page_passwords", { tab, action })),
 	profilesCreate: (name: string, avatar: ProfileAvatarInputV1, andSwitch: boolean) => __TAURI_INVOKE<OperationAdmission>("profiles_create", { name, avatar, andSwitch }),
 	profilesSwitch: (profile: string) => __TAURI_INVOKE<OperationAdmission>("profiles_switch", { profile }),
@@ -2106,7 +2108,11 @@ export type PasswordRefusal =
 /**  Another Windows Hello request is open. */
 "busy" |
 /**  The login, page or tab is no longer the one that was chosen. */
-"changed";
+"changed" |
+/**  This login is saved already. */
+"exists" |
+/**  No exact HTTPS site, or no such username. */
+"invalid";
 
 export type PersonalHideView = {
 	id: string,
@@ -3059,9 +3065,15 @@ export type UiInfo = {
 	material: Material,
 };
 
-export type VaultAction = { kind: "open" } | { kind: "list"; health: boolean } | { kind: "generate" } | { kind: "reveal"; id: string } | { kind: "edit"; id: string; note: string; replacement: string | null } | { kind: "delete"; id: string } | { kind: "pick" } | { kind: "import"; ticket: string } | { kind: "discard"; ticket: string } | { kind: "close" };
+export type VaultAction = { kind: "open" } | { kind: "list"; health: boolean } | { kind: "generate" } | { kind: "add"; site: string; username: string; password: string; note: string } | { kind: "reveal"; id: string } |
+/**  Puts the password on the clipboard without showing it to chrome. */
+{ kind: "copy"; id: string } |
+/**  Copies one that was just generated, with the same care. */
+{ kind: "copy_new"; value: string } | { kind: "edit"; id: string; note: string; replacement: string | null } | { kind: "delete"; id: string } | { kind: "pick" } | { kind: "import"; ticket: string } | { kind: "discard"; ticket: string } | { kind: "close" };
 
-export type VaultReply = { kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } | { kind: "done" } | { kind: "cancelled" } | { kind: "refused"; reason: PasswordRefusal };
+export type VaultReply = { kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } |
+/**  On the clipboard, for this long. */
+{ kind: "copied"; seconds: number } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } | { kind: "done" } | { kind: "cancelled" } | { kind: "refused"; reason: PasswordRefusal };
 
 export type VaultRow = {
 	id: string,

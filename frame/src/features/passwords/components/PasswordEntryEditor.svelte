@@ -18,8 +18,9 @@
       id: string,
       note: string,
       replacement: string | null,
-    ) => Promise<boolean>;
-    remove: (scope: string, id: string) => Promise<boolean>;
+    ) => Promise<string | null>;
+    /** Both say why nothing changed, or `null` once it has. */
+    remove: (scope: string, id: string) => Promise<string | null>;
   };
 </script>
 
@@ -43,7 +44,7 @@
   let note = $state("");
   let replacement = $state("");
   let generated = $state(false);
-  let failed = $state(false);
+  let failed = $state<string | null>(null);
   let pending = $state<"generate" | "write" | null>(null);
   let sequence = 0;
   let editButton = $state<HTMLButtonElement>();
@@ -64,7 +65,7 @@
     note = "";
     generated = false;
     pending = null;
-    failed = false;
+    failed = null;
   }
   $effect(() => () => {
     active = false;
@@ -95,18 +96,18 @@
     if (pending || mode !== "edit") return;
     const request = ++sequence;
     pending = "generate";
-    failed = false;
+    failed = null;
     try {
       const result = await actions.generate(scope, entry.id);
       if (request !== sequence || !active) return;
       if (!result || bytes(result) > 2048) {
-        failed = true;
+        failed = labels.failed;
         return;
       }
       replacement = result;
       generated = true;
     } catch {
-      if (request === sequence) failed = true;
+      if (request === sequence) failed = labels.failed;
     } finally {
       if (request === sequence) pending = null;
     }
@@ -116,19 +117,19 @@
     if (pending || mode === "view" || (mode === "edit" && !valid)) return;
     const request = ++sequence;
     pending = "write";
-    failed = false;
+    failed = null;
     try {
-      const accepted = await (mode === "remove"
+      const refused = await (mode === "remove"
         ? actions.remove(scope, entry.id)
         : actions.update(scope, entry.id, note, replacement || null));
       if (request !== sequence || !active) return;
       pending = null;
-      if (accepted) await close();
-      else failed = true;
+      if (refused === null) await close();
+      else failed = refused;
     } catch {
       if (request === sequence) {
         pending = null;
-        failed = true;
+        failed = labels.failed;
       }
     }
   }
@@ -186,7 +187,7 @@
           >
         </p>
       {/if}
-      {#if failed}<span role="alert">{labels.failed}</span>{/if}
+      {#if failed}<span role="alert">{failed}</span>{/if}
       <div class="buttons">
         <button
           type="button"

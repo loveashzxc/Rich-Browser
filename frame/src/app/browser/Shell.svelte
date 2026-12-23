@@ -17,6 +17,8 @@
   import { DownloadPulse, DownloadStatus } from "$features/downloads";
   import { loadMediaPlayer } from "$features/media";
   import { mediaPlayer } from "$domain/media-player";
+  import { pagePasswords } from "$domain/page-passwords";
+  import { loadPagePasswords } from "$features/passwords";
   import { UpdateNotice, updateNotices } from "$features/updates";
   import { EssentialsRail } from "$features/essentials";
   import { chooseFromButtonMenu, ExtensionsSection, PinnedExtensions } from "$features/extensions";
@@ -77,6 +79,7 @@
     ArrowLeft01Icon,
     ArrowRight01Icon,
   } from "@hugeicons/core-free-icons";
+  import Key01Icon from "@hugeicons/core-free-icons/Key01Icon";
   import { isHidden, toggleMode } from "$session/sidebar-mode.svelte";
   import { installChromeMenu } from "$shared/lib/chrome-menu";
   import { tabs } from "$domain/tabs";
@@ -95,6 +98,10 @@
   // Settings opened from a page lands on the section that page asked for.
   function openSettings() {
     handleNativeSection("settings.section.newtab");
+    void browserPage.open("settings");
+  }
+  function openPasswords() {
+    handleNativeSection("settings.section.passwords");
     void browserPage.open("settings");
   }
   function openSearchSettings() {
@@ -479,6 +486,11 @@
       !updateNotice.pill &&
       (updateNotice.card?.kind === "security" || updateNotice.card?.kind === "cleanup"),
   );
+  // Saved passwords belong to the ordinary page in front, and to nothing else.
+  const passwordTab = $derived(
+    incognito || inWork || browserPage.currentPage() !== null ? null : tabs.activeId(),
+  );
+  const passwordCard = $derived(pagePasswords.card(passwordTab));
   const downloadProfile = $derived(incognito ? undefined : tabs.profile()?.id);
   const transfers = $derived(downloadProfile ? new DownloadSession(downloadProfile) : null);
   $effect(() => {
@@ -876,6 +888,17 @@
           aria-hidden="true"
         ></div>{/if}
       {#if !incognito}<div class="band-actions">
+          {#if passwordTab && pagePasswords.ready(passwordTab)}<button
+              type="button"
+              class="band-action"
+              aria-label={m.page_password_fill()}
+              aria-haspopup="dialog"
+              aria-expanded={passwordCard === "fill"}
+              onclick={() => {
+                toolHost.close();
+                pagePasswords.toggle(passwordTab);
+              }}><Icon icon={Key01Icon} size={16} /></button
+            >{/if}
           <button
             type="button"
             class="band-action"
@@ -908,6 +931,20 @@
             onabout={openAbout}
           />{/if}<PrivateReturn compact />{/if}
     </div>
+    {#if passwordTab && passwordCard}{#await loadPagePasswords() then { default: Card }}{#key `${passwordTab}:${passwordCard}`}<div
+            class="password-card"
+          >
+            <Card
+              tab={passwordTab}
+              kind={passwordCard}
+              profile={tabs.profile()?.name ?? ""}
+              onclose={() => pagePasswords.close(passwordTab)}
+              onmanage={() => {
+                pagePasswords.close(passwordTab);
+                openPasswords();
+              }}
+            />
+          </div>{/key}{/await}{/if}
   </div>
   <div class="body-row top-body">
     <Sidebar bandNavigation topBar={horizontal} cardOut={false}
@@ -1339,6 +1376,15 @@
     gap: 4px;
     min-width: 0;
     padding-inline: 0;
+  }
+
+  /* Hangs from the band like the tool panels, at the window's end. */
+  .password-card {
+    position: absolute;
+    inset-block-start: calc(100% + 3px);
+    inset-inline-end: 9px;
+    inline-size: min(364px, calc(100vw - 18px));
+    z-index: 1;
   }
 
   .window-grip {

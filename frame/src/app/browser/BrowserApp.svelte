@@ -21,6 +21,7 @@
   import { pagePermissions } from "$domain/permissions";
   import { runtime } from "$domain/runtime";
   import { mediaPlayer } from "$domain/media-player";
+  import { pagePasswords } from "$domain/page-passwords";
   import { focus } from "$domain/time";
   import { tabs } from "$domain/tabs";
   import { theme } from "$domain/appearance";
@@ -186,6 +187,7 @@
     void updateNotices.init();
     // Native offers the player with the same bootstrap that supplies tabs.
     void mediaPlayer.init();
+    void pagePasswords.init();
     void focus.init();
     const extensionsReady = extensions.init();
     void webext.refresh();
@@ -267,6 +269,7 @@
       updateNotices.dispose();
       runtime.dispose();
       mediaPlayer.dispose();
+      pagePasswords.dispose();
       focus.dispose();
       extensions.dispose();
       pagePermissions.dispose();

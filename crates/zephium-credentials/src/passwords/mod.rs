@@ -15,6 +15,8 @@ mod origin;
 mod record;
 #[cfg(windows)]
 mod store;
+#[cfg(windows)]
+mod strength;
 
 pub use origin::SiteOrigin;
 
@@ -23,6 +25,9 @@ pub use desk::{Approved, PasswordDesk, Place, Submitted, OFFER_LIFE};
 
 #[cfg(windows)]
 pub use generator::generate_password;
+/// What a clear password travels in.
+#[cfg(windows)]
+pub use zeroize::Zeroizing;
 
 #[cfg(windows)]
 pub use hello::{

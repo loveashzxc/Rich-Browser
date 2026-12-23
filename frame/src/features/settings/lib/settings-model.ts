@@ -26,7 +26,7 @@ import {
 } from "@hugeicons/core-free-icons";
 /** Navigation order: groups in `groups` order, sections within a group as
  *  listed here. Ids are deep-link targets, so a rename changes titles only. */
-const allSections = [
+export const sections = [
   {
     id: "language",
     group: "browser",
@@ -175,15 +175,10 @@ const allSections = [
     icon: InformationCircleIcon,
   },
 ] as const;
-export type SettingsSection = (typeof allSections)[number]["id"];
+export type SettingsSection = (typeof sections)[number]["id"];
 /** Placeholder settings, made to review a design before it works, appear
  *  only in development builds. A release offers only what works. */
 export const showPreviews = import.meta.env.DEV;
-/** Sections that hold nothing but placeholders today. */
-const previewSections = new Set<SettingsSection>(["passwords"]);
-export const sections = allSections.filter(
-  (section) => showPreviews || !previewSections.has(section.id),
-);
 /** Pages that leave with their feature's switch. */
 const featureSections: Partial<Record<SettingsSection, () => boolean>> = {
   work: () => preferences.enabled("work"),

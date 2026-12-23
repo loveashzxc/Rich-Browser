@@ -2,6 +2,8 @@
 use tauri::{Manager, State, WebviewWindow};
 use zephium_app::Handle;
 
+#[cfg(all(windows, feature = "work-product"))]
+pub(crate) mod clipboard;
 pub(crate) mod page;
 
 /// Why nothing happened, for chrome to say in words.
@@ -18,6 +20,10 @@ pub(crate) enum PasswordRefusal {
     Busy,
     /// The login, page or tab is no longer the one that was chosen.
     Changed,
+    /// This login is saved already.
+    Exists,
+    /// No exact HTTPS site, or no such username.
+    Invalid,
 }
 
 #[derive(serde::Deserialize, specta::Type)]
@@ -28,8 +34,22 @@ pub(crate) enum VaultAction {
         health: bool,
     },
     Generate,
+    Add {
+        site: String,
+        username: String,
+        password: String,
+        note: String,
+    },
     Reveal {
         id: String,
+    },
+    /// Puts the password on the clipboard without showing it to chrome.
+    Copy {
+        id: String,
+    },
+    /// Copies one that was just generated, with the same care.
+    CopyNew {
+        value: String,
     },
     Edit {
         id: String,
@@ -70,6 +90,10 @@ pub(crate) enum VaultReply {
     },
     Value {
         value: String,
+    },
+    /// On the clipboard, for this long.
+    Copied {
+        seconds: u32,
     },
     Preview {
         ticket: String,
@@ -286,6 +310,35 @@ mod native {
         Ok(pending?)
     }
 
+    fn refused(reason: PasswordRefusal) -> VaultReply {
+        VaultReply::Refused { reason }
+    }
+
+    async fn copied(caller: &WebviewWindow, secret: Zeroizing<String>) -> VaultReply {
+        let Ok(window) = caller.hwnd().map(|window| window.0 as isize) else {
+            return refused(PasswordRefusal::Unavailable);
+        };
+        // Another program may keep the clipboard waiting.
+        let mark = tokio::task::spawn_blocking(move || clipboard::copy(window, &secret)).await;
+        let Ok(Some(mark)) = mark else {
+            return refused(PasswordRefusal::Unavailable);
+        };
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(clipboard::KEPT).await;
+            // Closing the app tries once more.
+            for _ in 0..10 {
+                let cleared = tokio::task::spawn_blocking(move || clipboard::clear(Some(mark)));
+                if cleared.await.unwrap_or(true) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
+        VaultReply::Copied {
+            seconds: clipboard::KEPT.as_secs() as u32,
+        }
+    }
+
     pub(super) async fn run(
         caller: WebviewWindow,
         shell: &Handle,
@@ -365,6 +418,36 @@ mod native {
             VaultAction::Generate => VaultReply::Value {
                 value: generate_password(24)?.to_string(),
             },
+            VaultAction::Add {
+                site,
+                username,
+                password,
+                note,
+            } => {
+                // What a person types from memory. Another scheme is refused.
+                let site = if site.contains("://") {
+                    site
+                } else {
+                    format!("https://{site}")
+                };
+                let password = Zeroizing::new(password);
+                if username.is_empty() || password.is_empty() {
+                    return Some(refused(PasswordRefusal::Invalid));
+                }
+                let saved = job(profile, &owner, &scope, move |vault| {
+                    Some(vault.save(&site, &username, password, &note, SaveMode::Add))
+                })
+                .await?;
+                match saved {
+                    Ok(_) => VaultReply::Done,
+                    Err(StoreError::Exists) => refused(PasswordRefusal::Exists),
+                    Err(StoreError::Invalid) => refused(PasswordRefusal::Invalid),
+                    Err(_) => refused(PasswordRefusal::Unavailable),
+                }
+            }
+            VaultAction::CopyNew { value } if value.len() <= 2048 => {
+                copied(&caller, Zeroizing::new(value)).await
+            }
             VaultAction::Pick => {
                 let window = caller.clone();
                 let picked = tokio::task::spawn_blocking(move || {
@@ -437,10 +520,13 @@ mod native {
                 .await?;
                 VaultReply::Imported { count }
             }
-            VaultAction::Open | VaultAction::Close => return None,
+            VaultAction::Open | VaultAction::Close | VaultAction::CopyNew { .. } => return None,
             other => {
+                let copy = matches!(other, VaultAction::Copy { .. });
                 let (id, kind, note, replacement) = match other {
-                    VaultAction::Reveal { id } => (id, None, String::new(), None),
+                    VaultAction::Reveal { id } | VaultAction::Copy { id } => {
+                        (id, None, String::new(), None)
+                    }
                     VaultAction::Edit {
                         id,
                         note,
@@ -465,13 +551,14 @@ mod native {
                     .clone();
                 let key = revision.account().clone();
                 let text = match kind {
+                    None if copy => ("vault_prompt_copy", "Copy a saved password"),
                     None => ("vault_prompt_show", "Show a saved password"),
                     Some(ChangeAction::Edit) => ("vault_prompt_edit", "Change a saved login"),
                     Some(ChangeAction::Delete) => ("vault_prompt_delete", "Delete a saved login"),
                 };
                 let text = super::super::menu_text::message(text.0, text.1);
                 let still = || current(&owner, &scope);
-                let refused = |reason| Some(VaultReply::Refused { reason });
+                let refused = |reason| Some(refused(reason));
                 let result = match prompt(&caller, revision, kind, text).await {
                     Err(reason) => return refused(reason),
                     Ok(Prompt::Read(pending)) => {
@@ -479,12 +566,18 @@ mod native {
                             Ok(permit) => permit,
                             Err(reason) => return refused(reason),
                         };
-                        job(profile, &owner, &scope, move |vault| {
-                            Some(vault.reveal(&key, permit).map(|value| VaultReply::Value {
-                                value: value.to_string(),
-                            }))
+                        let value = job(profile, &owner, &scope, move |vault| {
+                            Some(vault.reveal(&key, permit))
                         })
-                        .await
+                        .await;
+                        match value {
+                            Some(Ok(value)) if copy => Some(Ok(copied(&caller, value).await)),
+                            value => value.map(|value| {
+                                value.map(|value| VaultReply::Value {
+                                    value: value.to_string(),
+                                })
+                            }),
+                        }
                     }
                     Ok(Prompt::Change(pending)) => {
                         let permit = match approved(pending.complete(), &caller, still).await {

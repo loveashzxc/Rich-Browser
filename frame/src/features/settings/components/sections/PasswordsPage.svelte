@@ -100,7 +100,7 @@
   {/if}
 </SettingsGroup>
 
-{#if import.meta.env.DEV && !busy && profile && preference?.at_launch === "rich"}
+{#if !busy && profile && preference?.at_launch === "rich"}
   {#key profile.id}
     {#if vault}
       {@render vault(profile.id)}

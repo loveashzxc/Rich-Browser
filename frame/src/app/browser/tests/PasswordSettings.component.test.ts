@@ -1,5 +1,6 @@
 import "$styles/global.css";
 import { expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import PasswordsPage from "./PasswordSettingsStage.svelte";
@@ -44,7 +45,7 @@ test("Rich opens a scoped vault on demand, retries Hello and closes the same sco
     .mockReset()
     .mockResolvedValueOnce({ status: "ok", data: { kind: "open", scope: "scope-a" } })
     .mockResolvedValueOnce({ status: "ok", data: { kind: "rows", entries: [row] } })
-    .mockResolvedValueOnce({ status: "ok", data: null })
+    .mockResolvedValueOnce({ status: "ok", data: { kind: "refused", reason: "cancelled" } })
     .mockResolvedValueOnce({ status: "ok", data: { kind: "value", value: "test-only" } })
     .mockResolvedValueOnce({ status: "ok", data: { kind: "done" } });
   const view = await render(PasswordsPage);
@@ -55,7 +56,9 @@ test("Rich opens a scoped vault on demand, retries Hello and closes the same sco
     ["profile-a", "scope-a", { kind: "list", health: false }],
   ]);
   await reveal.click();
-  await expect.element(view.getByText("Verification cancelled or unavailable")).toBeVisible();
+  await expect
+    .element(view.getByText("Windows Hello was cancelled. Nothing changed."))
+    .toBeVisible();
   await reveal.click();
   await expect.element(view.getByText("test-only")).toBeVisible();
   await view.unmount();
@@ -85,6 +88,11 @@ function vaultFixture() {
       proving: "Verifying",
       cancelled: "Cancelled",
       protect: "Locked",
+      copyName: "Copy username",
+      copied: "Copied",
+      copyPassword: "Copy password",
+      add: "Add",
+      generator: "Generator",
       importLabel: "Import CSV",
       health: "Review passwords",
       weak: "Weak",
@@ -103,8 +111,8 @@ function vaultFixture() {
         unchanged: "Keep",
         generated: "Generated",
       },
-      update: vi.fn(async () => false),
-      remove: vi.fn(async () => false),
+      update: vi.fn(async () => "Refused"),
+      remove: vi.fn(async () => "Refused"),
       generate: vi.fn(async () => null),
     },
     importLabels: {
@@ -133,7 +141,30 @@ function vaultFixture() {
     })),
     discard: vi.fn(),
     commit: vi.fn(async () => 1),
-    reveal: vi.fn(async () => null),
+    reveal: vi.fn(async () => ({ refused: "Refused" })),
+    copy: vi.fn(async () => ({ refused: "Refused" })),
+    copyName: vi.fn(async () => true),
+    add: vi.fn(async (_login: { site: string }): Promise<string | null> => null),
+    generate: vi.fn(async (): Promise<string | null> => "synthetic-generated"),
+    copyNew: vi.fn(async () => ({ value: "Leaves soon" })),
+    addLabels: {
+      title: "New login",
+      site: "Site",
+      username: "Username",
+      password: "Password",
+      note: "Note",
+      generate: "Generate",
+      generated: "Generated",
+      save: "Save",
+      cancel: "Cancel",
+      failed: "Failed",
+    },
+    generatorLabels: {
+      title: "New password",
+      another: "Another",
+      copy: "Copy",
+      failed: "Failed",
+    },
   } satisfies VaultSession;
 }
 
@@ -158,6 +189,54 @@ test("a vault is opened only for an active Rich profile, then health and CSV set
   await expect.poll(() => vault.list.mock.calls.length).toBe(3);
   await view.unmount();
   expect(vault.discard).not.toHaveBeenCalled();
+});
+
+test("a login is added by hand, and a refusal keeps what was typed", async () => {
+  native.preference.mockReset().mockResolvedValue(rich);
+  const vault = vaultFixture();
+  vault.add.mockResolvedValueOnce("Already saved");
+  const view = await render(PasswordsPage, { vault });
+  await view.getByRole("button", { name: "Add", exact: true }).click();
+  const form = view.getByRole("form", { name: "New login" });
+  await expect.element(form.getByLabelText("Site")).toHaveFocus();
+  const save = form.getByRole("button", { name: "Save" });
+  await expect.element(save).toBeDisabled();
+  await form.getByLabelText("Site").fill(" atlas.example ");
+  await form.getByLabelText("Username").fill("person");
+  await form.getByRole("button", { name: "Generate" }).click();
+  await expect.element(form.getByText("Generated", { exact: true })).toBeVisible();
+  expect(document.body.textContent).not.toContain("synthetic-generated");
+  await page.screenshot({ path: "../../../../../target/look/passwords/add.png" });
+  await save.click();
+  await expect.element(form.getByRole("alert")).toHaveTextContent("Already saved");
+  await expect.element(form.getByLabelText("Username")).toHaveValue("person");
+  await save.click();
+  await expect.poll(() => form.query()).toBeNull();
+  const login = {
+    site: "atlas.example",
+    username: "person",
+    password: "synthetic-generated",
+    note: "",
+  };
+  expect(vault.add.mock.calls).toEqual([[login], [login]]);
+  await expect.poll(() => vault.list.mock.calls.length).toBe(2);
+  await view.unmount();
+});
+
+test("the generator offers another password and copies through native", async () => {
+  native.preference.mockReset().mockResolvedValue(rich);
+  const vault = vaultFixture();
+  vault.generate.mockResolvedValueOnce("first-synthetic");
+  const view = await render(PasswordsPage, { vault });
+  await view.getByRole("button", { name: "Generator" }).click();
+  await expect.element(view.getByText("first-synthetic")).toBeVisible();
+  await view.getByRole("button", { name: "Another" }).click();
+  await expect.element(view.getByText("synthetic-generated")).toBeVisible();
+  await view.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect.element(view.getByText("Leaves soon")).toBeVisible();
+  await page.screenshot({ path: "../../../../../target/look/passwords/generator.png" });
+  expect(vault.copyNew.mock.calls).toEqual([["synthetic-generated"]]);
+  await view.unmount();
 });
 
 test("an open preview is revoked when switching to an unrelated profile scope", async () => {

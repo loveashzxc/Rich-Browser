@@ -1,20 +1,15 @@
 <script lang="ts">
-  import {
-    ArrowRight01Icon,
-    Cancel01Icon,
-    LinkSquare02Icon,
-    UserCircleIcon,
-  } from "@hugeicons/core-free-icons";
-  import Key01Icon from "@hugeicons/core-free-icons/Key01Icon";
+  import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
   import Icon from "$shared/ui/Icon";
-  import IconButton from "$shared/ui/IconButton";
+  import { siteName } from "../lib/site";
+  import PasswordCard from "./PasswordCard.svelte";
+  import SiteIcon from "./SiteIcon.svelte";
 
   type PickerState = "loading" | "ready" | "unavailable";
-  type DisplayAccount = { id: string; origin: string; username: string };
+  type DisplayAccount = { id: string; origin: string; username: string; note?: string | null };
   type PickerLabels = {
     title: string;
     close: string;
-    caption: (origin: string) => string;
     empty: string;
     loading: string;
     unavailable: string;
@@ -39,9 +34,8 @@
     onmanage: () => void;
   } = $props();
 
-  // Display only; a future qualified native caller must independently verify
-  // a live exact document and the user's choice. The picker never reads or
-  // transfers secrets and is not connected to a browser page or a vault.
+  // Display only. Native verifies the document and the choice again, and no
+  // password ever comes here.
   const eligible = $derived(
     status === "ready" && origin !== null
       ? accounts.filter((account) => account.origin === origin)
@@ -54,150 +48,83 @@
     onchoose(account.id);
   }
 
-  const id = $props.id();
-  const titleId = id + "-title";
-  const captionId = id + "-caption";
-
   function pressed(event: KeyboardEvent) {
-    if (
-      event.isComposing ||
-      event.defaultPrevented ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey
-    )
-      return;
-    if (event.key !== "Escape") {
-      const buttons = Array.from(
-        (event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>(".account"),
-      );
-      const index = buttons.indexOf(event.target as HTMLButtonElement);
-      if (index < 0) return;
-      const next = new Map([
-        ["ArrowDown", index + 1],
-        ["ArrowUp", index - 1],
-        ["Home", 0],
-        ["End", buttons.length - 1],
-      ]).get(event.key);
-      if (next === undefined) return;
-      event.preventDefault();
-      event.stopPropagation();
-      buttons[(next + buttons.length) % buttons.length]?.focus();
-      return;
-    }
+    const buttons = Array.from(
+      (event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>(".account"),
+    );
+    const index = buttons.indexOf(event.target as HTMLButtonElement);
+    if (index < 0) return;
+    const next = new Map([
+      ["ArrowDown", index + 1],
+      ["ArrowUp", index - 1],
+      ["Home", 0],
+      ["End", buttons.length - 1],
+    ]).get(event.key);
+    if (next === undefined) return;
     event.preventDefault();
     event.stopPropagation();
-    onclose();
+    buttons[(next + buttons.length) % buttons.length]?.focus();
   }
 </script>
 
-<div
-  class="account-picker"
-  role="dialog"
-  tabindex="-1"
-  aria-labelledby={titleId}
+<PasswordCard
+  label={labels.title}
+  heading={origin === null ? "Rich Browser" : `Rich Browser · ${siteName(origin)}`}
+  close={labels.close}
+  {onclose}
   onkeydown={pressed}
 >
-  <header class="picker-header">
-    <span class="picker-mark" aria-hidden="true"><Icon icon={Key01Icon} size={16} /></span>
-    <h2 id={titleId}>{labels.title}</h2>
-    <IconButton icon={Cancel01Icon} label={labels.close} size={15} onclick={onclose} />
-  </header>
-
-  {#if status === "ready" && origin !== null}
-    <p id={captionId}>{labels.caption(origin)}</p>
-    {#if eligible.length > 0}
-      <ul class="accounts" aria-describedby={captionId}>
-        {#each eligible as account (account.id)}
-          <li>
-            <button
-              type="button"
-              class="account"
-              disabled={chosen === accounts || !account.id}
-              onclick={() => choose(account)}
-            >
-              <Icon icon={UserCircleIcon} size={16} />
-              <span>{account.username}</span>
-              <Icon icon={ArrowRight01Icon} size={14} />
-            </button>
-          </li>
-        {/each}
-      </ul>
-    {:else}
-      <p class="empty" role="status">{labels.empty}</p>
-    {/if}
+  {#if status === "ready" && origin !== null && eligible.length > 0}
+    <ul class="accounts" aria-label={labels.title}>
+      {#each eligible as account (account.id)}
+        <li>
+          <button
+            type="button"
+            class="account"
+            disabled={chosen === accounts || !account.id}
+            onclick={() => choose(account)}
+          >
+            <SiteIcon origin={account.origin} />
+            <span class="text">
+              {#if account.note}<b>{account.note}</b>{/if}
+              <span class:quiet={account.note}>{account.username}</span>
+            </span>
+            <Icon icon={ArrowRight01Icon} size={14} />
+          </button>
+        </li>
+      {/each}
+    </ul>
   {:else}
-    <p class="empty" role="status">{status === "loading" ? labels.loading : labels.unavailable}</p>
+    <p role="status">
+      {status === "ready"
+        ? labels.empty
+        : status === "loading"
+          ? labels.loading
+          : labels.unavailable}
+    </p>
   {/if}
 
-  <footer>
-    <button class="manage" type="button" onclick={onmanage}>
-      <Icon icon={LinkSquare02Icon} size={15} />
-      {labels.manage}
-    </button>
-  </footer>
-</div>
+  <button class="manage" type="button" onclick={onmanage}>
+    {labels.manage}
+    <Icon icon={ArrowRight01Icon} size={14} />
+  </button>
+</PasswordCard>
 
 <style>
-  .account-picker {
-    display: grid;
-    gap: 8px;
-    inline-size: min(100%, 364px);
-    padding: 11px 14px;
-    border: 1px solid var(--color-menu-separator);
-    border-radius: var(--radius-menu);
-    background: var(--color-float);
-    box-shadow: var(--shadow-raised);
-    transform-origin: center top;
-    animation: unfold var(--motion-page) var(--ease-emphasized) backwards;
-    color: var(--color-text);
-    font-size: var(--text-body);
-  }
-
-  .picker-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .picker-header h2 {
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-    flex: 1;
-    margin: 0;
-    font: inherit;
-    font-weight: 650;
-  }
-
-  .picker-mark {
-    display: grid;
-    place-items: center;
-    flex: none;
-    inline-size: 32px;
-    block-size: 32px;
-    border-radius: var(--radius-control);
-    background: var(--color-accent-soft);
-    color: var(--color-accent);
-  }
-
   p {
     margin: 0;
-    line-height: 1.4;
+    color: var(--color-muted);
     overflow-wrap: anywhere;
-  }
-
-  .empty {
-    padding-block: 5px;
   }
 
   .accounts {
     display: grid;
-    gap: 3px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
     margin: 0;
+    padding: 0;
     max-block-size: min(45vh, 320px);
     overflow-y: auto;
-    padding: 5px 0 0;
-    border-block-start: 1px solid var(--color-menu-separator);
     list-style: none;
   }
 
@@ -205,63 +132,63 @@
   .manage {
     display: flex;
     align-items: center;
-    gap: 8px;
-    min-block-size: 38px;
-    padding-inline: 10px;
-    transition: background-color var(--motion-fast) var(--ease-out);
+    inline-size: 100%;
     border: 0;
-    border-radius: var(--radius-control);
     background: transparent;
     color: inherit;
     font: inherit;
+    transition: background-color var(--motion-fast) var(--ease-out);
   }
 
   .account {
-    inline-size: 100%;
+    gap: 10px;
+    min-block-size: 48px;
+    padding: 6px 8px;
+    border-radius: var(--radius-row);
     text-align: start;
   }
 
-  .account span {
+  .text {
+    display: grid;
     flex: 1;
     min-inline-size: 0;
-    overflow-wrap: anywhere;
+  }
+
+  .text > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .text b {
+    font-weight: 620;
+  }
+
+  .quiet {
+    color: var(--color-muted);
+    font-size: var(--text-label);
   }
 
   .account:disabled {
     opacity: 0.6;
   }
 
-  .account:where(:enabled):hover {
-    background: var(--color-fill);
-  }
-
-  .account:focus-visible {
-    background: var(--color-accent-soft);
-  }
-
   .manage {
+    justify-content: center;
+    gap: 6px;
+    min-block-size: 38px;
+    border-block-start: 1px solid var(--color-menu-separator);
+    border-radius: 0 0 var(--radius-row) var(--radius-row);
     color: var(--color-accent);
   }
 
+  .account:where(:enabled):hover,
   .manage:hover {
     background: var(--color-fill);
   }
 
-  .account:focus-visible,
-  .manage:focus-visible {
-    outline: 1px solid var(--color-accent);
-    outline-offset: -1px;
-  }
-
-  footer {
-    display: flex;
-    justify-content: flex-end;
-  }
-
-  @keyframes unfold {
-    from {
-      opacity: 0;
-      transform: translateY(-3px);
-    }
+  :is(.account, .manage):focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
   }
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ComponentProps } from "svelte";
+  import type { Answer } from "../lib/refusal";
   import PasswordVaultSettingsPreview from "./PasswordVaultSettingsPreview.svelte";
 
   type View = ComponentProps<typeof PasswordVaultSettingsPreview>;
@@ -11,22 +12,43 @@
     reveal,
     onimport,
     onhealth,
+    oncopyname,
+    oncopy,
+    onadd,
+    ongenerate,
     actions,
-  }: Pick<View, "entries" | "status" | "labels" | "onimport" | "onhealth"> & {
+  }: Pick<
+    View,
+    "entries" | "status" | "labels" | "onimport" | "onhealth" | "onadd" | "ongenerate"
+  > & {
     /** Opaque native generation, renewed even on a return to the same profile. */
     scope: string | null;
     actions?: NonNullable<View["editor"]>["actions"];
-    reveal: (scope: string, id: string) => Promise<string | null>;
+    reveal: (scope: string, id: string) => Promise<Answer>;
+    /** Native copies it; the password never comes here. */
+    oncopy: (scope: string, id: string) => Promise<Answer>;
+    oncopyname: (username: string) => Promise<boolean>;
   } = $props();
 
+  const RETURN_MS = 1500;
   let generation = 0;
   let verification = $state<View["verification"]>("locked");
+  let said = $state<string | null>(null);
   let revealed = $state.raw<View["revealed"]>(null);
 
   function hide() {
     generation++;
     revealed = null;
+    said = null;
     verification = "locked";
+  }
+
+  /** Windows Hello's window may keep the focus a moment after it answered. */
+  async function returned() {
+    const until = performance.now() + RETURN_MS;
+    while (!document.hidden && !document.hasFocus() && performance.now() < until)
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    return !document.hidden && document.hasFocus();
   }
 
   $effect.pre(() => {
@@ -37,21 +59,28 @@
     return hide;
   });
 
-  async function request(id: string) {
+  async function request(id: string, ask: typeof reveal, show: boolean) {
     if (!scope || status !== "available" || verification === "verifying") return;
     const token = ++generation;
     const owner = scope;
     verification = "verifying";
-    const value = await Promise.resolve()
-      .then(() => reveal(owner, id))
-      .catch(() => null);
-    if (token !== generation || owner !== scope || status !== "available") return;
-    if (document.hidden || !document.hasFocus()) {
-      hide();
+    revealed = null;
+    said = null;
+    const answer = await Promise.resolve()
+      .then(() => ask(owner, id))
+      .catch((): Answer => ({ refused: labels.cancelled }));
+    const current = () => token === generation && owner === scope && status === "available";
+    if (!current()) return;
+    // Only a password on screen needs the person in front of it.
+    if (show && "value" in answer && !(await returned())) {
+      if (current()) hide();
       return;
     }
-    verification = value ? "locked" : "cancelled";
-    revealed = value ? { id, value } : null;
+    if (!current()) return;
+    verification = "locked";
+    if ("refused" in answer) said = answer.refused;
+    else if (show) revealed = { id, value: answer.value };
+    else said = answer.value;
   }
 
   function dismiss() {
@@ -73,7 +102,15 @@
     status={scope ? status : "unavailable"}
     {verification}
     {revealed}
-    onreveal={request}
+    {said}
+    oncopyname={async (username) => {
+      hide();
+      const token = generation;
+      const copied = await oncopyname(username);
+      if (token === generation && copied) said = labels.copied;
+    }}
+    onreveal={(id) => request(id, reveal, true)}
+    oncopy={(id) => request(id, oncopy, false)}
     onhide={hide}
     onimport={() => {
       hide();
@@ -82,6 +119,14 @@
     onhealth={() => {
       hide();
       onhealth();
+    }}
+    onadd={() => {
+      hide();
+      onadd();
+    }}
+    ongenerate={() => {
+      hide();
+      ongenerate();
     }}
   />
 {/key}

@@ -617,9 +617,7 @@ impl PasswordStore {
         scan(&self.db, &self.cipher, |key, protected| {
             let bytes = dpapi::unseal(protected, &self.scope.entropy(key))?;
             let text = std::str::from_utf8(&bytes).map_err(|_| StoreError::Protection)?;
-            let mut chars = text.chars();
-            let first = chars.next();
-            let weak = text.chars().count() < 15 || chars.all(|c| Some(c) == first);
+            let weak = super::strength::weak(text, key);
             let tag: [u8; 32] = hmac::sign(&hmac_key, &bytes)
                 .as_ref()
                 .try_into()

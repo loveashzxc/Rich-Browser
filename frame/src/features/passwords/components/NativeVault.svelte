@@ -1,13 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { profiles } from "$domain/profiles";
   import * as m from "$shared/i18n/messages";
   import { commands } from "$shared/ipc/bindings";
+  import { refusal, type Answer } from "../lib/refusal";
   import PasswordWorkspace, { type VaultSession } from "./PasswordWorkspace.svelte";
 
   let { profile }: { profile: string } = $props();
   let session = $state.raw<VaultSession | null>(null);
   let failed = $state(false);
   type Intent = Parameters<typeof commands.passwordSettings>[2];
+  type Reply = Awaited<ReturnType<typeof request>>;
 
   async function request(owner: string, scope: string | null, action: Intent) {
     try {
@@ -18,8 +21,23 @@
     }
   }
 
+  /** Why a request did nothing, in words. */
+  function why(reply: Reply) {
+    return refusal(reply?.kind === "refused" ? reply.reason : "changed");
+  }
+
   function connect(owner: string, scope: string): VaultSession {
     const send = (action: Intent) => request(owner, scope, action);
+    async function generate() {
+      const result = await send({ kind: "generate" });
+      return result?.kind === "value" ? result.value : null;
+    }
+    async function copied(action: Intent): Promise<Answer> {
+      const result = await send(action);
+      return result?.kind === "copied"
+        ? { value: m.vault_copied({ seconds: result.seconds }) }
+        : { refused: why(result) };
+    }
     const importLabel = m.onb_import_action() + " CSV";
     return {
       profile: owner,
@@ -28,8 +46,8 @@
       loading: m.surface_loading(),
       labels: {
         title: m.menu_passwords(),
-        summary: m.vault_local(),
-        search: m.resource_search(),
+        summary: m.vault_summary({ profile: profiles.current()?.name ?? "" }),
+        search: m.vault_search(),
         saved: m.resource_saved(),
         empty: m.vault_empty(),
         unavailable: m.vault_unavailable(),
@@ -39,9 +57,14 @@
         password: m.page_request_sign_in_password(),
         hidden: m.about_diagnostics_hide(),
         show: m.vault_show(),
-        proving: m.surface_loading(),
-        cancelled: m.vault_cancelled(),
-        protect: "Windows Hello",
+        proving: m.vault_verifying(),
+        cancelled: m.vault_refused_cancelled(),
+        protect: m.vault_protect(),
+        copyName: m.vault_copy_name(),
+        copied: m.preview_copied(),
+        copyPassword: m.vault_copy_password(),
+        add: m.action_add(),
+        generator: m.vault_generator(),
         importLabel,
         health: m.vault_health(),
         weak: m.vault_weak(),
@@ -56,21 +79,50 @@
           replacement: m.vault_new(),
           save: m.search_save(),
           cancel: m.action_cancel(),
-          failed: m.vault_cancelled(),
+          failed: m.vault_refused_unavailable(),
           unchanged: m.vault_keep(),
           generated: m.vault_generated(),
         },
-        async generate() {
-          const result = await send({ kind: "generate" });
-          return result?.kind === "value" ? result.value : null;
-        },
+        generate,
         async update(_, id, note, replacement) {
-          return (await send({ kind: "edit", id, note, replacement }))?.kind === "done";
+          const result = await send({ kind: "edit", id, note, replacement });
+          return result?.kind === "done" ? null : why(result);
         },
         async remove(_, id) {
-          return (await send({ kind: "delete", id }))?.kind === "done";
+          const result = await send({ kind: "delete", id });
+          return result?.kind === "done" ? null : why(result);
         },
       },
+      generate,
+      addLabels: {
+        title: m.vault_add(),
+        site: m.permission_site(),
+        username: m.page_request_sign_in_username(),
+        password: m.page_request_sign_in_password(),
+        note: m.work_note_text(),
+        generate: m.vault_generate(),
+        generated: m.vault_generated(),
+        save: m.search_save(),
+        cancel: m.action_cancel(),
+        failed: m.vault_refused_unavailable(),
+      },
+      generatorLabels: {
+        title: m.vault_generator(),
+        another: m.vault_generator_another(),
+        copy: m.vault_copy_password(),
+        failed: m.vault_refused_unavailable(),
+      },
+      async add({ site, username, password, note }) {
+        const result = await send({ kind: "add", site, username, password, note });
+        return result?.kind === "done" ? null : why(result);
+      },
+      copyName: (username) =>
+        navigator.clipboard.writeText(username).then(
+          () => true,
+          () => false,
+        ),
+      copy: (_, id) => copied({ kind: "copy", id }),
+      copyNew: (value) => copied({ kind: "copy_new", value }),
       importLabels: {
         title: importLabel,
         select: m.vault_choose(),
@@ -94,7 +146,7 @@
       },
       async reveal(_, id) {
         const result = await send({ kind: "reveal", id });
-        return result?.kind === "value" ? result.value : null;
+        return result?.kind === "value" ? { value: result.value } : { refused: why(result) };
       },
       async select() {
         const result = await send({ kind: "pick" });

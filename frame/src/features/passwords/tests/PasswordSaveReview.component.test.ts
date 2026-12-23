@@ -10,7 +10,11 @@ const labels = {
   save: "Save",
   update: "Update",
   cancel: "Not now",
+  close: "Close",
   account: "Choose an account to update",
+  username: "Username",
+  password: "Password",
+  replacement: "New password",
   local: "This decision stays on this device.",
 };
 
@@ -53,7 +57,7 @@ test("an update requires a specific eligible account and never chooses for the u
   });
   const button = view.getByRole("button", { name: labels.update, exact: true });
   await expect.element(button).toBeDisabled();
-  await view.getByRole("radio", { name: "two@atlas.example" }).click();
+  await view.getByText("two@atlas.example").click();
   await button.click();
   expect(confirm.mock.calls).toEqual([["review-b", "two"]]);
   expect(cancel).not.toHaveBeenCalled();
@@ -82,7 +86,7 @@ for (const mode of ["dark", "light"] as const) {
         oncancel: vi.fn(),
       });
       const dialog = view.getByRole("dialog").element();
-      await view.getByRole("radio", { name: "work@atlas.example" }).click();
+      await view.getByText("work@atlas.example").click();
       expect(parseFloat(getComputedStyle(dialog).animationDuration)).toBeLessThan(0.001);
       expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
       await page.screenshot({ path: `../../../../../target/look/passwords/review-${mode}.png` });
@@ -108,6 +112,24 @@ for (const mode of ["dark", "light"] as const) {
   });
 }
 
+test("an update of the one account it can be needs no choice", async () => {
+  const confirm = vi.fn();
+  const view = await render(PasswordSaveReview, {
+    labels,
+    review: {
+      kind: "update",
+      ticket: "review-d",
+      origin: "https://atlas.example",
+      accounts: [{ id: "0", username: "one@atlas.example" }],
+    },
+    onconfirm: confirm,
+    oncancel: vi.fn(),
+  });
+  await expect.element(view.getByRole("radio")).toBeChecked();
+  await view.getByRole("button", { name: labels.update, exact: true }).click();
+  expect(confirm.mock.calls).toEqual([["review-d", "0"]]);
+});
+
 test("declining never confirms the pending action", async () => {
   const confirm = vi.fn();
   const cancel = vi.fn();
@@ -122,7 +144,8 @@ test("declining never confirms the pending action", async () => {
     onconfirm: confirm,
     oncancel: cancel,
   });
-  await view.getByRole("button", { name: labels.cancel }).click();
+  await view.getByRole("button", { name: labels.close }).click();
+  await expect.element(view.getByRole("button", { name: labels.cancel })).toBeDisabled();
   expect(cancel).toHaveBeenCalledOnce();
   expect(confirm).not.toHaveBeenCalled();
 });

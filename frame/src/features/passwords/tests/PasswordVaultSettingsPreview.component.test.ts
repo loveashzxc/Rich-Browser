@@ -21,6 +21,11 @@ const labels = {
   proving: "Waiting for Windows Hello",
   cancelled: "Windows Hello was cancelled. Password stays hidden.",
   protect: "A password is shown only after Windows Hello.",
+  copyName: "Copy username",
+  copied: "Copied",
+  copyPassword: "Copy password",
+  add: "Add",
+  generator: "Generator",
   importLabel: "Import CSV",
   health: "Check passwords",
   weak: "Weak",
@@ -61,8 +66,8 @@ test("a reveal is tied to one selected account and is dismissed before another c
 });
 
 test("a late verification cannot reveal a previously selected account after returning to it", async () => {
-  let finish!: (value: string) => void;
-  const response = new Promise<string>((resolve) => {
+  let finish!: (answer: { value: string }) => void;
+  const response = new Promise<{ value: string }>((resolve) => {
     finish = resolve;
   });
   const reveal = vi.fn(() => response);
@@ -72,15 +77,14 @@ test("a late verification cannot reveal a previously selected account after retu
     scope: "fixture-1",
     entries,
     reveal,
-    onimport: vi.fn(),
-    onhealth: vi.fn(),
+    ...requests(),
   });
   await view.getByRole("button", { name: labels.show }).click();
   await expect.element(view.getByText(labels.proving)).toBeVisible();
   expect(reveal).toHaveBeenCalledWith("fixture-1", "work");
   await view.getByRole("button", { name: /demo@folio.example/ }).click();
   await view.getByRole("button", { name: /work@atlas.example/ }).click();
-  finish("late-marker");
+  finish({ value: "late-marker" });
   await new Promise((resolve) => requestAnimationFrame(resolve));
   expect(view.getByText("late-marker").query()).toBeNull();
   await expect.element(view.getByLabelText(labels.hidden)).toBeVisible();
@@ -102,8 +106,8 @@ function editorActions() {
       generated: "Password generated",
     },
     generate: vi.fn(async (): Promise<string | null> => "synthetic-generated-marker"),
-    update: vi.fn(async () => true),
-    remove: vi.fn(async () => false),
+    update: vi.fn(async () => null),
+    remove: vi.fn(async () => "Not saved"),
   };
 }
 
@@ -116,8 +120,7 @@ test("edit waits for confirmation and keeps generated values out of the list", a
     entries,
     actions: editor,
     reveal: vi.fn(),
-    onimport: vi.fn(),
-    onhealth: vi.fn(),
+    ...requests(),
   });
   await view.getByRole("button", { name: "Edit" }).click();
   const note = view.getByRole("textbox", { name: labels.note });
@@ -144,8 +147,7 @@ test("delete requires the exact account, allows Escape and reports native refusa
     entries,
     actions: editor,
     reveal: vi.fn(),
-    onimport: vi.fn(),
-    onhealth: vi.fn(),
+    ...requests(),
   });
   const remove = view.getByRole("button", { name: "Delete", exact: true });
   await remove.click();
@@ -177,8 +179,7 @@ test("switching records discards a late generator response", async () => {
     entries,
     actions: editor,
     reveal: vi.fn(),
-    onimport: vi.fn(),
-    onhealth: vi.fn(),
+    ...requests(),
   });
   await view.getByRole("button", { name: "Edit" }).click();
   await view.getByRole("button", { name: "Generate password" }).click();
@@ -203,8 +204,7 @@ for (const mode of ["dark", "light"] as const) {
         entries,
         actions: editorActions(),
         reveal: vi.fn(),
-        onimport: vi.fn(),
-        onhealth: vi.fn(),
+        ...requests(),
       });
       await view.getByRole("button", { name: "Edit" }).click();
       await new Promise((resolve) => setTimeout(resolve, 300));
@@ -219,8 +219,80 @@ for (const mode of ["dark", "light"] as const) {
 }
 
 function actions() {
-  return { onreveal: vi.fn(), onimport: vi.fn(), onhealth: vi.fn() };
+  return {
+    onreveal: vi.fn(),
+    oncopyname: vi.fn(),
+    oncopy: vi.fn(),
+    onadd: vi.fn(),
+    ongenerate: vi.fn(),
+    onimport: vi.fn(),
+    onhealth: vi.fn(),
+  };
 }
+
+/** The same for the vault around it. */
+function requests() {
+  return {
+    oncopyname: vi.fn(async () => true),
+    oncopy: vi.fn(async () => ({ value: "Leaves in 45 seconds" })),
+    onadd: vi.fn(),
+    ongenerate: vi.fn(),
+    onimport: vi.fn(),
+    onhealth: vi.fn(),
+  };
+}
+
+test("a copied password is never shown, and a refusal says why", async () => {
+  const copy = vi
+    .fn<(scope: string, id: string) => Promise<{ value: string } | { refused: string }>>()
+    .mockResolvedValueOnce({ refused: "Hello did not know you" })
+    .mockResolvedValueOnce({ value: "Leaves in 45 seconds" });
+  const props = { ...requests(), oncopy: copy };
+  const view = await render(PasswordVault, {
+    labels,
+    status: "available",
+    scope: "s1",
+    entries,
+    reveal: vi.fn(),
+    ...props,
+  });
+  await view.getByRole("button", { name: labels.copyPassword }).click();
+  await expect.element(view.getByText("Hello did not know you")).toBeVisible();
+  await view.getByRole("button", { name: labels.copyPassword }).click();
+  await expect.element(view.getByText("Leaves in 45 seconds")).toBeVisible();
+  expect(copy.mock.calls).toEqual([
+    ["s1", "work"],
+    ["s1", "work"],
+  ]);
+  await expect.element(view.getByLabelText(labels.hidden)).toBeVisible();
+  await view.getByRole("button", { name: labels.copyName }).click();
+  expect(props.oncopyname).toHaveBeenCalledWith("work@atlas.example");
+  await expect.element(view.getByText("Copied", { exact: true })).toBeVisible();
+});
+
+test("Ctrl K reaches the search and rows name the site", async () => {
+  const view = await render(PasswordVaultSettingsPreview, {
+    labels,
+    status: "available",
+    entries,
+    ...actions(),
+  });
+  await expect
+    .element(view.getByRole("button", { name: /^F folio\.example demo@/ }))
+    .not.toBeInTheDocument();
+  await expect.element(view.getByRole("button", { name: /^folio\.example/ })).toBeVisible();
+  await userEvent.keyboard("{Control>}k{/Control}");
+  await expect.element(view.getByRole("searchbox", { name: labels.search })).toHaveFocus();
+  try {
+    await page.viewport(420, 760);
+    await expect
+      .poll(() => view.container.scrollWidth - view.container.clientWidth)
+      .toBeLessThanOrEqual(0);
+    await page.screenshot({ path: "../../../../../target/look/passwords/vault-narrow.png" });
+  } finally {
+    await page.viewport(900, 600);
+  }
+});
 
 test("filters and shows only display metadata by site, login or note", async () => {
   const view = await render(PasswordVaultSettingsPreview, {
