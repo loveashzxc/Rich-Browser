@@ -239,7 +239,7 @@ mod native {
     /// brings the window to the front but may leave the page without focus,
     /// and a page without focus shows no password. Another window in front
     /// keeps its keyboard.
-    fn focus_chrome(caller: &WebviewWindow) {
+    pub(super) fn focus_chrome(caller: &WebviewWindow) {
         let window = caller.clone();
         let _ = caller.run_on_main_thread(move || {
             if window.hwnd().is_ok_and(|own| in_front(own.0 as isize)) {

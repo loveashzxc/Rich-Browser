@@ -13,6 +13,8 @@
   const MAX_INPUTS = 512;
   const SETTLE_MS = 15000;
   const GONE_MS = 1000;
+  // How long a password the browser makes up is.
+  const NEW_LENGTH = 24;
   const root = document;
   const getter = (prototype, name) =>
     Object.getOwnPropertyDescriptor(prototype, name).get;
@@ -132,6 +134,31 @@
     return candidates.length === 1 ? candidates[0] : null;
   };
 
+  // The empty fields a new password goes into: the one the person is in, and
+  // the one that repeats it when nothing else could be meant.
+  const fresh = (input) => {
+    if (
+      !(input instanceof HTMLInputElement) ||
+      !isSecret(input) ||
+      !has(input, "new-password") ||
+      !usable(input)
+    )
+      return null;
+    const { passwords } = fieldsOf(input.form, usable);
+    if (!passwords.includes(input)) return null;
+    const marked = passwords.filter((one) => has(one, "new-password"));
+    const after = passwords.slice(passwords.indexOf(input) + 1);
+    let repeat = [];
+    if (marked.length === 2) repeat = marked.filter((one) => one !== input);
+    else if (marked.length === 1 && after.length === 1 && !has(after[0], "current-password"))
+      repeat = after;
+    const secrets = [input, ...repeat];
+    return secrets.every((one) => one.maxLength < 0 || one.maxLength >= NEW_LENGTH)
+      ? { kind: "new", input, secrets }
+      : null;
+  };
+  const empty = (group) => group.secrets.every((one) => !read(one));
+
   let choice = null;
   let serial = 0;
 
@@ -151,6 +178,75 @@
   let last = "";
   let settling = 0;
   let stopped = false;
+
+  // What a person does at a field is told apart from what they submit, and
+  // only the latest of it matters.
+  let doing = null;
+  let shown = null;
+  let place = "";
+  let watching = 0;
+  let down = null;
+  // Whether the person is about to use a field a saved login goes into, and
+  // whether the browser has heard so.
+  let near = false;
+  let heard = false;
+  let judged = null;
+
+  const tell = (message) => {
+    if (waiter) {
+      const resolve = waiter;
+      waiter = null;
+      resolve(message);
+    } else {
+      doing = message;
+    }
+  };
+  // In parts of the page's own area, so that neither zoom nor scale matters.
+  const placed = (input) => {
+    const box = input.getBoundingClientRect();
+    const seen = visualViewport;
+    const across = (at) => ((at - seen.offsetLeft) * seen.scale) / innerWidth;
+    const along = (at) => ((at - seen.offsetTop) * seen.scale) / innerHeight;
+    return [across(box.left), along(box.top), across(box.right), along(box.bottom)];
+  };
+  const leave = () => {
+    if (!shown) return;
+    shown = null;
+    clearInterval(watching);
+    tell({ kind: "left" });
+  };
+  const moved = () => {
+    if (shown && (!usable(shown) || String(placed(shown)) !== place)) leave();
+  };
+  const takesLogin = (input) => {
+    const saved = fillable(input.form);
+    return Boolean(saved) && (input === saved.login || input === saved.secret);
+  };
+  // The browser's own list of earlier entries must be off before the press.
+  const approach = (node) => {
+    if (stopped) return;
+    const over = node instanceof HTMLInputElement;
+    const at = over ? node : active.call(root);
+    if (!over && at === judged) return;
+    judged = at;
+    near = at instanceof HTMLInputElement && takesLogin(at);
+    if (near === heard || !waiter) return;
+    heard = near;
+    tell({ kind: "near", near });
+  };
+  const press = (input) => {
+    if (stopped || !(input instanceof HTMLInputElement)) return;
+    if (active.call(root) !== input || !usable(input)) return;
+    const known = takesLogin(input);
+    const made = known ? null : fresh(input);
+    if (!known && !(made && empty(made))) return;
+    clearInterval(watching);
+    shown = input;
+    const box = placed(input);
+    place = String(box);
+    watching = setInterval(moved, 250);
+    tell({ kind: "field", box, fresh: !known });
+  };
 
   const report = (message) => {
     if (waiter) {
@@ -237,10 +333,32 @@
   addEventListener(
     "focusin",
     (event) => {
-      if (event.isTrusted) remember();
+      if (!event.isTrusted) return;
+      remember();
+      if (event.composedPath()[0] !== shown) leave();
+      approach(event.composedPath()[0]);
     },
     true,
   );
+  addEventListener(
+    "pointerover",
+    (event) => event.isTrusted && approach(event.composedPath()[0]),
+    true,
+  );
+  // A label pressed by a script clicks its field with a trusted event. Only a
+  // press that began on the field itself is a person's.
+  addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!event.isTrusted) return;
+      down = event.button === 0 ? event.composedPath()[0] : null;
+      if (down !== shown) leave();
+    },
+    true,
+  );
+  addEventListener("scroll", (event) => event.isTrusted && moved(), true);
+  addEventListener("resize", (event) => event.isTrusted && leave());
+  addEventListener("input", (event) => event.isTrusted && leave(), true);
   addEventListener(
     "submit",
     (event) => {
@@ -255,6 +373,9 @@
     (event) => {
       if (!event.isTrusted) return;
       remember();
+      const pressedOn = down;
+      down = null;
+      if (pressedOn === event.composedPath()[0]) press(pressedOn);
       const button = event
         .composedPath()
         .find(
@@ -275,6 +396,13 @@
     "keydown",
     (event) => {
       const input = event.composedPath()[0];
+      // The page keeps every key. These two only say where the person goes.
+      if (event.isTrusted && shown && !event.isComposing) {
+        const plain = !(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey);
+        if (event.key === "Escape") leave();
+        else if (plain && (event.key === "ArrowDown" || event.key === "ArrowUp"))
+          tell({ kind: "enter", last: event.key === "ArrowUp" });
+      }
       if (
         event.isTrusted &&
         event.key === "Enter" &&
@@ -297,6 +425,15 @@
         pending = null;
         return message;
       }
+      if (near !== heard) {
+        heard = near;
+        return { kind: "near", near };
+      }
+      if (doing) {
+        const message = doing;
+        doing = null;
+        return message;
+      }
       return new Promise((resolve) => {
         waiter = resolve;
       });
@@ -317,7 +454,14 @@
     stop() {
       stopped = true;
       clearInterval(settling);
+      clearInterval(watching);
       pending = null;
+      doing = null;
+      shown = null;
+      down = null;
+      near = false;
+      heard = false;
+      judged = null;
       choice = null;
       last = "";
       if (waiter) waiter(null);
@@ -339,12 +483,39 @@
         ? { kind: choice.kind, token: choice.token }
         : { kind: "none", token: 0 };
     },
+    /** The same for a password the browser made up. */
+    lookNew() {
+      const found = fresh(active.call(root));
+      choice = found && empty(found)
+        ? { ...found, types: found.secrets.map((one) => one.type), token: ++serial }
+        : null;
+      return choice ? { kind: "new", token: choice.token } : { kind: "none", token: 0 };
+    },
     /** Fills the fields of one `look`, once, and never submits. */
     fill(token, username, secret) {
       const chosen = choice;
       choice = null;
       if (!chosen || chosen.token !== token || self.origin !== expected)
         return "changed";
+      if (chosen.kind === "new") {
+        const same = () => {
+          const now = fresh(chosen.input);
+          return (
+            now &&
+            now.secrets.length === chosen.secrets.length &&
+            now.secrets.every(
+              (one, at) => one === chosen.secrets[at] && one.type === chosen.types[at],
+            )
+          );
+        };
+        if (secret === null || !same() || !empty(chosen)) return "changed";
+        for (const one of chosen.secrets) {
+          if (!same()) return "changed";
+          put(one, secret);
+          if (read(one) !== secret) return "changed";
+        }
+        return "filled";
+      }
       const same = () => {
         const now = fillable(chosen.form);
         return (

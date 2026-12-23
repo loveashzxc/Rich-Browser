@@ -78,3 +78,37 @@ test.each([1100, 680])("the front tab's logins open under the band at %ipx", asy
   await key.click();
   await expect.element(card).not.toBeInTheDocument();
 });
+
+test("a pressed field gets the site's logins only in the tab in front", async () => {
+  await page.viewport(1100, 640);
+  const view = await render(Shell);
+  await paint();
+  await pagePasswords.init();
+  const change = {
+    kind: "pressed",
+    field: { x: 420, y: 200, width: 360, height: 46 },
+    page: { x: 300, y: 56, width: 790, height: 574 },
+    fresh: false,
+  } as const;
+  const hung = view.getByRole("dialog", { name: "Fill in a saved login" });
+  emitNativeEvent("pagePasswordField", { tab: "spotify", change });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await expect.element(hung).not.toBeInTheDocument();
+  emitNativeEvent("pagePasswordField", { tab: "github", change });
+  await expect.element(hung.getByText("person", { exact: true })).toBeVisible();
+  await expect
+    .poll(() => {
+      const box = hung.element().getBoundingClientRect();
+      return [box.left, box.top, box.width].map(Math.round);
+    })
+    .toEqual([420, 254, 360]);
+  await page.screenshot({ path: "../../../../../target/look/passwords/shell-field.png" });
+  // The key's card and the field's window never stand together.
+  emitNativeEvent("pagePasswordsChanged", { tab: "github", ready: true, offer: false });
+  await view.getByRole("button", { name: "Fill in a saved login", exact: true }).click();
+  await expect
+    .element(view.getByRole("dialog").getByRole("button", { name: "Close" }))
+    .toBeVisible();
+  expect(view.container.querySelectorAll("[role=dialog]").length).toBe(1);
+  expect(pagePasswords.field("github")).toBeNull();
+});

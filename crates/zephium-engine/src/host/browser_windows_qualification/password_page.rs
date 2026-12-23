@@ -5,7 +5,7 @@ use super::{protocol, until, Host};
 use crate::navigation_epoch::NavigationEpochTracker;
 use crate::platform::windows::attest_environment;
 use crate::platform::windows::password_page::{
-    FillOutcome, FillShape, FillTicket, PageReport, PasswordPage, SubmittedKind,
+    FieldReport, FillOutcome, FillShape, FillTicket, PageReport, PasswordPage, SubmittedKind,
 };
 use serde_json::{json, Value};
 use std::borrow::Cow;
@@ -73,6 +73,9 @@ fn page(path: &str) -> Option<String> {
         "/new" => {
             r#"<form method="post" action="/home"><input id="name"><input id="code" type="password"><input id="again" type="password"><button id="go">Join</button></form>"#
         }
+        "/join" => {
+            r#"<form method="post" action="/home"><label id="label" for="code">New</label><input id="name"><input id="code" type="password" autocomplete="new-password"><input id="again" type="password" autocomplete="new-password"><button id="go">Join</button></form>"#
+        }
         "/step" => {
             r#"<form method="post" action="/second"><input id="name" type="email" autocomplete="username webauthn"><button id="go">Next</button></form>"#
         }
@@ -105,6 +108,8 @@ struct Stand {
     tracker: NavigationEpochTracker,
     page: Rc<PasswordPage>,
     reports: Rc<RefCell<Vec<PageReport>>>,
+    /// Apart from what was submitted, for every click may add to it.
+    heard: Rc<RefCell<Vec<FieldReport>>>,
     finished: Rc<Cell<u32>>,
     _context: wry::WebContext,
     _host: Host,
@@ -160,14 +165,24 @@ impl Stand {
         attest_environment(&view.environment(), profile.path()).unwrap();
         let reports = Rc::new(RefCell::new(Vec::new()));
         let reported = reports.clone();
-        let page = PasswordPage::new(view.webview(), tracker.clone(), move |report| {
-            reported.borrow_mut().push(report);
-        });
+        let heard = Rc::new(RefCell::new(Vec::new()));
+        let fields = heard.clone();
+        let page = PasswordPage::new(
+            view.webview(),
+            tracker.clone(),
+            move |report| match report {
+                // Tested with the tab it is for, in `saved_logins`.
+                PageReport::Field(FieldReport::Near(_)) => {}
+                PageReport::Field(field) => fields.borrow_mut().push(field),
+                report => reported.borrow_mut().push(report),
+            },
+        );
         Self {
             view,
             tracker,
             page,
             reports,
+            heard,
             finished,
             _context: context,
             _host: host,
@@ -191,6 +206,7 @@ impl Stand {
         self.page.attach();
         self.pause(300);
         self.reports.borrow_mut().clear();
+        self.heard.borrow_mut().clear();
     }
 
     fn pause(&self, millis: u64) {
@@ -215,7 +231,7 @@ impl Stand {
         let found = Rc::new(RefCell::new(None));
         let answer = found.clone();
         self.page
-            .look(move |ticket| *answer.borrow_mut() = Some(ticket));
+            .look(false, move |ticket| *answer.borrow_mut() = Some(ticket));
         until(|| found.borrow().is_some());
         let ticket = found.borrow_mut().take().unwrap();
         ticket
@@ -273,6 +289,38 @@ impl Stand {
                 json!({ "type": kind, "x": at[0], "y": at[1], "button": "left", "clickCount": 1 }),
             );
         }
+    }
+
+    fn key(&self, key: &str, code: u32) {
+        for kind in ["rawKeyDown", "keyUp"] {
+            protocol(
+                &self.view,
+                "Input.dispatchKeyEvent",
+                json!({ "type": kind, "key": key, "code": key, "windowsVirtualKeyCode": code }),
+            );
+        }
+    }
+
+    /// Everything heard about fields since the last time this was asked.
+    fn fields(&self) -> Vec<FieldReport> {
+        self.pause(400);
+        self.heard.take()
+    }
+
+    fn look_new(&self) -> Option<FillTicket> {
+        let found = Rc::new(RefCell::new(None));
+        let answer = found.clone();
+        self.page
+            .look(true, move |ticket| *answer.borrow_mut() = Some(ticket));
+        until(|| found.borrow().is_some());
+        let ticket = found.borrow_mut().take().unwrap();
+        ticket
+    }
+
+    fn zoom(&self, factor: f64) {
+        unsafe { self.view.controller().SetZoomFactor(factor).unwrap() };
+        self.pause(400);
+        self.heard.borrow_mut().clear();
     }
 
     fn wait_reports(&self, count: usize) {
@@ -405,7 +453,7 @@ fn native_fill_reaches_only_the_form_the_person_chose() {
         let page = PasswordPage::new(stand.view.webview(), stand.tracker.clone(), |_| {});
         let done = Rc::new(Cell::new(false));
         let (ended, answered) = (page.clone(), done.clone());
-        page.look(move |_| {
+        page.look(false, move |_| {
             ended.revoke();
             answered.set(true);
         });
@@ -658,4 +706,240 @@ fn native_silence_unless_a_person_submitted_this_document() {
     stand.click("go");
     stand.pause(800);
     assert!(stand.reports.borrow().is_empty());
+}
+
+fn pressed(all: &[FieldReport], wants_new: bool, when: &str) -> [f64; 4] {
+    match all {
+        [FieldReport::Pressed { at, fresh }] if *fresh == wants_new => *at,
+        other => panic!("{when}: one press of a field, not {other:?}"),
+    }
+}
+
+#[test]
+#[ignore = "requires installed WebView2; offline pages on a disposable profile"]
+fn native_field_reports_follow_only_the_person_at_the_field() {
+    let stand = Stand::new();
+
+    // Nothing a page does by itself is a person at its field.
+    stand.open("/join");
+    stand.eval(
+        "code.focus(); code.click(); label.click();
+        for (const type of ['pointerdown', 'pointerup', 'click'])
+          code.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0 }))",
+    );
+    assert_eq!(stand.fields(), []);
+
+    // Where the field is holds at any zoom, in the window's own pixels.
+    for zoom in [1.0, 1.5, 0.75] {
+        stand.open("/join");
+        stand.zoom(zoom);
+        stand.click("code");
+        let at = pressed(&stand.fields(), true, &format!("zoom {zoom}"));
+        let area = crate::platform::windows::page_area(&stand.view.controller()).unwrap();
+        let shown = stand.eval(
+            "(() => { const b = code.getBoundingClientRect(), d = devicePixelRatio;
+            return [b.left * d, b.top * d, b.right * d, b.bottom * d]; })()",
+        );
+        let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(stand._host.0) };
+        let scale = f64::from(dpi) / 96.0;
+        for (side, whole) in [area.width, area.height, area.width, area.height]
+            .into_iter()
+            .enumerate()
+        {
+            let here = at[side] * whole * scale;
+            // What the small window cuts off is not part of the page's area.
+            let there = shown[side].as_f64().unwrap().min(whole * scale);
+            assert!((here - there).abs() < 2.0, "{zoom}: {here} {there}");
+        }
+    }
+    stand.zoom(1.0);
+
+    // Every way to leave it.
+    type Leave = fn(&Stand);
+    let ways: [(&str, Leave); 9] = [
+        ("typing", |stand| {
+            protocol(&stand.view, "Input.insertText", json!({ "text": "a" }));
+        }),
+        ("Escape", |stand| stand.key("Escape", 27)),
+        ("another field", |stand| stand.click("name")),
+        ("a script moving the focus", |stand| {
+            stand.eval("document.getElementById('name').focus()");
+        }),
+        ("scrolling", |stand| {
+            stand.eval("document.body.style.height = '900px'; scrollBy(0, 30)");
+        }),
+        ("moving the field", |stand| {
+            stand.eval("code.style.marginLeft = '90px'");
+        }),
+        ("hiding the field", |stand| {
+            stand.eval("code.hidden = true");
+        }),
+        ("removing the field", |stand| {
+            stand.eval("code.remove()");
+        }),
+        ("another size", |stand| unsafe {
+            stand.view.controller().SetZoomFactor(1.25).unwrap();
+        }),
+    ];
+    for (name, leave) in ways {
+        stand.open("/join");
+        stand.click("code");
+        pressed(&stand.fields(), true, name);
+        leave(&stand);
+        assert_eq!(stand.fields(), [FieldReport::Left], "{name}");
+    }
+    stand.zoom(1.0);
+
+    // The arrows say where the person goes and stay the page's own.
+    stand.open("/login");
+    stand.eval(
+        "globalThis.keys = []; addEventListener('keydown', (event) =>
+        setTimeout(() => keys.push([event.key, event.defaultPrevented])), true)",
+    );
+    stand.key("ArrowDown", 40);
+    assert_eq!(stand.fields(), [], "no field was pressed yet");
+    stand.click("name");
+    pressed(&stand.fields(), false, "sign in");
+    stand.key("ArrowDown", 40);
+    assert_eq!(stand.fields(), [FieldReport::Enter { last: false }]);
+    stand.key("ArrowUp", 38);
+    assert_eq!(stand.fields(), [FieldReport::Enter { last: true }]);
+    stand.key("Escape", 27);
+    assert_eq!(stand.fields(), [FieldReport::Left]);
+    stand.key("ArrowDown", 40);
+    assert_eq!(stand.fields(), []);
+    assert_eq!(
+        stand.eval("keys"),
+        json!([
+            ["ArrowDown", false],
+            ["ArrowDown", false],
+            ["ArrowUp", false],
+            ["Escape", false],
+            ["ArrowDown", false]
+        ])
+    );
+    assert_eq!(stand.eval("seen"), json!([]), "no page function was called");
+
+    // A frame, a document without a site, a tab that is gone.
+    let at = stand.eval(
+        "(() => { const field = inner.contentDocument.getElementById('name');
+        const f = inner.getBoundingClientRect(), b = field.getBoundingClientRect();
+        return [f.x + inner.clientLeft + b.x + b.width / 2, f.y + inner.clientTop + b.y + b.height / 2]; })()",
+    );
+    for kind in ["mousePressed", "mouseReleased"] {
+        protocol(
+            &stand.view,
+            "Input.dispatchMouseEvent",
+            json!({ "type": kind, "x": at[0], "y": at[1], "button": "left", "clickCount": 1 }),
+        );
+    }
+    assert_eq!(
+        stand.eval("inner.contentDocument.activeElement.id"),
+        "name",
+        "the press reached the frame"
+    );
+    assert_eq!(stand.fields(), []);
+    stand.open("/sealed");
+    stand.click("name");
+    assert_eq!(stand.fields(), []);
+    stand.open("/login");
+    stand.page.revoke();
+    stand.click("name");
+    assert_eq!(stand.fields(), []);
+}
+
+#[test]
+#[ignore = "requires installed WebView2; offline pages on a disposable profile"]
+fn native_new_password_goes_only_into_empty_fields_for_one() {
+    let stand = Stand::new();
+    let all = "['name', 'code', 'again'].map(read)";
+
+    stand.open("/join");
+    assert!(stand.look_new().is_none(), "nobody is at the field");
+    stand.click("code");
+    assert!(stand.look().is_none(), "no saved password goes there");
+    let ticket = stand.look_new().unwrap();
+    assert_eq!((ticket.origin(), ticket.shape()), (SITE, FillShape::New));
+    assert_eq!(stand.fill(ticket, None), FillOutcome::Refused);
+    let ticket = stand.look_new().unwrap();
+    assert_eq!(stand.fill(ticket, Some(SECRET)), FillOutcome::Filled);
+    assert_eq!(stand.eval(all), json!(["", SECRET, SECRET]));
+    assert_eq!(
+        stand.eval("events"),
+        json!(["input:code", "change:code", "input:again", "change:again"]),
+        "the page hears both fields and no submit"
+    );
+    assert_eq!(stand.eval("seen"), json!([]), "no page function was called");
+    assert!(stand.look_new().is_none(), "the fields are taken");
+    // Sending the form afterwards is the person's, and is what gets saved.
+    stand.click("go");
+    until(|| {
+        let reports = stand.reports.borrow();
+        reports
+            .iter()
+            .any(|report| is_login(report, SubmittedKind::New, "", SECRET))
+    });
+
+    // Which fields it goes into.
+    for (change, filled) in [
+        ("again.autocomplete = ''", json!(["", SECRET, SECRET])),
+        (
+            "again.autocomplete = 'current-password'",
+            json!(["", SECRET, ""]),
+        ),
+        (
+            "again.autocomplete = ''; const more = again.cloneNode(); more.id = 'more'; again.after(more)",
+            json!(["", SECRET, ""]),
+        ),
+        (
+            "code.before(again); again.autocomplete = ''",
+            json!(["", SECRET, ""]),
+        ),
+    ] {
+        stand.open("/join");
+        stand.eval(change);
+        stand.click("code");
+        let ticket = stand.look_new().expect(change);
+        let outcome = stand.fill(ticket, Some(SECRET));
+        assert_eq!(outcome, FillOutcome::Filled, "{change}");
+        assert_eq!(stand.eval(all), filled, "{change}");
+    }
+
+    // Where it is not offered at all.
+    for change in [
+        "code.autocomplete = ''",
+        "code.maxLength = 23",
+        "again.maxLength = 8",
+        "own.set.call(again, 'typed')",
+        "code.readOnly = true",
+        "code.autocomplete = 'new-password one-time-code'",
+    ] {
+        stand.open("/join");
+        stand.eval(change);
+        stand.click("code");
+        assert_eq!(stand.fields(), [], "{change}");
+        assert!(stand.look_new().is_none(), "{change}");
+    }
+
+    // The page changed between the offer and the answer.
+    for change in [
+        "own.set.call(code, 'typed')",
+        "own.set.call(again, 'typed')",
+        "code.type = 'text'",
+        "again.remove()",
+        "again.disabled = true",
+        "code.autocomplete = 'current-password'",
+    ] {
+        stand.open("/join");
+        stand.click("code");
+        let ticket = stand.look_new().unwrap();
+        stand.eval(change);
+        let outcome = stand.fill(ticket, Some(SECRET));
+        assert_eq!(outcome, FillOutcome::Changed, "{change}");
+        assert_eq!(
+            stand.eval("[...document._querySelectorAll('input')].some((one) => own.get.call(one).startsWith('invented'))"),
+            false,
+            "{change}"
+        );
+    }
 }

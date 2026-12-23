@@ -5,6 +5,8 @@
   const loadNotesPage = () => import("$features/notes").then((notes) => notes.loadNotesPage());
   const loadPagePasswords = () =>
     import("$features/passwords").then((passwords) => passwords.loadPagePasswords());
+  const loadFieldPasswords = () =>
+    import("$features/passwords").then((passwords) => passwords.loadFieldPasswords());
   import LazyView from "$shared/ui/LazyView";
   import { commands, type TabView } from "$shared/ipc/bindings";
   import { newTabImage } from "$session/newtab-background.svelte";
@@ -496,6 +498,11 @@
     incognito || inWork || browserPage.currentPage() !== null ? null : tabs.activeId(),
   );
   const passwordCard = $derived(pagePasswords.card(passwordTab));
+  const passwordField = $derived(pagePasswords.field(passwordTab));
+  $effect(() => {
+    const tab = passwordTab;
+    if (tab) return () => pagePasswords.leaveField(tab);
+  });
   const downloadProfile = $derived(incognito ? undefined : tabs.profile()?.id);
   const transfers = $derived(downloadProfile ? new DownloadSession(downloadProfile) : null);
   $effect(() => {
@@ -1246,6 +1253,15 @@
     </div>
   </div>
 </div>
+{#if passwordTab && passwordField}{#await loadFieldPasswords() then { default: Field }}{#key passwordField.id}<Field
+        tab={passwordTab}
+        field={passwordField}
+        onclose={() => pagePasswords.leaveField(passwordTab)}
+        onmanage={() => {
+          pagePasswords.leaveField(passwordTab);
+          openPasswords();
+        }}
+      />{/key}{/await}{/if}
 {#if floating}{#key toolHost.activePanel()}<div
       bind:this={panelEl}
       class="folio-panel"

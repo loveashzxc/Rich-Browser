@@ -16,15 +16,67 @@ pub(crate) struct PagePasswordsChanged {
     offer: bool,
 }
 
+/// A person did something at a field of a tab that takes a login or a new
+/// password. Never says whether the vault has anything for it.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
+pub(crate) struct PagePasswordField {
+    tab: String,
+    change: PagePasswordFieldChange,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum PagePasswordFieldChange {
+    /// They pressed it. `field` lies within `page`, the tab's own part of the
+    /// window; both are in whole logical pixels.
+    Pressed {
+        field: PageArea,
+        page: PageArea,
+        fresh: bool,
+    },
+    /// They pressed an arrow there, to go into what hangs under it.
+    Enter { last: bool },
+    /// They typed, scrolled or went elsewhere, or the field did.
+    Left,
+}
+
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize, specta::Type)]
+pub(crate) struct PageArea {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
 #[derive(serde::Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum PagePasswordAction {
     Offer,
-    Save { id: u32, account: u32 },
-    Dismiss { id: u32 },
+    Save {
+        id: u32,
+        account: u32,
+    },
+    Dismiss {
+        id: u32,
+    },
     Find,
-    Fill { id: u32, account: u32 },
-    Cancel { id: u32 },
+    Fill {
+        id: u32,
+        account: u32,
+    },
+    /// Makes up a password for the empty fields the person is in.
+    Suggest,
+    /// Fills in the one that was made up. Nothing is saved.
+    Use {
+        id: u32,
+    },
+    /// Gives the keyboard to what hangs under a field, or back to the page.
+    Focus {
+        page: bool,
+    },
+    Cancel {
+        id: u32,
+    },
 }
 
 #[derive(serde::Serialize, specta::Type)]
@@ -46,6 +98,10 @@ pub(crate) enum PagePasswordReply {
         id: u32,
         origin: String,
         accounts: Vec<PageAccount>,
+    },
+    Suggested {
+        id: u32,
+        password: String,
     },
     /// Nothing to show, or no form on the page to fill.
     Nothing,
@@ -84,11 +140,11 @@ pub(crate) async fn page_passwords(
 }
 
 #[cfg(all(windows, feature = "work-product"))]
-pub(crate) use native::install;
+pub(crate) use native::{install, window_left};
 
 #[cfg(all(windows, feature = "work-product"))]
 mod native {
-    use super::super::native::{answer, in_front, vault, verify};
+    use super::super::native::{answer, focus_chrome, in_front, vault, verify};
     use super::super::PasswordRefusal::{self as Refusal, Changed};
     use super::*;
     use std::collections::{HashMap, HashSet};
@@ -99,8 +155,8 @@ mod native {
     use zephium_core::profiles::PasswordManager;
     use zephium_credentials::passwords::*;
     use zephium_engine::{
-        FillOutcome, FillShape, PasswordEvent, PasswordHost, PasswordTicket, SubmittedKind,
-        WebviewEngine,
+        FieldEvent, FillOutcome, FillShape, PasswordEvent, PasswordHost, PasswordTicket,
+        SubmittedKind, WebviewEngine,
     };
 
     static PAGES: OnceLock<Arc<Pages>> = OnceLock::new();
@@ -109,6 +165,8 @@ mod native {
     struct Waiting {
         desk: PasswordDesk<ItemId, PasswordTicket>,
         ready: HashSet<ItemId>,
+        /// The tab whose field was pressed last, until it is left.
+        field: Option<ItemId>,
     }
 
     struct Pages {
@@ -162,6 +220,45 @@ mod native {
             );
         }
 
+        fn tell_field(&self, tab: ItemId, change: PagePasswordFieldChange) {
+            crate::emit_to_privileged(
+                &self.app,
+                crate::MAIN_LABEL,
+                "zephium:page-password-field",
+                &PagePasswordField {
+                    tab: tab.to_string(),
+                    change,
+                },
+            );
+        }
+
+        /// Whatever hung under a field of this tab is over.
+        fn leave_field(&self, tab: ItemId) {
+            let left = open(&self.waiting).field.take_if(|field| *field == tab);
+            if left.is_some() {
+                self.tell_field(tab, PagePasswordFieldChange::Left);
+            }
+        }
+
+        /// Tells the tab whether its site has logins here. It asks early, so
+        /// that WebView2's own list is gone before the person presses a field.
+        fn tell_saved(&self, tab: ItemId, profile: ProfileId, origin: SiteOrigin) {
+            let engine = self.engine.clone();
+            let site = origin.clone();
+            if let Some(store) = crate::APP_STORE.get() {
+                store.password_vault(
+                    profile,
+                    move |vault| vault.accounts_for_origin(&site).ok(),
+                    move |accounts| {
+                        if let (Some(engine), Some(accounts)) = (engine.upgrade(), accounts) {
+                            let saved = !accounts.is_empty();
+                            engine.password_site_saved(tab, origin.as_str().into(), saved);
+                        }
+                    },
+                );
+            }
+        }
+
         /// Tells chrome now, and again once an offer nobody answered is over.
         fn tell_offer(self: &Arc<Self>, at: Place<ItemId>) {
             self.tell(&at);
@@ -205,6 +302,31 @@ mod native {
         }
     }
 
+    fn area(rect: zephium_core::geometry::Rect) -> PageArea {
+        PageArea {
+            x: rect.x.round() as i32,
+            y: rect.y.round() as i32,
+            width: rect.width.round() as i32,
+            height: rect.height.round() as i32,
+        }
+    }
+
+    /// The window may have lost the keyboard to another one. Windows says so a
+    /// moment before that other one is in front. The field stays known: the
+    /// person may come back from Windows Hello to what hung under it.
+    pub(crate) fn window_left(owner: isize) {
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(60)).await;
+            let Some(pages) = PAGES.get().filter(|_| !in_front(owner)) else {
+                return;
+            };
+            let field = open(&pages.waiting).field;
+            if let Some(tab) = field {
+                pages.tell_field(tab, PagePasswordFieldChange::Left);
+            }
+        });
+    }
+
     impl PasswordHost for Pages {
         fn manages(&self, profile: ProfileId) -> Option<bool> {
             if let Some(known) = open(&self.managed).get(&profile) {
@@ -232,6 +354,30 @@ mod native {
                 return;
             };
             let now = Instant::now();
+            match event {
+                PasswordEvent::Field(FieldEvent::Pressed { field, page, fresh }) => {
+                    open(&self.waiting).field = Some(tab);
+                    let (field, page) = (area(field), area(page));
+                    self.tell_field(tab, PagePasswordFieldChange::Pressed { field, page, fresh });
+                    return;
+                }
+                PasswordEvent::Field(FieldEvent::Enter { last }) => {
+                    if open(&self.waiting).field == Some(tab) {
+                        self.tell_field(tab, PagePasswordFieldChange::Enter { last });
+                    }
+                    return;
+                }
+                PasswordEvent::Asked { origin } => {
+                    if let Some(origin) = SiteOrigin::parse(&origin) {
+                        self.tell_saved(tab, profile, origin);
+                    }
+                    return;
+                }
+                PasswordEvent::Field(FieldEvent::Left)
+                | PasswordEvent::Left
+                | PasswordEvent::Closed => self.leave_field(tab),
+                _ => {}
+            }
             let mut waiting = open(&self.waiting);
             match event {
                 PasswordEvent::Submitted {
@@ -264,6 +410,7 @@ mod native {
                     drop(waiting);
                     pages.tell_offer(at);
                 }
+                PasswordEvent::Field(_) | PasswordEvent::Asked { .. } => {}
                 PasswordEvent::Left => waiting.desk.left(&tab),
                 PasswordEvent::Loaded { origin, asks } => {
                     let origin = origin.as_deref().and_then(SiteOrigin::parse);
@@ -274,6 +421,9 @@ mod native {
                         waiting.ready.remove(&tab);
                     }
                     drop(waiting);
+                    if let Some(origin) = origin.filter(|_| asks == Some(true)) {
+                        self.tell_saved(tab, profile, origin);
+                    }
                     pages.tell_offer(at);
                 }
                 PasswordEvent::Closed => {
@@ -354,11 +504,15 @@ mod native {
                     .desk
                     .confirm(id, account as usize, &here.at, Instant::now())
                     .ok_or(Changed)?;
+                let origin = review.key().origin().clone();
                 let saved = vault(here.profile, move |vault| {
                     Some(vault.confirm_save(review).is_ok())
                 })
                 .await;
                 pages.tell(&here.at);
+                if saved == Some(true) {
+                    pages.tell_saved(here.tab, here.profile, origin);
+                }
                 match saved {
                     Some(true) => Ok(PagePasswordReply::Done),
                     Some(false) => Err(Changed),
@@ -366,6 +520,19 @@ mod native {
                 }
             }
             PagePasswordAction::Find => find(pages, here).await,
+            PagePasswordAction::Suggest => suggest(pages, here).await,
+            PagePasswordAction::Use { id } => use_suggested(pages, &caller, here, id).await,
+            PagePasswordAction::Focus { page: false } => {
+                focus_chrome(&caller);
+                Ok(PagePasswordReply::Done)
+            }
+            PagePasswordAction::Focus { page: true } => {
+                let owner = caller.hwnd().map_err(|_| Refusal::Unavailable)?.0 as isize;
+                if let Some(engine) = pages.engine.upgrade() {
+                    engine.focus_password_page(here.tab, move || in_front(owner));
+                }
+                Ok(PagePasswordReply::Done)
+            }
             PagePasswordAction::Fill { id, account } => {
                 let filled = fill(pages, &caller, shell, named, here, id, account).await;
                 open(&pages.waiting).desk.cancel_fill(id);
@@ -375,16 +542,54 @@ mod native {
         }
     }
 
-    async fn find(pages: &Pages, here: Front) -> Result<PagePasswordReply, Refusal> {
+    async fn look(
+        pages: &Pages,
+        here: &Front,
+        fresh: bool,
+    ) -> Result<Option<PasswordTicket>, Refusal> {
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
         pages
             .engine
             .upgrade()
             .ok_or(Refusal::Unavailable)?
-            .find_password_form(here.tab, move |ticket| {
+            .find_password_form(here.tab, fresh, move |ticket| {
                 let _ = tx.try_send(ticket);
             });
-        let Some(ticket) = answer(rx, 5).await.flatten() else {
+        Ok(answer(rx, 5).await.flatten())
+    }
+
+    /// No Windows Hello: this password opens nothing yet.
+    async fn suggest(pages: &Pages, here: Front) -> Result<PagePasswordReply, Refusal> {
+        let Some(ticket) = look(pages, &here, true).await? else {
+            return Ok(PagePasswordReply::Nothing);
+        };
+        SiteOrigin::parse(ticket.origin()).ok_or(Changed)?;
+        let secret = generate_password(24).ok_or(Refusal::Unavailable)?;
+        if here.lease.strong_count() == 0 {
+            return Err(Changed);
+        }
+        let password = secret.to_string();
+        let id = open(&pages.waiting)
+            .desk
+            .suggest(here.at, ticket, secret, Instant::now());
+        Ok(PagePasswordReply::Suggested { id, password })
+    }
+
+    async fn use_suggested(
+        pages: &Pages,
+        caller: &WebviewWindow,
+        here: Front,
+        id: u32,
+    ) -> Result<PagePasswordReply, Refusal> {
+        let (document, secret) = open(&pages.waiting)
+            .desk
+            .take_suggested(id, &here.at, Instant::now())
+            .ok_or(Changed)?;
+        put(pages, caller, here, document, String::new(), Some(secret)).await
+    }
+
+    async fn find(pages: &Pages, here: Front) -> Result<PagePasswordReply, Refusal> {
+        let Some(ticket) = look(pages, &here, false).await? else {
             return Ok(PagePasswordReply::Nothing);
         };
         let origin = SiteOrigin::parse(ticket.origin()).ok_or(Changed)?;
@@ -469,6 +674,20 @@ mod native {
         .await
         .ok_or(Refusal::Unavailable)?
         .map_err(|_| Changed)?;
+        put(pages, caller, now, approved.document, username, secret).await
+    }
+
+    /// The last step of every fill: the tab, profile and window are proved
+    /// again right before the secret leaves.
+    async fn put(
+        pages: &Pages,
+        caller: &WebviewWindow,
+        now: Front,
+        document: PasswordTicket,
+        username: String,
+        secret: Option<Zeroizing<String>>,
+    ) -> Result<PagePasswordReply, Refusal> {
+        let lease = now.lease;
         let owner = caller.hwnd().map_err(|_| Refusal::Unavailable)?.0 as isize;
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
         pages
@@ -477,7 +696,7 @@ mod native {
             .ok_or(Refusal::Unavailable)?
             .fill_password(
                 now.tab,
-                approved.document,
+                document,
                 username,
                 secret,
                 move || lease.strong_count() != 0 && in_front(owner),

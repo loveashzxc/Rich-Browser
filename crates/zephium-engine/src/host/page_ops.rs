@@ -317,6 +317,13 @@ mod tests {
             .find("!matches!(partition, Partition::Ephemeral(_))\n                && unsafe { view.webview().Settings() }")
             .expect("private tabs stay without AutoFill");
         assert!(gate < tab.find("SetIsPasswordAutosaveEnabled(true)").unwrap());
+        // One more owner may switch it, for the same tab only: what turns it
+        // off at a login field turns it on again. Private tabs have no such
+        // owner, which `password_keeper` decides.
+        let passwords = include_str!("passwords.rs");
+        assert_eq!(passwords.matches("SetIsGeneralAutofillEnabled(").count(), 1);
+        assert!(passwords.contains("SetIsGeneralAutofillEnabled(!off)"));
+        assert!(!passwords.contains("SetIsPasswordAutosaveEnabled"));
     }
 
     #[test]

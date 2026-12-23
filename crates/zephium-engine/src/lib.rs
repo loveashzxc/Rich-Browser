@@ -229,7 +229,7 @@ use zephium_core::split::Pane;
 
 #[cfg(target_os = "windows")]
 pub use host::passwords::{
-    FillOutcome, FillShape, PasswordEvent, PasswordHost, PasswordTicket, SubmittedKind,
+    FieldEvent, FillOutcome, FillShape, PasswordEvent, PasswordHost, PasswordTicket, SubmittedKind,
 };
 
 /// Runs a closure on the main thread (where the webviews live). Provided by the
@@ -1462,15 +1462,37 @@ impl WebviewEngine {
         })
     }
 
-    /// Finds the form a person means in this tab. `done` gets nothing where
+    /// Finds the form a person means in this tab, or with `fresh` the empty
+    /// fields for a new password they are in. `done` gets nothing where
     /// passwords are not kept, or no single form can be filled.
     #[cfg(target_os = "windows")]
     pub fn find_password_form(
         &self,
         id: ItemId,
+        fresh: bool,
         done: impl FnOnce(Option<PasswordTicket>) + Send + 'static,
     ) {
-        let _ = self.run_for_active_item(id, move |host| host.find_password_form(id, done));
+        let _ = self.run_for_active_item(id, move |host| host.find_password_form(id, fresh, done));
+    }
+
+    /// Whether the vault has logins for `origin`. Where it has, WebView2's own
+    /// list of earlier entries stays away from the fields they go into.
+    #[cfg(target_os = "windows")]
+    pub fn password_site_saved(&self, id: ItemId, origin: String, saved: bool) {
+        let _ = self.run_for_active_item(id, move |host| {
+            host.password_site_saved(id, &origin, saved);
+        });
+    }
+
+    /// Gives the keyboard back to the page a login was meant for, unless
+    /// `current` says the person is elsewhere by now.
+    #[cfg(target_os = "windows")]
+    pub fn focus_password_page(&self, id: ItemId, current: impl Fn() -> bool + Send + 'static) {
+        let _ = self.run_for_active_item(id, move |host| {
+            if current() {
+                host.focus_password_page(id);
+            }
+        });
     }
 
     /// Fills the ticket's form after Windows Hello. `current` is asked again

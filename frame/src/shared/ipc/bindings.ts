@@ -691,6 +691,7 @@ export const events = {
 	notesChanged: makeEvent<NotesChanged>("notes-changed"),
 	operationProcessed: makeEvent<OperationProcessed>("operation-processed"),
 	pageMenuChanged: makeEvent<PageMenuChanged>("page-menu-changed"),
+	pagePasswordField: makeEvent<PagePasswordField>("page-password-field"),
 	pagePasswordsChanged: makeEvent<PagePasswordsChanged>("page-passwords-changed"),
 	pagePermissionPromptChanged: makeEvent<PagePermissionPromptChanged>("page-permission-prompt-changed"),
 	resourceChanged: makeEvent<ResourceChanged>("resource-changed"),
@@ -1909,6 +1910,13 @@ export type PageAccount = {
 	note: string | null,
 };
 
+export type PageArea = {
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+};
+
 export type PageMenuChanged = PageMenuView | null;
 
 /**  One command of the page menu. Chrome names it in the person's language. */
@@ -1941,9 +1949,35 @@ export type PageMenuView = {
 	items: PageMenuItemView[],
 };
 
-export type PagePasswordAction = { kind: "offer" } | { kind: "save"; id: number; account: number } | { kind: "dismiss"; id: number } | { kind: "find" } | { kind: "fill"; id: number; account: number } | { kind: "cancel"; id: number };
+export type PagePasswordAction = { kind: "offer" } | { kind: "save"; id: number; account: number } | { kind: "dismiss"; id: number } | { kind: "find" } | { kind: "fill"; id: number; account: number } |
+/**  Makes up a password for the empty fields the person is in. */
+{ kind: "suggest" } |
+/**  Fills in the one that was made up. Nothing is saved. */
+{ kind: "use"; id: number } |
+/**  Gives the keyboard to what hangs under a field, or back to the page. */
+{ kind: "focus"; page: boolean } | { kind: "cancel"; id: number };
 
-export type PagePasswordReply = { kind: "offer"; id: number; update: boolean; origin: string; accounts: string[] } | { kind: "accounts"; id: number; origin: string; accounts: PageAccount[] } |
+/**
+ *  A person did something at a field of a tab that takes a login or a new
+ *  password. Never says whether the vault has anything for it.
+ */
+export type PagePasswordField = {
+	tab: string,
+	change: PagePasswordFieldChange,
+};
+
+export type PagePasswordFieldChange =
+/**
+ *  They pressed it. `field` lies within `page`, the tab's own part of the
+ *  window; both are in whole logical pixels.
+ */
+{ kind: "pressed"; field: PageArea; page: PageArea; fresh: boolean } |
+/**  They pressed an arrow there, to go into what hangs under it. */
+{ kind: "enter"; last: boolean } |
+/**  They typed, scrolled or went elsewhere, or the field did. */
+{ kind: "left" };
+
+export type PagePasswordReply = { kind: "offer"; id: number; update: boolean; origin: string; accounts: string[] } | { kind: "accounts"; id: number; origin: string; accounts: PageAccount[] } | { kind: "suggested"; id: number; password: string } |
 /**  Nothing to show, or no form on the page to fill. */
 { kind: "nothing" } |
 /**  A form, and no login saved for its site. */

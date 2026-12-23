@@ -25,6 +25,7 @@ import type {
   LayoutChanged,
   MediaPlayerChanged,
   OperationProcessed,
+  PagePasswordField,
   PagePasswordsChanged,
   PageMenuView,
   PagePermissionPromptChanged,
@@ -80,6 +81,7 @@ export const nativeEventNames = {
   pagePermissionPromptChanged: "zephium:page-permission-prompt",
   pageMenu: "zephium:page-menu",
   pagePasswordsChanged: "zephium:page-passwords",
+  pagePasswordField: "zephium:page-password-field",
   chromeMenu: "zephium:chrome-menu",
   webExtensionAccessRequested: "zephium:web-extension-access",
   webExtensionStoreClicked: "zephium:web-extension-store-click",
@@ -139,6 +141,7 @@ export const events = {
   ),
   pageMenu: scopedEvent<PageMenuView | null>(nativeEventNames.pageMenu),
   pagePasswordsChanged: scopedEvent<PagePasswordsChanged>(nativeEventNames.pagePasswordsChanged),
+  pagePasswordField: scopedEvent<PagePasswordField>(nativeEventNames.pagePasswordField),
   chromeMenu: scopedEvent<ChromeMenuEventView>(nativeEventNames.chromeMenu),
   webExtensionAccessRequested: scopedEvent<WebExtensionAccessRequested>(
     nativeEventNames.webExtensionAccessRequested,

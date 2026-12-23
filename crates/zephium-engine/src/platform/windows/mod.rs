@@ -2282,6 +2282,42 @@ pub fn install_accelerators(
     Ok(Some(AcceleratorRegistration { controller, token }))
 }
 
+/// The part of its window a page is shown in, in logical pixels. `None` when
+/// the page is not on screen.
+pub fn page_area(controller: &ICoreWebView2Controller) -> Option<zephium_core::geometry::Rect> {
+    use windows::Win32::Foundation::{HWND, POINT, RECT};
+    use windows::Win32::Graphics::Gdi::MapWindowPoints;
+    use windows::Win32::UI::HiDpi::GetDpiForWindow;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetAncestor, GetClientRect, IsWindowVisible, GA_ROOT,
+    };
+    // SAFETY: only reads windows this process owns, through live locals.
+    unsafe {
+        let mut own = HWND::default();
+        controller.ParentWindow(&mut own).ok()?;
+        let window = GetAncestor(own, GA_ROOT);
+        let mut area = RECT::default();
+        GetClientRect(own, &mut area).ok()?;
+        if window.is_invalid()
+            || !IsWindowVisible(own).as_bool()
+            || area.right <= 0
+            || area.bottom <= 0
+        {
+            return None;
+        }
+        let mut origin = [POINT { x: 0, y: 0 }];
+        MapWindowPoints(Some(own), Some(window), &mut origin);
+        let scale = (f64::from(GetDpiForWindow(window)) / 96.0).max(0.5);
+        let logical = |value: i32| f64::from(value) / scale;
+        Some(zephium_core::geometry::Rect::new(
+            logical(origin[0].x),
+            logical(origin[0].y),
+            logical(area.right),
+            logical(area.bottom),
+        ))
+    }
+}
+
 /// Tells the engine when the person zooms the page itself, with Ctrl and the
 /// mouse wheel. `applied` holds what this view was last asked for, so a change
 /// the engine made on request is not taken for the person's.

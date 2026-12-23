@@ -88,6 +88,8 @@ impl PasswordHost for Vaults {
                 desk.settled(&place(tab), &SiteOrigin::parse(&origin).unwrap(), now);
                 "settled"
             }
+            PasswordEvent::Field(_) => "field",
+            PasswordEvent::Asked { .. } => "asked",
             PasswordEvent::Left => {
                 desk.left(&tab);
                 "left"
@@ -345,7 +347,7 @@ impl Browser {
         let found = Rc::new(RefCell::new(None));
         let told = found.clone();
         on_host(move |host| {
-            host.find_password_form(tab, move |ticket| *told.borrow_mut() = Some(ticket));
+            host.find_password_form(tab, false, move |ticket| *told.borrow_mut() = Some(ticket));
         });
         self.wait(|| found.borrow().is_some());
         let ticket = found.borrow_mut().take().unwrap();
@@ -554,4 +556,74 @@ fn native_only_ordinary_tabs_of_a_rich_profile_have_saved_logins() {
         unsafe { profile.IsPasswordAutosaveEnabled(&mut saves) }.unwrap();
         assert!(!saves.as_bool(), "the profile's own switch");
     }
+}
+
+/// Hovers the way a mouse does before it presses.
+fn hover(browser: &Browser, tab: ItemId, id: &str) {
+    let at = browser.eval(
+        tab,
+        &format!("(() => {{ const b = document.getElementById('{id}').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }})()"),
+    );
+    browser.cdp(
+        tab,
+        "Input.dispatchMouseEvent",
+        json!({ "type": "mouseMoved", "x": at[0], "y": at[1] }),
+    );
+    browser.pause(300);
+}
+
+#[test]
+#[ignore = "requires installed WebView2; offline pages on disposable profiles"]
+fn native_earlier_entries_stay_away_only_from_a_saved_sites_login_fields() {
+    let folder = tempfile::tempdir().unwrap();
+    let profile = ProfileId::generate();
+    let browser = browser(&folder, &[profile], ProfileId::generate());
+    let tab = browser.tab(Partition::Persistent(profile));
+    browser.serve(tab);
+    browser.show(tab);
+    browser.open(tab, "/login");
+    browser.eval(
+        tab,
+        "document.body.insertAdjacentHTML('beforeend', '<form><input id=\"street\" name=\"street\"><input id=\"town\" name=\"town\"></form>')",
+    );
+    let fills = || browser.keeps(tab).2;
+    let says = |origin: &str, saved: bool| {
+        let origin = origin.to_owned();
+        on_host(move |host| host.password_site_saved(tab, &origin, saved));
+    };
+
+    // Nothing is known of the site yet, so it is asked about and left alone.
+    hover(&browser, tab, "name");
+    assert_eq!(browser.heard(tab, "asked"), 1);
+    assert!(fills());
+    says(SITE, false);
+    assert!(fills(), "no login saved here");
+    says("https://elsewhere.test", true);
+    assert!(fills(), "another site's answer");
+    says(SITE, true);
+    assert!(!fills());
+    hover(&browser, tab, "street");
+    assert!(fills(), "an ordinary field keeps its earlier entries");
+    hover(&browser, tab, "code");
+    assert!(!fills());
+    assert_eq!(browser.heard(tab, "asked"), 1);
+    // By keyboard, with the mouse left where it was.
+    browser.eval(tab, "document.getElementById('street').focus()");
+    browser.pause(300);
+    assert!(fills());
+    browser.eval(tab, "document.getElementById('name').focus()");
+    browser.pause(300);
+    assert!(!fills());
+
+    browser.open(tab, "/home");
+    assert!(fills(), "another document starts as always");
+    says(SITE, true);
+    assert!(fills());
+
+    browser.open(tab, "/login");
+    hover(&browser, tab, "name");
+    says(SITE, true);
+    assert!(!fills());
+    on_host(move |host| host.views[&tab].passwords.as_ref().unwrap().sleep());
+    assert!(fills());
 }

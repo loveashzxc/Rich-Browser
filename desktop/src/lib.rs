@@ -2177,6 +2177,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             WorkDecisionPreferenceChanged,
             work_models::WorkModelsChanged,
             passwords::page::PagePasswordsChanged,
+            passwords::page::PagePasswordField,
             voice::VoiceChanged,
             voice::VoiceLevels,
             swipe::SwipeScroll,
@@ -9264,6 +9265,10 @@ fn finish_browser_setup(
                     tauri::WindowEvent::Focused(false) => {
                         resize_shell.dispatch(Command::SetWindowFocused(false));
                         voice::window_blurred(resize_window.app_handle());
+                        #[cfg(all(windows, feature = "work-product"))]
+                        if let Ok(window) = resize_window.hwnd() {
+                            passwords::page::window_left(window.0 as isize);
+                        }
                         if resize_window.is_minimized().unwrap_or(false) {
                             resize_shell.dispatch(Command::SetWindowVisible(false));
                             #[cfg(target_os = "windows")]

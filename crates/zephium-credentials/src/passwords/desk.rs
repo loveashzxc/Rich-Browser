@@ -2,9 +2,10 @@
 //! submitted. It decides nothing about pages and touches no storage. It only
 //! makes sure an answer still belongs to the question that was asked.
 //!
-//! No password is kept here. A submitted one goes straight to
+//! No saved password is kept here. A submitted one goes straight to
 //! [`PasswordStore::review_submission`](super::PasswordStore::review_submission),
-//! which seals it, and only the sealed review waits.
+//! which seals it, and only the sealed review waits. A new one the browser made
+//! up belongs to no account yet and waits with the fields it was made for.
 use super::{EntryRevision, PasswordKey, PendingSave, SiteOrigin, StoreIdentity};
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
@@ -76,10 +77,19 @@ struct Fill<T, D> {
     until: Instant,
 }
 
+struct Made<T, D> {
+    id: u32,
+    place: Place<T>,
+    document: D,
+    secret: Zeroizing<String>,
+    until: Instant,
+}
+
 /// See the module's documentation. `D` is the engine's own one-use ticket.
 pub struct PasswordDesk<T, D> {
     serial: u32,
     fill: Option<Fill<T, D>>,
+    made: Option<Made<T, D>>,
     steps: Vec<Step<T>>,
     offers: Vec<Offer<T>>,
 }
@@ -89,6 +99,7 @@ impl<T, D> Default for PasswordDesk<T, D> {
         Self {
             serial: 0,
             fill: None,
+            made: None,
             steps: Vec::new(),
             offers: Vec::new(),
         }
@@ -105,6 +116,7 @@ impl<T: Clone + PartialEq, D> PasswordDesk<T, D> {
         self.steps.retain(|step| now < step.until);
         self.offers.retain(|offer| now < offer.until);
         self.fill.take_if(|fill| now >= fill.until);
+        self.made.take_if(|made| now >= made.until);
     }
 
     /// The person asked to fill this form. Replaces any earlier question.
@@ -165,6 +177,40 @@ impl<T: Clone + PartialEq, D> PasswordDesk<T, D> {
     /// or profile, or the page went elsewhere.
     pub fn cancel_fill(&mut self, id: u32) {
         self.fill.take_if(|fill| fill.id == id);
+        self.made.take_if(|made| made.id == id);
+    }
+
+    /// Offers a password made up for these empty fields. Replaces the one
+    /// offered before.
+    pub fn suggest(
+        &mut self,
+        place: Place<T>,
+        document: D,
+        secret: Zeroizing<String>,
+        now: Instant,
+    ) -> u32 {
+        let id = self.next();
+        self.made = Some(Made {
+            id,
+            place,
+            document,
+            secret,
+            until: now + FILL_LIFE,
+        });
+        id
+    }
+
+    /// The person took exactly the password they were shown. `here` is where
+    /// they are now. Used once.
+    pub fn take_suggested(
+        &mut self,
+        id: u32,
+        here: &Place<T>,
+        now: Instant,
+    ) -> Option<(D, Zeroizing<String>)> {
+        self.expire(now);
+        let made = self.made.take_if(|made| made.id == id)?;
+        (made.place == *here).then_some((made.document, made.secret))
     }
 
     /// The first page of a two-step sign-in was submitted.
@@ -316,13 +362,14 @@ impl<T: Clone + PartialEq, D> PasswordDesk<T, D> {
     /// Another document took the tab, so its form is gone.
     pub fn left(&mut self, tab: &T) {
         self.fill.take_if(|fill| fill.place.tab == *tab);
+        self.made.take_if(|made| made.place.tab == *tab);
     }
 
     /// The tab closed or moved to another profile.
     pub fn forget(&mut self, tab: &T) {
         self.steps.retain(|step| step.place.tab != *tab);
         self.offers.retain(|offer| offer.place.tab != *tab);
-        self.fill.take_if(|fill| fill.place.tab == *tab);
+        self.left(tab);
     }
 }
 
@@ -398,6 +445,44 @@ mod tests {
             let asked = !reviews.is_empty();
             desk.reviewed(id, reviews);
             asked
+        }
+    }
+
+    #[test]
+    fn a_made_up_password_is_used_once_where_it_was_offered() {
+        let now = Instant::now();
+        let mut desk = Desk::default();
+        let offer = |desk: &mut Desk| desk.suggest(place(1), "form", secret("made"), now);
+
+        let id = offer(&mut desk);
+        let (form, text) = desk.take_suggested(id, &place(1), now).unwrap();
+        assert_eq!((form, text.as_str()), ("form", "made"));
+        assert!(desk.take_suggested(id, &place(1), now).is_none());
+
+        let first = offer(&mut desk);
+        let second = offer(&mut desk);
+        assert!(desk.take_suggested(first, &place(1), now).is_none());
+        assert!(desk.take_suggested(second, &place(1), now).is_some());
+
+        let id = offer(&mut desk);
+        assert!(desk.take_suggested(id, &place(2), now).is_none());
+        let id = offer(&mut desk);
+        let mut other = place(1);
+        other.scope = scope("synthetic-B");
+        assert!(desk.take_suggested(id, &other, now).is_none());
+        let id = offer(&mut desk);
+        let late = now + FILL_LIFE;
+        assert!(desk.take_suggested(id, &place(1), late).is_none());
+
+        let ends: [fn(&mut Desk, u32); 3] = [
+            |desk, id| desk.cancel_fill(id),
+            |desk, _| desk.left(&1),
+            |desk, _| desk.forget(&1),
+        ];
+        for end in ends {
+            let id = offer(&mut desk);
+            end(&mut desk, id);
+            assert!(desk.take_suggested(id, &place(1), now).is_none());
         }
     }
 

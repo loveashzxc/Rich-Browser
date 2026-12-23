@@ -37,6 +37,8 @@ const MAX_REPLY_BYTES: usize = 32 * 1024;
 const MAX_TREE_BYTES: usize = 4 * 1024 * 1024;
 /// A document that reports more than this is not a person signing in.
 const MAX_REPORTS: u32 = 32;
+/// Presses, arrows and leaves. A person at one document stays far below it.
+const MAX_FIELD_REPORTS: u32 = 2048;
 /// Longer than Windows Hello may take, and no longer than that needs.
 const TICKET_LIFE: Duration = Duration::from_secs(150);
 
@@ -48,6 +50,8 @@ pub enum FillShape {
     /// The second page of one.
     Password,
     Both,
+    /// Registration: a password the browser made up, and nothing else.
+    New,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,7 +84,24 @@ pub(crate) enum PageReport {
         secret: Zeroizing<String>,
     },
     /// The submitted form left the page, which stayed.
-    Settled { origin: String },
+    Settled {
+        origin: String,
+    },
+    Field(FieldReport),
+}
+
+/// What a person did at a field that takes a login or a new password.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum FieldReport {
+    /// They pressed it. Where it is comes from the page, in parts of its own
+    /// area from 0 to 1: left, top, right, bottom.
+    Pressed { at: [f64; 4], fresh: bool },
+    /// They pressed an arrow there, to go into what hangs under it.
+    Enter { last: bool },
+    /// They typed, scrolled or went elsewhere, or the field did.
+    Left,
+    /// They are, or are no longer, about to use a field for a saved login.
+    Near(bool),
 }
 
 /// One document's form, chosen when the person asked to fill it. Used once.
@@ -115,6 +136,7 @@ struct Session {
     document: Document,
     object: String,
     reports: u32,
+    fields: u32,
 }
 
 /// Belongs to one physical view and is revoked with it.
@@ -176,7 +198,7 @@ impl PasswordPage {
     }
 
     /// The committed document's epoch and its exact HTTPS origin.
-    fn address(&self) -> Option<(NavigationEpoch, String)> {
+    pub(crate) fn address(&self) -> Option<(NavigationEpoch, String)> {
         let (epoch, target) = self.tracker.committed_snapshot()?;
         if self.tracker.document_replaced(epoch) {
             return None;
@@ -248,6 +270,7 @@ impl PasswordPage {
                                 document,
                                 object,
                                 reports: 0,
+                                fields: 0,
                             }));
                             page.listen();
                         }
@@ -352,10 +375,24 @@ impl PasswordPage {
                 if answer.is_null() {
                     return;
                 }
-                let report = submitted(answer, &document.origin);
+                let field = at_field(&answer);
+                let report = match field {
+                    // Unlike a sign-in, this means nothing once its document
+                    // is gone.
+                    Some(field) => page
+                        .on_screen(&document)
+                        .then_some(PageReport::Field(field)),
+                    None => submitted(answer, &document.origin),
+                };
                 let more = page.session.borrow_mut().as_mut().is_some_and(|session| {
-                    session.reports += 1;
-                    session.object == object && session.reports < MAX_REPORTS
+                    if field.is_some() {
+                        session.fields += 1;
+                    } else {
+                        session.reports += 1;
+                    }
+                    session.object == object
+                        && session.reports < MAX_REPORTS
+                        && session.fields < MAX_FIELD_REPORTS
                 });
                 if let Some(report) = report {
                     (page.report)(report);
@@ -367,8 +404,13 @@ impl PasswordPage {
         );
     }
 
-    /// Finds the form a person means. Their command comes first, always.
-    pub(crate) fn look(self: &Rc<Self>, then: impl FnOnce(Option<FillTicket>) + 'static) {
+    /// Finds the form a person means, or with `fresh` the empty fields for a
+    /// new password. Their command comes first, always.
+    pub(crate) fn look(
+        self: &Rc<Self>,
+        fresh: bool,
+        then: impl FnOnce(Option<FillTicket>) + 'static,
+    ) {
         let page = self.clone();
         self.open(move |ready| {
             let Some((document, object)) = page.opened().filter(|_| ready) else {
@@ -378,9 +420,14 @@ impl PasswordPage {
             let world = object.clone();
             page.ask(
                 &world,
-                "function () { return this.look(); }",
+                if fresh {
+                    "function () { return this.lookNew(); }"
+                } else {
+                    "function () { return this.look(); }"
+                },
                 move |reply| {
                     let found = reply.and_then(|reply| looked(&reply));
+                    let found = found.filter(|(shape, _)| (*shape == FillShape::New) == fresh);
                     then(found.and_then(|(shape, token)| {
                         let ticket = FillTicket {
                             document,
@@ -515,7 +562,7 @@ fn fill_request(
 }
 
 /// `None` for anything but a plain HTTPS address.
-fn https_origin(address: &str) -> Option<String> {
+pub(crate) fn https_origin(address: &str) -> Option<String> {
     let address = url::Url::parse(address).ok()?;
     (address.scheme() == "https" && address.host_str().is_some())
         .then(|| address.origin().ascii_serialization())
@@ -576,9 +623,39 @@ fn looked(reply: &str) -> Option<(FillShape, u32)> {
         "login" => FillShape::Login,
         "password" => FillShape::Password,
         "both" => FillShape::Both,
+        "new" => FillShape::New,
         _ => return None,
     };
     Some((shape, u32::try_from(look.get("token")?.as_u64()?).ok()?))
+}
+
+fn at_field(report: &Value) -> Option<FieldReport> {
+    match report.get("kind")?.as_str()? {
+        "field" => {
+            let sides = report.get("box")?.as_array()?;
+            let mut at = [0.0; 4];
+            if sides.len() != at.len() {
+                return None;
+            }
+            for (side, value) in at.iter_mut().zip(sides) {
+                *side = value
+                    .as_f64()
+                    .filter(|side| side.is_finite())?
+                    .clamp(0.0, 1.0);
+            }
+            // Nothing of it is on the page's own area.
+            (at[0] < at[2] && at[1] < at[3]).then_some(FieldReport::Pressed {
+                at,
+                fresh: report.get("fresh")?.as_bool()?,
+            })
+        }
+        "enter" => Some(FieldReport::Enter {
+            last: report.get("last")?.as_bool()?,
+        }),
+        "left" => Some(FieldReport::Left),
+        "near" => Some(FieldReport::Near(report.get("near")?.as_bool()?)),
+        _ => None,
+    }
 }
 
 fn submitted(mut report: Value, origin: &str) -> Option<PageReport> {
@@ -699,6 +776,46 @@ mod tests {
         });
         assert!(returned(&thrown.to_string()).is_none());
         assert!(returned(&" ".repeat(MAX_REPLY_BYTES + 1)).is_none());
+    }
+
+    #[test]
+    fn a_field_never_reaches_past_the_page_it_is_on() {
+        let field = |at: Value| at_field(&json!({ "kind": "field", "box": at, "fresh": false }));
+        assert_eq!(
+            field(json!([0.25, 0.5, 0.75, 0.625])),
+            Some(FieldReport::Pressed {
+                at: [0.25, 0.5, 0.75, 0.625],
+                fresh: false
+            })
+        );
+        assert_eq!(
+            field(json!([-9e99, -4, 7, 9e99])),
+            Some(FieldReport::Pressed {
+                at: [0.0, 0.0, 1.0, 1.0],
+                fresh: false
+            })
+        );
+        for refused in [
+            json!([1.5, 0.1, 2, 0.2]),
+            json!([0.1, -2, 0.2, -1]),
+            json!([0.2, 0.1, 0.1, 0.2]),
+            json!([0.1, 0.1, 0.1, 0.2]),
+            json!([0.1, 0.1, 0.2]),
+            json!([0.1, 0.1, 0.2, 0.2, 0.3]),
+            json!([0.1, null, 0.2, 0.2]),
+            json!(["0", 0, 1, 1]),
+            json!({}),
+        ] {
+            assert_eq!(field(refused.clone()), None, "{refused}");
+        }
+        for refused in [
+            json!({ "kind": "field", "box": [0, 0, 1, 1] }),
+            json!({ "kind": "enter" }),
+            json!({ "kind": "enter", "last": 1 }),
+            json!({ "kind": "other" }),
+        ] {
+            assert_eq!(at_field(&refused), None, "{refused}");
+        }
     }
 
     #[test]
