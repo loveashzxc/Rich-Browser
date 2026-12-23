@@ -310,6 +310,7 @@ test("right clicking a folder opens its own menu", async () => {
   );
   expect(native.folderMenu).toHaveBeenCalledWith("study", 34, 28, {
     color: null,
+    tabs: 2,
     pinned: false,
     show_title: false,
   });
@@ -736,6 +737,7 @@ test("the top strip anchors an editor only to the newly created folder, includin
           pinned: false,
           show_title: false,
           color: null,
+          tabs: 2,
           create_editor: true,
         },
       ],

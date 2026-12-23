@@ -877,6 +877,7 @@ test("the sidebar opens and anchors the editor for an explicitly created group o
           pinned: false,
           show_title: true,
           color: "red",
+          tabs: 1,
           create_editor: true,
         },
       ],
