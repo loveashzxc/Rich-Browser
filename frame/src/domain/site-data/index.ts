@@ -5,6 +5,7 @@ export {
   forgetAllSites,
   forgetSite,
   listSites,
+  oldPasswords,
   pageSite,
 } from "./site-data";
 export type { ClearKinds } from "./site-data";

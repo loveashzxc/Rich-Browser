@@ -348,16 +348,14 @@ pub trait Store {
             error: crate::resources::ResourceError::Unavailable,
         });
     }
-    /// Read the profile preference or replace it only if the expected value
-    /// still matches. False means no admission; None means no confirmed result.
-    fn password_manager(
+    /// Read what is known of a profile's old WebView2 logins, or record that
+    /// the person was asked (`Kept`) or that they are deleted (`None`). False
+    /// means no admission; `None` in `done` means no confirmed result.
+    fn old_passwords(
         &self,
         _profile: ProfileId,
-        _change: Option<(
-            crate::profiles::PasswordManager,
-            crate::profiles::PasswordManager,
-        )>,
-        _done: Box<dyn FnOnce(Option<crate::profiles::PasswordManagerPreference>) + Send>,
+        _change: Option<crate::profiles::OldPasswords>,
+        _done: Box<dyn FnOnce(Option<crate::profiles::OldPasswords>) + Send>,
     ) -> bool {
         false
     }

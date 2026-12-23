@@ -1506,11 +1506,16 @@ These inherited properties must not be overstated:
   startup.
   Raw content requires Settings4, disables password autosave and general autofill, and
   reads both values back before navigation. Only a constructed human view in a
-  persistent profile then turns general autofill back on, and password autosave
-  too unless the profile started with Rich Browser as its password manager.
+  persistent profile then turns general autofill back on. Password autosave stays
+  off everywhere: only Rich Browser keeps passwords, and when its vault is
+  unavailable nobody does.
   WebView2 keeps the password setting per page, so it is set on every view, not
-  once for the profile. Private and agent views keep both off.
-  In a Rich Browser profile an ordinary view also gets the password script, in an
+  once for the profile. Private and agent views keep both off. Where the vault
+  has a login for the site, general autofill is also off while the person is at
+  a login field, so that WebView2's list of earlier entries does not cover ours.
+  WebView2 still fills in what it saved before; deleting that is asked about once
+  and only ever done by the person.
+  An ordinary view also gets the password script, in an
   isolated world of the top HTTPS document. The page never receives the vault,
   account names or the offer to save; the interface receives only that a tab has
   something to show, and asks for the rest while its card is open. An answer is

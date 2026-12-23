@@ -74,64 +74,35 @@ fn admitted(caller: &WebviewWindow, command: &str) -> bool {
         && !super::shutdown_started(caller.app_handle())
 }
 
-/// Provider preference only. No account data or vault access on this route.
-#[derive(Clone, Copy, serde::Deserialize, serde::Serialize, specta::Type)]
+/// What is left to say about the logins WebView2 saved before Rich Browser
+/// kept this profile's passwords. No account data on this route.
+#[derive(Clone, Copy, serde::Serialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum PasswordManagerV1 {
-    Webview2,
-    Rich,
+pub(crate) enum OldPasswordsV1 {
+    None,
+    Ask,
+    Kept,
 }
 
-impl From<PasswordManagerV1> for zephium_core::profiles::PasswordManager {
-    fn from(value: PasswordManagerV1) -> Self {
-        match value {
-            PasswordManagerV1::Rich => Self::Rich,
-            PasswordManagerV1::Webview2 => Self::WebView2,
-        }
-    }
-}
-
-impl From<zephium_core::profiles::PasswordManager> for PasswordManagerV1 {
-    fn from(value: zephium_core::profiles::PasswordManager) -> Self {
-        match value {
-            zephium_core::profiles::PasswordManager::Rich => Self::Rich,
-            zephium_core::profiles::PasswordManager::WebView2 => Self::Webview2,
-        }
-    }
-}
-
-#[derive(serde::Serialize, specta::Type)]
-pub(crate) struct PasswordPreferenceV1 {
-    at_launch: PasswordManagerV1,
-    saved: PasswordManagerV1,
-    restart_required: bool,
-}
-
-#[derive(serde::Deserialize, specta::Type)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PasswordChangeV1 {
-    expected: PasswordManagerV1,
-    next: PasswordManagerV1,
-}
-
+/// `later` records that the person was asked and the question is over.
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn password_manager_preference(
+pub(crate) async fn old_passwords(
     caller: WebviewWindow,
     shell: State<'_, Handle>,
     profile: String,
-    change: Option<PasswordChangeV1>,
-) -> Result<Option<PasswordPreferenceV1>, ()> {
-    if !cfg!(windows) || !admitted(&caller, "password_manager_preference") {
+    later: bool,
+) -> Result<Option<OldPasswordsV1>, ()> {
+    if !cfg!(windows) || !admitted(&caller, "old_passwords") {
         return Ok(None);
     }
     let Some(profile) = profile_of(&profile) else {
         return Ok(None);
     };
     let (reply, result) = std::sync::mpsc::sync_channel(1);
-    if !shell.dispatch(Command::PasswordManagerPreference {
+    if !shell.dispatch(Command::OldPasswords {
         profile,
-        change: change.map(|value| (value.expected.into(), value.next.into())),
+        later,
         reply,
     }) {
         return Ok(None);
@@ -141,10 +112,11 @@ pub(crate) async fn password_manager_preference(
         .ok()
         .and_then(Result::ok)
         .flatten();
-    Ok(value.map(|value| PasswordPreferenceV1 {
-        at_launch: value.at_launch.into(),
-        saved: value.saved.into(),
-        restart_required: value.restart_required(),
+    use zephium_core::profiles::OldPasswords;
+    Ok(value.map(|value| match value {
+        OldPasswords::None => OldPasswordsV1::None,
+        OldPasswords::Ask => OldPasswordsV1::Ask,
+        OldPasswords::Kept => OldPasswordsV1::Kept,
     }))
 }
 

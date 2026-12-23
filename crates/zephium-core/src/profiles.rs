@@ -12,25 +12,16 @@ pub enum ProfileKind {
     Incognito,
 }
 
-/// Persistent profile preference, never authorization to access the vault.
+/// The logins WebView2 saved in a profile before Rich Browser kept its
+/// passwords. It still fills them in, and only the person may delete them.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PasswordManager {
-    WebView2,
-    Rich,
-}
-
-/// The selection for this process and the durable choice for the next launch.
-/// Neither value implies the native provider is available or authorized.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct PasswordManagerPreference {
-    pub at_launch: PasswordManager,
-    pub saved: PasswordManager,
-}
-
-impl PasswordManagerPreference {
-    pub fn restart_required(self) -> bool {
-        self.at_launch != self.saved
-    }
+pub enum OldPasswords {
+    /// A profile that never had any, or whose were deleted.
+    None,
+    /// The person was not asked about them yet.
+    Ask,
+    /// They were asked and may still delete them in the settings.
+    Kept,
 }
 
 #[derive(Clone, Debug)]

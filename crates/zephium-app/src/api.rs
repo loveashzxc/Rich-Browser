@@ -556,13 +556,12 @@ pub enum Command {
     PasswordPageScope {
         reply: SyncSender<Option<(ProfileId, ItemId, std::sync::Weak<()>)>>,
     },
-    PasswordManagerPreference {
+    /// Whether this profile's old WebView2 logins still need an answer.
+    /// `later` records that the person was asked.
+    OldPasswords {
         profile: ProfileId,
-        change: Option<(
-            zephium_core::profiles::PasswordManager,
-            zephium_core::profiles::PasswordManager,
-        )>,
-        reply: SyncSender<Option<zephium_core::profiles::PasswordManagerPreference>>,
+        later: bool,
+        reply: SyncSender<Option<zephium_core::profiles::OldPasswords>>,
     },
     ProfileAvatarPhoto {
         profile: ProfileId,

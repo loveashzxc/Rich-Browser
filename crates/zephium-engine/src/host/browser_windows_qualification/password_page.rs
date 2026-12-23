@@ -204,6 +204,10 @@ impl Stand {
                     .is_some_and(|(_, at)| at == address)
         });
         self.page.attach();
+        // Chromium drops a press that comes before the page's first frame. A
+        // person cannot press what is not drawn yet; this stand could.
+        self.eval("requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.dataset.drawn = 1)), 1");
+        until(|| self.eval("document.documentElement.dataset.drawn ?? ''") == "1");
         self.pause(300);
         self.reports.borrow_mut().clear();
         self.heard.borrow_mut().clear();

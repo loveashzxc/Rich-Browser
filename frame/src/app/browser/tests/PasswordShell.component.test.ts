@@ -1,5 +1,5 @@
 import "$styles/global.css";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { emitNativeEvent } from "$shared/testing/native-events";
@@ -12,6 +12,7 @@ import * as sidebar from "$session/sidebar-mode.svelte";
 import Shell from "../Shell.svelte";
 import { paint } from "./look-bench";
 
+const old = vi.hoisted(() => vi.fn());
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
@@ -27,6 +28,8 @@ vi.mock("$shared/ipc/bindings", async () => {
     keymapEntries: async () => [],
     tabLayoutSet: async () => {},
     panelOverlaySet: async () => {},
+    oldPasswords: old,
+    chromeModal: async () => {},
     pagePasswords: async (_tab, action) => ({
       status: "ok",
       data:
@@ -40,6 +43,10 @@ vi.mock("$shared/ipc/bindings", async () => {
           : { kind: "done" },
     }),
   });
+});
+
+beforeEach(() => {
+  old.mockReset().mockResolvedValue({ status: "ok", data: "none" });
 });
 
 afterEach(() => {
@@ -111,4 +118,32 @@ test("a pressed field gets the site's logins only in the tab in front", async ()
     .toBeVisible();
   expect(view.container.querySelectorAll("[role=dialog]").length).toBe(1);
   expect(pagePasswords.field("github")).toBeNull();
+});
+
+test("the front profile is asked about its old passwords once, and a new one never", async () => {
+  await page.viewport(1100, 640);
+  const closed = await render(Shell);
+  await paint("incognito");
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(old).not.toHaveBeenCalled();
+  await closed.unmount();
+  tabs.dispose();
+  const quiet = await render(Shell);
+  await paint("default");
+  await expect.poll(() => old.mock.calls).toEqual([["p", false]]);
+  await expect.element(quiet.getByRole("dialog")).not.toBeInTheDocument();
+  await quiet.unmount();
+  tabs.dispose();
+
+  old.mockReset().mockResolvedValueOnce({ status: "ok", data: "ask" });
+  old.mockResolvedValue({ status: "ok", data: "kept" });
+  const view = await render(Shell);
+  await paint("default");
+  const question = view.getByRole("dialog", { name: "Passwords saved before" });
+  await expect.element(question).toBeVisible();
+  await page.screenshot({ path: "../../../../../target/look/passwords/shell-question.png" });
+  await question.getByRole("button", { name: "Later" }).click();
+  await expect.element(question).not.toBeInTheDocument();
+  expect(old.mock.calls.map(([, asked]) => asked)).toEqual([false, true]);
+  await view.unmount();
 });

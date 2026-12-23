@@ -8,14 +8,13 @@ import PasswordsPage from "./PasswordSettingsStage.svelte";
 import type { VaultSession } from "$features/passwords";
 
 const native = vi.hoisted(() => ({
-  preference: vi.fn(),
   vault: vi.fn(),
   private: vi.fn(() => false),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
-    passwordManagerPreference: native.preference,
+    oldPasswords: async () => ({ status: "ok", data: "none" }),
     passwordSettings: native.vault,
   });
 });
@@ -29,10 +28,6 @@ vi.mock("$domain/profiles", () => ({
 }));
 
 test("Rich opens a scoped vault on demand, retries Hello and closes the same scope", async () => {
-  native.preference.mockReset().mockResolvedValue({
-    status: "ok",
-    data: { at_launch: "rich", saved: "rich", restart_required: false },
-  });
   const row = {
     id: "opaque",
     origin: "https://fixture.example",
@@ -169,10 +164,7 @@ function vaultFixture() {
   } satisfies VaultSession;
 }
 
-const rich = { status: "ok", data: { at_launch: "rich", saved: "rich", restart_required: false } };
-
-test("a vault is opened only for an active Rich profile, then health and CSV settle explicitly", async () => {
-  native.preference.mockReset().mockResolvedValue(rich);
+test("the vault opens for the ordinary profile at once, then health and CSV settle explicitly", async () => {
   const vault = vaultFixture();
   const view = await render(PasswordsPage, { vault });
   await expect.element(view.getByRole("button", { name: /person/ })).toBeVisible();
@@ -193,7 +185,6 @@ test("a vault is opened only for an active Rich profile, then health and CSV set
 });
 
 test("a login is added by hand, and a refusal keeps what was typed", async () => {
-  native.preference.mockReset().mockResolvedValue(rich);
   const vault = vaultFixture();
   vault.add.mockResolvedValueOnce("Already saved");
   const view = await render(PasswordsPage, { vault });
@@ -225,7 +216,6 @@ test("a login is added by hand, and a refusal keeps what was typed", async () =>
 });
 
 test("the generator offers another password and copies through native", async () => {
-  native.preference.mockReset().mockResolvedValue(rich);
   const vault = vaultFixture();
   vault.generate.mockResolvedValueOnce("first-synthetic");
   const view = await render(PasswordsPage, { vault });
@@ -241,7 +231,6 @@ test("the generator offers another password and copies through native", async ()
 });
 
 test("an open preview is revoked when switching to an unrelated profile scope", async () => {
-  native.preference.mockReset().mockResolvedValue(rich);
   const vault = vaultFixture();
   const view = await render(PasswordsPage, { vault });
   await view.getByRole("button", { name: "Import CSV" }).click();
@@ -251,17 +240,5 @@ test("an open preview is revoked when switching to an unrelated profile scope", 
   await expect.poll(() => vault.discard.mock.calls).toEqual([["generation-1", "preview-1"]]);
   expect(vault.commit).not.toHaveBeenCalled();
   expect(vault.list).toHaveBeenCalledOnce();
-  await view.unmount();
-});
-
-test("a saved Rich choice pending restart cannot open a WebView2 session", async () => {
-  native.preference.mockReset().mockResolvedValue({
-    status: "ok",
-    data: { at_launch: "webview2", saved: "rich", restart_required: true },
-  });
-  const vault = vaultFixture();
-  const view = await render(PasswordsPage, { vault });
-  await expect.element(view.getByText("Restart needed")).toBeVisible();
-  expect(vault.list).not.toHaveBeenCalled();
   await view.unmount();
 });

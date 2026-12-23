@@ -362,14 +362,8 @@ export const commands = {
 	private_tabs?: number | null,
 	profiles: ProfileEntryView[],
 } | null, null>(__TAURI_INVOKE("profiles_get")),
-	passwordManagerPreference: (profile: string, change: {
-	expected: PasswordManagerV1,
-	next: PasswordManagerV1,
-} | null) => typedError<{
-	at_launch: PasswordManagerV1,
-	saved: PasswordManagerV1,
-	restart_required: boolean,
-} | null, null>(__TAURI_INVOKE("password_manager_preference", { profile, change })),
+	/**  `later` records that the person was asked and the question is over. */
+	oldPasswords: (profile: string, later: boolean) => typedError<"none" | "ask" | "kept" | null, null>(__TAURI_INVOKE("old_passwords", { profile, later })),
 	passwordSettings: (profile: string, scope: string | null, action: VaultAction) => typedError<{ kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } |
 /**  On the clipboard, for this long. */
 { kind: "copied"; seconds: number } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } | { kind: "done" } | { kind: "cancelled" } | { kind: "refused"; reason: PasswordRefusal } | null, null>(__TAURI_INVOKE("password_settings", { profile, scope, action })),
@@ -1848,6 +1842,12 @@ export type NoteTarget = {
 export type NotesChanged = NoteChanges;
 
 /**
+ *  What is left to say about the logins WebView2 saved before Rich Browser
+ *  kept this profile's passwords. No account data on this route.
+ */
+export type OldPasswordsV1 = "none" | "ask" | "kept";
+
+/**
  *  Immediate result returned by a privileged IPC command. `accepted` with an
  *  `operation_id` means the mutation was successfully and non-evictably
  *  admitted to the shell's process-local ordered FIFO; it does not claim that
@@ -2128,20 +2128,6 @@ export type PanelState = {
 	seed: string | null,
 	/**  The tab whose address is being edited; it is no destination of its own. */
 	seed_tab: string | null,
-};
-
-export type PasswordChangeV1 = {
-	expected: PasswordManagerV1,
-	next: PasswordManagerV1,
-};
-
-/**  Provider preference only. No account data or vault access on this route. */
-export type PasswordManagerV1 = "webview2" | "rich";
-
-export type PasswordPreferenceV1 = {
-	at_launch: PasswordManagerV1,
-	saved: PasswordManagerV1,
-	restart_required: boolean,
 };
 
 /**  Why nothing happened, for chrome to say in words. */

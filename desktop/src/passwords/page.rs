@@ -147,12 +147,11 @@ mod native {
     use super::super::native::{answer, focus_chrome, in_front, vault, verify};
     use super::super::PasswordRefusal::{self as Refusal, Changed};
     use super::*;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashSet;
     use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
     use std::time::{Duration, Instant};
     use zephium_app::Command;
     use zephium_core::ids::{ItemId, ProfileId};
-    use zephium_core::profiles::PasswordManager;
     use zephium_credentials::passwords::*;
     use zephium_engine::{
         FieldEvent, FillOutcome, FillShape, PasswordEvent, PasswordHost, PasswordTicket,
@@ -173,8 +172,6 @@ mod native {
         app: tauri::AppHandle,
         engine: Weak<WebviewEngine>,
         waiting: Mutex<Waiting>,
-        /// Fixed for the whole run, so asked once for each profile.
-        managed: Mutex<HashMap<ProfileId, bool>>,
     }
 
     /// Before the engine builds its first page.
@@ -183,7 +180,6 @@ mod native {
             app: app.clone(),
             engine: Arc::downgrade(engine),
             waiting: Mutex::default(),
-            managed: Mutex::default(),
         });
         PAGES.set(pages.clone()).is_ok() && engine.initialize_passwords(pages)
     }
@@ -328,27 +324,6 @@ mod native {
     }
 
     impl PasswordHost for Pages {
-        fn manages(&self, profile: ProfileId) -> Option<bool> {
-            if let Some(known) = open(&self.managed).get(&profile) {
-                return Some(*known);
-            }
-            let (tx, rx) = std::sync::mpsc::sync_channel(1);
-            use zephium_core::ports::store::Store;
-            let asked = crate::APP_STORE.get()?.password_manager(
-                profile,
-                None,
-                Box::new(move |value| {
-                    let _ = tx.try_send(value);
-                }),
-            );
-            let value = asked
-                .then(|| rx.recv_timeout(Duration::from_secs(2)).ok().flatten())
-                .flatten()?;
-            let rich = value.at_launch == PasswordManager::Rich;
-            open(&self.managed).insert(profile, rich);
-            Some(rich)
-        }
-
         fn event(&self, tab: ItemId, profile: ProfileId, event: PasswordEvent) {
             let (Some(pages), Some(at)) = (PAGES.get(), place(tab, profile)) else {
                 return;

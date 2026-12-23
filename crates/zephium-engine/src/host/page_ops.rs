@@ -298,11 +298,11 @@ mod tests {
         let (tab, after) = tab
             .split_once("/// Why a profile's WebView2 environment could not be established.")
             .expect("tab construction end");
-        for enable in [
-            "SetIsPasswordAutosaveEnabled(true)",
-            "SetIsGeneralAutofillEnabled(true)",
+        for (enable, times) in [
+            ("SetIsPasswordAutosaveEnabled(true)", 0),
+            ("SetIsGeneralAutofillEnabled(true)", 1),
         ] {
-            assert_eq!(tab.matches(enable).count(), 1, "{enable}");
+            assert_eq!(tab.matches(enable).count(), times, "{enable}");
             for other in [
                 before,
                 after,
@@ -316,7 +316,7 @@ mod tests {
         let gate = tab
             .find("!matches!(partition, Partition::Ephemeral(_))\n                && unsafe { view.webview().Settings() }")
             .expect("private tabs stay without AutoFill");
-        assert!(gate < tab.find("SetIsPasswordAutosaveEnabled(true)").unwrap());
+        assert!(gate < tab.find("SetIsGeneralAutofillEnabled(true)").unwrap());
         // One more owner may switch it, for the same tab only: what turns it
         // off at a login field turns it on again. Private tabs have no such
         // owner, which `password_keeper` decides.

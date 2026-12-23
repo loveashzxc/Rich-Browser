@@ -2060,7 +2060,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             blocker_refresh_sources,
             profiles_delete,
             profiles::profiles_get,
-            profiles::password_manager_preference,
+            profiles::old_passwords,
             passwords::password_settings,
             passwords::page::page_passwords,
             profiles::profiles_create,

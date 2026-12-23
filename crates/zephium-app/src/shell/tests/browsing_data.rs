@@ -112,11 +112,13 @@ fn cookies_and_cache_reach_the_engine_for_the_focused_profile_and_range() {
 #[test]
 fn old_passwords_reach_only_the_focused_profile_and_only_success_says_cleared() {
     let store = Arc::new(FakeStore::default());
-    let (mut shell, engine, _screen, _queue) = browsed(store);
+    let (mut shell, engine, _screen, _queue) = browsed(store.clone());
     let profile = focused_profile(&shell);
 
     let answer = dispatch(&mut shell, profile, BrowsingDataCall::OldPasswords);
     assert_eq!(answered(&answer), BrowsingDataResponse::Cleared);
+    let gone = vec![(profile, Some(zephium_core::profiles::OldPasswords::None))];
+    assert_eq!(*store.old_password_calls.lock().unwrap(), gone);
     {
         let calls = engine.data_calls.lock().unwrap();
         assert_eq!(calls.len(), 1);
@@ -140,6 +142,8 @@ fn old_passwords_reach_only_the_focused_profile_and_only_success_says_cleared() 
         let answer = dispatch(&mut shell, profile, BrowsingDataCall::OldPasswords);
         assert_eq!(answered(&answer), BrowsingDataResponse::Error { error });
     }
+
+    assert_eq!(*store.old_password_calls.lock().unwrap(), gone);
 
     let asked = engine.data_calls.lock().unwrap().len();
     let answer = dispatch(

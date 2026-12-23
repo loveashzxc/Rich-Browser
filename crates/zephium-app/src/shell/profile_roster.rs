@@ -404,21 +404,15 @@ impl Shell {
         Some(Arc::downgrade(&lease.3))
     }
 
-    pub(super) fn password_manager_preference(
+    pub(super) fn old_passwords(
         &self,
         profile: ProfileId,
-        change: Option<(
-            zephium_core::profiles::PasswordManager,
-            zephium_core::profiles::PasswordManager,
-        )>,
-        reply: std::sync::mpsc::SyncSender<
-            Option<zephium_core::profiles::PasswordManagerPreference>,
-        >,
+        later: bool,
+        reply: std::sync::mpsc::SyncSender<Option<zephium_core::profiles::OldPasswords>>,
     ) {
         if !self.bootstrapped
             || self.private_shown()
             || self.windows.focused().map(|window| window.profile) != Some(profile)
-            || self.active_browser_page() != Some(crate::BrowserPage::Settings)
             || !self.rostered(profile)
             || self.restart_profiles.contains(&profile)
         {
@@ -426,9 +420,9 @@ impl Shell {
             return;
         }
         let result = reply.clone();
-        if !self.store.password_manager(
+        if !self.store.old_passwords(
             profile,
-            change,
+            later.then_some(zephium_core::profiles::OldPasswords::Kept),
             Box::new(move |value| {
                 let _ = result.try_send(value);
             }),

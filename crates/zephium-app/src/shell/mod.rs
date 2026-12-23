@@ -993,12 +993,12 @@ impl Shell {
             Command::PasswordPageScope { reply } => {
                 let _ = reply.try_send(self.password_page_scope());
             }
-            Command::PasswordManagerPreference {
+            Command::OldPasswords {
                 profile,
-                change,
+                later,
                 reply,
             } => {
-                self.password_manager_preference(profile, change, reply);
+                self.old_passwords(profile, later, reply);
             }
             Command::ProfileAvatarPhoto { profile, reply } => {
                 self.profile_avatar_photo(profile, reply);

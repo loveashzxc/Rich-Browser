@@ -66,9 +66,6 @@ pub enum FieldEvent {
 
 /// The vault's owner. Called on the main thread and must not block it.
 pub trait PasswordHost: Send + Sync {
-    /// Whether Rich Browser keeps this profile's passwords in this run.
-    /// `None` when that is unknown; then nobody saves any.
-    fn manages(&self, profile: ProfileId) -> Option<bool>;
     fn event(&self, tab: ItemId, profile: ProfileId, event: PasswordEvent);
 }
 
@@ -182,19 +179,12 @@ impl EngineHost {
     }
 
     /// Who saves passwords typed in a view of this partition: Rich Browser,
-    /// WebView2, or nobody.
-    pub(super) fn password_keeper(&self, partition: Partition) -> PasswordKeeper {
+    /// or nobody. Never WebView2.
+    pub(super) fn password_keeper(&self, partition: Partition) -> Option<PasswordKeeper> {
         if matches!(partition, Partition::Ephemeral(_)) {
-            return PasswordKeeper::Nobody;
+            return None;
         }
-        let Some(host) = &self.passwords else {
-            return PasswordKeeper::WebView2;
-        };
-        match host.manages(partition.profile()) {
-            Some(true) => PasswordKeeper::Rich(host.clone()),
-            Some(false) => PasswordKeeper::WebView2,
-            None => PasswordKeeper::Nobody,
-        }
+        self.passwords.clone().map(PasswordKeeper)
     }
 
     pub(super) fn password_committed(&self, id: ItemId) {
@@ -291,11 +281,7 @@ fn within(page: Rect, [left, top, right, bottom]: [f64; 4]) -> Rect {
     )
 }
 
-pub(super) enum PasswordKeeper {
-    Rich(Arc<dyn PasswordHost>),
-    WebView2,
-    Nobody,
-}
+pub(super) struct PasswordKeeper(Arc<dyn PasswordHost>);
 
 impl PasswordKeeper {
     pub(super) fn listen(
@@ -305,10 +291,8 @@ impl PasswordKeeper {
         id: &Rc<Cell<ItemId>>,
         profile: ProfileId,
         permit: &EventPermit,
-    ) -> Option<TabPasswords> {
-        let Self::Rich(host) = self else {
-            return None;
-        };
+    ) -> TabPasswords {
+        let Self(host) = self;
         let (to, tab, heard) = (host.clone(), id.clone(), permit.clone());
         let controller = wry::WebViewExtWindows::controller(view);
         let earlier = Rc::new(EarlierEntries {
@@ -357,7 +341,7 @@ impl PasswordKeeper {
                 to.event(tab.get(), profile, event);
             },
         );
-        Some(TabPasswords {
+        TabPasswords {
             page,
             earlier,
             host,
@@ -365,7 +349,7 @@ impl PasswordKeeper {
             profile,
             permit: permit.clone(),
             asleep: Cell::new(false),
-        })
+        }
     }
 }
 

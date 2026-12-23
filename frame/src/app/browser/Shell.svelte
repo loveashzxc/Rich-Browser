@@ -12,7 +12,12 @@
   import { newTabImage } from "$session/newtab-background.svelte";
   import SkyLight from "./SkyLight.svelte";
   import RenderBoundary from "$shared/ui/RenderBoundary";
-  import { loadClearSiteData, loadSettings, loadAppearance } from "$features/settings";
+  import {
+    loadClearSiteData,
+    loadOldPasswordsQuestion,
+    loadSettings,
+    loadAppearance,
+  } from "$features/settings";
   import { EssentialTile } from "$features/essentials";
   import { AddressField, NavControls, SiteDetails, SiteHead, findInPage } from "$features/address";
   import { SidebarPagePermission } from "$features/permissions";
@@ -38,7 +43,7 @@
   import { expanded as sidebarWidth, expandBriefly } from "$session/sidebar-mode.svelte";
   import { uiCommands as ui } from "$domain/ui-commands";
   import { untrack, type Component, type Snippet } from "svelte";
-  import { clearRequest } from "$domain/site-data";
+  import { clearRequest, oldPasswords } from "$domain/site-data";
   import { BlockerShield, HidingBar, hideElements, toggleSiteProtection } from "$features/blocker";
 
   import { onDestroy, onMount, tick } from "svelte";
@@ -340,6 +345,24 @@
   $effect(() => {
     if (clearRequest.pending() && !untrack(() => ClearSiteData))
       void loadClearSiteData().then((module) => (ClearSiteData = module.default));
+  });
+
+  // Kept once it is there, for the same reason. A profile is asked only once,
+  // so another one of these never waits behind it.
+  let oldLogins = $state.raw<{
+    profile: { id: string; name: string };
+    Question: Awaited<ReturnType<typeof loadOldPasswordsQuestion>>["default"];
+  } | null>(null);
+  const ordinaryProfile = $derived(incognito ? undefined : tabs.profile()?.id);
+  $effect(() => {
+    const id = ordinaryProfile;
+    if (!id) return;
+    void oldPasswords(id).then(async (known) => {
+      if (known !== "ask") return;
+      const { default: Question } = await loadOldPasswordsQuestion();
+      const now = tabs.profile();
+      if (now?.id === id) oldLogins = { profile: { id, name: now.name }, Question };
+    });
   });
 
   let tabNameTarget = $state<string | null>(null);
@@ -1327,6 +1350,10 @@
       {/if}
     </div>{/key}{/if}
 {#if ClearSiteData}<ClearSiteData />{/if}
+{#if oldLogins}{@const { profile, Question } = oldLogins}{#key profile.id}<Question
+      profile={profile.id}
+      name={profile.name}
+    />{/key}{/if}
 {#if TabNameDialog}<TabNameDialog
     id={tabNameTarget}
     ondismiss={() => (tabNameTarget = null)}

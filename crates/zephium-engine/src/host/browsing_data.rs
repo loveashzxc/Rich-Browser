@@ -72,13 +72,8 @@ impl EngineHost {
         done: EngineDataCompletion,
     ) {
         use crate::platform::imp::browsing_data as native;
-        // While WebView2 keeps the passwords, they are the person's only copy.
-        if call == EngineDataCall::EnginePasswords
-            && !matches!(
-                self.password_keeper(partition),
-                super::passwords::PasswordKeeper::Rich(_)
-            )
-        {
+        // Where Rich Browser keeps none, these are the person's only copy.
+        if call == EngineDataCall::EnginePasswords && self.password_keeper(partition).is_none() {
             done.finish(EngineDataReply::Failed(EngineDataFailure::Unsupported));
             return;
         }

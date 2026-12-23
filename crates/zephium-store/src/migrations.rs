@@ -1867,6 +1867,19 @@ pub static META: &[Migration] = &[
             )
         },
     },
+    Migration {
+        version: 31,
+        up: |tx| {
+            // Rich Browser keeps every profile's passwords from here on, so
+            // `password_manager` is no longer read. Profiles that exist now
+            // may hold logins WebView2 saved, and are asked about them once.
+            tx.execute_batch(
+                "ALTER TABLE profiles ADD COLUMN old_passwords TEXT NOT NULL
+                    DEFAULT 'none' CHECK(old_passwords IN ('none','ask','kept'));
+                 UPDATE profiles SET old_passwords='ask';",
+            )
+        },
+    },
 ];
 
 fn record_media(tx: &Transaction) -> rusqlite::Result<()> {
@@ -2998,6 +3011,7 @@ mod tests {
         (28, 0xdce79131820ba8c9),
         (29, 0xe7926065f4d26c22),
         (30, 0x4ca2fb3df9d22e30),
+        (31, 0x918451f5fdb7f416),
     ];
     const PROFILE_SCHEMA_FINGERPRINTS: &[(i64, u64)] = &[
         (1, 0x10b8_b7a3_094f_23d7),
@@ -4313,6 +4327,39 @@ mod tests {
         apply(&mut db, META).unwrap();
         assert_eq!(manager(&db, "old"), "rich");
         assert_eq!(manager(&db, "other"), "webview2");
+    }
+
+    #[test]
+    fn meta_v31_asks_once_about_the_old_passwords_of_profiles_that_exist() {
+        let insert = "INSERT INTO profiles(id,name,kind,position) VALUES (?1,'Profile',?2,?3)";
+        let state = |db: &Connection, id: &str| {
+            db.query_row(
+                "SELECT old_passwords FROM profiles WHERE id=?1",
+                [id],
+                |r| r.get::<_, String>(0),
+            )
+            .unwrap()
+        };
+        // From the release before, and from a test build that had a choice.
+        for from in [29, 30] {
+            let mut db = Connection::open_in_memory().unwrap();
+            apply(&mut db, &META[..from]).unwrap();
+            db.execute(insert, rusqlite::params!["old", "default", 0])
+                .unwrap();
+            apply(&mut db, META).unwrap();
+            assert_eq!(state(&db, "old"), "ask");
+            db.execute(insert, rusqlite::params!["new", "named", 1])
+                .unwrap();
+            assert_eq!(state(&db, "new"), "none");
+            for bad in [Some("later"), Some(""), None] {
+                let set = "UPDATE profiles SET old_passwords=?1 WHERE id='old'";
+                assert!(db.execute(set, [bad]).is_err());
+            }
+            db.execute("UPDATE profiles SET old_passwords='kept'", [])
+                .unwrap();
+            apply(&mut db, META).unwrap();
+            assert_eq!(state(&db, "old"), "kept", "asked once");
+        }
     }
 
     #[test]

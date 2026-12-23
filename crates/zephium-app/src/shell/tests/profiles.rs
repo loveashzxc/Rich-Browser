@@ -117,34 +117,36 @@ fn saved_passwords_belong_to_the_ordinary_tab_in_front_only() {
 }
 
 #[test]
-fn password_manager_requires_current_regular_profile_and_settings() {
-    use zephium_core::profiles::PasswordManager::{Rich, WebView2};
+fn old_passwords_are_asked_about_only_in_the_window_of_that_ordinary_profile() {
+    use zephium_core::profiles::OldPasswords::{Ask, Kept};
     let (mut shell, _engine, _screen, store) = browsed();
     let first = window_profile(&shell);
     let other = create(&mut shell, "Other");
-    let request = |shell: &mut Shell, profile| {
+    let request = |shell: &mut Shell, profile, later| {
         let (reply, result) = std::sync::mpsc::sync_channel(1);
-        shell.handle(Command::PasswordManagerPreference {
+        shell.handle(Command::OldPasswords {
             profile,
-            change: Some((WebView2, Rich)),
+            later,
             reply,
         });
         result.try_recv().unwrap()
     };
-    assert!(request(&mut shell, first).is_none());
-    shell.handle_operation(Command::ShowBrowserPage(Some(crate::BrowserPage::Settings)));
-    assert!(request(&mut shell, other).is_none());
-    assert!(request(&mut shell, first).unwrap().restart_required());
+    assert!(request(&mut shell, other, false).is_none());
+    assert_eq!(request(&mut shell, first, false), Some(Ask));
+    assert_eq!(request(&mut shell, first, true), Some(Kept));
     shell.restart_profiles.insert(first);
-    assert!(request(&mut shell, first).is_none());
-    assert_eq!(*store.manager_requests.lock().unwrap(), vec![first]);
+    assert!(request(&mut shell, first, true).is_none());
+    assert_eq!(
+        *store.old_password_calls.lock().unwrap(),
+        vec![(first, None), (first, Some(Kept))]
+    );
 
     let (mut shell, _engine, _screen, store) = browsed();
     let regular = window_profile(&shell);
     shell.handle(Command::Run("window.newPrivate".into()));
     assert!(shell.private_shown());
-    assert!(request(&mut shell, regular).is_none());
-    assert!(store.manager_requests.lock().unwrap().is_empty());
+    assert!(request(&mut shell, regular, false).is_none());
+    assert!(store.old_password_calls.lock().unwrap().is_empty());
 }
 
 #[test]

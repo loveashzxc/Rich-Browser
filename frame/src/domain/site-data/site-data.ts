@@ -3,6 +3,7 @@ import type {
   BrowsingDataCall,
   BrowsingDataResponse,
   BrowsingDataRange,
+  OldPasswordsV1,
   SiteDataView,
 } from "$shared/ipc/bindings";
 
@@ -51,6 +52,17 @@ export async function clearBrowsingData(
  *  Browser's own vault stays as it is. */
 export async function deleteOldPasswords(profile: string): Promise<boolean> {
   return outcome(await call(profile, { kind: "old_passwords" })) === "cleared";
+}
+
+/** Whether the profile may still hold such logins, and whether the person is
+ *  to be asked about them. `asked` ends that question. */
+export async function oldPasswords(profile: string, asked = false): Promise<OldPasswordsV1 | null> {
+  try {
+    const reply = await commands.oldPasswords(profile, asked);
+    return reply.status === "ok" ? reply.data : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The sites the profile holds cookies and site data for, or null when they

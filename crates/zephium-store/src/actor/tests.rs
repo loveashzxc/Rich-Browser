@@ -1352,15 +1352,14 @@ fn session_commit_preserves_survivors_and_defaults_only_new_profiles() {
 }
 
 #[test]
-fn password_manager_roundtrips_per_profile_and_rejects_stale_requests() {
-    use PasswordManager::{Rich, WebView2};
+fn old_passwords_are_asked_about_once_and_forgotten_only_when_deleted() {
+    use OldPasswords::{Ask, Kept, None as Gone};
     let dir = tempfile::tempdir().unwrap();
-    let mut session = two_profile_sample();
-    let first = session.profiles[0].id;
-    let second = session.profiles[1].id;
+    let session = two_profile_sample();
+    let [first, second] = [0, 1].map(|at| session.profiles[at].id);
     let request = |store: &SqliteStore, profile, change| {
         let (tx, rx) = mpsc::channel();
-        assert!(store.password_manager(
+        assert!(store.old_passwords(
             profile,
             change,
             Box::new(move |result| tx.send(result).unwrap())
@@ -1370,44 +1369,35 @@ fn password_manager_roundtrips_per_profile_and_rejects_stale_requests() {
     {
         let store = SqliteStore::open(dir.path()).unwrap();
         store.save_session(session.clone());
-        let initial = request(&store, first, None).unwrap();
-        assert_eq!(initial.saved, Rich);
-        assert!(!initial.restart_required());
-        let next = request(&store, first, Some((Rich, WebView2))).unwrap();
-        assert_eq!(next.saved, WebView2);
-        assert_eq!(next.at_launch, Rich);
-        assert!(next.restart_required());
-        assert_eq!(request(&store, first, None), Some(next));
-        assert_eq!(request(&store, first, Some((Rich, Rich))), None);
-        assert_eq!(request(&store, second, None), Some(initial));
-        assert_eq!(
-            request(&store, ProfileId::from(999), Some((Rich, WebView2))),
-            None
-        );
-        session.profiles[0].name = "Renamed".to_owned();
+        // A new profile has none, and an answer cannot give it any.
+        for change in [None, Some(Kept), Some(Ask)] {
+            assert_eq!(request(&store, first, change), Some(Gone));
+        }
+        assert_eq!(request(&store, ProfileId::from(999), None), None);
+        assert!(store.flush());
+    }
+    // What the migration leaves for profiles that existed before it, one of
+    // them with the choice of WebView2 that no longer means anything.
+    let meta = rusqlite::Connection::open(dir.path().join("meta.sqlite")).unwrap();
+    meta.execute_batch("UPDATE profiles SET old_passwords='ask', password_manager='webview2';")
+        .unwrap();
+    drop(meta);
+    {
+        let store = SqliteStore::open(dir.path()).unwrap();
+        assert_eq!(request(&store, first, None), Some(Ask));
+        assert_eq!(request(&store, first, Some(Kept)), Some(Kept));
+        assert_eq!(request(&store, first, Some(Ask)), Some(Kept));
+        assert_eq!(request(&store, second, None), Some(Ask));
         store.save_session(session);
         assert!(store.flush());
     }
     let store = SqliteStore::open(dir.path()).unwrap();
-    let reopened = request(&store, first, None).unwrap();
-    assert_eq!(reopened.at_launch, WebView2);
-    assert!(!reopened.restart_required());
-    assert_eq!(request(&store, second, None).unwrap().saved, Rich);
-    let switched = request(&store, first, Some((WebView2, Rich))).unwrap();
-    assert_eq!(switched.at_launch, WebView2);
-    assert!(switched.restart_required());
-    assert_eq!(
-        request(&store, first, Some((Rich, WebView2))),
-        Some(reopened)
-    );
-    assert_eq!(
-        store.authorize_profile_deletion(second, sample(), Instant::now() + REPLY_TIMEOUT),
-        zephium_core::ports::store::ProfileDeletionAuthorizeOutcome::Authorized
-    );
-    assert_eq!(request(&store, second, None), None);
-    assert_eq!(request(&store, first, None), Some(reopened));
+    assert_eq!(request(&store, first, None), Some(Kept));
+    assert_eq!(request(&store, first, Some(Gone)), Some(Gone));
+    assert_eq!(request(&store, first, Some(Kept)), Some(Gone));
+    assert_eq!(request(&store, second, None), Some(Ask));
     store.lifecycle.write().unwrap().terminal_admitted = true;
-    assert!(!store.password_manager(first, None, Box::new(|_| panic!("terminal admission"))));
+    assert!(!store.old_passwords(first, None, Box::new(|_| panic!("terminal admission"))));
     store.lifecycle.write().unwrap().terminal_admitted = false;
 }
 
@@ -4372,10 +4362,8 @@ fn legacy_single_file_imports_once() {
 
     let mut hub = Hub::open(dir.path().to_path_buf()).unwrap();
     assert_eq!(
-        hub.password_manager(session.profiles[0].id, None)
-            .unwrap()
-            .saved,
-        PasswordManager::WebView2
+        hub.old_passwords(session.profiles[0].id, None).unwrap(),
+        OldPasswords::Ask
     );
     assert_eq!(hub.history_count(session.profiles[0].id), 1);
     assert_eq!(hub.history_matches(session.profiles[0].id, "example"), 1);

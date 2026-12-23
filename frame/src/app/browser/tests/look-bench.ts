@@ -43,7 +43,7 @@ function tab(key: string): TabView {
 }
 
 let projection = 10;
-export async function paint() {
+export async function paint(kind?: "default" | "incognito") {
   launch.dispose();
   await preferences.init();
   await surface.init();
@@ -68,7 +68,7 @@ export async function paint() {
   });
   emitNativeEvent("itemsChanged", {
     projection_revision: revision((projection += 1)),
-    profile: null,
+    profile: kind ? { id: "p", name: "Personal", kind } : null,
     spaces: [],
     active_space_id: null,
     nodes: [

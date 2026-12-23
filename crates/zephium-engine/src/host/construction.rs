@@ -1969,10 +1969,9 @@ impl EngineHost {
                 }
                 return None;
             }
-            // WebView2's own password and form autofill, saved in this
-            // profile's data folder. Private tabs and agent views keep it
-            // off. Where Rich Browser keeps the passwords itself, WebView2
-            // must not ask to save them too; the setting is the profile's.
+            // WebView2's own form autofill, saved in this profile's data
+            // folder. Private tabs and agent views keep it off. Its password
+            // saving stays off everywhere: only Rich Browser keeps those.
             if !matches!(partition, Partition::Ephemeral(_))
                 && unsafe { view.webview().Settings() }
                     .and_then(|settings| {
@@ -1980,12 +1979,7 @@ impl EngineHost {
                             webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings4,
                         >(&settings)
                     })
-                    .and_then(|settings| unsafe {
-                        if matches!(password_keeper, super::passwords::PasswordKeeper::WebView2) {
-                            settings.SetIsPasswordAutosaveEnabled(true)?;
-                        }
-                        settings.SetIsGeneralAutofillEnabled(true)
-                    })
+                    .and_then(|settings| unsafe { settings.SetIsGeneralAutofillEnabled(true) })
                     .is_err()
             {
                 eprintln!("engine: WebView2 autofill could not be enabled");
@@ -1996,8 +1990,9 @@ impl EngineHost {
         // Private windows run no extensions, so their pages carry no button.
 
         #[cfg(target_os = "windows")]
-        let passwords =
-            password_keeper.listen(&view, &navigation, &id, partition.profile(), &event_permit);
+        let passwords = password_keeper.map(|keeper| {
+            keeper.listen(&view, &navigation, &id, partition.profile(), &event_permit)
+        });
         #[cfg(target_os = "windows")]
         let request_witness = crate::platform::imp::RequestWitness::install(
             wry::WebViewExtWindows::webview(&view),

@@ -39,8 +39,6 @@ const LOGIN: &str = r#"<!doctype html><meta charset=utf-8><form method="get" act
 
 /// What the desktop does with the same parts, on this one thread.
 struct Vaults {
-    rich: Vec<ProfileId>,
-    old: ProfileId,
     desk: Mutex<PasswordDesk<ItemId, PasswordTicket>>,
     store: Mutex<PasswordStore>,
     heard: Mutex<Vec<(ItemId, &'static str)>>,
@@ -54,14 +52,6 @@ fn place(tab: ItemId) -> Place<ItemId> {
 }
 
 impl PasswordHost for Vaults {
-    fn manages(&self, profile: ProfileId) -> Option<bool> {
-        if self.rich.contains(&profile) {
-            Some(true)
-        } else {
-            (profile == self.old).then_some(false)
-        }
-    }
-
     fn event(&self, tab: ItemId, _: ProfileId, event: PasswordEvent) {
         let now = Instant::now();
         let mut desk = self.desk.lock().unwrap();
@@ -423,12 +413,10 @@ impl Drop for Browser {
     }
 }
 
-fn browser(folder: &tempfile::TempDir, rich: &[ProfileId], old: ProfileId) -> Browser {
+fn browser(folder: &tempfile::TempDir) -> Browser {
     let path = folder.path().join("vault.sqlite");
     let scope = StoreIdentity::new("synthetic").unwrap();
     Browser::new(Vaults {
-        rich: rich.to_vec(),
-        old,
         desk: Mutex::default(),
         store: Mutex::new(PasswordStore::open(&path, scope).unwrap()),
         heard: Mutex::default(),
@@ -440,7 +428,7 @@ fn browser(folder: &tempfile::TempDir, rich: &[ProfileId], old: ProfileId) -> Br
 fn native_saved_login_goes_from_page_to_vault_and_back() {
     let folder = tempfile::tempdir().unwrap();
     let profile = ProfileId::generate();
-    let browser = browser(&folder, &[profile], ProfileId::generate());
+    let browser = browser(&folder);
     let tab = browser.tab(Partition::Persistent(profile));
     browser.serve(tab);
     browser.show(tab);
@@ -524,25 +512,17 @@ fn native_saved_login_goes_from_page_to_vault_and_back() {
 
 #[test]
 #[ignore = "requires installed WebView2; blank pages on disposable profiles"]
-fn native_only_ordinary_tabs_of_a_rich_profile_have_saved_logins() {
+fn native_only_ordinary_tabs_have_saved_logins_and_webview2_saves_none() {
     let folder = tempfile::tempdir().unwrap();
-    let [rich, private, old, unknown] = std::array::from_fn(|_| ProfileId::generate());
-    // Even an owner that claims a private profile gets nothing from it.
-    let browser = browser(&folder, &[rich, private], old);
+    let [rich, private, other] = std::array::from_fn(|_| ProfileId::generate());
+    let browser = browser(&folder);
     let ordinary = browser.tab(Partition::Persistent(rich));
-    let before = browser.tab(Partition::Persistent(old));
-    let nobody = browser.tab(Partition::Persistent(unknown));
+    let another = browser.tab(Partition::Persistent(other));
     let secret = browser.tab(Partition::Ephemeral(private));
     assert_eq!(browser.keeps(ordinary), (true, false, true));
-    assert_eq!(
-        browser.keeps(before),
-        (false, true, true),
-        "as it always was"
-    );
-    assert_eq!(browser.keeps(nobody), (false, false, true));
+    assert_eq!(browser.keeps(another), (true, false, true));
     assert_eq!(browser.keeps(secret), (false, false, false));
     assert!(browser.find(secret).is_none());
-    assert!(browser.find(before).is_none());
 
     // WebView2 answers from each page's own copy of the switch, so every
     // page of a profile has to be built with it off, a second one too.
@@ -577,7 +557,7 @@ fn hover(browser: &Browser, tab: ItemId, id: &str) {
 fn native_earlier_entries_stay_away_only_from_a_saved_sites_login_fields() {
     let folder = tempfile::tempdir().unwrap();
     let profile = ProfileId::generate();
-    let browser = browser(&folder, &[profile], ProfileId::generate());
+    let browser = browser(&folder);
     let tab = browser.tab(Partition::Persistent(profile));
     browser.serve(tab);
     browser.show(tab);

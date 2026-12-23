@@ -2330,10 +2330,10 @@ impl Hub {
             }
         }
         // A pre-registry browser imports its existing profiles after the schema
-        // has been created. Keep their provider in this same initial commit.
+        // has been created. Ask about their old logins from this same initial commit.
         if self.registry.is_empty() && !registry.is_empty() {
             tx.execute(
-                "UPDATE profiles SET password_manager='webview2'
+                "UPDATE profiles SET old_passwords='ask'
                  WHERE EXISTS (SELECT 1 FROM settings WHERE key=?1 AND value='started')",
                 [LEGACY_IMPORT_STATE_KEY],
             )?;
@@ -2380,7 +2380,6 @@ impl Hub {
                 "injected ambiguous profile-deletion commit outcome",
             ));
         }
-        self.launch_managers.retain(|id, _| registry.contains(id));
         self.registry = registry;
         self.session_scopes = state
             .spaces

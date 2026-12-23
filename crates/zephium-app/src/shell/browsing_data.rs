@@ -176,10 +176,19 @@ impl Shell {
                 done,
             ),
             BrowsingDataCall::OldPasswords => {
+                let store = self.store.clone();
                 self.engine.browsing_data_call(
                     partition,
                     EngineDataCall::EnginePasswords,
                     EngineDataCompletion::new(move |reply| {
+                        // Only WebView2's own word ends the offer to delete.
+                        if reply == EngineDataReply::Cleared {
+                            store.old_passwords(
+                                expected_profile,
+                                Some(zephium_core::profiles::OldPasswords::None),
+                                Box::new(|_| {}),
+                            );
+                        }
                         done.finish(match reply {
                             EngineDataReply::Cleared => BrowsingDataResponse::Cleared,
                             EngineDataReply::Failed(why) => error(failure(why)),

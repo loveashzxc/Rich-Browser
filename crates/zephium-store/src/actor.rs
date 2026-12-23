@@ -34,9 +34,7 @@ use zephium_core::ports::store::{
     SessionLoad, Store, StoreShutdownOutcome, UserscriptCatalogLoadOutcome,
     UserscriptCatalogMutationOutcome, MAX_CHATS, MAX_FAVICON_BATCH_ORIGINS,
 };
-use zephium_core::profiles::{
-    PasswordManager, PasswordManagerPreference, ProfileAvatar, ProfileKind,
-};
+use zephium_core::profiles::{OldPasswords, ProfileAvatar, ProfileKind};
 use zephium_core::session::{
     PersistedKind, SessionState, MAX_RECENTLY_CLOSED_TABS, MAX_SESSION_ITEMS,
     MAX_SESSION_NAME_CHARS, MAX_SESSION_PROFILES, MAX_SESSION_SPACES, MAX_SPLIT_DEPTH,
@@ -336,10 +334,10 @@ enum Cmd {
     LoadProfileBlockerSites(ProfileId, BlockerSiteLoadDone),
     #[cfg(all(windows, feature = "work-execution"))]
     Vault(VaultJob),
-    PasswordManager(
+    OldPasswords(
         ProfileId,
-        Option<(PasswordManager, PasswordManager)>,
-        Box<dyn FnOnce(Option<PasswordManagerPreference>) + Send>,
+        Option<OldPasswords>,
+        Box<dyn FnOnce(Option<OldPasswords>) + Send>,
     ),
     LoadProfileAvatars(Sender<Vec<(ProfileId, ProfileAvatar)>>),
     SaveProfileAvatar(
@@ -1107,11 +1105,11 @@ impl Store for SqliteStore {
                 .try_send(Cmd::FocusDays(from_day, days, done))
                 .is_ok()
     }
-    fn password_manager(
+    fn old_passwords(
         &self,
         profile: ProfileId,
-        change: Option<(PasswordManager, PasswordManager)>,
-        done: Box<dyn FnOnce(Option<PasswordManagerPreference>) + Send>,
+        change: Option<OldPasswords>,
+        done: Box<dyn FnOnce(Option<OldPasswords>) + Send>,
     ) -> bool {
         let Ok(lifecycle) = self.lifecycle.try_read() else {
             return false;
@@ -1120,7 +1118,7 @@ impl Store for SqliteStore {
             return false;
         }
         self.tx
-            .try_send(Cmd::PasswordManager(profile, change, done))
+            .try_send(Cmd::OldPasswords(profile, change, done))
             .is_ok()
     }
 
@@ -2191,13 +2189,13 @@ fn actor(
                 let ready = flush(&mut hub, &mut pending);
                 job(ready.then_some(&mut hub));
             }
-            Some(Cmd::PasswordManager(profile, change, done)) => {
+            Some(Cmd::OldPasswords(profile, change, done)) => {
                 // Commit pending removals as well as additions before resolving the ID.
                 if !flush(&mut hub, &mut pending) {
                     done(None);
                     continue;
                 }
-                done(hub.password_manager(profile, change).ok());
+                done(hub.old_passwords(profile, change).ok());
             }
             Some(Cmd::LoadProfileAvatars(reply)) => {
                 let _ = reply.send(hub.profile_avatars().unwrap_or_default());
