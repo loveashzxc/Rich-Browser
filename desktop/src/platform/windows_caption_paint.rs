@@ -5,6 +5,8 @@ use windows::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*
 pub const HEIGHT: f64 = 32.0;
 pub const BUTTON_WIDTH: f64 = 44.0;
 pub const PADDING: f64 = 3.0;
+/// One button's width in the highlight's own unit, fine enough to travel by.
+pub const SLOT: i32 = 256;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Appearance {
@@ -13,6 +15,9 @@ pub struct Appearance {
     pub active: bool,
     pub maximized: bool,
     pub hot: Option<usize>,
+    /// Where the hover highlight stands while there is a hot button: `hot`
+    /// times [`SLOT`] once it has arrived.
+    pub slide: i32,
     pub pressed: Option<usize>,
     pub focused: Option<usize>,
     /// A button the window's styles withdraw is drawn dim and never lights.
@@ -182,7 +187,7 @@ fn line_distance(x: f64, y: f64, a: (f64, f64), b: (f64, f64)) -> f64 {
     (x - a.0 - t * vx).hypot(y - a.1 - t * vy)
 }
 
-fn ink_distance(index: usize, maximized: bool, x: f64, y: f64) -> f64 {
+fn ink_distance(index: usize, maximized: bool, x: f64, y: f64, scale: f64) -> f64 {
     match index {
         0 => line_distance(x, y, (-4.5, 0.5), (4.5, 0.5)),
         1 if maximized => {
@@ -192,7 +197,12 @@ fn ink_distance(index: usize, maximized: bool, x: f64, y: f64) -> f64 {
                 .min(line_distance(x, y, (-2.5, -4.5), (4.5, -4.5)))
                 .min(line_distance(x, y, (4.5, -4.5), (4.5, 2.5)))
         }
-        1 => (x.abs().max(y.abs()) - 4.0).abs(),
+        1 => {
+            // The outer edge sits on a pixel boundary, so the line is never
+            // split half and half between two pixels.
+            let half = (5.0 * scale).round() / scale - 0.5;
+            (x.abs().max(y.abs()) - half).abs()
+        }
         _ => line_distance(x, y, (-4.0, -4.0), (4.0, 4.0)).min(line_distance(
             x,
             y,
@@ -220,11 +230,55 @@ fn over(pixel: &mut [f64; 4], rgb: [f64; 3], alpha: f64) {
 fn raster(pixels: &mut [u32], appearance: Appearance) {
     let (width, height, button, padding) = dimensions(appearance.dpi);
     let scale = appearance.dpi.max(96) as f64 / 96.0;
+    let dark = appearance.dark;
+    let lit = appearance
+        .hot
+        .filter(|&hot| hot < 3 && appearance.enabled[hot]);
+    // The highlight, in logical pixels from the first button's left edge.
+    let slot = f64::from(appearance.slide) / f64::from(SLOT);
+    let span = button as f64 / scale;
+    // It reddens on its way onto Close.
+    let closing = (slot - 1.0).clamp(0.0, 1.0);
     for row in 0..height {
         for column in 0..width {
             let mut pixel = [0.0; 4];
             if let Some(colors) = appearance.contrast {
                 over(&mut pixel, color(colors[0]), 1.0);
+            }
+            let y = (row as f64 + 0.5 - height as f64 / 2.0) / scale;
+            if appearance.contrast.is_none() {
+                // The capsule the three stand in, with a hairline around it.
+                let edge = rounded_distance(
+                    (column as f64 + 0.5 - width as f64 / 2.0) / scale,
+                    y,
+                    1.5 * span,
+                    HEIGHT / 2.0 - PADDING,
+                    10.0,
+                ) * scale;
+                let ink = [if dark { 255.0 } else { 0.0 }; 3];
+                over(&mut pixel, ink, 0.06 * (0.5 - edge).clamp(0.0, 1.0));
+                let hairline = (0.5 + 0.5 * scale - (edge + 0.5 * scale).abs()).clamp(0.0, 1.0);
+                over(&mut pixel, ink, 0.12 * hairline);
+            }
+            if let Some(hot) = lit {
+                let x = (column as f64 + 0.5 - padding as f64) / scale - (slot + 0.5) * span;
+                let edge =
+                    rounded_distance(x, y, span / 2.0 - 2.0, HEIGHT / 2.0 - PADDING - 2.0, 8.0)
+                        * scale;
+                let pressed = appearance.pressed == Some(hot);
+                let (rgb, alpha) = if let Some(colors) = appearance.contrast {
+                    (color(colors[2]), 1.0)
+                } else {
+                    let grey = if dark { 255.0 } else { 0.0 };
+                    let blend = |red: f64| grey + (red - grey) * closing;
+                    let rest = if pressed { 0.18 } else { 0.10 };
+                    let close = if pressed { 0.85 } else { 1.0 };
+                    (
+                        [blend(196.0), blend(43.0), blend(28.0)],
+                        rest + (close - rest) * closing,
+                    )
+                };
+                over(&mut pixel, rgb, alpha * (0.5 - edge).clamp(0.0, 1.0));
             }
             let index = (column - padding).div_euclid(button);
             if (0..3).contains(&index) {
@@ -233,10 +287,8 @@ fn raster(pixels: &mut [u32], appearance: Appearance) {
                     - (padding + index as i32 * button) as f64
                     - button as f64 / 2.0)
                     / scale;
-                let y = (row as f64 + 0.5 - height as f64 / 2.0) / scale;
                 let live = appearance.enabled[index];
                 let hot = live && appearance.hot == Some(index);
-                let pressed = appearance.pressed == Some(index) && hot;
                 let edge = rounded_distance(
                     x,
                     y,
@@ -244,20 +296,6 @@ fn raster(pixels: &mut [u32], appearance: Appearance) {
                     HEIGHT / 2.0 - PADDING,
                     4.0,
                 ) * scale;
-                let coverage = (0.5 - edge).clamp(0.0, 1.0);
-                if hot {
-                    let (rgb, alpha) = if let Some(colors) = appearance.contrast {
-                        (color(colors[2]), 1.0)
-                    } else if index == 2 {
-                        ([196.0, 43.0, 28.0], if pressed { 0.85 } else { 1.0 })
-                    } else {
-                        (
-                            [if appearance.dark { 255.0 } else { 0.0 }; 3],
-                            if pressed { 0.18 } else { 0.10 },
-                        )
-                    };
-                    over(&mut pixel, rgb, alpha * coverage);
-                }
                 let ink = if let Some(colors) = appearance.contrast {
                     let slot = if !live {
                         4
@@ -268,7 +306,9 @@ fn raster(pixels: &mut [u32], appearance: Appearance) {
                     };
                     color(colors[slot])
                 } else {
-                    [if appearance.dark || (hot && index == 2) {
+                    // Close turns its glyph white once the red is mostly under
+                    // it, never while it still stands on the light plate.
+                    [if appearance.dark || (hot && index == 2 && closing > 0.6) {
                         255.0
                     } else {
                         24.0
@@ -283,9 +323,20 @@ fn raster(pixels: &mut [u32], appearance: Appearance) {
                 } else {
                     0.65
                 };
-                let stroke = (0.5 + 0.5 * scale
-                    - ink_distance(index, appearance.maximized, x, y) * scale)
-                    .clamp(0.0, 1.0);
+                // An odd side puts the middle inside a pixel; the square
+                // moves half a pixel to keep its edges on the grid.
+                let snap = |side: i32| {
+                    let square = index == 1 && !appearance.maximized;
+                    f64::from(u8::from(square && side % 2 == 1)) * 0.5 / scale
+                };
+                let distance = ink_distance(
+                    index,
+                    appearance.maximized,
+                    x - snap(button),
+                    y - snap(height),
+                    scale,
+                );
+                let stroke = (0.5 + 0.5 * scale - distance * scale).clamp(0.0, 1.0);
                 over(&mut pixel, ink, ink_alpha * stroke);
                 if appearance.focused == Some(index) {
                     let ring = (0.5 + 0.5 * scale - (edge + scale).abs()).clamp(0.0, 1.0);
@@ -336,6 +387,7 @@ mod tests {
                 active: true,
                 maximized: false,
                 hot: Some(1),
+                slide: SLOT,
                 pressed: None,
                 focused: None,
                 enabled: [true; 3],
@@ -357,6 +409,7 @@ mod tests {
                 active: true,
                 maximized: false,
                 hot: Some(1),
+                slide: SLOT,
                 pressed: None,
                 focused: None,
                 enabled: [true; 3],
@@ -376,6 +429,104 @@ mod tests {
         }
     }
     #[test]
+    fn the_highlight_travels_inside_the_capsule_and_reddens_over_close() {
+        let render = |hot, slide| {
+            let appearance = Appearance {
+                dpi: 96,
+                dark: true,
+                active: true,
+                maximized: false,
+                hot,
+                slide,
+                pressed: None,
+                focused: None,
+                enabled: [true; 3],
+                contrast: None,
+            };
+            let (width, height, _, _) = dimensions(96);
+            let mut pixels = vec![0; (width * height) as usize];
+            raster(&mut pixels, appearance);
+            pixels
+        };
+        let (width, _, button, padding) = dimensions(96);
+        // A point inside the capsule's middle row, clear of every glyph.
+        let at = |pixels: &[u32], x: i32| pixels[(8 * width + x) as usize];
+        let alpha = |pixel: u32| pixel >> 24;
+        let red = |pixel: u32| (pixel >> 16) & 255;
+        let blue = |pixel: u32| pixel & 255;
+        let rest = render(None, 0);
+        assert!(
+            alpha(at(&rest, padding + button / 2)) > 0,
+            "the capsule shows at rest"
+        );
+        let halfway = render(Some(1), SLOT / 2);
+        let between = padding + button - 4;
+        assert!(alpha(at(&halfway, between)) > alpha(at(&rest, between)));
+        let close = padding + 2 * button + 6;
+        let lit = at(&render(Some(2), 2 * SLOT), close);
+        assert!(red(lit) > 4 * blue(lit));
+        let elsewhere = at(&render(Some(0), 0), close);
+        assert_eq!(elsewhere, at(&rest, close));
+        // In the light theme the Close glyph stays dark until the red arrives.
+        let centre = |slide| {
+            let appearance = Appearance {
+                dpi: 96,
+                dark: false,
+                active: true,
+                maximized: false,
+                hot: Some(2),
+                slide,
+                pressed: None,
+                focused: None,
+                enabled: [true; 3],
+                contrast: None,
+            };
+            let (width, height, _, _) = dimensions(96);
+            let mut pixels = vec![0; (width * height) as usize];
+            raster(&mut pixels, appearance);
+            red(pixels[(height / 2 * width + padding + 2 * button + button / 2) as usize])
+        };
+        assert!(centre(SLOT * 3 / 2) < 128);
+        assert!(centre(2 * SLOT) > 180);
+    }
+    #[test]
+    fn the_maximize_square_is_not_smeared_across_two_pixels() {
+        for dpi in [96, 120, 144, 192] {
+            let appearance = Appearance {
+                dpi,
+                dark: true,
+                active: true,
+                maximized: false,
+                hot: None,
+                slide: 0,
+                pressed: None,
+                focused: None,
+                enabled: [true; 3],
+                // Black plate, white ink: a pixel's red is the ink's coverage.
+                contrast: Some([0, 0x00ff_ffff, 0, 0, 0]),
+            };
+            let (width, height, button, padding) = dimensions(dpi);
+            let mut pixels = vec![0; (width * height) as usize];
+            raster(&mut pixels, appearance);
+            let red = |x: i32, y: i32| (pixels[(y * width + x) as usize] >> 16) & 255;
+            let (left, middle) = (padding + button, height / 2);
+            let across: Vec<u32> = (0..button).map(|x| red(left + x, middle)).collect();
+            let down: Vec<u32> = (0..height).map(|y| red(left + button / 2, y)).collect();
+            for line in [across, down] {
+                let (near, far) = line.split_at(line.len() / 2);
+                for side in [near, far] {
+                    let full = side.iter().filter(|&&ink| ink == 255).count();
+                    let part = side.iter().filter(|&&ink| (1..255).contains(&ink)).count();
+                    assert!(full >= 1 && part <= 1, "{dpi} dpi: {side:?}");
+                    if dpi == 96 {
+                        assert_eq!((full, part), (1, 0), "{side:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_withdrawn_button_is_dim_and_never_lights() {
         let appearance = |hot, enabled| Appearance {
             dpi: 96,
@@ -383,6 +534,7 @@ mod tests {
             active: true,
             maximized: false,
             hot,
+            slide: hot.map_or(0, |hot| hot as i32 * SLOT),
             pressed: None,
             focused: None,
             enabled,
@@ -418,6 +570,7 @@ mod tests {
             active: true,
             maximized: true,
             hot: Some(2),
+            slide: 2 * SLOT,
             pressed: Some(2),
             focused: Some(0),
             enabled: [true, false, true],

@@ -77,6 +77,10 @@
   --shadow-card: none;
 
   --newtab-image-dim: rgb(0 0 0 / 35%);
+
+  /* Behind the new tab's name where a picture leaves neither ink readable. */
+  --newtab-halo-dark: rgb(0 0 0 / 90%);
+  --newtab-halo-light: rgb(255 255 255 / 90%);
   --color-border: rgb(242 241 240 / 0.12);
   --color-border-strong: rgb(242 241 240 / 0.12);
 
@@ -507,12 +511,9 @@
   --filter-letter: drop-shadow(0 1px 0 #ffffff17) drop-shadow(0 -1px 1px #0000000c);
   --letter-fold-ink: #171719;
 
-  /* The search portal's shadows: a short top-attached drop, a deeper lift
-     when it stands in the page centre, and the suggestion sheet's own. */
-  --shadow-portal-upper: 0 12px 30px -12px #160e1b30, inset 0 -1px var(--color-border);
-  --shadow-portal-center:
-    0 20px 46px -14px #120e1926, 0 4px 12px -4px #13131a12, inset 0 1px 0 #ffffff26,
-    inset 0 0 0 1px var(--color-border);
+  /* The search portal's shadows: the thin contour and light lift of its menu
+     and list, and the address suggestions' own. */
+  --shadow-portal-center: 0 10px 30px #0000001f, inset 0 0 0 1px var(--color-border);
   --shadow-suggest:
     0 16px 46px -8px #0e10182b, 0 1px 5px #0b0c1511, inset 0 0 0 1px var(--color-border);
 

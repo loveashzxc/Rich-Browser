@@ -33,7 +33,7 @@ const defaults = {
   "ui.language": "system",
   "ui.density": "comfortable",
   "ui.address-layout": "wide",
-  "ui.newtab-search-position": "upper",
+  "ui.newtab-search-position": "center",
   "ui.folio-colors": "",
   "ui.contrast": "false",
   "search.history": "true",

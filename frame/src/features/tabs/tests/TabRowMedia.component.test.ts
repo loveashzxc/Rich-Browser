@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
+import { userEvent } from "vitest/browser";
 import { tabFixture } from "$shared/testing/fixtures";
 import favicon from "../../../styles/favicon.css?raw";
 import TabRow from "../components/TabRow.svelte";
@@ -54,29 +55,55 @@ test("the speaker mutes its own tab without selecting it", async () => {
   expect(onSelect).not.toHaveBeenCalled();
 });
 
-test("sound is told on the favicon, so the title keeps its place", async () => {
-  const quiet = await row(tabFixture());
-  const at = quiet.container.querySelector("[data-zephium-tab-label]")!.getBoundingClientRect();
-  quiet.unmount();
-  const screen = await row(tabFixture({ audio: { muted: false, can_mute: true } }));
-  const label = screen.container.querySelector("[data-zephium-tab-label]")!.getBoundingClientRect();
-  expect(label.left).toBe(at.left);
-  expect(label.width).toBe(at.width);
-  const favicon = screen.container.querySelector("[data-favicon]")!;
-  expect(favicon.hasAttribute("data-notched")).toBe(true);
-  const mark = screen.getByRole("button", { name: "Mute tab" }).element().getBoundingClientRect();
-  const icon = favicon.getBoundingClientRect();
-  expect(Math.abs(mark.left + mark.width / 2 - (icon.left + icon.width / 2))).toBeLessThanOrEqual(
-    1,
-  );
-  expect(Math.abs(mark.top + mark.height / 2 - (icon.top + icon.height / 2))).toBeLessThanOrEqual(
-    1,
-  );
+// A row's own width decides how its sound is told.
+async function playing(width: number, onSelect = vi.fn()) {
+  const screen = await row(tabFixture({ audio: { muted: false, can_mute: true } }), onSelect);
+  screen.container.style.width = `${width}px`;
+  const find = (selector: string) => screen.container.querySelector<HTMLElement>(selector)!;
+  return { screen, find, onSelect };
+}
+
+test("a wide tab has a speaker of its own before the site's mark", async () => {
+  const { find } = await playing(240);
+  const speaker = find("[data-inline]").getBoundingClientRect();
+  const icon = find("[data-favicon]").getBoundingClientRect();
+  expect(speaker.width).toBe(24);
+  expect(speaker.height).toBe(24);
+  expect(find("[data-inline] svg").getBoundingClientRect().width).toBe(16);
+  expect(speaker.right).toBeLessThanOrEqual(icon.left);
+  expect(getComputedStyle(find("[data-favicon] > *")).maskImage).toBe("none");
+  expect(getComputedStyle(find("[data-narrow]")).display).toBe("none");
 });
 
-test("hovering the favicon of a playing tab turns it into the speaker", async () => {
-  const screen = await row(tabFixture({ audio: { muted: false, can_mute: true } }));
-  const mark = screen.container.querySelector("[data-favicon] > *")!;
+test("on a narrow tab the speaker takes the mark's place and the title still switches", async () => {
+  const { find, onSelect } = await playing(100);
+  expect(getComputedStyle(find("[data-favicon]")).display).toBe("none");
+  const speaker = find("[data-inline]").getBoundingClientRect();
+  const tab = find(".tab-open").getBoundingClientRect();
+  expect(tab.right - speaker.right).toBeGreaterThanOrEqual(40);
+  find(".tab-open").click();
+  expect(onSelect).toHaveBeenCalled();
+  expect(native.mute).not.toHaveBeenCalled();
+});
+
+test("the narrowest tab keeps only the corner mark, so it can still be pressed", async () => {
+  const { find } = await playing(60);
+  expect(getComputedStyle(find("[data-inline]")).display).toBe("none");
+  expect(getComputedStyle(find("[data-narrow]")).display).toBe("block");
+  expect(find("[data-favicon]").hasAttribute("data-notched")).toBe(true);
+});
+
+test("the speaker answers the keyboard", async () => {
+  const { find } = await playing(240);
+  find("[data-inline]").focus();
+  await userEvent.keyboard("{Enter}");
+  await userEvent.keyboard(" ");
+  await expect.poll(() => native.mute.mock.calls.length).toBe(2);
+});
+
+test("hovering the corner mark of a playing tab turns it into the speaker", async () => {
+  const { screen, find } = await playing(60);
+  const mark = find("[data-favicon] > *");
   expect(getComputedStyle(mark).opacity).toBe("1");
   await screen.getByRole("button", { name: "Mute tab" }).hover();
   await expect.poll(() => getComputedStyle(mark).opacity).toBe("0");
@@ -119,7 +146,7 @@ async function hoverStaysHeld(button: HTMLElement, duration = 600) {
 }
 
 test("resting on the badge's corner holds the hover instead of flashing between badge and speaker", async () => {
-  const screen = await row(tabFixture({ audio: { muted: false, can_mute: true } }));
+  const { screen } = await playing(60);
   const mark = screen.getByRole("button", { name: "Mute tab" });
   const button = mark.element() as HTMLElement;
   const badge = button.querySelector(".audio-badge")!.getBoundingClientRect();
@@ -135,7 +162,7 @@ test("resting on the badge's corner holds the hover instead of flashing between 
 });
 
 test("the hit area is one fixed box over the favicon, whatever the mark is showing", async () => {
-  const screen = await row(tabFixture({ audio: { muted: false, can_mute: true } }));
+  const { screen } = await playing(60);
   const mark = screen.getByRole("button", { name: "Mute tab" });
   const button = mark.element() as HTMLElement;
   const glyph = button.querySelector(".audio-glyph")!;

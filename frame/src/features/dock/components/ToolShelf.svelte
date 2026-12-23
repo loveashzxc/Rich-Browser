@@ -821,8 +821,8 @@
     width: 100%;
     height: 100%;
     border-radius: 50%;
-    background: var(--color-text);
-    color: var(--color-chrome);
+    background: var(--color-fill-hover);
+    color: var(--color-text);
     font-size: 13px;
     font-weight: 500;
   }

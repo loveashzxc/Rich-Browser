@@ -60,7 +60,7 @@ export function tintBrand(input: TintBrandInput): TintBrand {
   let rest = 1;
   colors.forEach((value, i) => {
     const [x, y] = points[i] ?? [50, 50];
-    const w = rest * Math.max(0.01, 1 - Math.hypot((50 - x) / 66, ((upper ? 49 : 26) - y) / 105));
+    const w = rest * Math.max(0.01, 1 - Math.hypot((50 - x) / 66, ((upper ? 49 : 34) - y) / 105));
     sum = sum.map((n, j) => n + Number.parseInt(value.slice(1 + j * 2, 3 + j * 2), 16) * w);
     rest -= w;
   });

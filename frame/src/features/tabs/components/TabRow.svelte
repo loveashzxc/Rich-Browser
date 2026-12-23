@@ -107,6 +107,15 @@
   data-cascade={cascade < CASCADE_ROWS || undefined}
   style:--cascade={cascade}
 >
+  {#if tab.audio?.can_mute}
+    <AudioControl
+      audio={tab.audio}
+      size={16}
+      offset={indent}
+      place="inline"
+      onToggle={(muted) => void tabs.setMuted(tab.id, muted)}
+    />
+  {/if}
   <button
     type="button"
     class="tab-open"
@@ -146,6 +155,7 @@
       audio={tab.audio}
       size={16}
       offset={indent}
+      place={tab.audio.can_mute ? "narrow" : "corner"}
       onToggle={(muted) => void tabs.setMuted(tab.id, muted)}
     />
   {/if}
@@ -190,8 +200,9 @@
     display: flex;
     align-items: center;
     height: var(--row-sidebar);
+    container-type: inline-size;
     border-radius: var(--radius-row);
-    color: color-mix(in srgb, var(--color-text) 66%, transparent);
+    color: var(--canvas-quiet, color-mix(in srgb, var(--color-text) 66%, transparent));
     font-size: var(--sidebar-row-text);
     font-weight: 400;
     letter-spacing: -0.005em;

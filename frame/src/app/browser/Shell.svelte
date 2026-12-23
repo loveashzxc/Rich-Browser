@@ -10,6 +10,7 @@
   import LazyView from "$shared/ui/LazyView";
   import { commands, type TabView } from "$shared/ipc/bindings";
   import { newTabImage } from "$session/newtab-background.svelte";
+  import { folio } from "$domain/appearance";
   import SkyLight from "./SkyLight.svelte";
   import RenderBoundary from "$shared/ui/RenderBoundary";
   import {
@@ -445,6 +446,17 @@
   // sky's light; it gives it back as a page arrives. The Folio page owns
   // its own ground now, so the sky's glass stays off in every case.
   let skyShown = false;
+  // The person's Studio colour is worn on the new tab alone, as one ground
+  // through the whole window. A split keeps it inside its own half, and a
+  // chosen picture has a ground of its own.
+  const studio = $derived(folio.current(preferences.value("ui.folio-colors")));
+  const canvas = $derived(
+    newTabShown &&
+      !tabs.splitGroup()?.members.includes(tabs.activeId() ?? "") &&
+      !newTabImage() &&
+      studio.colors.length > 0 &&
+      studio.strength > 0,
+  );
 
   $effect(() => {
     const tab = tabs.activeTab();
@@ -855,6 +867,7 @@
   data-tauri-drag-region
   class:pb-0={inWork}
   data-caption
+  data-canvas={canvas || undefined}
   data-tab-layout={horizontal ? "top" : "sidebar"}
   data-zephium-active-tab={tabs.activeId() ?? ""}
   data-zephium-surface={browserPage.currentPage() ?? "browse"}
@@ -1158,6 +1171,7 @@
               failureLabel={m.surface_render_failed()}
               retryLabel={m.surface_retry()}
               >{#snippet children(NewTab)}<NewTab
+                  {canvas}
                   oncustomize={openSettings}
                   ontasks={() => void browserPage.open("tasks")}
                   ontime={() => void browserPage.open("time")}
@@ -1387,6 +1401,46 @@
     padding-bottom: var(--g);
   }
 
+  /* Behind the band, the column and the new tab alike, so no seam divides
+     them; it fades as a page takes the new tab's place. */
+  .shell {
+    isolation: isolate;
+  }
+
+  .shell::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--folio-wash, none);
+    opacity: 0;
+    transition: opacity calc(var(--motion-slow) + 40ms) var(--ease-out);
+  }
+
+  .shell[data-canvas]::before {
+    opacity: calc(var(--folio-amount, 0) * 0.85);
+  }
+
+  /* Over the colour, the chrome's quiet words and marks come closer to the
+     text so they stay readable at the strongest setting. */
+  .shell[data-canvas] :global(:is(.top-chrome, .browser-sidebar)) {
+    --canvas-quiet: color-mix(in srgb, var(--color-text) 86%, transparent);
+    --color-muted: var(--canvas-quiet);
+    --color-faint: var(--canvas-quiet);
+    --color-label-secondary: var(--color-text);
+  }
+
+  /* The playing speaker takes more of the ink over the colour, and muted
+     never stands out over it. */
+  .shell[data-canvas] :global(.audio-speaker) {
+    --speaker-accent: 50%;
+  }
+
+  .shell[data-canvas] :global(.audio-speaker[data-muted]) {
+    --canvas-quiet: color-mix(in srgb, var(--color-text) 68%, transparent);
+  }
+
   .shell[data-tab-layout="top"] {
     padding-top: 4px;
   }
@@ -1398,7 +1452,7 @@
     min-width: 0;
     gap: var(--g);
 
-    /* The band is an isolated context (the Folio wash sits behind it), which
+    /* The band is an isolated context, which
        would trap every dropdown inside it — profile menu, site tray, page
        requests — under later siblings such as the New Tab page, whose own
        context then takes the clicks. Lifting the whole band above the stage
@@ -1406,16 +1460,6 @@
     isolation: isolate;
     position: relative;
     z-index: 35;
-  }
-
-  .top-chrome::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    z-index: -1;
-    background: var(--folio-wash, none);
-    opacity: calc(var(--folio-amount, 0) * 0.62);
   }
 
   .address-row {
@@ -1542,15 +1586,6 @@
     isolation: isolate;
     container-type: size;
     background: var(--color-page);
-  }
-
-  .stage-page:has(> .settings-stage)::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: var(--folio-wash, none);
-    opacity: calc(var(--folio-amount, 0) * 0.28);
   }
 
   @container (max-width:930px) {

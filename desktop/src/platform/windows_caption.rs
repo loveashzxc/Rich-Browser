@@ -24,6 +24,9 @@ const HIDE: usize = ID + 1;
 const FADE: usize = ID + 2;
 const CLOSE_SETTLED: usize = ID + 3;
 const REVEAL: usize = ID + 4;
+const SLIDE: usize = ID + 5;
+// How long the highlight takes to travel from one button to another.
+const SLIDE_MS: u32 = 160;
 // How far down from the window's top the pointer asks for the caption over a
 // page: the gutter and a little of the page, not a page's own top bar.
 const TOP_REACH: f64 = 12.0;
@@ -115,6 +118,9 @@ struct State {
     reactivation_focus: HWND,
     laying_out: bool,
     hot_button: HWND,
+    // Where the highlight set off from, while it travels to the button under
+    // the pointer.
+    slide: Option<(i32, std::time::Instant)>,
     // The last button the pointer was on, which outlives the hover itself.
     last_hot: HWND,
     sizing: bool,
@@ -233,6 +239,7 @@ pub fn install(window: &WebviewWindow) -> bool {
             reactivation_focus: HWND::default(),
             laying_out: false,
             hot_button: HWND::default(),
+            slide: None,
             last_hot: HWND::default(),
             sizing: false,
             changing_state: false,
@@ -506,6 +513,7 @@ unsafe fn render(p: *mut State) -> bool {
         active: foreground == (*p).owner || foreground == (*p).edge,
         maximized: IsZoomed((*p).owner).as_bool(),
         hot: index((*p).hot_button),
+        slide: index((*p).hot_button).map_or(0, |to| highlight((*p).slide, to)),
         pressed: index((*p).pressed_button),
         focused: index(GetFocus()),
         enabled: enabled_buttons((*p).owner),
@@ -1237,8 +1245,28 @@ unsafe fn button_at_point(p: *mut State, point: POINT) -> HWND {
         .filter(|index| enabled[*index])
         .map_or(HWND::default(), |index| (*p).buttons[index])
 }
+/// Where the highlight stands, in [`paint::SLOT`]s from the first button.
+fn highlight(slide: Option<(i32, std::time::Instant)>, to: usize) -> i32 {
+    let to = to as i32 * paint::SLOT;
+    let Some((from, started)) = slide else {
+        return to;
+    };
+    let t = (started.elapsed().as_secs_f64() * 1000.0 / f64::from(SLIDE_MS)).min(1.0);
+    from + (f64::from(to - from) * (1.0 - (1.0 - t).powi(3))).round() as i32
+}
 unsafe fn update_hot(p: *mut State, hot: HWND) {
     if (*p).hot_button != hot {
+        let index = |hwnd| (*p).buttons.iter().position(|button| *button == hwnd);
+        // It travels between buttons; arriving from outside it is just there.
+        (*p).slide = match (index((*p).hot_button), index(hot)) {
+            (Some(from), Some(_)) if animates() => {
+                Some((highlight((*p).slide, from), std::time::Instant::now()))
+            }
+            _ => None,
+        };
+        if (*p).slide.is_some() {
+            SetTimer(Some((*p).strip), SLIDE, FRAME_MS, None);
+        }
         (*p).hot_button = hot;
         if !hot.0.is_null() {
             (*p).last_hot = hot;
@@ -1751,6 +1779,17 @@ unsafe extern "system" fn strip_proc(
             }
             return LRESULT(0);
         }
+        WM_TIMER if w.0 == SLIDE => {
+            if (*p)
+                .slide
+                .is_none_or(|(_, started)| started.elapsed().as_millis() >= u128::from(SLIDE_MS))
+            {
+                (*p).slide = None;
+                let _ = KillTimer(Some(hwnd), SLIDE);
+            }
+            let _ = render(p);
+            return LRESULT(0);
+        }
         WM_TIMER if w.0 == HIDE => {
             let _ = KillTimer(Some(hwnd), HIDE);
             // Release, focus loss and the end of the move loop reschedule the
@@ -1840,6 +1879,7 @@ unsafe extern "system" fn strip_proc(
             let _ = KillTimer(Some(hwnd), HIDE);
             let _ = KillTimer(Some(hwnd), FADE);
             let _ = KillTimer(Some(hwnd), REVEAL);
+            let _ = KillTimer(Some(hwnd), SLIDE);
             let _ = RemoveWindowSubclass(hwnd, Some(strip_proc), ID);
         }
         _ => {}

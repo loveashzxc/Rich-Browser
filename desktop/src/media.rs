@@ -286,6 +286,38 @@ fn respond(
         .unwrap_or_else(|_| tauri::http::Response::new(Cow::Borrowed(b"" as &[u8])))
 }
 
+/// The one query whose answer the interface may read back as pixels.
+const LUMA_QUERY: &str = "w=160&luma";
+
+/// The 160 px copy of a picture, which the new tab measures to choose the
+/// colour of its name. It alone is readable by the interface's own origin;
+/// originals and every other answer stay opaque to script.
+fn respond_copy(
+    query: Option<&str>,
+    body: Vec<u8>,
+    content_type: &str,
+) -> tauri::http::Response<Cow<'static, [u8]>> {
+    let mut reply = respond(200, body, content_type);
+    if query == Some(LUMA_QUERY) {
+        reply.headers_mut().insert(
+            "Access-Control-Allow-Origin",
+            tauri::http::HeaderValue::from_static(app_origin(tauri::is_dev())),
+        );
+    }
+    reply
+}
+
+/// The main window's own origin, as `ui_navigation_allowed` admits it.
+fn app_origin(development: bool) -> &'static str {
+    if development {
+        "http://localhost:1420"
+    } else if cfg!(windows) {
+        "http://tauri.localhost"
+    } else {
+        "tauri://localhost"
+    }
+}
+
 /// `zephium-media://localhost/<profile>/<digest>[?w=<px>]` from privileged main
 /// chrome only. Serves admitted image blobs, scaled down to `w` when the
 /// picture is wider and one is asked for; every other request is 404. Work
@@ -332,7 +364,8 @@ fn resolve(
     };
     if let Some(width) = width {
         if let Some(hit) = thumb::cached(app, profile_text, digest, width) {
-            return respond(200, hit.0, hit.1);
+            // Only scaled copies are ever kept.
+            return respond_copy(query, hit.0, hit.1);
         }
     }
     let Some(bytes) = blobs
@@ -347,7 +380,7 @@ fn resolve(
     if let Some(width) = width {
         if let Some((small, small_mime)) = thumb::scaled(&bytes, width) {
             thumb::keep(app, profile_text, digest, width, &small, small_mime);
-            return respond(200, small, small_mime);
+            return respond_copy(query, small, small_mime);
         }
     }
     respond(200, bytes, mime)
@@ -713,6 +746,41 @@ fn kind_is_image(asset: &MediaAssetV1) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_small_copy_asked_for_reading_carries_the_origin() {
+        let header = |reply: tauri::http::Response<Cow<'static, [u8]>>| {
+            assert!(!reply
+                .headers()
+                .contains_key("Access-Control-Allow-Credentials"));
+            reply
+                .headers()
+                .get("Access-Control-Allow-Origin")
+                .map(|value| value.to_str().unwrap().to_owned())
+        };
+        let copy = |query| header(respond_copy(query, vec![1], "image/jpeg"));
+        assert_eq!(
+            copy(Some("w=160&luma")).as_deref(),
+            Some(app_origin(tauri::is_dev()))
+        );
+        for query in [
+            None,
+            Some("w=160"),
+            Some("w=240&luma"),
+            Some("w=100&luma"),
+            Some("luma"),
+        ] {
+            assert_eq!(copy(query), None, "{query:?}");
+        }
+        // Originals, records, avatars, frames, refusals and misses are all
+        // built here, and it never names an origin.
+        for status in [200, 403, 404, 503] {
+            assert_eq!(header(respond(status, Vec::new(), "image/png")), None);
+        }
+        #[cfg(windows)]
+        assert_eq!(app_origin(false), "http://tauri.localhost");
+        assert_eq!(app_origin(true), "http://localhost:1420");
+    }
 
     #[test]
     fn import_read_stops_when_a_file_outgrows_its_admitted_size() {

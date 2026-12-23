@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import { emitNativeEvent } from "$shared/testing/native-events";
@@ -128,8 +128,8 @@ const result = (title: string, kind: SearchResult["kind"] = "tab"): SearchResult
   action: { type: "OpenUrl", url: `https://rust-lang.org/${encodeURIComponent(title)}` },
 });
 
-test("the field hangs from the top, and the name stands alone in the page", async () => {
-  const screen = await setup();
+test("a saved upper choice still hangs the field from the top", async () => {
+  const screen = await setup({ "ui.newtab-search-position": "upper" });
   await expect.element(screen.getByText("Rich Browser", { exact: true })).toBeVisible();
   await expect.element(screen.getByRole("combobox")).toHaveFocus();
   const { pane, field, name } = parts(screen);
@@ -157,15 +157,69 @@ test("the field hangs from the top, and the name stands alone in the page", asyn
   }
 });
 
-test("the centred field stands in the middle with the name above it", async () => {
-  const screen = await setup({ "ui.newtab-search-position": "center" });
+test("by default the field stands under the name in the middle of the page", async () => {
+  const screen = await setup();
   await settled();
   const { pane, field, name } = parts(screen);
   const middle = field.top + field.height / 2 - pane.top;
   expect(middle / pane.height).toBeGreaterThan(0.4);
-  expect(middle / pane.height).toBeLessThan(0.55);
+  expect(middle / pane.height).toBeLessThan(0.6);
   expect(name.bottom).toBeLessThan(field.top);
   await capture(screen, "centred");
+});
+
+// The protocol session is Chromium's; the media features stand in for the
+// person's own system settings.
+const emulate = (features: { name: string; value: string }[]) =>
+  (cdp() as unknown as { send(method: string, params: object): Promise<unknown> }).send(
+    "Emulation.setEmulatedMedia",
+    { features },
+  );
+const opaque = (element: Element) =>
+  !/\/\s*0?\.\d|rgba\([^)]*,\s*0(\.\d+)?\)|transparent/u.test(
+    getComputedStyle(element).backgroundColor,
+  );
+
+test("the glass turns solid wherever transparency is refused, over a picture too", async () => {
+  const screen = await setup();
+  const input = screen.getByRole("combobox");
+  await input.fill("rust");
+  await vi.waitFor(() => expect(native.search).toHaveBeenCalled());
+  emitNativeEvent("searchChanged", {
+    context: native.search.mock.calls.at(-1)![1] as never,
+    query: "rust",
+    completion: null,
+    pending: false,
+    results: [result("rust", "search"), result("Rust docs")],
+  });
+  await expect.element(screen.getByRole("option", { name: /Rust docs/u })).toBeVisible();
+  const find = (selector: string) => screen.container.querySelector(selector)!;
+  const glass = () => [find(".dock .bar"), find(".dock .sheet")];
+  // One wash marks the chosen row: the glide, and nothing under it.
+  document.documentElement.dataset.theme = "light";
+  expect(getComputedStyle(find(".row.selected")).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+
+  const modes = {
+    material: () => (document.documentElement.dataset.material = "none"),
+    transparency: () => emulate([{ name: "prefers-reduced-transparency", value: "reduce" }]),
+    contrast: () => emulate([{ name: "forced-colors", value: "active" }]),
+  };
+  try {
+    for (const theme of ["dark", "light"])
+      for (const wall of [false, true])
+        for (const [mode, enter] of Object.entries(modes)) {
+          document.documentElement.dataset.theme = theme;
+          find(".newtab").classList.toggle("wall", wall);
+          delete document.documentElement.dataset.material;
+          await emulate([]);
+          await enter();
+          await settled();
+          for (const surface of glass())
+            expect(opaque(surface), `${theme} ${wall ? "picture" : "plain"} ${mode}`).toBe(true);
+        }
+  } finally {
+    await emulate([]);
+  }
 });
 
 test("typing turns the page over to results dropping from the field", async () => {

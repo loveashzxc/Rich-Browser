@@ -78,11 +78,11 @@
 /* A sound badge rides the bottom inline-end corner (AudioControl); the mark
    gives way around it, and steps aside while the speaker takes its place. */
 .favicon[data-notched] > :is(.favicon-plate, .favicon-fallback) {
-  mask: radial-gradient(circle at calc(100% - 1px) calc(100% - 1px), transparent 7.5px, black 8px);
+  mask: radial-gradient(circle at calc(100% - 1px) calc(100% - 1px), transparent 9px, black 9.5px);
 }
 
 .favicon[data-notched]:dir(rtl) > :is(.favicon-plate, .favicon-fallback) {
-  mask: radial-gradient(circle at 1px calc(100% - 1px), transparent 7.5px, black 8px);
+  mask: radial-gradient(circle at 1px calc(100% - 1px), transparent 9px, black 9.5px);
 }
 
 /*
@@ -123,10 +123,29 @@
 
 /* Two selectors, not one :is(): WebKit does not restyle on hover through
    :has(:is(...)). */
-[data-audio-host]:has(button[data-audio-mark]:hover) .favicon > *,
-[data-audio-host]:has(button[data-audio-mark]:focus-visible) .favicon > * {
+[data-audio-host]:has(button[data-audio-mark]:not([data-inline]):hover) .favicon > *,
+[data-audio-host]:has(button[data-audio-mark]:not([data-inline]):focus-visible) .favicon > * {
   opacity: 0;
   scale: 0.6;
+}
+
+/* Where a tab's own speaker stands, the mark needs no notch; on a narrow tab
+   the speaker takes the mark's place and the title stays to be pressed. Below
+   72px the corner mark is back (AudioControl.svelte). */
+@container (min-width: 72.02px) {
+  [data-audio-host]:has(> [data-inline]) .favicon[data-notched] > * {
+    mask: none;
+  }
+
+  [data-audio-host]:has(> [data-inline]) .tab-open {
+    padding-inline-start: 2px;
+  }
+}
+
+@container (min-width: 72.02px) and (max-width: 120px) {
+  [data-audio-host]:has(> [data-inline]) .tab-open .favicon {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

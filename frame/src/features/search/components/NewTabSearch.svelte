@@ -421,10 +421,48 @@
     text-align: start;
   }
 
-  /* The portal: attached to the window's top edge in the upper layout, a
-     floating sheet in the centre one. Its glass is the raised surface at
-     the material's wash, blurred once — a static capacity, no animation. */
+  /* One glass for the field, its list and its menu: a thin contour over the
+     page, denser once there are words in it, and solid where the person asks
+     for no transparency. */
+  .dock,
+  :global(.portal-menu) {
+    --portal-glass: color-mix(in srgb, var(--color-raised) 60%, transparent);
+    --portal-rest: color-mix(in srgb, var(--color-raised) 26%, transparent);
+    --portal-hover: color-mix(in srgb, var(--color-raised) 18%, transparent);
+    --portal-shadow: var(--shadow-portal-center);
+  }
+
+  :global(:root[data-theme="light"]) .dock,
+  :global(:root[data-theme="light"] .portal-menu) {
+    --portal-glass: color-mix(in srgb, var(--color-raised) 66%, transparent);
+    --portal-rest: color-mix(in srgb, var(--color-float) 55%, transparent);
+    --portal-hover: color-mix(in srgb, var(--color-float) 69%, transparent);
+  }
+
+  :global(.newtab.wall) .dock {
+    --portal-rest: var(--portal-glass);
+    --portal-hover: var(--portal-glass);
+  }
+
+  /* Solid outranks every theme and picture variation above. */
+  :global(:root[data-material="none"]) .dock,
+  :global(:root[data-material="none"] .portal-menu) {
+    --portal-glass: var(--color-raised) !important;
+    --portal-rest: var(--color-raised) !important;
+    --portal-hover: var(--color-raised) !important;
+  }
+
+  /* A picture of the person's own may be white: in the dark theme the glass
+     closes up until the quiet words read over it. */
+  :global(:root:not([data-theme="light"]) .newtab.wall) .dock,
+  :global(:root:not([data-theme="light"]):has(.newtab.wall) .portal-menu) {
+    --portal-glass: color-mix(in srgb, var(--color-raised) 82%, transparent);
+  }
+
   .bar {
+    --color-muted: color-mix(in srgb, var(--color-text) 78%, transparent);
+    --color-faint: var(--color-muted);
+
     position: relative;
     display: flex;
     align-items: center;
@@ -432,20 +470,33 @@
     block-size: calc(var(--u) + 26px);
     padding-inline: 13px;
     border-radius: 0 0 var(--radius-portal) var(--radius-portal);
-    background: color-mix(in srgb, var(--color-raised) var(--wash-raised), transparent);
+    background: var(--portal-rest);
     backdrop-filter: blur(24px);
-    box-shadow: var(--shadow-portal-upper);
-    transition: box-shadow 0.16s;
+    box-shadow: inset 0 0 0 1px var(--color-border);
+    transition:
+      background-color 0.2s,
+      box-shadow 0.2s;
+  }
+
+  .bar:hover {
+    background: var(--portal-hover);
+  }
+
+  /* A new tab opens with the caret already here: focus alone only firms the
+     contour, so the field stays as light as it rests. */
+  .bar:focus-within {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 22%, transparent);
+  }
+
+  .dock:is([data-active="true"], [data-open="true"]) .bar {
+    background: var(--portal-glass);
+    backdrop-filter: blur(40px);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 26%, transparent);
   }
 
   :global(.newtab[data-upper="false"]) .bar {
-    block-size: calc(var(--u) + 34px);
-    border-radius: var(--radius-panel);
-    box-shadow: var(--shadow-portal-center);
-  }
-
-  :global(.newtab[data-upper="false"]) .bar:focus-within {
-    box-shadow: var(--shadow-portal-center), var(--shadow-focus-ring);
+    block-size: calc(var(--u) + 22px);
+    border-radius: var(--radius-portal);
   }
 
   .lead-group {
@@ -538,33 +589,48 @@
     background: var(--color-fill-hover);
     color: var(--color-muted);
     cursor: default;
+    visibility: hidden;
+    opacity: 0;
+    scale: 0.8;
     transition:
       background-color 0.16s,
       color 0.16s,
+      opacity 0.16s,
+      visibility 0.16s,
       scale var(--motion-fast) var(--ease-smooth);
-  }
-
-  .submit:active {
-    scale: 0.95;
   }
 
   /* The combined scope/engine menu, capped like the sheet below it. */
   :global(.portal-menu) {
+    background: var(--portal-glass);
+    backdrop-filter: blur(40px);
+    box-shadow: var(--portal-shadow);
     max-block-size: min(420px, var(--bits-dropdown-menu-content-available-height, 420px));
   }
 
-  /* Accent only once there is something to send: an empty field keeps the
-     neutral fill even while focused, as the approved portal shows. */
+  /* The arrow is there only once there is something to send. */
   .dock[data-active="true"] .submit,
   .dock[data-active="true"] .submit:hover {
+    visibility: visible;
+    opacity: 1;
+    scale: 1;
     background: var(--color-accent);
     color: var(--color-on-accent);
   }
 
-  /* The suggestion sheet under the portal: the raised surface at the
-     material's wash, the same glass as the portal above it, opening with
-     the sheet's short settle from the field's edge. */
+  .dock[data-active="true"] .submit:active {
+    scale: 0.95;
+  }
+
+  /* The suggestion sheet under the portal, the same glass as the field above
+     it, opening with a short settle from the field's edge. */
+
+  /* Quiet words and marks come up over the glass, and the chosen row is a
+     light wash of the text's own ink. */
   .sheet {
+    --color-muted: color-mix(in srgb, var(--color-text) 78%, transparent);
+    --color-faint: var(--color-muted);
+    --color-accent-text: var(--color-muted);
     --row-radius: var(--radius-suggest-row);
     --gap: 8px;
 
@@ -575,10 +641,20 @@
     max-block-size: var(--available);
     overflow: hidden;
     border-radius: var(--radius-suggest);
-    background: color-mix(in srgb, var(--color-raised) var(--wash-raised), transparent);
-    box-shadow: var(--shadow-suggest);
+    background: var(--portal-glass);
+    backdrop-filter: blur(40px);
+    box-shadow: var(--portal-shadow);
     transform-origin: 50% 0;
     animation: sheet-in 160ms ease-out backwards;
+  }
+
+  /* The glide is the one wash under the chosen row. */
+  :global(:root) .dock .sheet :global(.row.suggest.selected) {
+    background: transparent;
+  }
+
+  .sheet :global(.suggest .glide) {
+    background: color-mix(in srgb, var(--color-text) 9%, transparent);
   }
 
   /* The height goes straight for each answer as it lands, longer or
@@ -653,9 +729,28 @@
     transition: none;
   }
 
+  @media (prefers-reduced-transparency: reduce) {
+    .dock,
+    :global(.portal-menu) {
+      --portal-glass: var(--color-raised) !important;
+      --portal-rest: var(--color-raised) !important;
+      --portal-hover: var(--color-raised) !important;
+    }
+  }
+
   @media (forced-colors: active) {
-    .sheet {
+    .dock,
+    :global(.portal-menu) {
+      --portal-glass: Canvas !important;
+      --portal-rest: Canvas !important;
+      --portal-hover: Canvas !important;
+    }
+
+    .bar,
+    .sheet,
+    :global(.portal-menu) {
       border: 1px solid CanvasText;
+      backdrop-filter: none !important;
     }
   }
 </style>

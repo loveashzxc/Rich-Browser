@@ -28,6 +28,15 @@ export function mediaUrl(profile: string, digest: string, width = 720): string |
   return `${base}${profile}/${digest}?w=${width}`;
 }
 
+/**
+ * The 160 px copy the host lets the interface read back as pixels. Its own
+ * address, so a cached answer without that permission is never reused.
+ */
+export function lumaUrl(profile: string, digest: string): string | null {
+  if (!DIGEST.test(digest) || !PROFILE.test(profile)) return null;
+  return `${base}${profile}/${digest}?w=160&luma`;
+}
+
 export function mediaSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;

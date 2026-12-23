@@ -133,6 +133,7 @@ fn owner_captures_before_default_and_restores_only_a_surviving_child() {
                 // This fixture exercises focus ordering, not caption painting.
                 laying_out: true,
                 hot_button: HWND::default(),
+                slide: None,
                 last_hot: HWND::default(),
                 sizing: false,
                 changing_state: false,

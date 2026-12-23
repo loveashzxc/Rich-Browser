@@ -8,10 +8,12 @@
   import { folio } from "$domain/appearance";
   import { preferences } from "$domain/preferences";
   import { tintBrand } from "../lib/tint-brand";
+  import { INKS, UNREAD, type Ink } from "../lib/ink";
 
   let {
     search,
     oncustomize,
+    canvas = false,
   }: {
     /** The search portal, hung from the page's top edge or centred. */
     search: Snippet;
@@ -19,6 +21,8 @@
     oncustomize?: () => void;
     ontasks?: () => void;
     ontime?: () => void;
+    /** The window already wears the Studio colour behind this page. */
+    canvas?: boolean;
   } = $props();
 
   let width = $state(0);
@@ -55,9 +59,57 @@
     return () => observer.disconnect();
   });
 
-  const tint = $derived(
-    tintBrand({ light, upper, ...folio.current(preferences.value("ui.folio-colors")) }),
-  );
+  const colors = $derived(folio.current(preferences.value("ui.folio-colors")));
+  const tint = $derived(tintBrand({ light, upper, ...colors }));
+
+  // Over a picture of the person's own the mark and name answer to what is
+  // really under them, not to the theme.
+  let page = $state<HTMLElement>();
+  let mark = $state<SVGElement>();
+  let caption = $state<HTMLElement>();
+  let ink = $state<Ink>(UNREAD);
+  let inked = "";
+  $effect(() => {
+    const selected = picture;
+    const loading = background;
+    if (!selected || !loading || !page || !mark || !caption || width <= 0 || height <= 0) return;
+    const dim = preferences.value("ui.newtab-dim") === "true";
+    // Read again when the theme, the field's place or the colours move.
+    void [light, upper];
+    const wash = { ...colors, alpha: (colors.strength / 100) * 0.85 };
+    if (inked !== selected.key) {
+      inked = selected.key;
+      ink = UNREAD;
+    }
+    let stale = false;
+    void loading.then(async (module) => {
+      if (stale || !module) return;
+      const copy = module.pictureCopy(selected.profile, selected.digest);
+      if (copy.image === undefined) await copy.load;
+      if (stale || !page || !mark || !caption) return;
+      const origin = page.getBoundingClientRect();
+      const at = (element: Element) => {
+        const box = element.getBoundingClientRect();
+        return { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height };
+      };
+      const veil = page.querySelector(".veil");
+      ink = module.readInk(copy.image ?? null, {
+        width,
+        height,
+        mark: at(mark),
+        caption: at(caption),
+        cover: dim
+          ? { color: getComputedStyle(page).getPropertyValue("--newtab-image-dim"), alpha: 1 }
+          : veil
+            ? { color: getComputedStyle(veil).backgroundColor, alpha: 1 }
+            : null,
+        wash,
+      });
+    });
+    return () => {
+      stale = true;
+    };
+  });
 </script>
 
 <!--
@@ -70,13 +122,18 @@
 <section
   class="newtab"
   class:wall={!!picture}
+  class:canvas
   data-upper={upper}
+  bind:this={page}
+  data-ink={picture ? ink.tone : undefined}
+  data-shadow={picture && ink.shadow ? "" : undefined}
+  data-contrast={picture ? `${ink.mark.toFixed(2)} ${ink.caption.toFixed(2)}` : undefined}
   aria-label={m.new_tab()}
   bind:clientWidth={width}
   bind:clientHeight={height}
   style:--newtab-brand={tint.brand}
-  style:--newtab-letter={tint.letter}
-  style:--newtab-caption={tint.caption}
+  style:--newtab-letter={picture ? INKS[ink.tone] : tint.letter}
+  style:--newtab-caption={picture ? INKS[ink.tone] : tint.caption}
   style:--newtab-control={tint.control}
   style:--newtab-wash={tint.wash}
   style:--newtab-amount={tint.amount}
@@ -108,12 +165,12 @@
   <div class="launch">{@render search()}</div>
 
   <div class="identity" aria-hidden="true">
-    <svg class="letter" viewBox="0 0 124 108" aria-label="R"
+    <svg bind:this={mark} class="letter" viewBox="0 0 124 108" aria-label="R"
       ><path
         fill="currentColor"
         d="M0 0H84C107 0 124 16 124 37C124 56 110 72 88 74L122 108H89L37 55V108H1L15 63Q18 50 32 50H86C103 50 104 24 86 24H22Z"
       /><path class="fold" d="M37 55V108H1L15 63Q18 50 32 50Z" /></svg
-    ><span>Rich Browser</span>
+    ><span bind:this={caption}>Rich Browser</span>
   </div>
 
   {#if oncustomize}
@@ -156,7 +213,7 @@
 
   .newtab[data-upper="false"]::before {
     background: radial-gradient(
-      ellipse 42% 48% at 50% 26%,
+      ellipse 42% 48% at 50% 34%,
       color-mix(in srgb, var(--newtab-brand) 40%, transparent),
       transparent
     );
@@ -176,6 +233,14 @@
     opacity: calc(var(--newtab-amount) * 0.85);
   }
 
+  .newtab.canvas {
+    background: transparent;
+  }
+
+  .newtab.canvas::after {
+    content: none;
+  }
+
   .wallpaper {
     position: absolute;
     inset: 0;
@@ -189,9 +254,10 @@
     background: color-mix(in srgb, var(--color-page) 26%, transparent);
   }
 
+  /* Above the page's tune, which the list reaches in a short window. */
   .launch {
     position: absolute;
-    z-index: 3;
+    z-index: 4;
     inset-block-start: 0;
     inset-inline-start: 50%;
     translate: -50% 0;
@@ -199,38 +265,8 @@
   }
 
   .newtab[data-upper="false"] .launch {
-    inset-block-start: 46%;
-    translate: -50% -50%;
-  }
-
-  /* The upper portal's top corners flow into the page: two quarter-discs
-     in the portal's own glass colour erase the square corners. */
-  .newtab[data-upper="true"] .launch::before,
-  .newtab[data-upper="true"] .launch::after {
-    content: "";
-    position: absolute;
-    inset-block-start: 0;
-    inline-size: 17px;
-    block-size: 17px;
-    pointer-events: none;
-    background: radial-gradient(
-      circle at 0 100%,
-      transparent 16px,
-      color-mix(in srgb, var(--color-raised) var(--wash-raised), transparent) 17px
-    );
-  }
-
-  .newtab[data-upper="true"] .launch::before {
-    inset-inline-end: 100%;
-  }
-
-  .newtab[data-upper="true"] .launch::after {
-    inset-inline-start: 100%;
-    background: radial-gradient(
-      circle at 100% 100%,
-      transparent 16px,
-      color-mix(in srgb, var(--color-raised) var(--wash-raised), transparent) 17px
-    );
+    inset-block-start: 52%;
+    inline-size: min(620px, 82cqw);
   }
 
   .identity {
@@ -248,7 +284,7 @@
   }
 
   .newtab[data-upper="false"] .identity {
-    inset-block-start: 26%;
+    inset-block-start: 34%;
     gap: 7px;
   }
 
@@ -274,6 +310,31 @@
     line-height: 1.4;
     color: var(--newtab-caption);
     transition: color 0.18s ease;
+  }
+
+  /* Over a picture the colour is measured, not faded in; where one ink
+     cannot read everywhere, a soft halo of the other tone holds it. */
+  .newtab.wall :is(.letter, .identity span) {
+    transition: none;
+  }
+
+  .newtab[data-ink="light"] {
+    --halo: var(--newtab-halo-dark);
+  }
+
+  .newtab[data-ink="dark"] {
+    --halo: var(--newtab-halo-light);
+  }
+
+  .newtab[data-shadow] .letter {
+    filter: drop-shadow(0 0 2px var(--halo)) drop-shadow(0 0 10px var(--halo));
+  }
+
+  .newtab[data-shadow] .identity span {
+    text-shadow:
+      0 0 2px var(--halo),
+      0 0 4px var(--halo),
+      0 0 12px var(--halo);
   }
 
   .tune {
@@ -344,6 +405,7 @@
 
     .identity span {
       color: CanvasText;
+      text-shadow: none;
     }
   }
 </style>

@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  // Measuring the picture loads with the picture, never with a plain new tab.
+  export { pictureCopy, readInk } from "../lib/picture-ink";
+</script>
+
 <script lang="ts">
   import { untrack } from "svelte";
   import { mediaUrl } from "$domain/resources";

@@ -8,6 +8,7 @@
     audio,
     size,
     offset,
+    place = "corner",
     onToggle,
   }: {
     audio: AudioDisplayState;
@@ -15,6 +16,9 @@
     size: number;
     /** The favicon's inline start inside the host; centred when absent. */
     offset?: number;
+    /** `inline` stands as its own speaker before the favicon; `narrow` is the
+     *  corner mark that takes its place on a tab too narrow for both. */
+    place?: "corner" | "inline" | "narrow";
     /** Asks for the opposite of the mute shown; native state answers. */
     onToggle: (muted: boolean) => void;
   } = $props();
@@ -24,16 +28,38 @@
 </script>
 
 <!--
-  Sound is told on the site's mark itself, so the title never moves: a small
-  disc in the favicon's corner, and the whole mark becomes the speaker while
-  the pointer is on it. The host carries `data-audio-host` so the favicon can
-  step aside (styles/favicon.css).
+  A tab with a title has room for a speaker of its own before the site's mark.
+  A tab that is its mark alone says it in the favicon's corner: a small disc,
+  and the whole mark becomes the speaker while the pointer is on it. The host
+  carries `data-audio-host` so the favicon can step aside (styles/favicon.css).
 -->
-{#if audio.can_mute}
+{#if place === "inline"}
+  <button
+    type="button"
+    class="audio-speaker"
+    data-audio-mark
+    data-inline
+    data-muted={audio.muted || undefined}
+    style:--audio-lead={offset === undefined ? undefined : `${offset}px`}
+    title={status}
+    aria-label={audio.muted ? m.tab_unmute() : m.tab_mute()}
+    aria-pressed={audio.muted}
+    onclick={(event) => {
+      event.stopPropagation();
+      onToggle(!audio.muted);
+    }}
+    onpointerdown={(event) => event.stopPropagation()}
+    oncontextmenu={(event) => event.stopPropagation()}
+    data-zephium-audio-control
+  >
+    <Icon {icon} size={16} />
+  </button>
+{:else if audio.can_mute}
   <button
     type="button"
     class="audio-mark"
     data-audio-mark
+    data-narrow={place === "narrow" || undefined}
     data-muted={audio.muted || undefined}
     data-placed={offset !== undefined || undefined}
     style:--audio-mark={`${size}px`}
@@ -50,7 +76,7 @@
     data-zephium-audio-control
   >
     <span class="audio-glyph"><Icon {icon} size={Math.round(size * 0.9)} /></span>
-    <span class="audio-badge"><Icon {icon} size={8} strokeWidth={2.2} /></span>
+    <span class="audio-badge"><Icon {icon} size={10} strokeWidth={2.2} /></span>
   </button>
 {:else}
   <span
@@ -64,7 +90,7 @@
     aria-label={status}
     data-zephium-audio-control
   >
-    <span class="audio-badge"><Icon {icon} size={8} strokeWidth={2.2} /></span>
+    <span class="audio-badge"><Icon {icon} size={10} strokeWidth={2.2} /></span>
   </span>
 {/if}
 
@@ -131,18 +157,18 @@
   .audio-badge {
     inset-block-end: -2px;
     inset-inline-end: -2px;
-    inline-size: 12px;
-    block-size: 12px;
+    inline-size: 15px;
+    block-size: 15px;
     border-radius: var(--radius-capsule);
     background: var(--color-float);
-    color: var(--color-text);
+    color: color-mix(in srgb, var(--color-accent) 70%, var(--color-muted));
     transition:
       opacity var(--motion-fast) var(--ease-out),
       scale var(--motion-base) var(--ease-spring);
   }
 
   .audio-mark[data-muted] .audio-badge {
-    color: var(--color-label-secondary);
+    color: var(--canvas-quiet, color-mix(in srgb, var(--color-text) 66%, transparent));
   }
 
   button.audio-mark:is(:hover, :focus-visible) {
@@ -168,6 +194,72 @@
   button.audio-mark:focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 0;
+  }
+
+  /* As quiet as the mark beside it: the accent softened toward the title's
+     own ink, and no ground of its own until the pointer or focus is on it. */
+  .audio-speaker {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 24px;
+    block-size: 24px;
+    margin-inline-start: max(2px, var(--audio-lead, 0px) - 4px);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: color-mix(
+      in srgb,
+      var(--color-accent) var(--speaker-accent, 70%),
+      var(--canvas-quiet, color-mix(in srgb, var(--color-text) 66%, transparent))
+    );
+    cursor: default;
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out),
+      scale var(--motion-fast) var(--ease-out);
+    animation: audio-speaker-in var(--motion-slow) var(--ease-spring);
+  }
+
+  .audio-speaker[data-muted] {
+    color: var(--canvas-quiet, color-mix(in srgb, var(--color-text) 66%, transparent));
+  }
+
+  .audio-speaker:is(:hover, :focus-visible) {
+    background: var(--color-fill-hover);
+  }
+
+  .audio-speaker:active {
+    scale: 0.88;
+  }
+
+  .audio-speaker:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 0;
+  }
+
+  @keyframes audio-speaker-in {
+    from {
+      opacity: 0;
+      scale: 0.4;
+    }
+  }
+
+  /* The corner mark beside an inline speaker waits for a tab too narrow to
+     hold the speaker and still have somewhere to press to switch to it. */
+  .audio-mark[data-narrow] {
+    display: none;
+  }
+
+  @container (max-width: 72px) {
+    .audio-speaker {
+      display: none;
+    }
+
+    .audio-mark[data-narrow] {
+      display: block;
+    }
   }
 
   @media (forced-colors: active) {

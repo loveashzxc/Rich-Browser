@@ -715,7 +715,7 @@
   }
 
   .address-field input[data-zephium-address]::placeholder {
-    color: color-mix(in srgb, var(--color-text) 66%, transparent);
+    color: var(--canvas-quiet, color-mix(in srgb, var(--color-text) 66%, transparent));
     opacity: 1;
   }
 

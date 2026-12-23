@@ -156,12 +156,12 @@ test("New Tab's settings offer what the page draws and nothing else, in the page
 });
 
 test("defaults do no image work, and reset restores the page without touching the search engine", async () => {
-  native.settings = { "ui.newtab-search-position": "center", "ui.newtab-wordmark": "false" };
+  native.settings = { "ui.newtab-search-position": "upper", "ui.newtab-wordmark": "false" };
   await preferences.init();
   const ntp = await tab();
   const settings = await settingsScreen();
   const newtab = () => ntp.container.querySelector<HTMLElement>(".newtab")!;
-  await expect.poll(() => newtab().dataset.upper).toBe("false");
+  await expect.poll(() => newtab().dataset.upper).toBe("true");
   expect(native.media).not.toHaveBeenCalled();
   expect(ntp.container.querySelector("img")).toBeNull();
   // A choice an older profile kept is read, and nothing on the page depends on it.
@@ -169,7 +169,7 @@ test("defaults do no image work, and reset restores the page without touching th
   expect(newtab().textContent).toContain("Rich Browser");
   await preferences.set("search.engine", "google");
   await settings.getByRole("button", { name: "Reset to default", exact: true }).click();
-  await expect.poll(() => newtab().dataset.upper).toBe("true");
+  await expect.poll(() => newtab().dataset.upper).toBe("false");
   expect(preferences.value("ui.newtab-wordmark")).toBe("true");
   expect(preferences.value("search.engine")).toBe("google");
 });
