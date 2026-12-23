@@ -101,6 +101,31 @@ pub(crate) fn message(key: &str, english: &str) -> String {
     text(key, english)
 }
 
+/// The text for `count` things: `key_one`, `key_few` or `key_many`, whose
+/// `{count}` it fills in. Only Russian and Ukrainian tell the few apart.
+pub(crate) fn counted(key: &str, count: u32, english: [&str; 2]) -> String {
+    let locale = SHOWN
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+        .map(|(locale, _)| *locale);
+    let form = plural(locale, count);
+    let english = english[usize::from(form != "one")];
+    text(&format!("{key}_{form}"), english).replace("{count}", &count.to_string())
+}
+
+fn plural(locale: Option<&str>, count: u32) -> &'static str {
+    let slavic = matches!(locale, Some("ru" | "uk"));
+    match (slavic, count % 10, count % 100) {
+        (false, ..) if count == 1 => "one",
+        (false, ..) => "many",
+        (true, _, 11..=14) => "many",
+        (true, 1, _) => "one",
+        (true, 2..=4, _) => "few",
+        _ => "many",
+    }
+}
+
 /// Every name `key` has had in any language, English first, for finding
 /// what was named while the interface showed another one. Reads every
 /// dictionary, so not for the main thread.
@@ -146,6 +171,24 @@ pub(crate) fn key(english: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_count_takes_the_form_its_language_asks_for() {
+        let forms = |locale| [0, 1, 2, 5, 11, 12, 21, 22, 111].map(|count| plural(locale, count));
+        assert_eq!(
+            forms(Some("ru")),
+            ["many", "one", "few", "many", "many", "many", "one", "few", "many"]
+        );
+        let two = [
+            "many", "one", "many", "many", "many", "many", "many", "many", "many",
+        ];
+        assert_eq!(forms(Some("de")), two);
+        assert_eq!(forms(None), two);
+        assert_eq!(
+            counted("no_such_key", 1, ["{count} tab", "{count} tabs"]),
+            "1 tab"
+        );
+    }
 
     #[test]
     fn every_shipped_language_is_embedded_and_parses() {

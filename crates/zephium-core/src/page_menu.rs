@@ -2,15 +2,18 @@
 //!
 //! The engine keeps the native request and its command numbers. What leaves
 //! it is this list: which commands apply, in the product's order, and never
-//! an address or anything the page wrote.
+//! an address. The one thing of the page's own is the start of the text the
+//! person selected, which names the search for it.
 
 /// One command of the page menu. The order of the variants is the order the
 /// menu shows them in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PageMenuCommand {
     OpenLinkInNewTab,
-    SaveLink,
+    OpenLinkBeside,
+    OpenLinkPrivate,
     CopyLinkAddress,
+    SaveLink,
     OpenImageInNewTab,
     SaveImage,
     CopyImage,
@@ -23,14 +26,19 @@ pub enum PageMenuCommand {
     Redo,
     Cut,
     Copy,
+    SearchSelection,
     Paste,
     PasteWithoutFormatting,
     SelectAll,
     Back,
     Forward,
     Reload,
+    BookmarkPage,
+    CopyPageAddress,
     /// An entry an installed extension added, or a group of them.
     Extension,
+    SavePage,
+    PrintPage,
     Inspect,
 }
 
@@ -74,14 +82,121 @@ impl PageMenuCommand {
     }
 }
 
+/// A row of the browser's own, which the runtime has no command for. The
+/// engine keeps what it is about until the row is chosen.
+#[derive(Clone, PartialEq, Eq)]
+pub enum PageMenuAction {
+    OpenLinkBeside(String),
+    OpenLinkPrivate(String),
+    SearchSelection(String),
+    BookmarkPage,
+    CopyPageAddress,
+    SavePage,
+    PrintPage,
+}
+
+impl PageMenuAction {
+    pub const fn command(&self) -> PageMenuCommand {
+        match self {
+            Self::OpenLinkBeside(_) => PageMenuCommand::OpenLinkBeside,
+            Self::OpenLinkPrivate(_) => PageMenuCommand::OpenLinkPrivate,
+            Self::SearchSelection(_) => PageMenuCommand::SearchSelection,
+            Self::BookmarkPage => PageMenuCommand::BookmarkPage,
+            Self::CopyPageAddress => PageMenuCommand::CopyPageAddress,
+            Self::SavePage => PageMenuCommand::SavePage,
+            Self::PrintPage => PageMenuCommand::PrintPage,
+        }
+    }
+}
+
+/// An address or what the person selected must not reach a log.
+impl std::fmt::Debug for PageMenuAction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.command().fmt(f)
+    }
+}
+
+/// What the menu was opened on, as far as the browser's own rows need it.
+#[derive(Default)]
+pub struct PageMenuSubject {
+    pub page: Option<String>,
+    pub link: Option<String>,
+    pub selection: Option<String>,
+    pub editable: bool,
+    /// A picture, a video or a sound rather than the page around it.
+    pub media: bool,
+}
+
+impl PageMenuSubject {
+    /// The browser's own rows for it. A field's text is not searched for: it
+    /// may be anything the person typed.
+    pub fn actions(self) -> Vec<PageMenuAction> {
+        use PageMenuAction as Action;
+        let web = |url: String| {
+            (url.len() <= MAX_LINK_BYTES
+                && (url.starts_with("https://") || url.starts_with("http://"))
+                && crate::navigation::is_allowed_str(&url))
+            .then_some(url)
+        };
+        if self.editable {
+            return Vec::new();
+        }
+        let query = self.selection.as_deref().and_then(search_text);
+        if let Some(link) = self.link {
+            let mut actions = Vec::new();
+            if let Some(link) = web(link) {
+                actions.push(Action::OpenLinkBeside(link.clone()));
+                actions.push(Action::OpenLinkPrivate(link));
+            }
+            actions.extend(query.map(Action::SearchSelection));
+            return actions;
+        }
+        if self.media || self.page.and_then(web).is_none() {
+            return Vec::new();
+        }
+        match query {
+            Some(query) => vec![Action::SearchSelection(query), Action::PrintPage],
+            None if self.selection.is_some() => vec![Action::PrintPage],
+            None => vec![
+                Action::BookmarkPage,
+                Action::CopyPageAddress,
+                Action::SavePage,
+                Action::PrintPage,
+            ],
+        }
+    }
+}
+
+const MAX_LINK_BYTES: usize = 8 * 1024;
+/// The longest selection that is still something to search for.
+const MAX_SEARCH_CHARS: usize = 300;
+/// How much of it the menu shows.
+const MAX_SEARCH_LABEL_CHARS: usize = 24;
+
+fn search_text(selection: &str) -> Option<String> {
+    let head: String = selection.chars().take(MAX_SEARCH_CHARS * 4).collect();
+    let text: String = collapse(&head).chars().take(MAX_SEARCH_CHARS).collect();
+    (!text.is_empty() && crate::navigation::search_query(&text).is_some()).then_some(text)
+}
+
+/// The start of what a search is for, to name it by.
+pub fn search_label(query: &str) -> String {
+    let mut label: String = query.chars().take(MAX_SEARCH_LABEL_CHARS).collect();
+    if query.chars().nth(MAX_SEARCH_LABEL_CHARS).is_some() {
+        label.truncate(label.trim_end().len());
+        label.push('\u{2026}');
+    }
+    label
+}
+
 /// One row. Its number is its place in [`PageMenu::items`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageMenuItem {
     pub command: PageMenuCommand,
     /// The earlier row this one is nested under.
     pub parent: Option<u32>,
-    /// Only an extension's entry is named by someone else; the rest are named
-    /// in the person's language by chrome.
+    /// What an extension calls its entry, or the start of the text to search
+    /// for; the rest are named in the person's language by chrome.
     pub label: Option<String>,
     /// For an entry that switches something on or off.
     pub checked: Option<bool>,
@@ -187,6 +302,81 @@ mod tests {
         for name in ["print", "savePageAs", "share", "custom", "other", ""] {
             assert_eq!(PageMenuCommand::from_webview2(name), None);
         }
+    }
+
+    #[test]
+    fn the_browsers_own_rows_follow_what_was_clicked() {
+        use PageMenuCommand::*;
+        let rows = |subject: PageMenuSubject| {
+            subject
+                .actions()
+                .iter()
+                .map(PageMenuAction::command)
+                .collect::<Vec<_>>()
+        };
+        let page = || PageMenuSubject {
+            page: Some("https://a.example/".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            rows(page()),
+            [BookmarkPage, CopyPageAddress, SavePage, PrintPage]
+        );
+        let link = |url: &str| PageMenuSubject {
+            link: Some(url.into()),
+            ..page()
+        };
+        assert_eq!(
+            rows(link("https://b.example/")),
+            [OpenLinkBeside, OpenLinkPrivate]
+        );
+        for refused in [
+            "javascript:alert(1)",
+            "file:///c:/secret",
+            "about:blank",
+            "mailto:a@b.example",
+        ] {
+            assert!(rows(link(refused)).is_empty(), "{refused}");
+        }
+        let selected = |text: &str| PageMenuSubject {
+            selection: Some(text.into()),
+            ..page()
+        };
+        assert_eq!(rows(selected("lakes")), [SearchSelection, PrintPage]);
+        assert_eq!(rows(selected(" \n\u{200b}")), [PrintPage]);
+        assert!(rows(PageMenuSubject {
+            editable: true,
+            ..selected("typed")
+        })
+        .is_empty());
+        assert!(rows(PageMenuSubject {
+            media: true,
+            ..page()
+        })
+        .is_empty());
+        assert!(rows(PageMenuSubject::default()).is_empty());
+    }
+
+    #[test]
+    fn a_selection_is_bounded_and_never_printed() {
+        let long = format!("mountain\u{202e}\n lakes {}", "x".repeat(5_000));
+        let actions = PageMenuSubject {
+            page: Some("https://a.example/".into()),
+            selection: Some(long),
+            ..Default::default()
+        }
+        .actions();
+        let PageMenuAction::SearchSelection(query) = &actions[0] else {
+            panic!("a search");
+        };
+        assert_eq!(query.chars().count(), MAX_SEARCH_CHARS);
+        assert!(query.starts_with("mountain lakes xxx"));
+        assert_eq!(
+            search_label(query).chars().count(),
+            MAX_SEARCH_LABEL_CHARS + 1
+        );
+        assert_eq!(search_label("lakes"), "lakes");
+        assert_eq!(format!("{:?}", actions[0]), "SearchSelection");
     }
 
     #[test]

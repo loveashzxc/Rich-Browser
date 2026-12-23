@@ -131,7 +131,11 @@
         </EmptyState>
       </div>
     {:else}
-      <HistoryList {session} onopen={(url, newTab) => void open(url, newTab)} />
+      <HistoryList
+        {session}
+        onopen={(url, newTab) => void open(url, newTab)}
+        onbeside={(url) => void commands.browserOpenUrlBeside(url)}
+      />
     {/if}
   </div>
 </section>

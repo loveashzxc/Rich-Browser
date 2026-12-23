@@ -1377,6 +1377,7 @@ fn command_is_critical(command: &Command) -> bool {
                     | EngineEvent::HttpAuthRequested { .. }
                     | EngineEvent::HttpAuthEnded { .. }
                     | EngineEvent::PageMenuRequested { .. }
+                    | EngineEvent::PageMenuChosen { .. }
                     | EngineEvent::PageMenuEnded { .. }
                     | EngineEvent::DownloadPermissionRequested { .. }
                     | EngineEvent::DownloadPermissionEnded { .. }

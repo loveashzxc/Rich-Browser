@@ -208,7 +208,7 @@ export const commands = {
 	 *  The menu for the browser's own interface, in place of the engine's menu
 	 *  for a web page. `page` says whether a web page is in front to act on.
 	 */
-	chromeMenuPopup: (x: number | null, y: number | null, page: boolean, canSplit: boolean) => __TAURI_INVOKE<boolean>("chrome_menu_popup", { x, y, page, canSplit }),
+	chromeMenuPopup: (x: number | null, y: number | null, canGroup: boolean, horizontal: boolean) => __TAURI_INVOKE<boolean>("chrome_menu_popup", { x, y, canGroup, horizontal }),
 	extensionActionInvoke: (profileId: string, installId: string, runtimeGeneration: string, actionRevision: string, anchorX: number | null, anchorY: number | null, anchorWidth: number | null, anchorHeight: number | null) => __TAURI_INVOKE<OperationAdmission>("extension_action_invoke", { profileId, installId, runtimeGeneration, actionRevision, anchorX, anchorY, anchorWidth, anchorHeight }),
 	/**  The context menu of an extension's toolbar button, under the button. */
 	extensionActionMenu: (profileId: string, installId: string, runtimeGeneration: string, actionRevision: string, anchor: ExtensionActionMenuAnchor, entries: ExtensionButtonMenuEntry[]) => __TAURI_INVOKE<OperationAdmission>("extension_action_menu", { profileId, installId, runtimeGeneration, actionRevision, anchor, entries }),
@@ -583,6 +583,11 @@ export const commands = {
 	 *  surfaces have no tab id to navigate, and must not be given one.
 	 */
 	browserOpenUrl: (url: string, newTab: boolean) => __TAURI_INVOKE<OperationAdmission>("browser_open_url", { url, newTab }),
+	/**
+	 *  Opens an address side by side with the page in front, from a list of
+	 *  addresses such as the history.
+	 */
+	browserOpenUrlBeside: (url: string) => __TAURI_INVOKE<OperationAdmission>("browser_open_url_beside", { url }),
 	keymapEntries: () => __TAURI_INVOKE<KeymapEntry[]>("keymap_entries"),
 	/**
 	 *  Binds `id` to `accelerator`, or unbinds it when null. A conflict is
@@ -1006,7 +1011,7 @@ export type ChromeMenuEventView = {
 };
 
 /**  What a row of an interface menu is about, for the mark drawn before it. */
-export type ChromeMenuGlyphView = "back" | "forward" | "reload" | "duplicate" | "copy_link" | "bookmark_add" | "bookmarks" | "folder" | "essential" | "pin" | "unpin" | "split" | "unsplit" | "swap" | "close" | "close_many" | "sleep" | "mute" | "unmute" | "stop_capture" | "clear_data" | "open" | "open_new_tab" | "rename" | "delete" | "new_tab" | "reopen" | "private" | "window" | "sidebar" | "protection" | "hide_elements" | "extension" | "options" | "settings" | "notes" | "tasks" | "time" | "history" | "downloads" | "space" | "site" | "minimize" | "maximize";
+export type ChromeMenuGlyphView = "back" | "forward" | "reload" | "duplicate" | "copy_link" | "bookmark_add" | "bookmarks" | "folder" | "folder_add" | "folder_remove" | "name" | "essential" | "pin" | "unpin" | "split" | "unsplit" | "swap" | "close" | "close_many" | "sleep" | "mute" | "unmute" | "stop_capture" | "clear_data" | "open" | "open_new_tab" | "rename" | "delete" | "new_tab" | "reopen" | "private" | "window" | "sidebar" | "protection" | "hide_elements" | "extension" | "options" | "settings" | "notes" | "tasks" | "time" | "history" | "downloads" | "space" | "site" | "minimize" | "maximize";
 
 export type ChromeMenuItemView = {
 	kind: ChromeMenuKindView,
@@ -1026,7 +1031,9 @@ export type ChromeMenuItemView = {
 	danger: boolean,
 };
 
-export type ChromeMenuKindView = "item" | "separator" | "submenu";
+export type ChromeMenuKindView = "item" | "separator" | "submenu" |
+/**  Its rows are colours to pick from, side by side. */
+"swatches";
 
 /**
  *  A menu of the browser's own interface, waiting for a choice. A row's
@@ -1900,13 +1907,16 @@ export type PageAccount = {
 export type PageMenuChanged = PageMenuView | null;
 
 /**  One command of the page menu. Chrome names it in the person's language. */
-export type PageMenuCommandView = "open_link_in_new_tab" | "save_link" | "copy_link_address" | "open_image_in_new_tab" | "save_image" | "copy_image" | "copy_image_address" | "save_media" | "loop" | "show_controls" | "picture_in_picture" | "undo" | "redo" | "cut" | "copy" | "paste" | "paste_without_formatting" | "select_all" | "back" | "forward" | "reload" | "extension" | "inspect";
+export type PageMenuCommandView = "open_link_in_new_tab" | "open_link_beside" | "open_link_private" | "copy_link_address" | "save_link" | "open_image_in_new_tab" | "save_image" | "copy_image" | "copy_image_address" | "save_media" | "loop" | "show_controls" | "picture_in_picture" | "undo" | "redo" | "cut" | "copy" | "search_selection" | "paste" | "paste_without_formatting" | "select_all" | "back" | "forward" | "reload" | "bookmark_page" | "copy_page_address" | "extension" | "save_page" | "print_page" | "inspect";
 
 export type PageMenuItemView = {
 	command: PageMenuCommandView,
 	/**  The number of the earlier row this one is nested under. */
 	parent: number | null,
-	/**  What an extension calls its entry; None for the browser's own. */
+	/**
+	 *  What an extension calls its entry, or the start of the selected text a
+	 *  search is for; None for every other row.
+	 */
 	label: string | null,
 	checked: boolean | null,
 	/**  False for the head of a nested list. */
@@ -1915,8 +1925,8 @@ export type PageMenuItemView = {
 
 /**
  *  The menu of the page in front, waiting for a choice. It holds no address
- *  and nothing the page wrote. A row's number is its place in `items`; chrome
- *  answers with `request` and that number.
+ *  and of the page's own only what the person selected. A row's number is its
+ *  place in `items`; chrome answers with `request` and that number.
  */
 export type PageMenuView = {
 	request: number,
@@ -2807,6 +2817,8 @@ export type TabFolderMenuContext = {
 	pinned: boolean,
 	show_title: boolean,
 	color: string | null,
+	/**  How many tabs close with it. */
+	tabs: number,
 	create_editor?: boolean,
 };
 
@@ -2832,6 +2844,10 @@ export type TabMenuContext = {
 	others: boolean,
 	/**  Open tabs follow this one. */
 	below: boolean,
+	/**  Other open tabs show the same page. */
+	repeats: boolean,
+	/**  The page is loaded and out of sight, so its memory can be given back. */
+	can_sleep: boolean,
 	/**  The tabs stand in a row, so the ones that follow are to the right. */
 	horizontal: boolean,
 	/**  The person muted this tab. */

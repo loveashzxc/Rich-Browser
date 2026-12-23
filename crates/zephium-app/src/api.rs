@@ -220,6 +220,18 @@ pub enum TabAction {
     CloseOthers,
     /// Closes the open tabs listed after this one.
     CloseBelow,
+    /// Closes the tabs of the space that repeat this one's page.
+    CloseRepeats,
+    Sleep,
+}
+
+/// Where a link opens when it is not an ordinary new tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkPlace {
+    /// Side by side with the page in front.
+    Beside,
+    /// In the private window.
+    Private,
 }
 
 /// User-directed edits to the focused space's regular tab folders.
@@ -837,6 +849,11 @@ pub enum Command {
     OpenUrl {
         input: String,
         new_tab: bool,
+    },
+    /// Opens a link somewhere other than an ordinary new tab.
+    OpenLink {
+        url: String,
+        place: LinkPlace,
     },
     /// Finds text in the page in front; `None` ends the search.
     Find(Option<zephium_core::ports::engine::FindRequest>),

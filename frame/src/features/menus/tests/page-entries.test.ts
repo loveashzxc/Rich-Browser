@@ -28,13 +28,71 @@ test("rows keep native's order and numbers, with a line between kinds", () => {
   expect(
     shape([item("open_link_in_new_tab"), item("save_image"), item("copy"), item("inspect")]),
   ).toEqual([
-    "0 Open Link in New Tab",
+    "0 Open in New Tab",
     "-",
     "1 Save Image As…",
     "-",
     "2 Copy Ctrl+C",
     "-",
     "3 Inspect Element",
+  ]);
+});
+
+test("each place offers what the browser itself does there", () => {
+  const rows = (...commands: PageMenuCommandView[]) =>
+    shape(
+      commands.map((command) =>
+        item(command, command === "search_selection" ? { label: "mountain lakes" } : {}),
+      ),
+    );
+  expect(
+    rows(
+      "open_link_in_new_tab",
+      "open_link_beside",
+      "open_link_private",
+      "copy_link_address",
+      "save_link",
+      "inspect",
+    ),
+  ).toEqual([
+    "0 Open in New Tab",
+    "1 Open Side by Side",
+    "2 Open in Private Window",
+    "-",
+    "3 Copy Link",
+    "4 Save As…",
+    "-",
+    "5 Inspect Element",
+  ]);
+  expect(rows("copy", "search_selection", "print_page", "inspect")).toEqual([
+    "0 Copy Ctrl+C",
+    "1 Find “mountain lakes”",
+    "-",
+    "2 Print…",
+    "3 Inspect Element",
+  ]);
+  expect(
+    rows(
+      "back",
+      "forward",
+      "reload",
+      "bookmark_page",
+      "copy_page_address",
+      "save_page",
+      "print_page",
+      "inspect",
+    ),
+  ).toEqual([
+    "0 Back",
+    "1 Forward",
+    "2 Reload",
+    "-",
+    "3 Add to Bookmarks",
+    "4 Copy Page Address",
+    "-",
+    "5 Save Page…",
+    "6 Print…",
+    "7 Inspect Element",
   ]);
 });
 

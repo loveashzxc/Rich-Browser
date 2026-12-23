@@ -19,6 +19,8 @@ import {
   Download04Icon,
   EraserIcon,
   Folder01Icon,
+  FolderAddIcon,
+  FolderRemoveIcon,
   Globe02Icon,
   HistoryIcon,
   IncognitoIcon,
@@ -39,6 +41,7 @@ import {
   SquareIcon,
   StarIcon,
   StopCircleIcon,
+  TextFontIcon,
   ViewOffSlashIcon,
   VolumeHighIcon,
   VolumeOffIcon,
@@ -73,6 +76,9 @@ const GLYPHS: Record<ChromeMenuGlyphView, IconSvgElement> = {
   bookmark_add: BookmarkAdd01Icon,
   bookmarks: Bookmark02Icon,
   folder: Folder01Icon,
+  folder_add: FolderAddIcon,
+  folder_remove: FolderRemoveIcon,
+  name: TextFontIcon,
   essential: StarIcon,
   pin: PinIcon,
   unpin: PinOffIcon,
@@ -122,6 +128,19 @@ export function chromeEntries(
 
   const entry = (item: Numbered): MenuEntry => {
     if (item.kind === "separator") return { kind: "separator" };
+    if (item.kind === "swatches")
+      return {
+        kind: "swatches",
+        label: item.label,
+        choices: numbered
+          .filter((choice) => choice.parent === item.row)
+          .map((choice) => ({
+            id: String(choice.row),
+            label: choice.label,
+            image: choice.icon === null ? null : rgbaImage(choice.icon),
+            checked: choice.checked === true,
+          })),
+      };
     const icon = item.glyph === null ? undefined : GLYPHS[item.glyph];
     if (item.kind === "submenu")
       return { kind: "submenu", label: item.label, icon, entries: under(item.row) };

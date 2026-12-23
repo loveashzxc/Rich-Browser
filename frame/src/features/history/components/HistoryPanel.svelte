@@ -62,5 +62,10 @@
     {#snippet icon()}<Icon icon={Clock01Icon} size={22} />{/snippet}
   </EmptyState>
 {:else}
-  <HistoryList {session} density="panel" onopen={(url, newTab) => void open(url, newTab)} />
+  <HistoryList
+    {session}
+    density="panel"
+    onopen={(url, newTab) => void open(url, newTab)}
+    onbeside={(url) => void commands.browserOpenUrlBeside(url)}
+  />
 {/if}

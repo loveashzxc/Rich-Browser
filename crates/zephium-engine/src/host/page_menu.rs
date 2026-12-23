@@ -24,7 +24,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetCursorPos, IsChild, WindowFromPoint, GA_ROOT,
 };
 use zephium_core::ids::ItemId;
-use zephium_core::page_menu::{extension_label, PageMenu, PageMenuCommand, PageMenuItem};
+use zephium_core::page_menu::{
+    extension_label, search_label, PageMenu, PageMenuAction, PageMenuCommand, PageMenuItem,
+    PageMenuSubject,
+};
 use zephium_core::ports::engine::EngineEvent;
 
 use super::page_open::{windows_context_foreground, ResourceSave};
@@ -99,10 +102,10 @@ impl<M: NativeMenu> Drop for Held<M> {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Choice {
-    command: i32,
-    saves: bool,
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Choice {
+    Native { command: i32, saves: bool },
+    Own(PageMenuAction),
 }
 
 struct Pending<M: NativeMenu> {
@@ -153,7 +156,7 @@ impl<M: NativeMenu> PageMenuTable<M> {
         let choice = pending
             .choices
             .get(row as usize)
-            .copied()
+            .cloned()
             .flatten()
             .filter(|_| current(pending.activity))?;
         Some((choice, pending))
@@ -349,7 +352,23 @@ impl PageMenuBroker {
             self.save.revoke();
             return;
         };
-        if !choice.saves {
+        let (command, saves) = match choice {
+            Choice::Native { command, saves } => (command, saves),
+            Choice::Own(action) => {
+                self.save.revoke();
+                // The runtime's own request ends without a command.
+                drop(pending);
+                self.permit.emit(
+                    &self.sink,
+                    EngineEvent::PageMenuChosen {
+                        id: self.item.get(),
+                        action,
+                    },
+                );
+                return;
+            }
+        };
+        if !saves {
             self.save.revoke();
         }
         // The command may open a tab, which needs the host this call still
@@ -361,7 +380,7 @@ impl PageMenuBroker {
             };
             let Pending { activity, menu, .. } = pending;
             if broker.current(activity) && broker.foreground(&opened.controller) {
-                menu.finish(choice.command);
+                menu.finish(command);
             } else {
                 broker.save.revoke();
             }
@@ -582,6 +601,11 @@ fn place(
 
 type Rows = (Vec<PageMenuItem>, Vec<Option<Choice>>);
 
+enum Source {
+    Native(ICoreWebView2ContextMenuItem),
+    Own(PageMenuAction),
+}
+
 /// The rows chrome may show, from the items the Rust filter admits.
 fn read_rows(
     controller: &ICoreWebView2Controller,
@@ -589,7 +613,8 @@ fn read_rows(
 ) -> Option<Rows> {
     // SAFETY: the arguments of the event being handled.
     let items = unsafe { args.MenuItems() }.ok()?;
-    let selection = selection(args);
+    let subject = subject(args);
+    let selection = subject.selection.clone();
     let (mut back, mut forward) = (BOOL::default(), BOOL::default());
     // The runtime leaves Forward enabled with nowhere to go.
     // SAFETY: out pointers to live stack values, on the view's thread.
@@ -613,13 +638,38 @@ fn read_rows(
                 _ => true,
             })
         {
-            read.push((command, item));
+            read.push((command, Source::Native(item)));
         }
     }
+    read.extend(
+        subject
+            .actions()
+            .into_iter()
+            .map(|action| (action.command(), Source::Own(action))),
+    );
     read.sort_by_key(|(command, _)| *command);
     let mut rows = Rows::default();
     let mut previous = None;
-    for (command, item) in read {
+    for (command, source) in read {
+        let item = match source {
+            Source::Native(item) => item,
+            Source::Own(action) => {
+                if rows.0.len() < MAX_ROWS {
+                    rows.0.push(PageMenuItem {
+                        command,
+                        parent: None,
+                        label: match &action {
+                            PageMenuAction::SearchSelection(query) => Some(search_label(query)),
+                            _ => None,
+                        },
+                        checked: None,
+                        selectable: true,
+                    });
+                    rows.1.push(Some(Choice::Own(action)));
+                }
+                continue;
+            }
+        };
         // Two names of one command, such as opening in a tab or a window.
         let repeated = command != PageMenuCommand::Extension && previous == Some(command);
         if !repeated && add_row(&mut rows, command, &item, None, selection.as_deref(), 0).is_some()
@@ -674,7 +724,7 @@ fn add_row(
         checked: switches.then_some(checked.as_bool()),
         selectable: !nested,
     });
-    rows.1.push((!nested).then_some(Choice {
+    rows.1.push((!nested).then_some(Choice::Native {
         command: native,
         saves: command.saves(),
     }));
@@ -713,21 +763,48 @@ fn collect(
     }
 }
 
-/// What is selected on the page, only to keep it out of an extension's label.
-fn selection(args: &ICoreWebView2ContextMenuRequestedEventArgs) -> Option<String> {
-    let mut has = BOOL::default();
-    // SAFETY: the arguments of the event being handled, and an out pointer.
+/// What was clicked. The selection also keeps itself out of an extension's
+/// label. Whatever cannot be read is as if it were not there.
+fn subject(args: &ICoreWebView2ContextMenuRequestedEventArgs) -> PageMenuSubject {
+    let mut kind = COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND::default();
+    let (mut selected, mut linked, mut editable) =
+        (BOOL::default(), BOOL::default(), BOOL::default());
+    // SAFETY: the arguments of the event being handled, and out pointers.
     let target = unsafe {
-        let target = args.ContextMenuTarget().ok()?;
-        target.HasSelection(&mut has).ok()?;
+        let Ok(target) = args.ContextMenuTarget() else {
+            return PageMenuSubject::default();
+        };
+        let read = target
+            .Kind(&mut kind)
+            .and_then(|()| target.HasSelection(&mut selected))
+            .and_then(|()| target.HasLinkUri(&mut linked))
+            .and_then(|()| target.IsEditable(&mut editable));
+        if read.is_err() {
+            return PageMenuSubject::default();
+        }
         target
     };
-    has.as_bool()
-        .then(|| {
-            // SAFETY: an out pointer the runtime fills with its own string.
-            read_string(|value| unsafe { target.SelectionText(value) }, usize::MAX)
-        })
-        .flatten()
+    // SAFETY: out pointers the runtime fills with its own strings.
+    unsafe {
+        PageMenuSubject {
+            page: read_string(|value| target.PageUri(value), 32 * 1024),
+            link: linked
+                .as_bool()
+                .then(|| read_string(|value| target.LinkUri(value), 32 * 1024))
+                .flatten(),
+            selection: selected
+                .as_bool()
+                .then(|| read_string(|value| target.SelectionText(value), usize::MAX))
+                .flatten(),
+            editable: editable.as_bool(),
+            media: matches!(
+                kind,
+                COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE
+                    | COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_VIDEO
+                    | COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_AUDIO
+            ),
+        }
+    }
 }
 
 /// Reads and frees one string the runtime allocated; None past `limit` units.

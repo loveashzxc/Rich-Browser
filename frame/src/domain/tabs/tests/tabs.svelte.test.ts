@@ -188,6 +188,44 @@ describe("Svelte tab state lifecycle", () => {
     );
   });
 
+  it("offers sleep only out of sight, and repeats only where there are some", async () => {
+    const state = await import("../tabs.svelte");
+    const { commands } = await import("$shared/ipc/bindings");
+    await state.init();
+    harness.listeners.items?.({
+      payload: {
+        projection_revision: revision(2),
+        profile: { id: "profile-a", name: "Personal", kind: "default" },
+        spaces: [spaceFixture("space-a", "Main")],
+        active_space_id: "space-a",
+        nodes: ["a", "b", "c", "pin"].map((id) => ({
+          id,
+          parent_id: null,
+          section: id === "pin" ? "pinned" : "today",
+          kind: { type: "tab", tab_id: id },
+        })),
+        tabs: [
+          tab("a", 2),
+          tab("b", 2),
+          { ...tab("c", 2), url: tab("b", 2).url },
+          { ...tab("pin", 2), url: tab("a", 2).url },
+        ],
+        active: "a",
+        split_group: null,
+      },
+    });
+    const told = (id: string) => {
+      state.openTabMenu(id, 10, 20);
+      const { can_sleep, repeats } = vi.mocked(commands.tabMenuPopup).mock.lastCall![3];
+      return { can_sleep, repeats };
+    };
+    // Closing repeats never touches a pinned tab, so it does not count as one.
+    expect(told("a")).toEqual({ can_sleep: false, repeats: false });
+    expect(told("b")).toEqual({ can_sleep: true, repeats: true });
+    expect(told("pin").can_sleep).toBe(false);
+    state.dispose();
+  });
+
   it("offers only folders in the tab's own section, excluding its current folder", async () => {
     const state = await import("../tabs.svelte");
     const { commands } = await import("$shared/ipc/bindings");

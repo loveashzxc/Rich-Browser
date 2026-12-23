@@ -1321,6 +1321,7 @@ fn tracked_operation_command(command: &Command) -> bool {
             | Command::SetTabMuted { .. }
             | Command::MediaPlayer { .. }
             | Command::OpenUrl { .. }
+            | Command::OpenLink { .. }
             | Command::SetAppSetting { .. }
             | Command::SetPerformanceMode { .. }
             | Command::Focus(_)

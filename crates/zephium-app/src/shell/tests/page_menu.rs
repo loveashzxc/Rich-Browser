@@ -1,5 +1,5 @@
 use super::*;
-use zephium_core::page_menu::{PageMenu, PageMenuCommand, PageMenuItem};
+use zephium_core::page_menu::{PageMenu, PageMenuAction, PageMenuCommand, PageMenuItem};
 use zephium_ipc::PageMenuCommandView;
 
 type Shown = Arc<Mutex<Vec<Option<zephium_ipc::PageMenuView>>>>;
@@ -164,4 +164,125 @@ fn chrome_that_cannot_draw_the_menu_hands_it_back_to_the_engine() {
     shell.handle(Command::SetPageMenuHost(false));
     assert_eq!(shown.lock().unwrap().last(), Some(&None));
     assert!(engine.calls().contains(&"page-menu-host false".to_owned()));
+}
+
+fn choose(shell: &mut Shell, id: ItemId, action: zephium_core::page_menu::PageMenuAction) {
+    shell.handle(Command::Engine(EngineEvent::PageMenuChosen { id, action }));
+}
+
+/// The tab the engine was last sent to `url` in.
+fn sent_to(engine: &FakeEngine, url: &str) -> Option<String> {
+    let calls = engine.calls();
+    let call = calls.iter().rev().find(|call| call.contains(url))?;
+    call.split_whitespace().nth(1).map(str::to_owned)
+}
+
+fn tab_urls(screen: &Screen) -> Vec<Option<String>> {
+    last(screen).tabs.into_iter().map(|tab| tab.url).collect()
+}
+
+#[test]
+fn a_link_opens_beside_the_page_it_was_on() {
+    let (mut shell, engine, screen, id, _) = menus();
+    let link = "https://b.example/lakes".to_owned();
+    choose(&mut shell, id, PageMenuAction::OpenLinkBeside(link.clone()));
+    assert_eq!(active_id(&screen), id, "the page stays in front");
+    let tabs = shell.pane_tree().unwrap().tabs();
+    assert_eq!(tabs.len(), 2);
+    assert_eq!(tabs[0], id);
+    assert_eq!(sent_to(&engine, &link), Some(tabs[1].to_string()));
+}
+
+#[test]
+fn a_private_link_leaves_nothing_among_the_regular_tabs() {
+    let (mut shell, engine, screen, id, _) = menus();
+    let link = "https://b.example/quiet".to_owned();
+    let regular = tab_urls(&screen).len();
+    choose(
+        &mut shell,
+        id,
+        PageMenuAction::OpenLinkPrivate(link.clone()),
+    );
+    assert!(shell.private_shown());
+    assert_eq!(shell.private_tab_count(), Some(1), "no empty tab is left");
+    assert_eq!(
+        sent_to(&engine, &link),
+        Some(active_id(&screen).to_string())
+    );
+
+    shell.handle(Command::Run("window.showRegular".into()));
+    assert_eq!(tab_urls(&screen).len(), regular);
+    assert!(!tab_urls(&screen).contains(&Some(link.clone())));
+
+    // The window set aside takes the next link in a tab of its own.
+    choose(&mut shell, id, PageMenuAction::OpenLinkPrivate(link));
+    assert_eq!(shell.private_tab_count(), Some(2));
+}
+
+#[test]
+fn a_page_cannot_name_an_address_the_browser_refuses() {
+    let (mut shell, _, screen, id, _) = menus();
+    let before = tab_urls(&screen);
+    for url in ["javascript:alert(1)", "file:///c:/secret"] {
+        choose(&mut shell, id, PageMenuAction::OpenLinkBeside(url.into()));
+        choose(&mut shell, id, PageMenuAction::OpenLinkPrivate(url.into()));
+    }
+    assert_eq!(tab_urls(&screen), before);
+    assert!(!shell.private_shown());
+}
+
+#[test]
+fn the_selection_is_searched_for_and_never_opened() {
+    let (mut shell, engine, screen, id, _) = menus();
+    choose(
+        &mut shell,
+        id,
+        PageMenuAction::SearchSelection("b.example".into()),
+    );
+    let front = active_id(&screen);
+    assert_ne!(front, id);
+    let search = "https://www.google.com/search?q=b.example";
+    assert_eq!(sent_to(&engine, search), Some(front.to_string()));
+}
+
+#[test]
+fn the_pages_own_rows_act_on_the_page_the_menu_was_on() {
+    let (mut shell, engine, _, id, _) = menus();
+    choose(&mut shell, id, PageMenuAction::PrintPage);
+    choose(&mut shell, id, PageMenuAction::SavePage);
+    let calls = engine.calls();
+    assert!(calls.contains(&format!("print {id}")), "{calls:?}");
+    assert!(calls.contains(&format!("save {id}")), "{calls:?}");
+
+    // A tab no longer in front answers nothing.
+    shell.handle(Command::Open);
+    let before = engine.calls().len();
+    choose(&mut shell, id, PageMenuAction::PrintPage);
+    assert_eq!(engine.calls().len(), before);
+}
+
+#[test]
+fn repeats_of_a_page_close_without_the_tab_asked_from() {
+    let (mut shell, _, screen, id, _) = menus();
+    for page in ["a.example", "b.example", "a.example"] {
+        shell.handle(Command::Open);
+        navigate_and_commit(&mut shell, active_id(&screen), page);
+    }
+    shell.handle_operation(Command::TabAction {
+        id,
+        action: crate::TabAction::CloseRepeats,
+    });
+    assert_eq!(active_id(&screen), id);
+    assert_eq!(
+        tab_urls(&screen),
+        [
+            Some("https://a.example/".into()),
+            Some("https://b.example/".into())
+        ]
+    );
+    let again = shell.handle_operation(Command::TabAction {
+        id,
+        action: crate::TabAction::CloseRepeats,
+    });
+    assert_eq!(again.outcome, OperationOutcome::NoOp);
 }

@@ -8,11 +8,13 @@ import type {
   HistoryResponse,
   HistoryVisitView,
 } from "$shared/ipc/bindings";
+import * as rowMenu from "$session/row-menu.svelte";
 import HistoryPanel from "../components/HistoryPanel.svelte";
 
 const native = vi.hoisted(() => ({
   history: vi.fn(),
   open: vi.fn(async () => ({ accepted: true, operation_id: null })),
+  beside: vi.fn(async () => ({ accepted: true, operation_id: null })),
 }));
 
 vi.mock("$shared/ipc/bindings", async () => {
@@ -20,6 +22,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   return mockBindings({
     historyCall: native.history as never,
     browserOpenUrl: native.open as never,
+    browserOpenUrlBeside: native.beside as never,
   });
 });
 
@@ -212,4 +215,42 @@ test("the recently closed list starts collapsed for each profile", async () => {
   await expect
     .element(screen.getByRole("button", { name: "F", exact: true }))
     .not.toBeInTheDocument();
+});
+
+test("a right click offers what can be done with the visit under it", async () => {
+  const [first, second] = [visit("Rust Book", 60), visit("Release Notes", 120)];
+  serve([first, second]);
+  const writeText = vi.fn(async (_text: string) => {});
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  await render(HistoryPanel, { profile: "row-menu", query: "" });
+  const title = page.getByText("Release Notes");
+  await expect.element(title).toBeVisible();
+  const press = () => {
+    title
+      .element()
+      .dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 9 }),
+      );
+    return rowMenu.current()!;
+  };
+  const open = press();
+  expect(open.entries.map((entry) => (entry.kind === "item" ? entry.id : "-"))).toEqual([
+    "open",
+    "beside",
+    "copy",
+    "-",
+    "forget",
+  ]);
+  expect(open.entries.at(-1)).toMatchObject({ danger: true });
+  open.onselect("open");
+  expect(native.open).toHaveBeenCalledExactlyOnceWith(second.url, true);
+  press().onselect("beside");
+  expect(native.beside).toHaveBeenCalledExactlyOnceWith(second.url);
+  press().onselect("copy");
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(second.url);
+  press().onselect("forget");
+  await expect
+    .poll(() => native.history.mock.calls.map((call) => call[1]))
+    .toContainEqual(expect.objectContaining({ urls: [second.url] }));
+  rowMenu.close();
 });

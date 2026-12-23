@@ -2007,6 +2007,11 @@ pub enum EngineEvent {
         id: ItemId,
         menu: crate::page_menu::PageMenu,
     },
+    /// The person chose a row of the browser's own from the page's menu.
+    PageMenuChosen {
+        id: ItemId,
+        action: crate::page_menu::PageMenuAction,
+    },
     /// The menu went away without a choice: the page moved on, scrolled, left
     /// the screen, or the menu waited too long.
     PageMenuEnded {

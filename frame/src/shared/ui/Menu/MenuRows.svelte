@@ -30,6 +30,17 @@
   // the labels do not step sideways as the choice moves.
   const choosing = (list: MenuEntry[]) =>
     list.some((entry) => entry.kind === "item" && "checked" in entry);
+
+  /** Colours stand in a row, so the keys that go along a row walk them too. */
+  function alongSwatches(event: KeyboardEvent) {
+    const ahead = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    const from = event.target instanceof Element ? event.target.closest(".ui-menu-swatch") : null;
+    if (!ahead || !from) return;
+    const next = ahead > 0 ? from.nextElementSibling : from.previousElementSibling;
+    event.preventDefault();
+    event.stopPropagation();
+    if (next instanceof HTMLElement) next.focus();
+  }
 </script>
 
 {#snippet lead(entry: Extract<MenuEntry, { kind: "item" | "submenu" }>)}
@@ -59,6 +70,25 @@
       <DropdownMenu.Separator class="ui-menu-separator" />
     {:else if entry.kind === "heading"}
       <div class="ui-menu-heading" role="presentation">{entry.label}</div>
+    {:else if entry.kind === "swatches"}
+      <DropdownMenu.RadioGroup
+        class="ui-menu-swatches"
+        aria-label={entry.label}
+        value={entry.choices.find((choice) => choice.checked)?.id ?? ""}
+        onkeydown={alongSwatches}
+      >
+        {#each entry.choices as choice (choice.id)}
+          <DropdownMenu.RadioItem
+            class="ui-menu-swatch"
+            value={choice.id}
+            textValue={choice.label}
+            aria-label={choice.label}
+            title={choice.label}
+            onSelect={() => onselect(choice.id)}
+            ><FavIcon image={choice.image} size={16} lit /></DropdownMenu.RadioItem
+          >
+        {/each}
+      </DropdownMenu.RadioGroup>
     {:else if entry.kind === "submenu" && nested === "within"}
       <MenuFold label={entry.label}>
         {#snippet head()}{@render lead(entry)}{entry.label}{/snippet}

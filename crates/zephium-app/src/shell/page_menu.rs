@@ -3,7 +3,7 @@
 //! is told when it opens and when it is over.
 
 use super::*;
-use zephium_core::page_menu::{PageMenu, PageMenuCommand};
+use zephium_core::page_menu::{PageMenu, PageMenuAction, PageMenuCommand};
 use zephium_ipc::{PageMenuCommandView, PageMenuItemView, PageMenuView};
 
 impl Shell {
@@ -40,6 +40,44 @@ impl Shell {
         self.page_menu = None;
         (self.emit)(Projection::PageMenu(None));
         let _ = self.engine.answer_page_menu(id, request, choice, refocus);
+    }
+
+    /// The person chose a row of the browser's own. Its address or text came
+    /// with the page's menu, so it is checked here like any page's.
+    pub(super) fn on_page_menu_chosen(&mut self, id: ItemId, action: PageMenuAction) {
+        if !self.page_menu_tab_shown(id) {
+            return;
+        }
+        let open = |url, place| Command::OpenLink { url, place };
+        match action {
+            PageMenuAction::OpenLinkBeside(url) => {
+                let _ = self.handle_operation(open(url, crate::LinkPlace::Beside));
+            }
+            PageMenuAction::OpenLinkPrivate(url) => {
+                let _ = self.handle_operation(open(url, crate::LinkPlace::Private));
+            }
+            PageMenuAction::SearchSelection(query) => {
+                let found = self
+                    .search
+                    .engine
+                    .configured_search(&query, &self.search.custom_url);
+                if let Some(url) = found {
+                    let _ = self.operation_open_url(url.to_string(), true);
+                }
+            }
+            PageMenuAction::BookmarkPage => {
+                let _ = self.operation_bookmark_page(Some(id));
+            }
+            PageMenuAction::CopyPageAddress => {
+                (self.emit)(Projection::UiCommand(format!("page.copyLink:{id}")));
+            }
+            PageMenuAction::SavePage => {
+                let _ = self.engine.save_page(id);
+            }
+            PageMenuAction::PrintPage => {
+                let _ = self.engine.print(id);
+            }
+        }
     }
 
     /// Takes the menu down once its tab is closed, replaced, discarded or
@@ -109,6 +147,8 @@ fn command(command: PageMenuCommand) -> PageMenuCommandView {
     use PageMenuCommandView as To;
     match command {
         From::OpenLinkInNewTab => To::OpenLinkInNewTab,
+        From::OpenLinkBeside => To::OpenLinkBeside,
+        From::OpenLinkPrivate => To::OpenLinkPrivate,
         From::SaveLink => To::SaveLink,
         From::CopyLinkAddress => To::CopyLinkAddress,
         From::OpenImageInNewTab => To::OpenImageInNewTab,
@@ -123,13 +163,18 @@ fn command(command: PageMenuCommand) -> PageMenuCommandView {
         From::Redo => To::Redo,
         From::Cut => To::Cut,
         From::Copy => To::Copy,
+        From::SearchSelection => To::SearchSelection,
         From::Paste => To::Paste,
         From::PasteWithoutFormatting => To::PasteWithoutFormatting,
         From::SelectAll => To::SelectAll,
         From::Back => To::Back,
         From::Forward => To::Forward,
         From::Reload => To::Reload,
+        From::BookmarkPage => To::BookmarkPage,
+        From::CopyPageAddress => To::CopyPageAddress,
         From::Extension => To::Extension,
+        From::SavePage => To::SavePage,
+        From::PrintPage => To::PrintPage,
         From::Inspect => To::Inspect,
     }
 }

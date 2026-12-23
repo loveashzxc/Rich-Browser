@@ -815,6 +815,7 @@ impl RetirementGate {
             | event @ EngineEvent::HttpAuthRequested { id, .. }
             | event @ EngineEvent::HttpAuthEnded { id, .. }
             | event @ EngineEvent::PageMenuRequested { id, .. }
+            | event @ EngineEvent::PageMenuChosen { id, .. }
             | event @ EngineEvent::PageMenuEnded { id, .. }
             | event @ EngineEvent::DownloadPermissionRequested { id, .. }
             | event @ EngineEvent::DownloadPermissionEnded { id, .. }

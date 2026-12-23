@@ -2139,6 +2139,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             system_time::system_clock_24h,
             relaunch::app_relaunch,
             browser_open_url,
+            browser_open_url_beside,
             keymap::keymap_entries,
             keymap::keymap_bind,
             keymap::keymap_reset,
@@ -4456,6 +4457,19 @@ fn execute_command_or(
             rejected_operation()
         };
     }
+    match id {
+        EMPTY_REOPEN => return execute_command(app, "tab.reopen"),
+        EMPTY_PRIVATE => return execute_command(app, "window.newPrivate"),
+        _ => {}
+    }
+    // The frame owns the folder draft and the layout preference.
+    if matches!(id, EMPTY_FOLDER | TABS_ON_TOP | TABS_ON_SIDE) {
+        return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id) {
+            accepted_ui_operation()
+        } else {
+            rejected_operation()
+        };
+    }
     // Capture belongs to the frame, which decides where the new note opens;
     // the clipboard write stays in privileged chrome, which holds the
     // authoritative URL of the page it shows.
@@ -4711,6 +4725,8 @@ fn execute_tab_menu_action(
         "bookmark" => dispatch_operation(app, &shell, tab_action(TabAction::Bookmark)),
         "closeOthers" => dispatch_operation(app, &shell, tab_action(TabAction::CloseOthers)),
         "closeBelow" => dispatch_operation(app, &shell, tab_action(TabAction::CloseBelow)),
+        "closeRepeats" => dispatch_operation(app, &shell, tab_action(TabAction::CloseRepeats)),
+        "sleep" => dispatch_operation(app, &shell, tab_action(TabAction::Sleep)),
         "keep" => dispatch_operation(app, &shell, keep(true)),
         "pin" | "unpin" => dispatch_operation(
             app,
@@ -5495,6 +5511,31 @@ fn browser_open_url(
     )
 }
 
+/// Opens an address side by side with the page in front, from a list of
+/// addresses such as the history.
+#[tauri::command]
+#[specta::specta]
+fn browser_open_url_beside(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    url: String,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "browser_open_url_beside")
+        || !bounded(&url, MAX_NAVIGATION_INPUT_BYTES)
+        || !zephium_core::navigation::is_allowed_str(&url)
+    {
+        return rejected_operation();
+    }
+    dispatch_operation(
+        caller.app_handle(),
+        &shell,
+        Command::OpenLink {
+            url,
+            place: zephium_app::LinkPlace::Beside,
+        },
+    )
+}
+
 #[tauri::command]
 #[specta::specta]
 async fn download_call(
@@ -5991,21 +6032,24 @@ pub struct TabFolderMenuContext {
     pinned: bool,
     show_title: bool,
     color: Option<String>,
+    /// How many tabs close with it.
+    tabs: u32,
     #[serde(default)]
     #[specta(optional)]
     create_editor: bool,
 }
 
-fn folder_swatch(color: zephium_core::item::FolderColor) -> String {
+fn folder_swatch(color: Option<zephium_core::item::FolderColor>) -> String {
     use base64::Engine as _;
     use zephium_core::item::FolderColor;
     let rgb = match color {
-        FolderColor::Red => [214, 70, 96],
-        FolderColor::Orange => [216, 119, 53],
-        FolderColor::Yellow => [190, 149, 29],
-        FolderColor::Green => [52, 150, 100],
-        FolderColor::Blue => [79, 120, 209],
-        FolderColor::Purple => [149, 111, 201],
+        None => [141, 141, 148],
+        Some(FolderColor::Red) => [214, 70, 96],
+        Some(FolderColor::Orange) => [216, 119, 53],
+        Some(FolderColor::Yellow) => [190, 149, 29],
+        Some(FolderColor::Green) => [52, 150, 100],
+        Some(FolderColor::Blue) => [79, 120, 209],
+        Some(FolderColor::Purple) => [149, 111, 201],
     };
     let mut image = Vec::with_capacity(32 * 32 * 4);
     for y in 0i32..32 {
@@ -6027,16 +6071,13 @@ fn build_tab_folder_menu(
         CheckMenuItemBuilder, IsMenuItem, Menu, MenuItemBuilder, PredefinedMenuItem, Submenu,
     };
     use zephium_core::item::FolderColor;
-    let rename = MenuItemBuilder::with_id(
-        "tabmenu.folderRename",
-        menu_text::message("tab_folder_rename", "Rename Folder"),
-    )
-    .build(app)?;
+    let rename =
+        MenuItemBuilder::with_id("tabmenu.folderRename", menu_text::label("Rename")).build(app)?;
     let color = context.color.as_deref().and_then(FolderColor::from_id);
     let mut swatches = Vec::new();
     for choice in std::iter::once(None).chain(FolderColor::PALETTE.into_iter().map(Some)) {
         let (key, fallback) = match choice {
-            None => ("tab_folder_color_default", "Default"),
+            None => ("tab_folder_color_default", "No Color"),
             Some(FolderColor::Red) => ("tab_folder_color_red", "Red"),
             Some(FolderColor::Orange) => ("tab_folder_color_orange", "Orange"),
             Some(FolderColor::Yellow) => ("tab_folder_color_yellow", "Yellow"),
@@ -6048,9 +6089,7 @@ fn build_tab_folder_menu(
             "tabmenu.folderColor={}",
             choice.map_or("default", FolderColor::id)
         );
-        if let Some(choice) = choice {
-            details.icons.insert(id.clone(), folder_swatch(choice));
-        }
+        details.icons.insert(id.clone(), folder_swatch(choice));
         swatches.push(
             CheckMenuItemBuilder::with_id(id, menu_text::message(key, fallback))
                 .checked(choice == color)
@@ -6063,7 +6102,7 @@ fn build_tab_folder_menu(
         .collect();
     let palette = Submenu::with_id_and_items(
         app,
-        "tabmenu.folderPalette",
+        FOLDER_PALETTE,
         menu_text::message("tab_folder_color", "Folder Color"),
         true,
         &entries,
@@ -6092,20 +6131,28 @@ fn build_tab_folder_menu(
     .checked(context.show_title)
     .build(app)?;
     let separator = PredefinedMenuItem::separator(app)?;
+    let last = PredefinedMenuItem::separator(app)?;
     let close = MenuItemBuilder::with_id(
         "tabmenu.folderClose",
-        menu_text::message("tab_folder_close_with_tabs", "Close Folder and Tabs"),
+        menu_text::counted(
+            "tab_folder_close",
+            context.tabs,
+            [
+                "Close Folder and {count} Tab",
+                "Close Folder and {count} Tabs",
+            ],
+        ),
     )
     .build(app)?;
     let dissolve = MenuItemBuilder::with_id(
         "tabmenu.folderDissolve",
-        menu_text::message("tab_folder_dissolve", "Ungroup Folder"),
+        menu_text::message("tab_folder_dissolve", "Ungroup, Keep the Tabs"),
     )
     .build(app)?;
     Menu::with_items(
         app,
         &[
-            &rename, &palette, &add, &pin, &title, &separator, &close, &dissolve,
+            &add, &rename, &palette, &separator, &pin, &title, &last, &dissolve, &close,
         ],
     )
 }
@@ -6545,8 +6592,8 @@ fn chrome_menu_popup(
     app: tauri::AppHandle,
     x: f64,
     y: f64,
-    page: bool,
-    can_split: bool,
+    can_group: bool,
+    horizontal: bool,
 ) -> bool {
     if !authorize(&caller, CallerPolicy::Main, "chrome_menu_popup") {
         return false;
@@ -6569,7 +6616,7 @@ fn chrome_menu_popup(
         return false;
     };
     let keymap = keymap_overrides(&app);
-    let Ok(menu) = build_chrome_menu(&app, &keymap, page, can_split) else {
+    let Ok(menu) = build_chrome_menu(&app, &keymap, can_group, horizontal) else {
         return false;
     };
     chrome_menu::popup(&caller, menu, anchor, chrome_menu::Details::default())
@@ -7400,7 +7447,7 @@ const BOOKMARK_MENU_ACTION_IDS: [&str; 6] = [
     "bookmarkmenu.removeFolder",
 ];
 
-const TAB_MENU_ACTION_IDS: [&str; 20] = [
+const TAB_MENU_ACTION_IDS: [&str; 22] = [
     "tabmenu.reload",
     "tabmenu.duplicate",
     "tabmenu.copyLink",
@@ -7421,8 +7468,12 @@ const TAB_MENU_ACTION_IDS: [&str; 20] = [
     "tabmenu.removeFromFolder",
     "tabmenu.groupSelection",
     "tabmenu.renameTab",
+    "tabmenu.sleep",
+    "tabmenu.closeRepeats",
 ];
 const TAB_MENU_RENAME_TAB: usize = 19;
+const TAB_MENU_SLEEP: usize = 20;
+const TAB_MENU_CLOSE_REPEATS: usize = 21;
 const TAB_MENU_GROUP_SELECTION: usize = 18;
 const TAB_MENU_CLEAR_SITE_DATA: usize = 13;
 const TAB_MENU_NEW_FOLDER: usize = 16;
@@ -7451,6 +7502,17 @@ const TAB_SELECTION_ARRANGE_IDS: [&str; 5] = [
     "tabmenu.undoArrangement",
 ];
 const TAB_MENU_FOLDER_CHOICES: &str = "tabmenu.folder-choices";
+const TAB_MENU_MORE: &str = "tabmenu.more";
+const TAB_MENU_CLOSE_MANY: &str = "tabmenu.close-many";
+const FOLDER_PALETTE: &str = "tabmenu.folderPalette";
+
+/// The menu of the empty room around the tabs. Three of its rows are the
+/// browser's own commands under a shorter name.
+const EMPTY_FOLDER: &str = "empty.newFolder";
+const EMPTY_REOPEN: &str = "empty.reopen";
+const EMPTY_PRIVATE: &str = "empty.private";
+const TABS_ON_TOP: &str = "tabs.layout.horizontal";
+const TABS_ON_SIDE: &str = "tabs.layout.vertical";
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
 struct TabMenuFolderView {
@@ -7474,6 +7536,10 @@ struct TabMenuContext {
     others: bool,
     /// Open tabs follow this one.
     below: bool,
+    /// Other open tabs show the same page.
+    repeats: bool,
+    /// The page is loaded and out of sight, so its memory can be given back.
+    can_sleep: bool,
     /// The tabs stand in a row, so the ones that follow are to the right.
     horizontal: bool,
     /// The person muted this tab.
@@ -7615,53 +7681,52 @@ fn build_sidebar_menu(
     }
 }
 
+/// What the empty room around the tabs offers. `can_group` says the tab in
+/// front can go into a folder, which is never made empty.
 fn build_chrome_menu(
     handle: &tauri::AppHandle,
     overrides: &std::collections::HashMap<String, String>,
-    page: bool,
-    can_split: bool,
+    can_group: bool,
+    horizontal: bool,
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    use tauri::menu::{Menu, PredefinedMenuItem};
+    use tauri::menu::{IsMenuItem, Menu, MenuItemBuilder, PredefinedMenuItem};
     let resolved = zephium_core::commands::resolve(overrides);
-    let item =
-        |id: &str, enabled: bool| build_command_menu_item_enabled(handle, &resolved, id, enabled);
-    let new_tab = item("tab.new", true)?;
-    let new_private = item("window.newPrivate", true)?;
-    let sides = private_window::items(handle, &resolved)?;
-    let reopen = item("tab.reopen", true)?;
+    let item = |id: &str, key: &str, english: &str| {
+        MenuItemBuilder::with_id(id, menu_text::message(key, english)).build(handle)
+    };
+    let new_tab = build_command_menu_item(handle, &resolved, "tab.new")?;
+    let reopen = item(EMPTY_REOPEN, "empty_menu_reopen", "Reopen Closed")?;
+    let folder = item(EMPTY_FOLDER, "tab_folder_default_name", "New folder")?;
+    folder.set_enabled(can_group)?;
     let first = PredefinedMenuItem::separator(handle)?;
-    let bookmark = item("bookmark.add", page)?;
-    let copy_link = item("page.copyLink", page)?;
+    let private = item(EMPTY_PRIVATE, "empty_menu_private", "Private Window")?;
+    let sides = private_window::items(handle, &resolved)?;
     let second = PredefinedMenuItem::separator(handle)?;
-    let split = item("split.choose", can_split)?;
-    let compact = item(SIDEBAR_COMPACT_COMMAND, true)?;
-    let third = PredefinedMenuItem::separator(handle)?;
-    let bookmarks = item("tool.bookmarks", true)?;
-    let settings = item("browser.settings", true)?;
-    let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![&new_tab, &new_private];
+    let layout = if horizontal {
+        item(TABS_ON_SIDE, "empty_menu_tabs_side", "Tabs on the Side")?
+    } else {
+        item(TABS_ON_TOP, "empty_menu_tabs_top", "Tabs on Top")?
+    };
+    let settings = item("browser.settings", "menu_settings", "Settings")?;
+    let mut items: Vec<&dyn IsMenuItem<tauri::Wry>> =
+        vec![&new_tab, &reopen, &folder, &first, &private];
     items.extend(private_window::refs(&sides));
-    items.extend([
-        &reopen as &dyn tauri::menu::IsMenuItem<tauri::Wry>,
-        &first,
-        &bookmark,
-        &copy_link,
-        &second,
-        &split,
-        &compact,
-        &third,
-        &bookmarks,
-        &settings,
-    ]);
+    items.extend([&second as &dyn IsMenuItem<tauri::Wry>, &layout, &settings]);
     Menu::with_items(handle, &items)
 }
 
 fn tab_folder_choices(
     handle: &tauri::AppHandle,
     folders: &[TabMenuFolderView],
-) -> tauri::Result<Option<tauri::menu::Submenu<tauri::Wry>>> {
+    inside: bool,
+) -> tauri::Result<tauri::menu::Submenu<tauri::Wry>> {
     use tauri::menu::{IsMenuItem, MenuItemBuilder, Submenu};
     let mut seen = std::collections::HashSet::new();
-    let mut destinations = Vec::new();
+    let mut destinations = vec![MenuItemBuilder::with_id(
+        TAB_MENU_ACTION_IDS[TAB_MENU_NEW_FOLDER],
+        menu_text::message("tab_folder_default_name", "New folder"),
+    )
+    .build(handle)?];
     for folder in folders
         .iter()
         .take(zephium_core::session::MAX_SESSION_ITEMS)
@@ -7685,8 +7750,14 @@ fn tab_folder_choices(
                 .build(handle)?,
         );
     }
-    if destinations.is_empty() {
-        return Ok(None);
+    if inside {
+        destinations.push(
+            MenuItemBuilder::with_id(
+                TAB_MENU_ACTION_IDS[TAB_MENU_REMOVE_FROM_FOLDER],
+                menu_text::message("tab_folder_remove_from", "Remove from Folder"),
+            )
+            .build(handle)?,
+        );
     }
     let items = destinations
         .iter()
@@ -7695,11 +7766,10 @@ fn tab_folder_choices(
     Submenu::with_id_and_items(
         handle,
         TAB_MENU_FOLDER_CHOICES,
-        menu_text::message("tab_folder_move_to", "Move to Folder"),
+        menu_text::message("tab_menu_folder", "Folder"),
         true,
         &items,
     )
-    .map(Some)
 }
 
 fn build_tab_arrangement_undo(
@@ -7710,7 +7780,7 @@ fn build_tab_arrangement_undo(
         .then(|| {
             tauri::menu::MenuItemBuilder::with_id(
                 TAB_SELECTION_ARRANGE_IDS[4],
-                menu_text::label("Undo"),
+                menu_text::message("tab_arrange_undo", "Undo Tab Organizing"),
             )
             .build(handle)
         })
@@ -7777,10 +7847,10 @@ fn build_tab_selection_menu(
             )
         })
         .transpose()?;
-    let pin = batch(1, menu_text::label("Pin Tab"), true)?;
+    let pin = batch(1, menu_text::message("tab_menu_pin", "Pin"), true)?;
     let bookmark = batch(
         2,
-        menu_text::label("Bookmark Tab"),
+        menu_text::message("tab_menu_bookmark", "To Bookmarks"),
         context.selection_has_links,
     )?;
     let copy = batch(
@@ -7788,15 +7858,15 @@ fn build_tab_selection_menu(
         menu_text::message("tab_batch_copy", "Copy Links"),
         context.selection_has_links,
     )?;
-    let reload = batch(4, menu_text::label("Refresh"), true)?;
+    let reload = batch(4, menu_text::message("ui_reload", "Reload"), true)?;
     let duplicate = batch(
         5,
-        menu_text::label("Duplicate Tab"),
+        menu_text::message("tab_menu_duplicate", "Duplicate"),
         context.selection_has_links,
     )?;
     let mute = batch(
         6,
-        menu_text::message("tab_selection_mute", "Mute selected tabs"),
+        menu_text::message("tab_menu_mute", "Mute"),
         zephium_engine::page_mute_supported(),
     )?;
     let sleep = batch(
@@ -7808,7 +7878,11 @@ fn build_tab_selection_menu(
     let close_name = menu_text::message("tab_batch_close_count", "Close Tabs: {count}")
         .replace("{count}", &count.to_string());
     let close = batch(8, close_name, count > 0)?;
-    let others = batch(9, menu_text::label("Close Other Tabs"), true)?;
+    let others = batch(
+        9,
+        menu_text::message("tab_menu_close_others", "Close Others"),
+        true,
+    )?;
     let move_to = spaces::tab_menu_section(handle, &format!("tabmenu.{TAB_SELECTION_MOVE}"))?;
     let undo = build_tab_arrangement_undo(handle, context.arrangement_undo)?;
     let first = PredefinedMenuItem::separator(handle)?;
@@ -7870,37 +7944,61 @@ fn build_tab_menu(
     handle: &tauri::AppHandle,
     context: TabMenuContext,
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    use tauri::menu::{Menu, MenuItemBuilder, PredefinedMenuItem};
+    use tauri::menu::{IsMenuItem, Menu, MenuItemBuilder, PredefinedMenuItem, Submenu};
     if context.split_only {
         return build_split_menu(handle, context.selection.len() == 2);
     }
     if !context.selection.is_empty() {
         return build_tab_selection_menu(handle, context);
     }
-    let item = |index: usize, title: &str, enabled: bool| {
-        MenuItemBuilder::with_id(TAB_MENU_ACTION_IDS[index], menu_text::label(title))
+    let item = |index: usize, key: &str, title: &str, enabled: bool| {
+        MenuItemBuilder::with_id(TAB_MENU_ACTION_IDS[index], menu_text::message(key, title))
             .enabled(enabled)
             .build(handle)
     };
-    let reload = item(0, "Refresh", true)?;
-    let duplicate = item(1, "Duplicate Tab", context.page)?;
-    let copy_link = item(2, "Copy Link", context.page)?;
-    let bookmark = item(3, "Bookmark Tab", context.page)?;
-    let clear_site_data = item(
-        TAB_MENU_CLEAR_SITE_DATA,
-        "Clear Data for This Site…",
-        context.page,
-    )?;
-    let first = PredefinedMenuItem::separator(handle)?;
-    let keep = if context.essential {
-        item(5, "Remove from Essentials", true)?
+    let mute = if !zephium_engine::page_mute_supported() {
+        None
+    } else if context.muted {
+        Some(item(11, "tab_menu_unmute", "Unmute", true)?)
     } else {
-        item(4, "Add to Essentials", context.page)?
+        Some(item(10, "tab_menu_mute", "Mute", context.page)?)
     };
+    let stop_capture = context
+        .capture
+        .is_some()
+        .then(|| {
+            MenuItemBuilder::with_id(
+                TAB_MENU_ACTION_IDS[12],
+                menu_text::label("Stop Camera and Microphone"),
+            )
+            .build(handle)
+        })
+        .transpose()?;
+    if context.media_only {
+        let items: Vec<&dyn IsMenuItem<tauri::Wry>> = stop_capture
+            .iter()
+            .chain(mute.iter())
+            .map(|item| item as &dyn IsMenuItem<tauri::Wry>)
+            .collect();
+        return Menu::with_items(handle, &items);
+    }
+
+    let reload = item(0, "ui_reload", "Reload", true)?;
+    let duplicate = item(1, "tab_menu_duplicate", "Duplicate", context.page)?;
+    let copy_link = item(2, "native_copy_link", "Copy Link", context.page)?;
+    let first = PredefinedMenuItem::separator(handle)?;
+    let mut items: Vec<&dyn IsMenuItem<tauri::Wry>> = vec![&reload, &duplicate, &copy_link];
+    items.extend(mute.iter().map(|item| item as &dyn IsMenuItem<tauri::Wry>));
+    items.extend(
+        stop_capture
+            .iter()
+            .map(|item| item as &dyn IsMenuItem<tauri::Wry>),
+    );
+
     let pin = if context.pinned {
-        item(15, "Unpin Tab", true)?
+        item(15, "tab_menu_unpin", "Unpin", true)?
     } else {
-        item(14, "Pin Tab", !context.essential)?
+        item(14, "tab_menu_pin", "Pin", !context.essential)?
     };
     let split = if context.in_split {
         MenuItemBuilder::with_id(
@@ -7909,106 +8007,91 @@ fn build_tab_menu(
         )
         .build(handle)?
     } else {
-        item(6, "Open in Split View", context.can_split)?
+        item(6, "tab_batch_split", "Open Side by Side", context.can_split)?
     };
-    let mute = if !zephium_engine::page_mute_supported() {
-        None
-    } else if context.muted {
-        Some(item(11, "Unmute Tab", true)?)
-    } else {
-        Some(item(10, "Mute Tab", context.page)?)
-    };
-    let stop_capture = match context.capture {
-        Some(_) => Some(item(12, "Stop Camera and Microphone", true)?),
-        None => None,
-    };
-    if context.media_only {
-        let items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = stop_capture
-            .iter()
-            .chain(mute.iter())
-            .map(|item| item as &dyn tauri::menu::IsMenuItem<tauri::Wry>)
-            .collect();
-        return Menu::with_items(handle, &items);
-    }
-    let second = PredefinedMenuItem::separator(handle)?;
-    let rename = MenuItemBuilder::with_id(
-        TAB_MENU_ACTION_IDS[TAB_MENU_RENAME_TAB],
-        menu_text::message("tab_custom_name", "Rename Tab"),
-    )
-    .enabled(context.page)
-    .build(handle)?;
-    let close = item(7, "Close Tab", true)?;
-    let others = item(8, "Close Other Tabs", context.others)?;
-    let below = if context.horizontal {
-        item(9, "Close Tabs to the Right", context.below)?
-    } else {
-        item(9, "Close Tabs Below", context.below)?
-    };
-    let move_to = spaces::tab_menu_section(handle, &format!("tabmenu.{}", spaces::TAB_MENU_MOVE))?;
-    let new_folder = context
+    items.extend([&first as &dyn IsMenuItem<tauri::Wry>, &pin, &split]);
+    let folder = context
         .folder_actions
-        .then(|| {
-            MenuItemBuilder::with_id(
-                TAB_MENU_ACTION_IDS[TAB_MENU_NEW_FOLDER],
-                menu_text::message("tab_folder_put_in_new", "Put in New Folder"),
-            )
-            .build(handle)
-        })
+        .then(|| tab_folder_choices(handle, &context.folders, context.inside_folder))
         .transpose()?;
-    let remove_from_folder = (context.folder_actions && context.inside_folder)
-        .then(|| {
-            MenuItemBuilder::with_id(
-                TAB_MENU_ACTION_IDS[TAB_MENU_REMOVE_FROM_FOLDER],
-                menu_text::message("tab_folder_remove_from", "Remove from Folder"),
-            )
-            .build(handle)
-        })
-        .transpose()?;
-    let folder_choices = if context.folder_actions {
-        tab_folder_choices(handle, &context.folders)?
+    if let Some(folder) = &folder {
+        items.push(folder);
+    }
+    let space = spaces::tab_menu_section(handle, &format!("tabmenu.{}", spaces::TAB_MENU_MOVE))?;
+    if let Some(space) = &space {
+        items.push(space);
+    }
+
+    let second = PredefinedMenuItem::separator(handle)?;
+    let rename = item(TAB_MENU_RENAME_TAB, "native_rename", "Rename", context.page)?;
+    let sleep = item(
+        TAB_MENU_SLEEP,
+        "tab_menu_sleep",
+        "Put to Sleep",
+        context.can_sleep,
+    )?;
+    let keep = if context.essential {
+        item(
+            5,
+            "native_remove_from_essentials",
+            "Remove from Essentials",
+            true,
+        )?
     } else {
-        None
+        item(4, "tab_menu_keep", "To Essentials", context.page)?
     };
-    let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![
-        &reload,
-        &duplicate,
-        &copy_link,
-        &bookmark,
+    let bookmark = item(3, "tab_menu_bookmark", "To Bookmarks", context.page)?;
+    let clear_site_data = item(
+        TAB_MENU_CLEAR_SITE_DATA,
+        "native_clear_data_for_this_site_more",
+        "Clear Data for This Site…",
+        context.page,
+    )?;
+    let more = Submenu::with_id_and_items(
+        handle,
+        TAB_MENU_MORE,
+        menu_text::message("tab_menu_more", "More"),
+        true,
+        &[&keep, &bookmark, &clear_site_data],
+    )?;
+    items.extend([
+        &second as &dyn IsMenuItem<tauri::Wry>,
         &rename,
-        &clear_site_data,
-        &first,
-        &keep,
-        &pin,
-        &split,
-    ];
-    if let Some(new_folder) = &new_folder {
-        items.push(new_folder);
-    }
-    if let Some(folder_choices) = &folder_choices {
-        items.push(folder_choices);
-    }
-    if let Some(remove_from_folder) = &remove_from_folder {
-        items.push(remove_from_folder);
-    }
+        &sleep,
+        &more,
+    ]);
     let undo = build_tab_arrangement_undo(handle, context.arrangement_undo)?;
     if let Some(undo) = &undo {
         items.push(undo);
     }
-    if let Some(move_to) = &move_to {
-        items.push(move_to);
-    }
-    if let Some(mute) = &mute {
-        items.push(mute);
-    }
-    if let Some(stop_capture) = &stop_capture {
-        items.push(stop_capture);
-    }
-    items.extend([
-        &second as &dyn tauri::menu::IsMenuItem<tauri::Wry>,
-        &close,
-        &others,
-        &below,
-    ]);
+
+    let third = PredefinedMenuItem::separator(handle)?;
+    let close = item(7, "window_close", "Close", true)?;
+    let others = item(
+        8,
+        "tab_menu_close_all_others",
+        "All but This One",
+        context.others,
+    )?;
+    let below = if context.horizontal {
+        item(9, "tab_menu_close_right", "All to the Right", context.below)?
+    } else {
+        item(9, "tab_menu_close_below", "All Below", context.below)?
+    };
+    let repeats = item(
+        TAB_MENU_CLOSE_REPEATS,
+        "tab_menu_close_repeats",
+        "Repeats of This Page",
+        context.repeats,
+    )?;
+    let close_many = Submenu::with_id_and_items(
+        handle,
+        TAB_MENU_CLOSE_MANY,
+        menu_text::message("tab_menu_close_others", "Close Others"),
+        true,
+        &[&others, &below, &repeats],
+    )?;
+    items.extend([&third as &dyn IsMenuItem<tauri::Wry>, &close, &close_many]);
     Menu::with_items(handle, &items)
 }
 
@@ -10484,6 +10567,8 @@ mod tests {
                 "tabmenu.removeFromFolder",
                 "tabmenu.groupSelection",
                 "tabmenu.renameTab",
+                "tabmenu.sleep",
+                "tabmenu.closeRepeats",
             ]
         );
         assert_eq!(
@@ -10594,7 +10679,7 @@ mod tests {
         let menu = source.split("fn build_tab_menu(").nth(1).unwrap();
         let flat: String = menu.split_whitespace().collect();
         assert!(flat.contains(
-            "ifcontext.horizontal{item(9,\"CloseTabstotheRight\",context.below)?}else{item(9,\"CloseTabsBelow\",context.below)?}"
+            "ifcontext.horizontal{item(9,\"tab_menu_close_right\",\"AlltotheRight\",context.below,)?}else{item(9,\"tab_menu_close_below\",\"AllBelow\",context.below)?}"
         ));
         assert_eq!(super::TAB_MENU_ACTION_IDS[9], "tabmenu.closeBelow");
     }

@@ -443,6 +443,7 @@ impl Shell {
             }
             EngineEvent::HttpAuthEnded { id, request } => self.on_http_auth_ended(id, request),
             EngineEvent::PageMenuRequested { id, menu } => self.on_page_menu_requested(id, menu),
+            EngineEvent::PageMenuChosen { id, action } => self.on_page_menu_chosen(id, action),
             EngineEvent::PageMenuEnded { id, request } => self.on_page_menu_ended(id, request),
             EngineEvent::DownloadPermissionRequested { id, prompt } => {
                 self.on_download_permission_requested(id, prompt)
@@ -894,6 +895,7 @@ impl Shell {
             | EngineEvent::HttpAuthRequested { id, .. }
             | EngineEvent::HttpAuthEnded { id, .. }
             | EngineEvent::PageMenuRequested { id, .. }
+            | EngineEvent::PageMenuChosen { id, .. }
             | EngineEvent::PageMenuEnded { id, .. }
             | EngineEvent::DownloadPermissionRequested { id, .. }
             | EngineEvent::DownloadPermissionEnded { id, .. }

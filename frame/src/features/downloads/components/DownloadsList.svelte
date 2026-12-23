@@ -2,16 +2,18 @@
   import { tick, untrack } from "svelte";
   import {
     Cancel01Icon,
-    Clock01Icon,
     Copy01Icon,
     Delete02Icon,
     Download04Icon,
+    Folder01Icon,
     FolderOpenIcon,
     MoreHorizontalIcon,
     PauseIcon,
     PlayIcon,
   } from "@hugeicons/core-free-icons";
+  import type { IconSvgElement } from "@hugeicons/svelte";
   import * as notices from "$session/notice.svelte";
+  import * as rowMenu from "$session/row-menu.svelte";
   import {
     DownloadSession,
     downloadProgress,
@@ -120,6 +122,89 @@
       // The native side verified the path; a refused clipboard leaves the
       // row's own error surface to say so.
     }
+  }
+  type RowAction = {
+    id: string;
+    label: string;
+    icon: IconSvgElement;
+    danger?: boolean;
+    run: () => void;
+  };
+  /** What can be done with a row, for its button's list and its right click:
+   *  first what acts on the file, then what takes it away. */
+  function actionsFor(entry: DownloadView): [RowAction[], RowAction[]] {
+    const perform = (kind: "open" | "reveal" | "pause" | "resume" | "cancel" | "forget") => () => {
+      closeMenu();
+      void session.perform({ kind, id: entry.id });
+    };
+    const file: RowAction[] = [];
+    const away: RowAction[] = [];
+    if (entry.state === "completed")
+      file.push(
+        { id: "open", label: m.download_open_file(), icon: FolderOpenIcon, run: perform("open") },
+        { id: "reveal", label: m.download_reveal(), icon: Folder01Icon, run: perform("reveal") },
+        {
+          id: "copy",
+          label: m.download_copy_path(),
+          icon: Copy01Icon,
+          run: () => void copyPath(entry),
+        },
+      );
+    if (entry.state === "receiving" && entry.can_toggle_transfer)
+      file.push({ id: "pause", label: m.download_pause(), icon: PauseIcon, run: perform("pause") });
+    if (entry.state === "paused" && entry.can_toggle_transfer)
+      file.push({
+        id: "resume",
+        label: entry.error ? m.download_resume() : m.download_resume_paused(),
+        icon: PlayIcon,
+        run: perform("resume"),
+      });
+    if (["pending", "receiving", "paused"].includes(entry.state))
+      away.push({
+        id: "cancel",
+        label: m.download_cancel(),
+        icon: Cancel01Icon,
+        run: perform("cancel"),
+      });
+    if (finished(entry))
+      away.push({
+        id: "forget",
+        label: m.download_forget(),
+        icon: Delete02Icon,
+        run: perform("forget"),
+      });
+    if (entry.state === "completed")
+      away.push({
+        id: "delete",
+        label: m.download_delete_file(),
+        icon: Delete02Icon,
+        danger: true,
+        run: () => void askDelete(entry),
+      });
+    return [file, away];
+  }
+  function contextmenu(event: MouseEvent & { currentTarget: HTMLElement }, entry: DownloadView) {
+    const [file, away] = actionsFor(entry);
+    if (!hasMenu(entry) || session.busy || !(file.length + away.length)) return;
+    closeMenu();
+    const items = (actions: RowAction[]) =>
+      actions.map(({ id, label, icon, danger }) => ({
+        kind: "item" as const,
+        id,
+        label,
+        icon,
+        danger,
+      }));
+    rowMenu.open(
+      event,
+      event.currentTarget,
+      [
+        ...items(file),
+        ...(file.length && away.length ? [{ kind: "separator" as const }] : []),
+        ...items(away),
+      ],
+      (id) => [...file, ...away].find((action) => action.id === id)?.run(),
+    );
   }
   function hasMenu(entry: DownloadView) {
     return [
@@ -233,7 +318,7 @@
           entry.state === "interrupted" ||
           entry.state === "held" ||
           (entry.state === "paused" && entry.error !== null)}
-        <li data-state={entry.state}>
+        <li data-state={entry.state} oncontextmenu={(event) => contextmenu(event, entry)}>
           {#if entry.state === "completed"}<button
               type="button"
               class="body"
@@ -334,88 +419,15 @@
               role="menu"
               aria-label={m.download_actions()}
             >
-              {#if entry.state === "completed"}<button
+              {#each actionsFor(entry).flat() as action (action.id)}<button
                   type="button"
                   role="menuitem"
                   class="option"
+                  class:danger={action.danger}
                   disabled={session.busy}
-                  onclick={() => {
-                    closeMenu();
-                    void session.perform({ kind: "open", id: entry.id });
-                  }}
-                  ><Icon icon={FolderOpenIcon} size={16} /><span>{m.download_open()}</span></button
-                ><button
-                  type="button"
-                  role="menuitem"
-                  class="option"
-                  disabled={session.busy}
-                  onclick={() => {
-                    closeMenu();
-                    void session.perform({ kind: "reveal", id: entry.id });
-                  }}
-                  ><Icon icon={FolderOpenIcon} size={16} /><span>{m.download_reveal()}</span
-                  ></button
-                ><button
-                  type="button"
-                  role="menuitem"
-                  class="option"
-                  disabled={session.busy}
-                  onclick={() => void copyPath(entry)}
-                  ><Icon icon={Copy01Icon} size={16} /><span>{m.download_copy_path()}</span></button
-                >{/if}
-              {#if entry.state === "receiving" && entry.can_toggle_transfer}<button
-                  type="button"
-                  role="menuitem"
-                  class="option"
-                  disabled={session.busy}
-                  onclick={() => {
-                    closeMenu();
-                    void session.perform({ kind: "pause", id: entry.id });
-                  }}><Icon icon={PauseIcon} size={16} /><span>{m.download_pause()}</span></button
-                >{/if}
-              {#if entry.state === "paused" && entry.can_toggle_transfer}<button
-                  type="button"
-                  role="menuitem"
-                  class="option"
-                  disabled={session.busy}
-                  onclick={() => {
-                    closeMenu();
-                    void session.perform({ kind: "resume", id: entry.id });
-                  }}
-                  ><Icon icon={PlayIcon} size={16} /><span
-                    >{entry.error ? m.download_resume() : m.download_resume_paused()}</span
-                  ></button
-                >{/if}
-              {#if entry.state === "pending" || entry.state === "receiving" || entry.state === "paused"}<button
-                  type="button"
-                  role="menuitem"
-                  class="option"
-                  disabled={session.busy}
-                  onclick={() => {
-                    closeMenu();
-                    void session.perform({ kind: "cancel", id: entry.id });
-                  }}
-                  ><Icon icon={Cancel01Icon} size={16} /><span>{m.download_cancel()}</span></button
-                >{/if}
-              {#if finished(entry)}<button
-                  type="button"
-                  role="menuitem"
-                  class="option"
-                  disabled={session.busy}
-                  onclick={() => {
-                    closeMenu();
-                    void session.perform({ kind: "forget", id: entry.id });
-                  }}><Icon icon={Clock01Icon} size={16} /><span>{m.download_forget()}</span></button
-                >{/if}
-              {#if entry.state === "completed"}<button
-                  type="button"
-                  role="menuitem"
-                  class="option danger"
-                  disabled={session.busy}
-                  onclick={() => void askDelete(entry)}
-                  ><Icon icon={Delete02Icon} size={16} /><span>{m.download_delete_file()}</span
-                  ></button
-                >{/if}
+                  onclick={action.run}
+                  ><Icon icon={action.icon} size={16} /><span>{action.label}</span></button
+                >{/each}
             </div>{/if}
           {#if confirmId === entry.id}<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
             <div

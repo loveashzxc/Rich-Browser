@@ -249,6 +249,8 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
     node.section !== "favorites" &&
     !!tab &&
     (tab.content ?? "web") === "web";
+  const page = (tab?.content ?? "web") === "web" && (tab?.url ?? null) !== null;
+  const pinned = node?.section === "pinned";
   return {
     folder_actions: eligible,
     selection: [],
@@ -263,13 +265,24 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
             : [],
         )
       : [],
-    page: (tab?.content ?? "web") === "web" && (tab?.url ?? null) !== null,
+    page,
     can_split: canSplitWith(id),
     in_split: inSplit(id),
     essential: state.nodes.some((node) => tabOf(node) === id && node.section === "favorites"),
-    pinned: state.nodes.some((node) => tabOf(node) === id && node.section === "pinned"),
+    pinned,
     others: open.some((candidate) => candidate !== id),
     below: at >= 0 && at < open.length - 1,
+    repeats:
+      page &&
+      state.nodes.some((node) => {
+        const other = node.section === "today" ? tabOf(node) : null;
+        return (
+          other !== null &&
+          other !== id &&
+          state.tabs.some((candidate) => candidate.id === other && candidate.url === tab?.url)
+        );
+      }),
+    can_sleep: page && !pinned && !tab?.availability && state.active !== id && !inSplit(id),
     horizontal: preferences.value("ui.tab-layout") !== "vertical",
     muted: tab?.audio?.muted ?? false,
     capture: tab?.capture?.navigation_id ?? null,
@@ -284,6 +297,7 @@ export function openFolderMenu(id: string, x: number, y: number, createEditor = 
     pinned: node.section === "pinned",
     show_title: node.kind.appearance?.show_title ?? false,
     color: node.kind.appearance?.color ?? null,
+    tabs: state.nodes.filter((entry) => entry.parent_id === id && entry.kind.type === "tab").length,
     ...(createEditor ? { create_editor: true } : {}),
   });
 }
@@ -325,9 +339,20 @@ export function openSplitMenu(id: string, x: number, y: number) {
   });
 }
 
-/** The browser interface's own menu; `page` says a web page is in front. */
-export function openChromeMenu(x: number, y: number, page: boolean) {
-  void commands.chromeMenuPopup(x, y, page, canSplitActive());
+/** The menu of the empty room around the tabs. */
+export function openChromeMenu(x: number, y: number) {
+  const active = state.active;
+  void commands.chromeMenuPopup(
+    x,
+    y,
+    active !== null && tabMenuContext(active).folder_actions,
+    preferences.value("ui.tab-layout") !== "vertical",
+  );
+}
+
+/** A folder is never empty: a new one starts with the tab in front. */
+export function draftFolderOfActive() {
+  if (state.active !== null) beginFolderDraft([state.active]);
 }
 
 export function copyMenuTargetLink(): Promise<boolean> {
@@ -355,6 +380,11 @@ export function takeMenuTargetUrl(): string | null {
 /** Copies the address of the page in front, for the Copy Link command. */
 export function copyActiveLink(): Promise<boolean> {
   return copyLink(activeTab()?.url);
+}
+
+/** Copies the address of the page whose menu asked for it. */
+export function copyPageLink(id: string): Promise<boolean> {
+  return copyLink(state.tabs.find((tab) => tab.id === id)?.url);
 }
 
 /** Whether the address reached the clipboard, so chrome can say so. */

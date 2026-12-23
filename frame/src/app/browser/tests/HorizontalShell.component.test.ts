@@ -13,6 +13,7 @@ import * as tabLayout from "$session/tab-layout.svelte";
 import Shell from "../Shell.svelte";
 
 const native = vi.hoisted(() => ({
+  chromeMenu: vi.fn(async () => true),
   activate: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
   setLayout: vi.fn(async () => undefined),
   panelOverlay: vi.fn(
@@ -99,6 +100,7 @@ vi.mock("$shared/ipc/bindings", async () => {
         ],
       }) as never,
     webExtensionSetEnabled: native.setEnabled,
+    chromeMenuPopup: native.chromeMenu as never,
     searchShortcutDefaults: async () => [],
     settingGet: async (key: string) => (key === "ui.tab-layout" ? "horizontal" : null),
     settingSet: async () => ({ accepted: true, operation_id: "0000000000000001" }),
@@ -457,4 +459,26 @@ test("choosing a chip in the strip activates its tab", async () => {
     .querySelector<HTMLButtonElement>('.tab-strip [data-zephium-tab-id="b"] .tab-open')!
     .click();
   expect(native.activate).toHaveBeenCalledWith("b");
+});
+
+test("the empty room of the top band has a menu of its own", async () => {
+  const screen = await horizontalShell();
+  const press = (element: Element) => {
+    const event = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      clientX: 700,
+      clientY: 12,
+    });
+    element.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(press(screen.container.querySelector(".strip-tabs")!)).toBe(true);
+  expect(native.chromeMenu).toHaveBeenCalledExactlyOnceWith(700, 12, true, true);
+  expect(press(screen.container.querySelector("[data-top-chrome]")!)).toBe(true);
+  expect(native.chromeMenu).toHaveBeenCalledTimes(2);
+  // What stands on a tab belongs to the tab, not to the room around it.
+  press(screen.container.querySelector('[data-zephium-tab-id="b"]')!);
+  expect(native.chromeMenu).toHaveBeenCalledTimes(2);
 });

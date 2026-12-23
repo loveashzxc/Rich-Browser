@@ -1526,6 +1526,9 @@ impl Shell {
             Command::OpenUrl { input, new_tab } => {
                 let _ = self.operation_open_url(input, new_tab);
             }
+            Command::OpenLink { url, place } => {
+                let _ = self.operation_open_link(url, place);
+            }
             Command::OpenExternal(urls) => self.open_external(urls),
             Command::Find(request) => self.find_in_page(request),
             Command::ShowStoreButton { tab, button } => self.show_store_button(tab, button),

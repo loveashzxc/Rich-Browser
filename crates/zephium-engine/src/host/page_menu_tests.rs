@@ -30,11 +30,16 @@ fn pending(
     navigation: &NavigationEpochTracker,
     told: &Recorded,
 ) -> Pending<Recorded> {
-    let choice = |command, saves| Some(Choice { command, saves });
+    let choice = |command, saves| Some(Choice::Native { command, saves });
     Pending {
         request,
         activity: navigation.activity_snapshot().unwrap(),
-        choices: vec![choice(41, false), None, choice(43, true)],
+        choices: vec![
+            choice(41, false),
+            None,
+            choice(43, true),
+            Some(Choice::Own(PageMenuAction::PrintPage)),
+        ],
         menu: Held(Some(told.clone())),
     }
 }
@@ -52,8 +57,11 @@ fn only_the_open_requests_own_row_is_taken_and_only_once() {
     assert_eq!(table.request(), Some(7));
 
     let (choice, taken) = table.choose(7, 2, current).unwrap();
-    assert!(choice.saves);
-    taken.menu.finish(choice.command);
+    let Choice::Native { command, saves } = choice else {
+        panic!("the runtime's own command");
+    };
+    assert!(saves);
+    taken.menu.finish(command);
     assert_eq!(told.told(), ["select 43", "complete"]);
 
     assert!(table.choose(7, 2, current).is_none());
@@ -63,7 +71,7 @@ fn only_the_open_requests_own_row_is_taken_and_only_once() {
 #[test]
 fn a_row_that_was_not_offered_ends_the_menu_without_a_choice() {
     let navigation = navigation();
-    for row in [1, 3, u32::MAX] {
+    for row in [1, 4, u32::MAX] {
         let told = Recorded::default();
         let table = PageMenuTable::default();
         table.open(pending(1, &navigation, &told));
@@ -72,6 +80,20 @@ fn a_row_that_was_not_offered_ends_the_menu_without_a_choice() {
         assert_eq!(told.told(), ["complete"]);
         assert_eq!(table.request(), None);
     }
+}
+
+#[test]
+fn a_row_of_the_browsers_own_ends_the_request_without_a_command() {
+    let navigation = navigation();
+    let told = Recorded::default();
+    let table = PageMenuTable::default();
+    table.open(pending(1, &navigation, &told));
+    let (choice, taken) = table
+        .choose(1, 3, |activity| navigation.matches_activity(activity))
+        .unwrap();
+    assert_eq!(choice, Choice::Own(PageMenuAction::PrintPage));
+    drop(taken);
+    assert_eq!(told.told(), ["complete"]);
 }
 
 #[test]

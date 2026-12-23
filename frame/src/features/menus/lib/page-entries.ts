@@ -2,6 +2,7 @@ import type { IconSvgElement } from "@hugeicons/svelte";
 import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
+  BookmarkAdd01Icon,
   ClipboardIcon,
   ClipboardPasteIcon,
   Copy01Icon,
@@ -9,14 +10,18 @@ import {
   Download04Icon,
   Image01Icon,
   ImageDownload02Icon,
+  IncognitoIcon,
   InspectCodeIcon,
+  LayoutTwoColumnIcon,
   LinkSquare02Icon,
   PictureInPictureIcon,
+  PrinterIcon,
   PuzzleIcon,
   Redo02Icon,
   ReloadIcon,
   RepeatIcon,
   ScissorIcon,
+  Search01Icon,
   SlidersHorizontalIcon,
   TextSelectionIcon,
   Undo02Icon,
@@ -25,7 +30,8 @@ import * as m from "$shared/i18n/messages";
 import type { PageMenuCommandView, PageMenuItemView } from "$shared/ipc/bindings";
 import type { MenuEntry } from "$shared/ui/Menu";
 
-type Group = "link" | "image" | "media" | "edit" | "page" | "extension" | "inspect";
+type Group =
+  "link" | "link-copy" | "image" | "media" | "edit" | "page" | "page-keep" | "extension" | "file";
 type Row = {
   group: Group;
   label: () => string;
@@ -37,9 +43,15 @@ type Row = {
 };
 
 const ROWS: Record<PageMenuCommandView, Row> = {
-  open_link_in_new_tab: { group: "link", label: m.page_menu_open_link, icon: LinkSquare02Icon },
-  save_link: { group: "link", label: m.page_menu_save_link, icon: Download04Icon },
-  copy_link_address: { group: "link", label: m.page_menu_copy_link, icon: CopyLinkIcon },
+  open_link_in_new_tab: {
+    group: "link",
+    label: m.native_open_in_new_tab,
+    icon: LinkSquare02Icon,
+  },
+  open_link_beside: { group: "link", label: m.tab_batch_split, icon: LayoutTwoColumnIcon },
+  open_link_private: { group: "link", label: m.page_menu_open_private, icon: IncognitoIcon },
+  copy_link_address: { group: "link-copy", label: m.native_copy_link, icon: CopyLinkIcon },
+  save_link: { group: "link-copy", label: m.page_menu_save_as, icon: Download04Icon },
   open_image_in_new_tab: { group: "image", label: m.page_menu_open_image, icon: Image01Icon },
   save_image: { group: "image", label: m.page_menu_save_image, icon: ImageDownload02Icon },
   copy_image: { group: "image", label: m.page_menu_copy_image, icon: Copy01Icon },
@@ -60,6 +72,12 @@ const ROWS: Record<PageMenuCommandView, Row> = {
   redo: { group: "edit", label: m.native_redo, icon: Redo02Icon, keys: "Ctrl+Y" },
   cut: { group: "edit", label: m.native_cut, icon: ScissorIcon, keys: "Ctrl+X" },
   copy: { group: "edit", label: m.native_copy, icon: Copy01Icon, keys: "Ctrl+C" },
+  // Named by what it looks for, in `pageEntries`.
+  search_selection: {
+    group: "edit",
+    label: () => m.page_menu_search({ text: "" }),
+    icon: Search01Icon,
+  },
   paste: { group: "edit", label: m.native_paste, icon: ClipboardPasteIcon, keys: "Ctrl+V" },
   paste_without_formatting: {
     group: "edit",
@@ -91,8 +109,27 @@ const ROWS: Record<PageMenuCommandView, Row> = {
     icon: ReloadIcon,
     bound: ["nav.reload", "nav.reload.alt"],
   },
+  bookmark_page: {
+    group: "page-keep",
+    label: m.page_menu_bookmark,
+    icon: BookmarkAdd01Icon,
+    bound: ["bookmark.add"],
+  },
+  copy_page_address: { group: "page-keep", label: m.page_menu_copy_page, icon: CopyLinkIcon },
   extension: { group: "extension", label: m.section_extensions, icon: PuzzleIcon },
-  inspect: { group: "inspect", label: m.page_menu_inspect, icon: InspectCodeIcon },
+  save_page: {
+    group: "file",
+    label: m.page_menu_save_page,
+    icon: Download04Icon,
+    bound: ["page.save"],
+  },
+  print_page: {
+    group: "file",
+    label: m.page_menu_print,
+    icon: PrinterIcon,
+    bound: ["page.print"],
+  },
+  inspect: { group: "file", label: m.page_menu_inspect, icon: InspectCodeIcon },
 };
 
 type Numbered = PageMenuItemView & { row: number };
@@ -143,7 +180,10 @@ export function pageEntries(
     entries.push({
       kind: "item",
       id: String(item.row),
-      label: row.label(),
+      label:
+        item.command === "search_selection"
+          ? m.page_menu_search({ text: item.label ?? "" })
+          : row.label(),
       icon: row.icon,
       hint: row.keys ?? shortcut(...(row.bound ?? [])),
       ...(item.checked === null ? {} : { checked: item.checked }),

@@ -443,8 +443,10 @@ pub struct PagePermissionPromptView {
 #[serde(rename_all = "snake_case")]
 pub enum PageMenuCommandView {
     OpenLinkInNewTab,
-    SaveLink,
+    OpenLinkBeside,
+    OpenLinkPrivate,
     CopyLinkAddress,
+    SaveLink,
     OpenImageInNewTab,
     SaveImage,
     CopyImage,
@@ -457,13 +459,18 @@ pub enum PageMenuCommandView {
     Redo,
     Cut,
     Copy,
+    SearchSelection,
     Paste,
     PasteWithoutFormatting,
     SelectAll,
     Back,
     Forward,
     Reload,
+    BookmarkPage,
+    CopyPageAddress,
     Extension,
+    SavePage,
+    PrintPage,
     Inspect,
 }
 
@@ -472,7 +479,8 @@ pub struct PageMenuItemView {
     pub command: PageMenuCommandView,
     /// The number of the earlier row this one is nested under.
     pub parent: Option<u32>,
-    /// What an extension calls its entry; None for the browser's own.
+    /// What an extension calls its entry, or the start of the selected text a
+    /// search is for; None for every other row.
     pub label: Option<String>,
     pub checked: Option<bool>,
     /// False for the head of a nested list.
@@ -480,8 +488,8 @@ pub struct PageMenuItemView {
 }
 
 /// The menu of the page in front, waiting for a choice. It holds no address
-/// and nothing the page wrote. A row's number is its place in `items`; chrome
-/// answers with `request` and that number.
+/// and of the page's own only what the person selected. A row's number is its
+/// place in `items`; chrome answers with `request` and that number.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 pub struct PageMenuView {
     pub request: u32,
@@ -497,6 +505,8 @@ pub enum ChromeMenuKindView {
     Item,
     Separator,
     Submenu,
+    /// Its rows are colours to pick from, side by side.
+    Swatches,
 }
 
 /// What a row of an interface menu is about, for the mark drawn before it.
@@ -511,10 +521,15 @@ pub enum ChromeMenuGlyphView {
     BookmarkAdd,
     Bookmarks,
     Folder,
+    FolderAdd,
+    FolderRemove,
+    Name,
     Essential,
     Pin,
     Unpin,
     Split,
+    Unsplit,
+    Swap,
     Close,
     CloseMany,
     Sleep,
@@ -523,8 +538,6 @@ pub enum ChromeMenuGlyphView {
     StopCapture,
     ClearData,
     Open,
-    Unsplit,
-    Swap,
     OpenNewTab,
     Rename,
     Delete,

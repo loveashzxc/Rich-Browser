@@ -113,16 +113,15 @@
     handleNativeSection("settings.section.about");
     void browserPage.open("settings");
   }
-  // The sidebar's own menu stands where the engine would offer Reload.
+  // The room around the tabs, in the sidebar or the top band, has a menu of
+  // its own where the engine would offer Reload.
   onMount(() =>
     installChromeMenu((event) => {
-      if (!(event.target instanceof Element) || !event.target.closest(".browser-sidebar")) return;
-      const active = tabs.activeTab();
-      const page =
-        browserPage.currentPage() === null &&
-        (active?.content ?? "web") === "web" &&
-        (active?.url ?? null) !== null;
-      tabs.openChromeMenu(event.clientX, event.clientY, page);
+      if (!(event.target instanceof Element)) return;
+      // A tab's cross and its badges are the tab's, not empty room.
+      if (event.target.closest("[data-zephium-tab-id]")) return;
+      if (event.target.closest(".browser-sidebar, .top-chrome"))
+        tabs.openChromeMenu(event.clientX, event.clientY);
     }),
   );
   onMount(() => {
@@ -374,6 +373,11 @@
       if (command.id === "tab.selection.copyLinks")
         void tabs.copyMenuSelectionLinks().then(linkCopied);
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
+      if (command.id.startsWith("page.copyLink:"))
+        void tabs.copyPageLink(command.id.slice("page.copyLink:".length)).then(linkCopied);
+      if (command.id === "empty.newFolder") tabs.draftFolderOfActive();
+      if (command.id.startsWith("tabs.layout."))
+        void preferences.set("ui.tab-layout", command.id.slice("tabs.layout.".length));
       if (command.id.startsWith("tab.name.rename:")) {
         openTabName(command.id.slice("tab.name.rename:".length));
       }

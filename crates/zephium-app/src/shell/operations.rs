@@ -97,6 +97,7 @@ impl Shell {
                 menu,
             } => self.operation_invoke_extension_action(runtime, revision, anchor, menu),
             Command::OpenUrl { input, new_tab } => self.operation_open_url(input, new_tab),
+            Command::OpenLink { url, place } => self.operation_open_link(url, place),
             Command::SetAppSetting { key, value } => self.operation_set_app_setting(key, value),
             Command::SetPerformanceMode {
                 memory,
@@ -370,7 +371,50 @@ impl Shell {
             TabAction::Bookmark => self.operation_bookmark_page(Some(id)),
             TabAction::CloseOthers => self.operation_close_around(id, false),
             TabAction::CloseBelow => self.operation_close_around(id, true),
+            TabAction::CloseRepeats => self.operation_close_repeats(id),
+            TabAction::Sleep if self.request_manual_tab_sleep(&[id], false) => operation_result(
+                OperationOutcome::Deferred,
+                OperationReason::DiscardCompletionPending,
+            ),
+            TabAction::Sleep => {
+                operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged)
+            }
         }
+    }
+
+    /// Closes the other open tabs with `id`'s own page. Pinned and kept ones
+    /// stay, and so does the tab the person asked from.
+    fn operation_close_repeats(&mut self, id: ItemId) -> OperationDisposition {
+        let unchanged =
+            || operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
+        let Some((space, active)) = self
+            .windows
+            .focused()
+            .map(|window| (window.space, window.active))
+        else {
+            return unchanged();
+        };
+        let page = |id| self.items.tab(id).and_then(|tab| tab.url.as_ref());
+        let Some(url) = page(id) else {
+            return unchanged();
+        };
+        let repeats: Vec<_> = self
+            .today_tabs(space)
+            .into_iter()
+            .filter(|other| *other != id && page(*other) == Some(url))
+            .collect();
+        if repeats.is_empty() {
+            return unchanged();
+        }
+        let mut native = NativeWork::default();
+        if active.is_some_and(|active| repeats.contains(&active)) {
+            let effects = self.focus_tab(id);
+            native.merge(self.commit(effects));
+        }
+        for repeat in repeats {
+            native.merge(self.close(repeat));
+        }
+        mutation_result(native)
     }
 
     fn operation_duplicate(&mut self, id: ItemId) -> OperationDisposition {
@@ -594,6 +638,85 @@ impl Shell {
         };
         effects.extend(self.items.navigate(id, &input));
         mutation_result(self.commit(effects))
+    }
+
+    pub(super) fn operation_open_link(
+        &mut self,
+        url: String,
+        place: crate::LinkPlace,
+    ) -> OperationDisposition {
+        if !navigation::is_allowed_str(&url) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        }
+        // Both need the window the pages are in.
+        if self.active_browser_page().is_some() && !self.browser_return_ready {
+            self.browser_after_return = Some(Box::new(Command::OpenLink { url, place }));
+            return self.operation_show_browser_page(None);
+        }
+        match place {
+            crate::LinkPlace::Beside => self.open_link_beside(url),
+            crate::LinkPlace::Private => self.open_link_private(url),
+        }
+    }
+
+    /// A window with no page in front, or no side left, opens the link in a
+    /// tab of its own.
+    fn open_link_beside(&mut self, url: String) -> OperationDisposition {
+        let page = self.windows.focused().and_then(|window| {
+            let tab = self.items.tab(window.active?)?;
+            let free = tab.url.is_some()
+                && tab.content == zephium_core::item::TabContent::Web
+                && !self.profile_deletion_quarantines(window.profile)
+                && self.pane_tree()?.tabs().len() < MAX_VISIBLE_PANES;
+            free.then_some((window.active?, window.space))
+        });
+        let Some((page, space)) = page else {
+            return self.open_url_in_new_tab_at(url, tabs::NewTabPosition::AfterCurrent);
+        };
+        let today = Placement::Space {
+            space,
+            section: SpaceSection::Today,
+        };
+        let id = ItemId::generate();
+        if !self.items.insert_tab(id, today) {
+            return operation_result(
+                OperationOutcome::Rejected,
+                OperationReason::ItemLimitReached,
+            );
+        }
+        let roots = self.items.roots(today);
+        let next = roots
+            .iter()
+            .position(|root| *root == page)
+            .and_then(|at| roots.get(at + 1).copied())
+            .filter(|next| *next != id);
+        if let Some(next) = next {
+            self.items.move_tab_to_root(id, today, Some(next));
+        }
+        let effects = self.items.navigate(id, &url);
+        let mut native = self.commit(effects);
+        let split = self.operation_split(id, Axis::Row);
+        if self.pane_tree().is_some_and(|tree| tree.contains(id)) {
+            return split;
+        }
+        let effects = self.focus_tab(id);
+        native.merge(self.commit(effects));
+        mutation_result(native)
+    }
+
+    fn open_link_private(&mut self, url: String) -> OperationDisposition {
+        let starting = self.private.is_none();
+        if !self.private_shown() {
+            let entered = self.operation_enter_private();
+            if !self.private_shown() {
+                return entered;
+            }
+        }
+        // A private window just started has an empty tab for it.
+        match self.windows.focused().and_then(|window| window.active) {
+            Some(blank) if starting => self.operation_navigate(blank, url),
+            _ => self.open_url_in_new_tab_at(url, self.tab_preferences.new_position),
+        }
     }
 
     /// Opens an address in a new tab of the focused window without selecting

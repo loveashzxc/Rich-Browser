@@ -241,6 +241,39 @@
   overflow-wrap: anywhere;
 }
 
+/* Colours to pick from, one row of them; the chosen one wears a ring. */
+.ui-menu-swatches {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px calc(var(--menu-item-inset) - 5px);
+}
+
+.ui-menu-swatch {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 50%;
+  outline: none;
+  cursor: default;
+}
+
+.ui-menu-swatch[data-highlighted] {
+  background: var(--row-active);
+}
+
+.ui-menu-swatch[data-state="checked"] {
+  box-shadow: inset 0 0 0 1.5px var(--color-text);
+}
+
+@media (forced-colors: active) {
+  .ui-menu-swatch[data-highlighted] {
+    outline: 2px solid Highlight;
+  }
+}
+
 /* A submenu inside its parent's panel: a quiet plate as round as a row. */
 .ui-menu-fold {
   display: flex;

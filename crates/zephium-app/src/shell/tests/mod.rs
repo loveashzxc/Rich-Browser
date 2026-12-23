@@ -1067,7 +1067,8 @@ impl Engine for FakeEngine {
         self.log(format!("resize-guide@{window} {zone:?}"));
         self.native_admission()
     }
-    fn print(&self, _id: ItemId) -> NativeDispatch {
+    fn print(&self, id: ItemId) -> NativeDispatch {
+        self.log(format!("print {id}"));
         self.native_admission()
     }
     fn open_external_app(&self, url: &str) -> NativeDispatch {

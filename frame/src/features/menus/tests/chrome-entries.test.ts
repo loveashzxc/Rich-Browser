@@ -75,6 +75,31 @@ test("nested rows stand under their own and keep their numbers", () => {
   ]);
 });
 
+test("a folder's colours are one row to pick from, by native's numbers", () => {
+  const entries = chromeEntries(
+    [
+      item("Rename"),
+      item("Folder Color", { kind: "swatches" }),
+      item("No Color", { parent: 1, checked: false }),
+      item("Blue", { parent: 1, checked: true }),
+      item("Close"),
+    ],
+    () => null,
+  );
+  expect(entries).toMatchObject([
+    { id: "0" },
+    {
+      kind: "swatches",
+      label: "Folder Color",
+      choices: [
+        { id: "2", label: "No Color", checked: false },
+        { id: "3", label: "Blue", checked: true },
+      ],
+    },
+    { id: "4" },
+  ]);
+});
+
 test("a history row carries its site's mark, and the globe until there is one", () => {
   const image = {} as ImageData;
   const rows = [

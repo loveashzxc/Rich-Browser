@@ -490,7 +490,7 @@ test("the new group menu starts in the selected name and offers colors without c
     await expect.element(name).toHaveFocus();
     expect((name.element() as HTMLInputElement).selectionEnd).toBe("New folder".length);
     await userEvent.keyboard("{Tab}");
-    await expect.element(page.getByRole("button", { name: "Default", exact: true })).toHaveFocus();
+    await expect.element(page.getByRole("button", { name: "No Color", exact: true })).toHaveFocus();
     await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
     await expect.element(name).toHaveFocus();
     await name.fill("Archive");
@@ -530,4 +530,29 @@ test("unsaved group name is discarded by clicking outside", async () => {
   } finally {
     tabs.dispose();
   }
+});
+
+test("a folder's colours are walked with the arrows and picked by their number", async () => {
+  const { request } = await opened({
+    items: [
+      item("Rename", { glyph: "rename" }),
+      item("Folder Color", { kind: "swatches", glyph: null }),
+      item("No Color", { parent: 1, checked: false }),
+      item("Red", { parent: 1, checked: true }),
+      item("Blue", { parent: 1, checked: false }),
+      item("Close", { glyph: "close" }),
+    ],
+  });
+  const swatch = (name: string) => page.getByRole("menuitemradio", { name });
+  await expect.element(swatch("Red")).toHaveAttribute("aria-checked", "true");
+  const tops = ["No Color", "Red", "Blue"].map(
+    (name) => swatch(name).element().getBoundingClientRect().top,
+  );
+  expect(new Set(tops).size).toBe(1);
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+  await expect.element(swatch("No Color")).toHaveFocus();
+  await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+  await expect.element(swatch("Blue")).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => native.answer.mock.calls).toEqual([[request, 4]]);
 });

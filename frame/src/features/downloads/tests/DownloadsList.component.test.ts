@@ -7,6 +7,7 @@ import type {
   DownloadResponse,
   DownloadView,
 } from "$shared/ipc/bindings";
+import * as rowMenu from "$session/row-menu.svelte";
 import DownloadsList from "../components/DownloadsList.svelte";
 
 const native = vi.hoisted(() => ({
@@ -583,7 +584,7 @@ test("a completed download's actions copy the verified path and forget separatel
   });
   const screen = await render(DownloadsList, { profile });
   await page.getByRole("button", { name: "Actions", exact: true }).click();
-  for (const name of ["Open", "Show in folder", "Copy path", "Remove from list"])
+  for (const name of ["Open File", "Show in folder", "Copy path", "Remove from list"])
     await expect.element(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
   const erase = page.getByRole("menuitem", { name: "Delete file from disk…", exact: true });
   await expect.element(erase).toBeVisible();
@@ -593,6 +594,35 @@ test("a completed download's actions copy the verified path and forget separatel
   await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("D:\\Downloads\\setup.exe"));
   expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "forget", id: base.id });
   expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "delete_file", id: base.id });
+  await screen.unmount();
+});
+
+test("a right click offers the same actions as the row's button", async () => {
+  const profile = "00000000000000000000000001";
+  serving({ ...base, state: "completed", received: "100" }, () => null);
+  const screen = await render(DownloadsList, { profile });
+  const button = page.getByRole("button", { name: "Actions", exact: true });
+  await button.click();
+  const listed = page
+    .getByRole("menuitem")
+    .elements()
+    .map((element) => element.textContent?.trim());
+  await button.click();
+  screen.container
+    .querySelector("li")!
+    .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+  const menu = rowMenu.current()!;
+  expect(menu.entries.flatMap((entry) => (entry.kind === "item" ? [entry.label] : []))).toEqual(
+    listed,
+  );
+  menu.onselect("reveal");
+  await vi.waitFor(() =>
+    expect(native.call).toHaveBeenCalledWith(profile, { kind: "reveal", id: base.id }),
+  );
+  menu.onselect("delete");
+  await expect.element(page.getByRole("button", { name: "Cancel", exact: true })).toHaveFocus();
+  expect(native.call).not.toHaveBeenCalledWith(profile, { kind: "delete_file", id: base.id });
+  rowMenu.close();
   await screen.unmount();
 });
 

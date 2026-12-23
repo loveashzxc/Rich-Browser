@@ -1,8 +1,16 @@
 <script lang="ts">
-  import { Delete02Icon, Globe02Icon } from "@hugeicons/core-free-icons";
+  import {
+    CopyLinkIcon,
+    Delete02Icon,
+    Globe02Icon,
+    LayoutTwoColumnIcon,
+    LinkSquare02Icon,
+  } from "@hugeicons/core-free-icons";
   import FavIcon from "$shared/ui/FavIcon";
   import IconButton from "$shared/ui/IconButton";
   import { favicons } from "$domain/favicons";
+  import * as notices from "$session/notice.svelte";
+  import * as rowMenu from "$session/row-menu.svelte";
   import * as m from "$shared/i18n/messages";
   import { hostOf, matchRange, timeLabel, toRows, visitedAt } from "../lib/history-model";
   import { createVirtualWindow } from "$shared/lib/virtual-window.svelte";
@@ -14,10 +22,12 @@
     session,
     density = "page",
     onopen,
+    onbeside,
   }: {
     session: HistorySession;
     density?: "page" | "panel";
     onopen: (url: string, newTab: boolean) => void;
+    onbeside: (url: string) => void;
   } = $props();
 
   // The panel row is the approved entry: 53px, title over domain, time at
@@ -103,6 +113,44 @@
       void session.forget([row.visit.url]);
     }
   }
+
+  /** The row under the pointer, or the one the keyboard is on. */
+  function contextmenu(event: MouseEvent & { currentTarget: HTMLElement }) {
+    const at = event.target instanceof Element ? event.target.closest("[data-row]") : null;
+    const element = at ?? (selected === null ? null : document.getElementById(selected));
+    const row = rows.find((candidate) => candidate.id === element?.id);
+    if (!element || row?.kind !== "visit") return;
+    selected = row.id;
+    const { url } = row.visit;
+    const actions: Record<string, () => void> = {
+      open: () => onopen(url, true),
+      beside: () => onbeside(url),
+      copy: () =>
+        void navigator.clipboard.writeText(url).then(
+          () => notices.show(m.notice_link_copied()),
+          () => {},
+        ),
+      forget: () => void session.forget([url]),
+    };
+    rowMenu.open(
+      event,
+      element,
+      [
+        { kind: "item", id: "open", label: m.native_open_in_new_tab(), icon: LinkSquare02Icon },
+        { kind: "item", id: "beside", label: m.tab_batch_split(), icon: LayoutTwoColumnIcon },
+        { kind: "item", id: "copy", label: m.native_copy_link(), icon: CopyLinkIcon },
+        { kind: "separator" },
+        {
+          kind: "item",
+          id: "forget",
+          label: m.history_forget(),
+          icon: Delete02Icon,
+          danger: true,
+        },
+      ],
+      (id) => actions[id]?.(),
+    );
+  }
 </script>
 
 <div
@@ -113,6 +161,7 @@
   use:virtual.attach
   {onscroll}
   onkeydown={keydown}
+  oncontextmenu={contextmenu}
   role="listbox"
   aria-label={m.browser_history_title()}
   aria-activedescendant={selected ?? undefined}

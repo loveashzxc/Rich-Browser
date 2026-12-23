@@ -20,6 +20,7 @@ const MOVE_ACTIVE: &str = "space.moveActive=";
 const NEW: &str = "space.new";
 const EDIT: &str = "space.edit";
 pub(crate) const TAB_MENU_MOVE: &str = "space=";
+pub(crate) const TAB_MENU_CHOICES: &str = "tabmenu.space-choices";
 
 #[derive(Clone, Debug, serde::Deserialize, specta::Type)]
 pub(crate) struct SpaceLookInputV1 {
@@ -456,10 +457,14 @@ pub(crate) fn tab_menu_section(
     if moves.is_empty() {
         return Ok(None);
     }
-    SubmenuBuilder::new(handle, menu_text::label("Move to Space"))
-        .items(&refs(&moves))
-        .build()
-        .map(Some)
+    SubmenuBuilder::with_id(
+        handle,
+        TAB_MENU_CHOICES,
+        menu_text::message("tab_menu_space", "Space"),
+    )
+    .items(&refs(&moves))
+    .build()
+    .map(Some)
 }
 
 #[cfg(test)]

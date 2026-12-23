@@ -473,14 +473,16 @@ fn read_into(
         };
         let row = rows.0.len() as u32;
         rows.0.push(ChromeMenuItemView {
-            kind: if nested.is_some() {
+            kind: if id == super::FOLDER_PALETTE {
+                ChromeMenuKindView::Swatches
+            } else if nested.is_some() {
                 ChromeMenuKindView::Submenu
             } else {
                 ChromeMenuKindView::Item
             },
             parent,
             label: plain(&label),
-            glyph: glyph(id, nested.is_some()),
+            glyph: glyph(id),
             icon: details.icons.get(id).cloned(),
             site: details.sites.get(id).cloned(),
             accelerator: accelerator(id, resolved),
@@ -515,6 +517,14 @@ fn accelerator(id: &str, resolved: &[zephium_core::commands::ResolvedCommand]) -
     if id == super::WINDOW_CLOSE {
         return Some("Alt+F4".into());
     }
+    // What a tab's row does by itself, these keys do to the tab in front.
+    let id = match id {
+        "tabmenu.reload" => "nav.reload",
+        "tabmenu.close" => "tab.close",
+        super::EMPTY_REOPEN => "tab.reopen",
+        super::EMPTY_PRIVATE => "window.newPrivate",
+        _ => id,
+    };
     resolved
         .iter()
         .find(|command| command.id == id)
@@ -528,18 +538,21 @@ fn dangerous(id: &str) -> bool {
             | super::PAGE_CLEAR_SITE_DATA_COMMAND
             | "bookmarkmenu.remove"
             | "bookmarkmenu.removeFolder"
-    )
+            | "tabmenu.folderClose"
+    ) || id
+        .strip_prefix(super::EXTENSION_MENU_COMMAND)
+        .is_some_and(|choice| choice.starts_with("remove:"))
 }
 
 /// What a row is about, for the mark chrome draws before it.
-fn glyph(id: &str, submenu: bool) -> Option<Glyph> {
+fn glyph(id: &str) -> Option<Glyph> {
     if id == super::TAB_MENU_FOLDER_CHOICES || id.starts_with("tabmenu.folder=") {
         return Some(Glyph::Folder);
     }
     if id == "tabmenu.arrangeSubmenu" {
         return Some(Glyph::Options);
     }
-    if submenu
+    if id == super::spaces::TAB_MENU_CHOICES
         || id.starts_with("space.")
         || id.starts_with("tabmenu.space=")
         || id.starts_with("tabmenu.selectionSpace=")
@@ -572,10 +585,12 @@ fn glyph(id: &str, submenu: bool) -> Option<Glyph> {
         "tabmenu.keep" | "tabmenu.unkeep" => Glyph::Essential,
         "tabmenu.pin" => Glyph::Pin,
         "tabmenu.unpin" => Glyph::Unpin,
-        "tabmenu.newFolder"
-        | "tabmenu.groupSelection"
-        | "tabmenu.removeFromFolder"
-        | "tabmenu.folderDissolve" => Glyph::Folder,
+        "tabmenu.newFolder" | "tabmenu.groupSelection" | super::EMPTY_FOLDER => Glyph::FolderAdd,
+        "tabmenu.removeFromFolder" => Glyph::FolderRemove,
+        "tabmenu.folderDissolve" => Glyph::Folder,
+        "tabmenu.folderTitleShow" | "tabmenu.folderTitleHide" => Glyph::Name,
+        super::TAB_MENU_MORE => Glyph::Options,
+        "tabmenu.sleep" => Glyph::Sleep,
         "tabmenu.folderRename" | "tabmenu.renameTab" => Glyph::Rename,
         "tabmenu.folderAddTab" => Glyph::NewTab,
         "tabmenu.folderPin" => Glyph::Pin,
@@ -598,7 +613,11 @@ fn glyph(id: &str, submenu: bool) -> Option<Glyph> {
         "tabmenu.unsplit" => Glyph::Unsplit,
         "tabmenu.splitSwap" => Glyph::Swap,
         "tabmenu.close" | super::WINDOW_CLOSE => Glyph::Close,
-        "tabmenu.closeOthers" | "tabmenu.closeBelow" | "tabmenu.folderClose" => Glyph::CloseMany,
+        "tabmenu.closeOthers"
+        | "tabmenu.closeBelow"
+        | "tabmenu.closeRepeats"
+        | "tabmenu.folderClose"
+        | super::TAB_MENU_CLOSE_MANY => Glyph::CloseMany,
         "tabmenu.mute" => Glyph::Mute,
         "tabmenu.unmute" => Glyph::Unmute,
         "tabmenu.stopCapture" => Glyph::StopCapture,
@@ -608,10 +627,10 @@ fn glyph(id: &str, submenu: bool) -> Option<Glyph> {
         "bookmarkmenu.rename" => Glyph::Rename,
         "bookmarkmenu.remove" | "bookmarkmenu.removeFolder" => Glyph::Delete,
         "tab.new" => Glyph::NewTab,
-        "tab.reopen" => Glyph::Reopen,
-        "window.newPrivate" | "window.showPrivate" => Glyph::Private,
+        "tab.reopen" | super::EMPTY_REOPEN => Glyph::Reopen,
+        "window.newPrivate" | "window.showPrivate" | super::EMPTY_PRIVATE => Glyph::Private,
         "window.showRegular" => Glyph::Window,
-        "sidebar.toggleCompact" => Glyph::Sidebar,
+        "sidebar.toggleCompact" | super::TABS_ON_TOP | super::TABS_ON_SIDE => Glyph::Sidebar,
         super::PROTECTION_SITE_COMMAND => Glyph::Protection,
         super::PROTECTION_HIDE_COMMAND => Glyph::HideElements,
         "extensions.manage" => Glyph::Extension,
@@ -735,6 +754,16 @@ mod tests {
                 "tabmenu.selectionSpace=x",
                 "tabmenu.folder=x",
                 "tabmenu.folder-choices",
+                "tabmenu.folderTitleShow",
+                "tabmenu.folderTitleHide",
+                super::super::spaces::TAB_MENU_CHOICES,
+                super::super::TAB_MENU_MORE,
+                super::super::TAB_MENU_CLOSE_MANY,
+                super::super::EMPTY_FOLDER,
+                super::super::EMPTY_REOPEN,
+                super::super::EMPTY_PRIVATE,
+                super::super::TABS_ON_TOP,
+                super::super::TABS_ON_SIDE,
                 "tabmenu.unsplit",
                 "tabmenu.splitSwap",
                 "tabmenu.folderRename",
@@ -768,10 +797,10 @@ mod tests {
                 super::super::WINDOW_CLOSE,
             ])
         {
-            assert!(glyph(id, false).is_some(), "{id}");
+            assert!(glyph(id).is_some(), "{id}");
         }
         for choice in ["pin", "unpin", "options", "manage", "remove"] {
-            assert!(glyph(&format!("{install}{choice}:x"), false).is_some());
+            assert!(glyph(&format!("{install}{choice}:x")).is_some());
         }
     }
 
@@ -780,7 +809,13 @@ mod tests {
         let marked: Vec<_> = super::super::TAB_MENU_ACTION_IDS
             .into_iter()
             .chain(super::super::BOOKMARK_MENU_ACTION_IDS)
-            .chain([super::super::PAGE_CLEAR_SITE_DATA_COMMAND])
+            .chain([
+                super::super::PAGE_CLEAR_SITE_DATA_COMMAND,
+                "tabmenu.folderDissolve",
+                "tabmenu.folderClose",
+                "extension.menu=pin:x",
+                "extension.menu=remove:x",
+            ])
             .filter(|id| dangerous(id))
             .collect();
         assert_eq!(
@@ -790,6 +825,8 @@ mod tests {
                 "bookmarkmenu.remove",
                 "bookmarkmenu.removeFolder",
                 "page.clearSiteData",
+                "tabmenu.folderClose",
+                "extension.menu=remove:x",
             ]
         );
     }

@@ -18,6 +18,11 @@ export type MenuEntry =
   | { kind: "separator" }
   | { kind: "heading"; label: string }
   | {
+      kind: "swatches";
+      label: string;
+      choices: { id: string; label: string; image: ImageData | null; checked: boolean }[];
+    }
+  | {
       kind: "submenu";
       label: string;
       icon?: IconSvgElement;
