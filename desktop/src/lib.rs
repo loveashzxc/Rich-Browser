@@ -10679,7 +10679,7 @@ mod tests {
         let menu = source.split("fn build_tab_menu(").nth(1).unwrap();
         let flat: String = menu.split_whitespace().collect();
         assert!(flat.contains(
-            "ifcontext.horizontal{item(9,\"tab_menu_close_right\",\"AlltotheRight\",context.below,)?}else{item(9,\"tab_menu_close_below\",\"AllBelow\",context.below)?}"
+            "ifcontext.horizontal{item(9,\"tab_menu_close_right\",\"AlltotheRight\",context.below)?}else{item(9,\"tab_menu_close_below\",\"AllBelow\",context.below)?}"
         ));
         assert_eq!(super::TAB_MENU_ACTION_IDS[9], "tabmenu.closeBelow");
     }
