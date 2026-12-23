@@ -136,6 +136,7 @@
   "page_password_local": "이 기기에만 · {profile}",
   "page_password_saved": "비밀번호 저장됨",
   "page_password_updated": "비밀번호 업데이트됨",
+  "page_password_filled": "입력했습니다",
   "page_password_manage": "비밀번호 관리",
   "page_password_no_form": "이 페이지에는 로그인 양식이 없습니다.",
   "page_password_no_accounts": "{site}에 저장된 로그인 정보가 없습니다.",

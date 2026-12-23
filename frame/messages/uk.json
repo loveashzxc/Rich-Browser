@@ -136,6 +136,7 @@
   "page_password_local": "Лише на цьому пристрої · {profile}",
   "page_password_saved": "Пароль збережено",
   "page_password_updated": "Пароль оновлено",
+  "page_password_filled": "Заповнено",
   "page_password_manage": "Керування паролями",
   "page_password_no_form": "На цій сторінці немає форми входу.",
   "page_password_no_accounts": "Для {site} немає збережених логінів.",

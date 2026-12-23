@@ -136,6 +136,7 @@
   "page_password_local": "Yalnızca bu cihazda · {profile}",
   "page_password_saved": "Parola kaydedildi",
   "page_password_updated": "Parola güncellendi",
+  "page_password_filled": "Dolduruldu",
   "page_password_manage": "Parolaları yönet",
   "page_password_no_form": "Bu sayfada doldurulacak giriş formu yok.",
   "page_password_no_accounts": "{site} için kayıtlı giriş yok.",

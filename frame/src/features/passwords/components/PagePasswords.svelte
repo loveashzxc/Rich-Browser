@@ -32,14 +32,16 @@
   type View =
     | { kind: "loading" }
     | Extract<PagePasswordReply, { kind: "offer" | "accounts" }>
-    | { kind: "saved"; update: boolean; username: string }
+    | { kind: "done"; title: string; username: string }
     | { kind: "said"; text: string };
 
   const SAVED_MS = 4000;
+  const FILLED_MS = 2500;
   let view = $state.raw<View>({ kind: "loading" });
   let root = $state<HTMLDivElement>();
-  /** Windows Hello has the focus: its window is not the person leaving. */
-  let verifying = false;
+  /** Windows Hello takes the focus and gives it back late. From the choice on,
+      losing it is not the person leaving, and must not hide the answer. */
+  let chosen = false;
   let saving = false;
   let alive = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -93,19 +95,26 @@
       say(reply ?? { kind: "refused", reason: "unavailable" });
       return;
     }
-    view = { kind: "saved", update, username: accounts[at] ?? "" };
+    const title = update ? m.page_password_updated() : m.page_password_saved();
+    view = { kind: "done", title, username: accounts[at] ?? "" };
     timer = setTimeout(onclose, SAVED_MS);
   }
 
   async function fill(account: string) {
     if (view.kind !== "accounts") return;
-    const { id } = view;
-    verifying = true;
+    const { id, accounts } = view;
+    chosen = true;
     const reply = await pagePasswords.request(tab, { kind: "fill", id, account: Number(account) });
-    verifying = false;
     if (!alive) return;
-    if (reply?.kind === "done") onclose();
-    else say(reply ?? { kind: "refused", reason: "unavailable" });
+    if (reply?.kind !== "done") {
+      say(reply ?? { kind: "refused", reason: "unavailable" });
+      return;
+    }
+    // The fields may have held the same login already: the page alone would
+    // look as if nothing happened.
+    const username = accounts[Number(account)]?.username ?? "";
+    view = { kind: "done", title: m.page_password_filled(), username };
+    timer = setTimeout(onclose, FILLED_MS);
   }
 
   function dismiss() {
@@ -142,7 +151,7 @@
 <!-- A press on the page takes the window's focus with it. -->
 <svelte:window
   onblur={() => {
-    if (kind === "fill" && !verifying) onclose();
+    if (kind === "fill" && !chosen) onclose();
   }}
 />
 
@@ -174,16 +183,11 @@
       onconfirm={(_, account) => void save(account)}
       oncancel={dismiss}
     />
-  {:else if view.kind === "saved"}
-    <PasswordCard
-      label={view.update ? m.page_password_updated() : m.page_password_saved()}
-      heading="Rich Browser"
-      close={m.panel_close()}
-      {onclose}
-    >
+  {:else if view.kind === "done"}
+    <PasswordCard label={view.title} heading="Rich Browser" close={m.panel_close()} {onclose}>
       <div class="saved" role="status">
         <span class="tick" aria-hidden="true"><Icon icon={Tick02Icon} size={24} /></span>
-        <h2>{view.update ? m.page_password_updated() : m.page_password_saved()}</h2>
+        <h2>{view.title}</h2>
         <p>{view.username}</p>
       </div>
       <Button onclick={onmanage}

@@ -136,6 +136,7 @@
   "page_password_local": "このデバイスのみ · {profile}",
   "page_password_saved": "パスワードを保存しました",
   "page_password_updated": "パスワードを更新しました",
+  "page_password_filled": "入力しました",
   "page_password_manage": "パスワードを管理",
   "page_password_no_form": "このページにはログインフォームがありません。",
   "page_password_no_accounts": "{site} の保存済みログイン情報はありません。",

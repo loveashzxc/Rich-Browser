@@ -136,6 +136,7 @@
   "page_password_local": "仅在此设备上 · {profile}",
   "page_password_saved": "密码已保存",
   "page_password_updated": "密码已更新",
+  "page_password_filled": "已填充",
   "page_password_manage": "管理密码",
   "page_password_no_form": "此页面没有可填充的登录表单。",
   "page_password_no_accounts": "没有为 {site} 保存的登录信息。",

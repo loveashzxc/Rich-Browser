@@ -136,6 +136,7 @@
   "page_password_local": "Uniquement sur cet appareil · {profile}",
   "page_password_saved": "Mot de passe enregistré",
   "page_password_updated": "Mot de passe mis à jour",
+  "page_password_filled": "Champs remplis",
   "page_password_manage": "Gérer les mots de passe",
   "page_password_no_form": "Cette page ne contient aucun formulaire de connexion.",
   "page_password_no_accounts": "Aucun identifiant enregistré pour {site}.",

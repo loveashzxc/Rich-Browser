@@ -136,6 +136,7 @@
   "page_password_local": "Somente neste dispositivo · {profile}",
   "page_password_saved": "Senha salva",
   "page_password_updated": "Senha atualizada",
+  "page_password_filled": "Preenchido",
   "page_password_manage": "Gerenciar senhas",
   "page_password_no_form": "Não há formulário de login nesta página.",
   "page_password_no_accounts": "Nenhum login salvo para {site}.",

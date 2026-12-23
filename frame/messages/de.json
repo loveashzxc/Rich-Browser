@@ -136,6 +136,7 @@
   "page_password_local": "Nur auf diesem Gerät · {profile}",
   "page_password_saved": "Passwort gespeichert",
   "page_password_updated": "Passwort aktualisiert",
+  "page_password_filled": "Ausgefüllt",
   "page_password_manage": "Passwörter verwalten",
   "page_password_no_form": "Auf dieser Seite gibt es kein Anmeldeformular.",
   "page_password_no_accounts": "Keine gespeicherten Anmeldedaten für {site}.",

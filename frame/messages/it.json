@@ -136,6 +136,7 @@
   "page_password_local": "Solo su questo dispositivo · {profile}",
   "page_password_saved": "Password salvata",
   "page_password_updated": "Password aggiornata",
+  "page_password_filled": "Compilato",
   "page_password_manage": "Gestisci password",
   "page_password_no_form": "In questa pagina non c’è un modulo di accesso.",
   "page_password_no_accounts": "Nessun accesso salvato per {site}.",

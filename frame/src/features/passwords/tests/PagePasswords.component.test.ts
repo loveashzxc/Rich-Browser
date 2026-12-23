@@ -88,12 +88,16 @@ test("a second sign-in replaces the offer on screen", async () => {
   await expect.poll(() => asked("save")).toEqual([["tab-1", { kind: "save", id: 8, account: 0 }]]);
 });
 
-test("filling sends the chosen login and closes only when it is done", async () => {
+test("filling sends the chosen login, says so by name, then closes", async () => {
   answers({ find: accounts });
   const { view, onclose } = card("fill");
   const screen = await view;
   await screen.getByText("two", { exact: true }).click();
-  await expect.poll(() => onclose.mock.calls.length).toBe(1);
+  await expect.element(screen.getByRole("heading", { name: "Filled in" })).toBeVisible();
+  await expect.element(screen.getByRole("status")).toHaveTextContent("two");
+  window.dispatchEvent(new FocusEvent("blur"));
+  expect(onclose).not.toHaveBeenCalled();
+  await expect.poll(() => onclose.mock.calls.length, { timeout: 4000 }).toBe(1);
   expect(asked("fill")).toEqual([["tab-1", { kind: "fill", id: 9, account: 1 }]]);
 });
 
@@ -110,7 +114,15 @@ test.each([
   expect(onclose).not.toHaveBeenCalled();
 });
 
-test("leaving the window closes the choice, but Windows Hello does not", async () => {
+test("leaving the window closes an open choice", async () => {
+  answers({ find: accounts });
+  const { view, onclose } = card("fill");
+  await expect.element((await view).getByText("one", { exact: true })).toBeVisible();
+  window.dispatchEvent(new FocusEvent("blur"));
+  expect(onclose).toHaveBeenCalledOnce();
+});
+
+test("a refusal outlives the focus Windows Hello returns late, until the person closes it", async () => {
   let finish!: (reply: unknown) => void;
   answers({ find: accounts });
   const { view, onclose } = card("fill");
@@ -123,6 +135,9 @@ test("leaving the window closes the choice, but Windows Hello does not", async (
   finish({ status: "ok", data: { kind: "refused", reason: "cancelled" } });
   await expect.element(screen.getByText(/was cancelled/)).toBeVisible();
   window.dispatchEvent(new FocusEvent("blur"));
+  await expect.element(screen.getByText(/was cancelled/)).toBeVisible();
+  expect(onclose).not.toHaveBeenCalled();
+  await screen.getByRole("button", { name: "Close" }).click();
   expect(onclose).toHaveBeenCalledOnce();
 });
 

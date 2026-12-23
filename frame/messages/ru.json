@@ -141,6 +141,7 @@
   "page_password_local": "Только на этом устройстве · {profile}",
   "page_password_saved": "Пароль сохранён",
   "page_password_updated": "Пароль обновлён",
+  "page_password_filled": "Заполнено",
   "page_password_manage": "Управление паролями",
   "page_password_no_form": "На этой странице нет формы входа.",
   "page_password_no_accounts": "Для {site} нет сохранённых логинов.",

@@ -142,6 +142,7 @@
   "page_password_local": "Only on this device · {profile}",
   "page_password_saved": "Password saved",
   "page_password_updated": "Password updated",
+  "page_password_filled": "Filled in",
   "page_password_manage": "Manage passwords",
   "page_password_no_form": "There's no sign-in form to fill in on this page.",
   "page_password_no_accounts": "No saved logins for {site}.",
