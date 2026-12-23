@@ -1,6 +1,6 @@
 import "$styles/global.css";
 import { expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import PasswordsPage from "./PasswordSettingsStage.svelte";
@@ -16,6 +16,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   return mockBindings({
     oldPasswords: async () => ({ status: "ok", data: "none" }),
     passwordSettings: native.vault,
+    chromeModal: async () => {},
   });
 });
 vi.mock("$domain/profiles", () => ({
@@ -44,6 +45,7 @@ test("Rich opens a scoped vault on demand, retries Hello and closes the same sco
     .mockResolvedValueOnce({ status: "ok", data: { kind: "value", value: "test-only" } })
     .mockResolvedValueOnce({ status: "ok", data: { kind: "done" } });
   const view = await render(PasswordsPage);
+  await page.screenshot({ path: "../../../../../target/look/passwords/vault-export.png" });
   const reveal = view.getByRole("button", { name: "Show password" });
   await expect.element(reveal).toBeVisible();
   expect(native.vault.mock.calls).toEqual([
@@ -58,6 +60,44 @@ test("Rich opens a scoped vault on demand, retries Hello and closes the same sco
   await expect.element(view.getByText("test-only")).toBeVisible();
   await view.unmount();
   expect(native.vault).toHaveBeenLastCalledWith("profile-a", "scope-a", { kind: "close" });
+});
+
+test("native exports and previews in words, with numbers and no file name of its own", async () => {
+  const row = { id: "a", origin: "https://a.example", username: "b", note: null };
+  const say = (data: unknown) => ({ status: "ok", data });
+  native.vault
+    .mockReset()
+    .mockResolvedValueOnce(say({ kind: "open", scope: "scope-a" }))
+    .mockResolvedValueOnce(say({ kind: "rows", entries: [{ ...row, weak: false, reused: false }] }))
+    .mockResolvedValueOnce(say({ kind: "exported", count: 12 }))
+    .mockResolvedValueOnce(say({ kind: "refused", reason: "not_written" }))
+    .mockResolvedValueOnce(
+      say({ kind: "preview", ticket: "t", name: "p.csv", add: 3, duplicate: 2, invalid: 1 }),
+    )
+    .mockResolvedValue(say({ kind: "done" }));
+  const view = await render(PasswordsPage);
+  const confirm = async () => {
+    await view.getByRole("button", { name: "Export CSV" }).click();
+    const warning = page.getByRole("dialog", { name: "Export passwords?" });
+    await expect.element(warning).toHaveTextContent("“Personal” as plain text");
+    await warning.getByRole("button", { name: "Choose where to save" }).click();
+  };
+  await confirm();
+  await expect.element(view.getByText("Passwords written to the file: 12.")).toBeVisible();
+  await page.screenshot({ path: "../../../../../target/look/passwords/exported.png" });
+  await confirm();
+  await expect.element(view.getByRole("alert")).toHaveTextContent("The file was not written.");
+  expect(native.vault.mock.calls.slice(2)).toEqual([
+    ["profile-a", "scope-a", { kind: "export" }],
+    ["profile-a", "scope-a", { kind: "export" }],
+  ]);
+  await view.getByRole("button", { name: "Import CSV" }).click();
+  await view.getByRole("button", { name: "Choose CSV" }).click();
+  await expect.element(view.getByRole("list")).toHaveTextContent(/3 ?Will be added/u);
+  await expect.element(view.getByRole("list")).toHaveTextContent(/2 ?Already saved/u);
+  await expect.element(view.getByRole("list")).toHaveTextContent(/1 ?Skipped: not an https site/u);
+  await page.screenshot({ path: "../../../../../target/look/passwords/import.png" });
+  await view.unmount();
 });
 
 function vaultFixture() {
@@ -90,6 +130,7 @@ function vaultFixture() {
       add: "Add",
       generator: "Generator",
       importLabel: "Import CSV",
+      exportLabel: "Export CSV",
       health: "Review passwords",
       weak: "Weak",
       reused: "Reused",
@@ -136,6 +177,13 @@ function vaultFixture() {
       invalid: 0,
     })),
     discard: vi.fn(),
+    exportLabels: {
+      title: "Export everything?",
+      body: "Anyone with the file can read it.",
+      confirm: "Choose a place",
+      cancel: "Cancel",
+    },
+    save: vi.fn(async (): Promise<{ value: string } | { refused: string } | null> => null),
     commit: vi.fn(async () => 1),
     reveal: vi.fn(async () => ({ refused: "Refused" })),
     copy: vi.fn(async () => ({ refused: "Refused" })),
@@ -227,6 +275,55 @@ test("the generator offers another password and copies through native", async ()
   await expect.element(view.getByText("Leaves soon")).toBeVisible();
   await page.screenshot({ path: "../../../../../target/look/passwords/generator.png" });
   expect(vault.copyNew.mock.calls).toEqual([["synthetic-generated"]]);
+  await view.unmount();
+});
+
+test("an export starts only past a warning that begins on Cancel", async () => {
+  const vault = vaultFixture();
+  const view = await render(PasswordsPage, { vault });
+  const start = view.getByRole("button", { name: "Export CSV" });
+  const warning = page.getByRole("dialog", { name: "Export everything?" });
+  await start.click();
+  await expect.element(warning).toHaveTextContent("Anyone with the file can read it.");
+  await expect.element(warning.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  await page.screenshot({ path: "../../../../../target/look/passwords/export.png" });
+  await warning.getByRole("button", { name: "Cancel" }).click();
+  await expect.element(warning).not.toBeInTheDocument();
+  await start.click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(warning).not.toBeInTheDocument();
+  expect(vault.save).not.toHaveBeenCalled();
+
+  // No place chosen, a refusal, then a file that is there only once native says so.
+  let finish!: (answer: { value: string }) => void;
+  vault.save
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ refused: "Not written" })
+    .mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  const confirm = async () => {
+    await start.click();
+    await warning.getByRole("button", { name: "Choose a place" }).click();
+    await expect.element(warning).not.toBeInTheDocument();
+  };
+  await confirm();
+  await expect.element(view.getByRole("alert")).not.toBeInTheDocument();
+  await confirm();
+  await expect.element(view.getByRole("alert")).toHaveTextContent("Not written");
+  await confirm();
+  await expect.element(start).toBeDisabled();
+  await expect.element(view.getByRole("alert")).not.toBeInTheDocument();
+  await expect.element(view.getByText("5 written")).not.toBeInTheDocument();
+  finish({ value: "5 written" });
+  await expect.element(view.getByText("5 written")).toBeVisible();
+  await expect.element(start).toBeEnabled();
+  expect(vault.save.mock.calls).toEqual([["generation-1"], ["generation-1"], ["generation-1"]]);
+  await view.unmount();
+});
+
+test("an empty vault has nothing to export", async () => {
+  const vault = { ...vaultFixture(), list: vi.fn(async () => []) };
+  const view = await render(PasswordsPage, { vault });
+  await expect.element(view.getByRole("button", { name: "Export CSV" })).toBeDisabled();
   await view.unmount();
 });
 

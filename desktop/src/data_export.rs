@@ -93,18 +93,28 @@ pub(crate) async fn export_browser_data(
     let Some(path) = picked.and_then(|picked| picked.into_path().ok()) else {
         return ExportOutcomeView::Cancelled;
     };
-    match tokio::task::spawn_blocking(move || write_export(&path, text.as_bytes())).await {
+    match tokio::task::spawn_blocking(move || {
+        write_export(&path, |file| {
+            std::io::Write::write_all(file, text.as_bytes())
+        })
+    })
+    .await
+    {
         Ok(Ok(())) => ExportOutcomeView::Saved,
         _ => ExportOutcomeView::Failed,
     }
 }
 
-fn write_export(path: &std::path::Path, mut bytes: impl std::io::Read) -> std::io::Result<()> {
+/// The whole new file or the old one untouched, never a part.
+pub(crate) fn write_export(
+    path: &std::path::Path,
+    write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| std::io::Error::other("missing export directory"))?;
     let mut file = tempfile::NamedTempFile::new_in(parent)?;
-    std::io::copy(&mut bytes, &mut file)?;
+    write(file.as_file_mut())?;
     file.as_file().sync_all()?;
     file.persist(path).map_err(|error| error.error)?;
     Ok(())
@@ -113,7 +123,7 @@ fn write_export(path: &std::path::Path, mut bytes: impl std::io::Read) -> std::i
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{self, Read};
+    use std::io::{self, Read, Write};
 
     #[test]
     fn failed_export_write_preserves_the_original() {
@@ -126,11 +136,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("export.html");
         std::fs::write(&path, b"original").unwrap();
-        let bytes = (&b"partial"[..]).chain(Failed);
-        assert!(write_export(&path, bytes).is_err());
+        let mut bytes = (&b"partial"[..]).chain(Failed);
+        assert!(write_export(&path, |file| io::copy(&mut bytes, file).map(drop)).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"original");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-        write_export(&path, &b"replacement"[..]).unwrap();
+        write_export(&path, |file| file.write_all(b"replacement")).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"replacement");
     }
 }

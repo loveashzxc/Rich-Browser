@@ -366,7 +366,9 @@ export const commands = {
 	oldPasswords: (profile: string, later: boolean) => typedError<"none" | "ask" | "kept" | null, null>(__TAURI_INVOKE("old_passwords", { profile, later })),
 	passwordSettings: (profile: string, scope: string | null, action: VaultAction) => typedError<{ kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } |
 /**  On the clipboard, for this long. */
-{ kind: "copied"; seconds: number } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } | { kind: "done" } | { kind: "cancelled" } | { kind: "refused"; reason: PasswordRefusal } | null, null>(__TAURI_INVOKE("password_settings", { profile, scope, action })),
+{ kind: "copied"; seconds: number } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } |
+/**  The file is written and has this many passwords. */
+{ kind: "exported"; count: number } | { kind: "done" } | { kind: "cancelled" } | { kind: "refused"; reason: PasswordRefusal } | null, null>(__TAURI_INVOKE("password_settings", { profile, scope, action })),
 	pagePasswords: (tab: string, action: PagePasswordAction) => typedError<PagePasswordReply, null>(__TAURI_INVOKE("page_passwords", { tab, action })),
 	profilesCreate: (name: string, avatar: ProfileAvatarInputV1, andSwitch: boolean) => __TAURI_INVOKE<OperationAdmission>("profiles_create", { name, avatar, andSwitch }),
 	profilesSwitch: (profile: string) => __TAURI_INVOKE<OperationAdmission>("profiles_switch", { profile }),
@@ -2145,7 +2147,9 @@ export type PasswordRefusal =
 /**  This login is saved already. */
 "exists" |
 /**  No exact HTTPS site, or no such username. */
-"invalid";
+"invalid" |
+/**  The chosen file could not be written. */
+"not_written";
 
 export type PersonalHideView = {
 	id: string,
@@ -3113,11 +3117,15 @@ export type VaultAction = { kind: "open" } | { kind: "list"; health: boolean } |
 /**  Puts the password on the clipboard without showing it to chrome. */
 { kind: "copy"; id: string } |
 /**  Copies one that was just generated, with the same care. */
-{ kind: "copy_new"; value: string } | { kind: "edit"; id: string; note: string; replacement: string | null } | { kind: "delete"; id: string } | { kind: "pick" } | { kind: "import"; ticket: string } | { kind: "discard"; ticket: string } | { kind: "close" };
+{ kind: "copy_new"; value: string } | { kind: "edit"; id: string; note: string; replacement: string | null } | { kind: "delete"; id: string } | { kind: "pick" } | { kind: "import"; ticket: string } | { kind: "discard"; ticket: string } |
+/**  Writes every password of the profile to a file the person chooses. */
+{ kind: "export" } | { kind: "close" };
 
 export type VaultReply = { kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } |
 /**  On the clipboard, for this long. */
-{ kind: "copied"; seconds: number } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } | { kind: "done" } | { kind: "cancelled" } | { kind: "refused"; reason: PasswordRefusal };
+{ kind: "copied"; seconds: number } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } |
+/**  The file is written and has this many passwords. */
+{ kind: "exported"; count: number } | { kind: "done" } | { kind: "cancelled" } | { kind: "refused"; reason: PasswordRefusal };
 
 export type VaultRow = {
 	id: string,

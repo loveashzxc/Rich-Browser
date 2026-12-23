@@ -67,6 +67,7 @@
         add: m.action_add(),
         generator: m.vault_generator(),
         importLabel,
+        exportLabel: m.vault_export(),
         health: m.vault_health(),
         weak: m.vault_weak(),
         reused: m.vault_reused(),
@@ -129,7 +130,7 @@
         select: m.vault_choose(),
         cancel: m.action_cancel(),
         importCount: (n) => m.onb_import_action() + " · " + n,
-        added: m.resource_new(),
+        added: m.vault_will_add(),
         duplicates: m.vault_duplicates(),
         badRows: m.vault_invalid(),
         privateNote: m.vault_csv(),
@@ -158,6 +159,19 @@
       async commit(_, ticket) {
         const result = await send({ kind: "import", ticket });
         return result?.kind === "imported" ? result.count : null;
+      },
+      exportLabels: {
+        title: m.vault_export_title(),
+        body: m.vault_export_body({ profile: profiles.current()?.name ?? "" }),
+        confirm: m.vault_export_apply(),
+        cancel: m.action_cancel(),
+      },
+      async save() {
+        const result = await send({ kind: "export" });
+        if (result?.kind === "cancelled") return null;
+        return result?.kind === "exported"
+          ? { value: m.vault_export_done({ count: result.count }) }
+          : { refused: why(result) };
       },
       discard(_, ticket) {
         void send({ kind: "discard", ticket });

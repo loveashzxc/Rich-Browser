@@ -4,6 +4,8 @@ use zephium_app::Handle;
 
 #[cfg(all(windows, feature = "work-product"))]
 pub(crate) mod clipboard;
+#[cfg(all(windows, feature = "work-product"))]
+mod export;
 pub(crate) mod page;
 
 /// Why nothing happened, for chrome to say in words.
@@ -24,6 +26,8 @@ pub(crate) enum PasswordRefusal {
     Exists,
     /// No exact HTTPS site, or no such username.
     Invalid,
+    /// The chosen file could not be written.
+    NotWritten,
 }
 
 #[derive(serde::Deserialize, specta::Type)]
@@ -66,6 +70,8 @@ pub(crate) enum VaultAction {
     Discard {
         ticket: String,
     },
+    /// Writes every password of the profile to a file the person chooses.
+    Export,
     Close,
 }
 
@@ -105,6 +111,10 @@ pub(crate) enum VaultReply {
     Imported {
         count: u32,
     },
+    /// The file is written and has this many passwords.
+    Exported {
+        count: u32,
+    },
     Done,
     Cancelled,
     Refused {
@@ -138,11 +148,13 @@ pub(crate) async fn password_settings(
 #[cfg(all(windows, feature = "work-product"))]
 mod native {
     use super::*;
+    use crate::menu_text;
     use std::collections::HashMap;
     use std::sync::mpsc::Receiver;
     use std::sync::{Mutex, Weak};
     use std::time::Duration;
     use tauri_plugin_dialog::DialogExt;
+    use windows::Win32::Foundation::HWND;
     use zephium_app::Command;
     use zephium_core::ids::ProfileId;
     use zephium_credentials::passwords::*;
@@ -270,10 +282,8 @@ mod native {
         text: String,
         still: impl Fn() -> bool,
     ) -> Result<VerifiedReveal, PasswordRefusal> {
-        match prompt(caller, revision, None, text).await? {
-            Prompt::Read(pending) => approved(pending.complete(), caller, still).await,
-            Prompt::Change(_) => Err(PasswordRefusal::Unavailable),
-        }
+        let begin = move |owner| PendingHello::begin(owner, revision, &text);
+        approved(prompt(caller, begin).await?.complete(), caller, still).await
     }
 
     async fn approved<T>(
@@ -293,31 +303,17 @@ mod native {
         }
     }
 
-    enum Prompt {
-        Read(PendingHello),
-        Change(PendingChange),
-    }
-
-    async fn prompt(
+    /// Opens Windows Hello on the thread of its owner window.
+    async fn prompt<Pending: Send + 'static>(
         caller: &WebviewWindow,
-        revision: EntryRevision,
-        action: Option<ChangeAction>,
-        text: String,
-    ) -> Result<Prompt, PasswordRefusal> {
+        begin: impl FnOnce(HWND) -> Result<Pending, HelloError> + Send + 'static,
+    ) -> Result<Pending, PasswordRefusal> {
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
         let window = caller.clone();
         caller
             .run_on_main_thread(move || {
-                let pending = match window.hwnd() {
-                    Err(_) => Err(HelloError::InvalidOwner),
-                    Ok(owner) => match action {
-                        None => PendingHello::begin(owner, revision, &text).map(Prompt::Read),
-                        Some(change) => {
-                            PendingChange::begin(owner, revision, change, &text).map(Prompt::Change)
-                        }
-                    },
-                };
-                let _ = tx.try_send(pending);
+                let owner = window.hwnd().map_err(|_| HelloError::InvalidOwner);
+                let _ = tx.try_send(owner.and_then(begin));
             })
             .map_err(|_| PasswordRefusal::Unavailable)?;
         let pending = answer(rx, 5).await.ok_or(PasswordRefusal::Unavailable)?;
@@ -483,21 +479,33 @@ mod native {
                 {
                     return None;
                 }
-                let mut data=tokio::task::spawn_blocking(move||{
-                use std::io::Read;
-                use std::os::windows::fs::OpenOptionsExt;
-                if !matches!(path.components().next(),Some(std::path::Component::Prefix(prefix)) if matches!(prefix.kind(),std::path::Prefix::Disk(_))) {return None;}
-                let file=std::fs::OpenOptions::new().read(true).custom_flags(0x00200000).open(path).ok()?;
-                let meta=file.metadata().ok()?;
-                if !meta.is_file() || std::os::windows::fs::MetadataExt::file_attributes(&meta) & 0x400 != 0 || meta.len()>4194304 {return None;}
-                let mut buf=Vec::new();
-                file.take(4194305).read_to_end(&mut buf).ok()?;
-                Some(buf)
-            }).await.ok()??;
+                let data = tokio::task::spawn_blocking(move || {
+                    use std::io::Read;
+                    use std::os::windows::fs::OpenOptionsExt;
+                    if !export::on_disk(&path) {
+                        return None;
+                    }
+                    let file = std::fs::OpenOptions::new()
+                        .read(true)
+                        .custom_flags(0x00200000)
+                        .open(path)
+                        .ok()?;
+                    let meta = file.metadata().ok()?;
+                    if !meta.is_file()
+                        || std::os::windows::fs::MetadataExt::file_attributes(&meta) & 0x400 != 0
+                        || meta.len() > 4194304
+                    {
+                        return None;
+                    }
+                    // Large enough at once: growing would leave copies behind.
+                    let mut buf = Zeroizing::new(Vec::with_capacity(meta.len() as usize + 1));
+                    file.take(4194305).read_to_end(&mut buf).ok()?;
+                    Some(buf)
+                })
+                .await
+                .ok()??;
                 let preview = job(profile, &owner, &scope, move |vault| {
-                    let preview = vault.preview(&data).ok();
-                    data.fill(0);
-                    preview
+                    vault.preview(&data).ok()
                 })
                 .await?;
                 let ticket = token()?;
@@ -533,6 +541,50 @@ mod native {
                 })
                 .await?;
                 VaultReply::Imported { count }
+            }
+            VaultAction::Export => {
+                let text = menu_text::message("vault_prompt_export", "Export all saved passwords");
+                let still = || current(&owner, &scope);
+                let window = caller.clone();
+                let choose = async move {
+                    let picked = tokio::task::spawn_blocking(move || {
+                        window
+                            .dialog()
+                            .file()
+                            .set_parent(&window)
+                            .set_file_name("Rich Browser passwords.csv")
+                            .add_filter("CSV", &["csv"])
+                            .blocking_save_file()
+                    });
+                    picked.await.ok().flatten()?.into_path().ok()
+                };
+                let approve = async {
+                    let identity = job(profile, &owner, &scope, |vault| {
+                        Some(vault.identity().clone())
+                    })
+                    .await
+                    .ok_or(PasswordRefusal::Unavailable)?;
+                    // The file window may still be closing in front of ours.
+                    if !returned(&caller, still).await {
+                        return Err(PasswordRefusal::Cancelled);
+                    }
+                    let begin = move |owner| PendingExport::begin(owner, identity, &text);
+                    approved(prompt(&caller, begin).await?.complete(), &caller, still).await
+                };
+                let read = |permit| async {
+                    job(profile, &owner, &scope, move |vault| {
+                        vault.export(permit).ok()
+                    })
+                    .await
+                    .ok_or(PasswordRefusal::Unavailable)
+                };
+                let written = export::run(choose, approve, read, still).await;
+                focus_chrome(&caller);
+                match written {
+                    Ok(Some(count)) => VaultReply::Exported { count },
+                    Ok(None) => VaultReply::Cancelled,
+                    Err(reason) => refused(reason),
+                }
             }
             VaultAction::Open | VaultAction::Close | VaultAction::CopyNew { .. } => return None,
             other => {
@@ -570,13 +622,12 @@ mod native {
                     Some(ChangeAction::Edit) => ("vault_prompt_edit", "Change a saved login"),
                     Some(ChangeAction::Delete) => ("vault_prompt_delete", "Delete a saved login"),
                 };
-                let text = super::super::menu_text::message(text.0, text.1);
+                let text = menu_text::message(text.0, text.1);
                 let still = || current(&owner, &scope);
                 let refused = |reason| Some(refused(reason));
-                let result = match prompt(&caller, revision, kind, text).await {
-                    Err(reason) => return refused(reason),
-                    Ok(Prompt::Read(pending)) => {
-                        let permit = match approved(pending.complete(), &caller, still).await {
+                let result = match kind {
+                    None => {
+                        let permit = match verify(&caller, revision, text, still).await {
                             Ok(permit) => permit,
                             Err(reason) => return refused(reason),
                         };
@@ -596,7 +647,13 @@ mod native {
                             }),
                         }
                     }
-                    Ok(Prompt::Change(pending)) => {
+                    Some(action) => {
+                        let begin =
+                            move |owner| PendingChange::begin(owner, revision, action, &text);
+                        let pending = match prompt(&caller, begin).await {
+                            Ok(pending) => pending,
+                            Err(reason) => return refused(reason),
+                        };
                         let permit = match approved(pending.complete(), &caller, still).await {
                             Ok(permit) => permit,
                             Err(reason) => return refused(reason),

@@ -28,6 +28,7 @@ const labels = {
   add: "Add",
   generator: "Generator",
   importLabel: "Import CSV",
+  exportLabel: "Export CSV",
   health: "Check passwords",
   weak: "Weak",
   reused: "Reused",

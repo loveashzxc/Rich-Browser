@@ -1520,7 +1520,10 @@ These inherited properties must not be overstated:
   account names or the offer to save; the interface receives only that a tab has
   something to show, and asks for the rest while its card is open. An answer is
   bound to the tab, profile, document and vault revision it was asked for and is
-  checked again after Windows Hello. A child window that its page sized or placed
+  checked again after Windows Hello. An export needs its own approval, which no
+  approval for a single password can replace; native writes the clear file whole
+  or not at all, and the interface learns only how many passwords it has. A child
+  window that its page sized or placed
   gets no passwords. It also disables browser accelerator keys
   and default context menus and requires Settings7 to hide PDF Save, Save As, and Print.
   Privileged downloads remain denied; raw human views use the native download adapter. Both view classes replace Wry's

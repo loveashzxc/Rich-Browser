@@ -5,6 +5,8 @@ mod desk;
 #[cfg(windows)]
 mod dpapi;
 #[cfg(windows)]
+mod export;
+#[cfg(windows)]
 mod generator;
 #[cfg(windows)]
 mod hello;
@@ -31,8 +33,8 @@ pub use zeroize::Zeroizing;
 
 #[cfg(windows)]
 pub use hello::{
-    ChangeAction, HelloError, PendingChange, PendingHello, VerifiedChange, VerifiedReveal,
-    HELLO_TIMEOUT,
+    ChangeAction, HelloError, PendingChange, PendingExport, PendingHello, VerifiedChange,
+    VerifiedExport, VerifiedReveal, HELLO_TIMEOUT,
 };
 #[cfg(windows)]
 pub use import::{prepare_csv, ImportCounts, ImportError, ImportPlan};

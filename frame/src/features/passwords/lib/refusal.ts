@@ -9,6 +9,7 @@ const messages: Record<PasswordRefusal, () => string> = {
   changed: m.vault_refused_changed,
   exists: m.vault_refused_exists,
   invalid: m.vault_refused_invalid,
+  not_written: m.vault_export_failed,
 };
 
 /** Why nothing happened, in words. */

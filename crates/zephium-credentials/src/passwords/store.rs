@@ -224,6 +224,43 @@ impl PasswordStore {
         Ok(Self { db, scope, cipher })
     }
 
+    /// Whose records these are, for an approval that covers all of them.
+    pub fn identity(&self) -> &StoreIdentity {
+        &self.scope
+    }
+
+    /// Every record in the order of the list, each password still sealed.
+    pub(super) fn sealed_records(&self) -> Result<Vec<SealedRecord>, StoreError> {
+        let mut sealed = HashMap::new();
+        let rows = scan(&self.db, &self.cipher, |key, secret| {
+            sealed.insert(key.clone(), secret.to_vec());
+            Ok(())
+        })?;
+        rows.into_iter()
+            .map(|(key, (_, note))| {
+                let secret = sealed.remove(&key).ok_or(StoreError::Invalid)?;
+                Ok((key, note, secret))
+            })
+            .collect()
+    }
+
+    /// One clear password. Only for a caller that holds an approval for it.
+    pub(super) fn open_secret(
+        &self,
+        key: &PasswordKey,
+        sealed: &[u8],
+    ) -> Result<Zeroizing<String>, StoreError> {
+        let bytes = dpapi::unseal(sealed, &self.scope.entropy(key))?;
+        let text = std::str::from_utf8(&bytes).map_err(|_| StoreError::Protection)?;
+        if text.is_empty()
+            || text.len() > super::record::MAX_PASSWORD_BYTES
+            || text.chars().any(char::is_control)
+        {
+            return Err(StoreError::Protection);
+        }
+        Ok(Zeroizing::new(text.to_owned()))
+    }
+
     /// Display metadata and native-only revisions from one authenticated scan.
     pub fn settings_entries(&self) -> Result<Vec<(PasswordMetadata, EntryRevision)>, StoreError> {
         Ok(scan(&self.db, &self.cipher, |_, _| Ok(()))?
@@ -597,15 +634,7 @@ impl PasswordStore {
             return Err(StoreError::Invalid);
         }
         let blob = selected.ok_or(StoreError::Missing)?;
-        let bytes = dpapi::unseal(&blob, &self.scope.entropy(key))?;
-        let text = std::str::from_utf8(&bytes).map_err(|_| StoreError::Protection)?;
-        if text.is_empty()
-            || text.len() > super::record::MAX_PASSWORD_BYTES
-            || text.chars().any(char::is_control)
-        {
-            return Err(StoreError::Protection);
-        }
-        Ok(Zeroizing::new(text.to_owned()))
+        self.open_secret(key, &blob)
     }
     /// Calculates local weak/reuse warnings; native only, no password
     /// reaches the response, and per-run HMAC tags are never written to disk.
@@ -636,6 +665,8 @@ impl PasswordStore {
     }
 }
 
+/// An account, its note, and its password as Windows protects it.
+pub(super) type SealedRecord = (PasswordKey, Option<Box<str>>, Vec<u8>);
 type RowId = [u8; aead::NONCE_LEN];
 type Accounts = BTreeMap<PasswordKey, (RowId, Option<Box<str>>)>;
 

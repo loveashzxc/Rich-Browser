@@ -7,6 +7,7 @@
     Shield01Icon,
     SparklesIcon,
     Tick02Icon,
+    Upload04Icon,
     ViewIcon,
   } from "@hugeicons/core-free-icons";
   import Button from "$shared/ui/Button";
@@ -49,6 +50,7 @@
     add: string;
     generator: string;
     importLabel: string;
+    exportLabel: string;
     health: string;
     weak: string;
     reused: string;
@@ -68,6 +70,7 @@
     onadd,
     ongenerate,
     onimport,
+    onexport,
     onhealth,
     editor,
   }: {
@@ -85,6 +88,8 @@
     onadd: () => void;
     ongenerate: () => void;
     onimport: () => void;
+    /** Absent while an export is on its way. */
+    onexport?: () => void;
     onhealth: () => void;
     editor?: { scope: string; actions: EntryActions };
   } = $props();
@@ -156,6 +161,9 @@
       <div class="actions">
         <Button onclick={onimport}
           ><Icon icon={Download04Icon} size={15} />{labels.importLabel}</Button
+        >
+        <Button disabled={!onexport || entries.length === 0} onclick={onexport}
+          ><Icon icon={Upload04Icon} size={15} />{labels.exportLabel}</Button
         >
         <Button onclick={onadd}><Icon icon={Add01Icon} size={15} />{labels.add}</Button>
         <Button variant="primary" onclick={ongenerate}
@@ -321,6 +329,10 @@
     justify-content: space-between;
     align-items: flex-start;
     gap: 7px;
+  }
+
+  .actions {
+    justify-content: flex-start;
   }
 
   h2,

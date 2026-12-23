@@ -11,6 +11,7 @@
     labels,
     reveal,
     onimport,
+    onexport,
     onhealth,
     oncopyname,
     oncopy,
@@ -19,7 +20,7 @@
     actions,
   }: Pick<
     View,
-    "entries" | "status" | "labels" | "onimport" | "onhealth" | "onadd" | "ongenerate"
+    "entries" | "status" | "labels" | "onimport" | "onexport" | "onhealth" | "onadd" | "ongenerate"
   > & {
     /** Opaque native generation, renewed even on a return to the same profile. */
     scope: string | null;
@@ -125,6 +126,11 @@
       hide();
       onimport();
     }}
+    onexport={onexport &&
+      (() => {
+        hide();
+        onexport();
+      })}
     onhealth={() => {
       hide();
       onhealth();

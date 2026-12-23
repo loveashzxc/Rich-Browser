@@ -115,3 +115,35 @@ fn resource_bounds_refuse_oversized_csv_and_field() {
         Err(ImportError::Limit)
     ));
 }
+
+#[test]
+fn the_files_of_other_browsers_say_what_is_added_known_and_skipped() {
+    // Chrome and Edge, then Firefox. Android apps, plain http and an entry
+    // that was "never saved" are not websites with a password.
+    let chrome = "name,url,username,password,note\r\n\
+        atlas.example,https://atlas.example/login?next=%2F,анна,\"synthetic,\"\"one\"\"\",\"строка\nвторая\"\r\n\
+        folio.example,https://folio.example/,known,synthetic-two,\r\n\
+        old.example,http://old.example/,plain,synthetic-three,\r\n\
+        App,android://c3ludGhldGlj==@com.example.app/,phone,synthetic-four,\r\n\
+        never.example,https://never.example/,,,\r\n";
+    let firefox = "\"url\",\"username\",\"password\",\"httpRealm\",\"formActionOrigin\",\"guid\",\"timeCreated\",\"timeLastUsed\",\"timePasswordChanged\"\r\n\
+        \"https://atlas.example\",\"анна\",\"synthetic,\"\"one\"\"\",,\"https://atlas.example\",\"{a}\",\"1\",\"1\",\"1\"\r\n\
+        \"https://folio.example\",\"known\",\"synthetic-two\",,\"\",\"{b}\",\"1\",\"1\",\"1\"\r\n\
+        \"http://old.example\",\"plain\",\"synthetic-three\",,\"\",\"{c}\",\"1\",\"1\",\"1\"\r\n\
+        \"chrome://FirefoxAccounts\",\"id\",\"synthetic-four\",\"Firefox Accounts credentials\",,\"{d}\",\"1\",\"1\",\"1\"\r\n";
+    for (file, invalid) in [(chrome, 3), (firefox, 2)] {
+        let plan = prepare_csv(file.as_bytes(), [key("https://folio.example", "known")]).unwrap();
+        assert_eq!(
+            plan.counts(),
+            ImportCounts {
+                add: 1,
+                duplicate: 1,
+                invalid
+            }
+        );
+        assert_eq!(
+            plan.new_entries()[0].key,
+            key("https://atlas.example", "анна")
+        );
+    }
+}

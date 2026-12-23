@@ -1,5 +1,6 @@
 <script module lang="ts">
   import type { ComponentProps } from "svelte";
+  import type { Answer } from "../lib/refusal";
   import PasswordVault from "./PasswordVault.svelte";
   import PasswordImportPreview from "./PasswordImportPreview.svelte";
   import PasswordGenerator from "./PasswordGenerator.svelte";
@@ -30,13 +31,24 @@
     select: (scope: string) => Promise<Preview | null>;
     discard: (scope: string, ticket: string) => void;
     commit: (scope: string, ticket: string) => Promise<number | null>;
+    exportLabels: {
+      title: string;
+      body: string;
+      confirm: string;
+      cancel: string;
+    };
+    /** Native asks for the place and for Windows Hello. `null` when the
+     *  person chose no place, otherwise what came of it, in words. */
+    save: (scope: string) => Promise<Answer | null>;
     back: string;
     loading: string;
   };
 </script>
 
 <script lang="ts">
+  import { holdChromeModal } from "$domain/surface";
   import Button from "$shared/ui/Button";
+  import ChromeDialog from "$shared/ui/ChromeDialog";
   import { onMount } from "svelte";
   let { session }: { session: VaultSession } = $props();
   let entries = $state.raw<Items | null>(null);
@@ -44,6 +56,9 @@
   /** What stands above the list, if anything. */
   let tool = $state<"add" | "generate" | null>(null);
   let busy = $state(false);
+  let warned = $state(false);
+  let exporting = $state(false);
+  let exported = $state.raw<Answer | null>(null);
   let revision = 0;
   let alive = true;
 
@@ -115,6 +130,17 @@
     }
   }
 
+  async function save() {
+    warned = false;
+    if (!alive || exporting) return;
+    exporting = true;
+    exported = null;
+    const answer = await session.save(session.scope);
+    if (!alive) return;
+    exporting = false;
+    exported = answer;
+  }
+
   function back() {
     if (busy) return;
     discard();
@@ -169,6 +195,11 @@
       />
     </div>
   {/if}
+  {#if exported}
+    <p class="tool said" role={"refused" in exported ? "alert" : "status"}>
+      {"refused" in exported ? exported.refused : exported.value}
+    </p>
+  {/if}
   <PasswordVault
     scope={session.scope}
     entries={entries ?? []}
@@ -187,14 +218,39 @@
     onimport={() => {
       preview = { kind: "idle" };
     }}
+    onexport={exporting
+      ? undefined
+      : () => {
+          exported = null;
+          warned = true;
+        }}
     onhealth={() => refresh(true)}
   />
 {/if}
+<ChromeDialog
+  bind:open={warned}
+  hold={holdChromeModal}
+  title={session.exportLabels.title}
+  description={session.exportLabels.body}
+>
+  <!-- Cancel comes first, so the dialog opens with the focus on it. -->
+  <footer>
+    <Button onclick={() => (warned = false)}>{session.exportLabels.cancel}</Button>
+    <Button variant="primary" onclick={() => void save()}>{session.exportLabels.confirm}</Button>
+  </footer>
+</ChromeDialog>
 
 <style>
   .tool {
     inline-size: min(100%, 754px);
     margin-inline: auto;
     padding-inline: 14px;
+  }
+
+  .said {
+    margin-block: 0;
+    padding-block-start: 14px;
+    font-size: var(--text-body);
+    line-height: 1.5;
   }
 </style>

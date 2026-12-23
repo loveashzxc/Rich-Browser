@@ -50,20 +50,18 @@ impl Drop for PromptLease {
     }
 }
 
-/// A native Windows Hello request. Dropping it (including on a timeout) asks
-/// Windows to dismiss the request. No secret is held while verification runs.
-pub struct PendingHello {
+/// What every native Windows Hello request here is made of. Dropping it
+/// (including on a timeout) asks Windows to dismiss the request.
+struct Request {
     operation: Option<IAsyncOperation<UserConsentVerificationResult>>,
-    intent: Option<EntryRevision>,
     started: Instant,
     _lease: PromptLease,
 }
 
-impl PendingHello {
-    /// Consume the revision retained when the user saw the account list.
+impl Request {
     /// Runs on the UI thread owning the supplied, already-authorized HWND.
     /// The message is the browser's own localized prompt, not site content.
-    pub fn begin(owner: HWND, revision: EntryRevision, message: &str) -> Result<Self, HelloError> {
+    fn begin(owner: HWND, message: &str) -> Result<Self, HelloError> {
         let mut process = 0;
         // SAFETY: this queries only the current thread/process and the supplied
         // live browser window. No pointers leave this stack.
@@ -94,15 +92,13 @@ impl PendingHello {
         .map_err(|_| HelloError::Unavailable)?;
         Ok(Self {
             operation: Some(operation),
-            intent: Some(revision),
             started,
             _lease: lease,
         })
     }
 
-    /// Waits on the real Windows API. The caller must enforce HELLO_TIMEOUT
-    /// and recheck the profile/window intent before consuming the permit.
-    pub async fn complete(mut self) -> Result<VerifiedReveal, HelloError> {
+    /// Waits on the real Windows API. When the person was recognized, or why not.
+    async fn complete(mut self) -> Result<Instant, HelloError> {
         let operation = self
             .operation
             .as_ref()
@@ -116,17 +112,83 @@ impl PendingHello {
             Err(_) => return Err(HelloError::Unavailable),
         };
         self.operation.take();
-        let revision = self.intent.take().ok_or(HelloError::Unavailable)?;
-        verify_completion(result.0, self.started, Instant::now(), revision)
+        recognized(result.0, self.started, Instant::now())
     }
 }
 
-impl Drop for PendingHello {
+impl Drop for Request {
     fn drop(&mut self) {
         if let Some(operation) = self.operation.take() {
             let _ = operation.Cancel();
         }
     }
+}
+
+/// A Windows Hello request for one record. No secret is held while it runs.
+pub struct PendingHello {
+    request: Request,
+    revision: EntryRevision,
+}
+
+impl PendingHello {
+    /// Consume the revision retained when the user saw the account list.
+    /// Must be started on the owning foreground thread.
+    pub fn begin(owner: HWND, revision: EntryRevision, message: &str) -> Result<Self, HelloError> {
+        Request::begin(owner, message).map(|request| Self { request, revision })
+    }
+
+    /// The caller must enforce HELLO_TIMEOUT and recheck the profile/window
+    /// intent before consuming the permit.
+    pub async fn complete(self) -> Result<VerifiedReveal, HelloError> {
+        Ok(VerifiedReveal {
+            verified_at: self.request.complete().await?,
+            revision: self.revision,
+        })
+    }
+}
+
+/// A Windows Hello request for every record of one profile at once.
+pub struct PendingExport {
+    request: Request,
+    scope: StoreIdentity,
+}
+
+impl PendingExport {
+    /// Must be started on the owning foreground thread.
+    pub fn begin(owner: HWND, scope: StoreIdentity, message: &str) -> Result<Self, HelloError> {
+        Request::begin(owner, message).map(|request| Self { request, scope })
+    }
+
+    /// As [`PendingHello::complete`].
+    pub async fn complete(self) -> Result<VerifiedExport, HelloError> {
+        Ok(VerifiedExport {
+            verified_at: self.request.complete().await?,
+            scope: self.scope,
+        })
+    }
+}
+
+/// As [`VerifiedReveal`], consumed only by one export. No approval for a
+/// single record can stand in for it, or the other way round.
+pub struct VerifiedExport {
+    scope: StoreIdentity,
+    verified_at: Instant,
+}
+
+impl VerifiedExport {
+    #[cfg(test)]
+    pub(super) fn given(scope: StoreIdentity, verified_at: Instant) -> Self {
+        Self { scope, verified_at }
+    }
+
+    pub(super) fn authorize(self, scope: &StoreIdentity, now: Instant) -> bool {
+        &self.scope == scope && fresh(self.verified_at, now)
+    }
+}
+
+fn fresh(verified_at: Instant, now: Instant) -> bool {
+    now.checked_duration_since(verified_at)
+        .is_some_and(|age| age <= PERMIT_TTL)
 }
 
 /// A short-lived, native-only approval. It cannot be constructed, copied,
@@ -153,21 +215,12 @@ impl VerifiedReveal {
         key: &PasswordKey,
         now: Instant,
     ) -> Option<EntryRevision> {
-        (&self.revision.scope == scope
-            && &self.revision.key == key
-            && now
-                .checked_duration_since(self.verified_at)
-                .is_some_and(|age| age <= PERMIT_TTL))
-        .then_some(self.revision)
+        (&self.revision.scope == scope && &self.revision.key == key && fresh(self.verified_at, now))
+            .then_some(self.revision)
     }
 }
 
-fn verify_completion(
-    result: i32,
-    started: Instant,
-    now: Instant,
-    revision: EntryRevision,
-) -> Result<VerifiedReveal, HelloError> {
+fn recognized(result: i32, started: Instant, now: Instant) -> Result<Instant, HelloError> {
     if now
         .checked_duration_since(started)
         .is_none_or(|age| age > HELLO_TIMEOUT)
@@ -175,10 +228,7 @@ fn verify_completion(
         return Err(HelloError::Expired);
     }
     match UserConsentVerificationResult(result) {
-        UserConsentVerificationResult::Verified => Ok(VerifiedReveal {
-            revision,
-            verified_at: now,
-        }),
+        UserConsentVerificationResult::Verified => Ok(now),
         UserConsentVerificationResult::DeviceBusy => Err(HelloError::Busy),
         UserConsentVerificationResult::RetriesExhausted => Err(HelloError::Denied),
         UserConsentVerificationResult::Canceled => Err(HelloError::Cancelled),
@@ -225,6 +275,18 @@ impl VerifiedChange {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    fn verify_completion(
+        result: i32,
+        started: Instant,
+        now: Instant,
+        revision: EntryRevision,
+    ) -> Result<VerifiedReveal, HelloError> {
+        recognized(result, started, now).map(|verified_at| VerifiedReveal {
+            revision,
+            verified_at,
+        })
+    }
 
     #[test]
     fn change_approval_is_bound_to_the_action_and_original_revision() {
