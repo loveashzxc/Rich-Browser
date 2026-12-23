@@ -493,9 +493,15 @@ impl Shell {
         use zephium_core::session::{capture_closed_folder, PersistedClosedTab};
 
         let archive = capture_closed_folder(&self.items, folder)?;
-        let Placement::Space { space, .. } = self.items.get(folder)?.placement else {
+        let placement @ Placement::Space { space, .. } = self.items.get(folder)?.placement else {
             return None;
         };
+        let position = self
+            .items
+            .roots(placement)
+            .iter()
+            .position(|root| *root == folder)
+            .and_then(|at| u32::try_from(at).ok());
         let profile = self.spaces.get(space)?.profile;
         let active = self.windows.focused()?.active;
         let keep = !self.incognito_profile(profile);
@@ -523,7 +529,7 @@ impl Shell {
             zoom: 1.0,
             session_id: now.map(|_| zephium_core::ids::ClosedSessionId::generate()),
             closed_at_ms: now,
-            position: None,
+            position,
             folder: Some(archive),
         });
 
@@ -912,6 +918,9 @@ impl Shell {
                 placement,
                 ItemId::generate,
             )?;
+            if let Some(at) = entry.position {
+                self.items.move_root_to_index(folder, at as usize);
+            }
             self.recently_closed.remove(position);
             let mut left = None;
             let effects = match focus {

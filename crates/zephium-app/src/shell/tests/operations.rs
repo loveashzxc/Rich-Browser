@@ -1469,6 +1469,44 @@ fn closing_and_reopening_a_tab_folder_is_one_user_history_action() {
 }
 
 #[test]
+fn a_reopened_tab_folder_returns_to_its_old_place() {
+    let (mut shell, _, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let mut tabs = vec![active_id(&screen)];
+    for _ in 0..2 {
+        shell.handle(Command::Open);
+        tabs.push(active_id(&screen));
+    }
+    for (index, tab) in tabs.iter().enumerate() {
+        navigate_and_commit(&mut shell, *tab, &format!("https://{index}.example/"));
+    }
+    let placement = shell.items.get(tabs[1]).unwrap().placement;
+    shell.handle_operation(Command::TabFolder(crate::api::TabFolderCommand::Group {
+        tabs: vec![tabs[1]],
+        name: "Middle".into(),
+    }));
+    let folder = shell.items.get(tabs[1]).unwrap().parent.unwrap();
+    assert_eq!(shell.items.roots(placement), [tabs[0], folder, tabs[2]]);
+
+    shell.handle_operation(Command::TabFolder(crate::api::TabFolderCommand::Close(
+        folder,
+    )));
+    assert_eq!(shell.items.roots(placement), [tabs[0], tabs[2]]);
+    shell.operation_reopen_closed_tab(None);
+    let restored = shell.items.get(active_id(&screen)).unwrap().parent.unwrap();
+    assert_eq!(shell.items.roots(placement), [tabs[0], restored, tabs[2]]);
+
+    // A place past the end is the end.
+    shell.handle_operation(Command::TabFolder(crate::api::TabFolderCommand::Close(
+        restored,
+    )));
+    shell.recently_closed[0].position = Some(40);
+    shell.operation_reopen_closed_tab(None);
+    let last = shell.items.get(active_id(&screen)).unwrap().parent.unwrap();
+    assert_eq!(shell.items.roots(placement), [tabs[0], tabs[2], last]);
+}
+
+#[test]
 fn essential_move_rejects_foreign_and_invalid_drop_targets() {
     let (mut shell, _, screen) = setup();
     shell.handle(Command::Bootstrap);

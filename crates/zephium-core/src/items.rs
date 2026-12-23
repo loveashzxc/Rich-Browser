@@ -412,6 +412,20 @@ impl Items {
         true
     }
 
+    /// Moves a top-level item to `index` among its siblings, or to the end
+    /// when that place is gone.
+    pub fn move_root_to_index(&mut self, id: ItemId, index: usize) -> bool {
+        let Some(item) = self.items.get(&id).filter(|item| item.parent.is_none()) else {
+            return false;
+        };
+        let Some(roots) = self.roots.get_mut(&item.placement) else {
+            return false;
+        };
+        roots.retain(|root| *root != id);
+        roots.insert(index.min(roots.len()), id);
+        true
+    }
+
     /// Moves a regular tab into a folder in the same space without
     /// replacing its identity or touching the native view.
     pub fn move_tab_to_folder(&mut self, id: ItemId, folder: ItemId) -> bool {
