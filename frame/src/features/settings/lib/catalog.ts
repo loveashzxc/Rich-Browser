@@ -474,6 +474,13 @@ export const fields = {
     description: m.pref_downloads_ask_help,
     initial: false,
   },
+  "downloads.sort": {
+    section: "general",
+    label: m.pref_downloads_sort,
+    description: m.pref_downloads_sort_help,
+    initial: false,
+    windowsOnly: true,
+  },
   "downloads.warn": {
     section: "general",
     label: m.pref_downloads_warn,

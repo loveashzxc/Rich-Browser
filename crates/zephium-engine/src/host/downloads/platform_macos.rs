@@ -762,6 +762,7 @@ impl Downloads {
                 id,
                 directory.join(filename),
                 preferences.directory_identity.clone(),
+                None,
             );
             return;
         }
@@ -827,7 +828,7 @@ impl Downloads {
                 transfer.panel_lease.take();
             }
             match path {
-                Some(path) => manager.prepare(id, path, None),
+                Some(path) => manager.prepare(id, path, None, None),
                 None => manager.cancel(id, None),
             }
         });

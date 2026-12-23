@@ -763,7 +763,17 @@ impl Downloads {
                 self.cancel(id, Some(DownloadError::Destination));
                 return;
             };
-            self.prepare(id, directory.join(filename), preferences.directory_identity);
+            let folder = preferences
+                .sort_into_folders
+                .then(|| DownloadKind::of(&filename).folder())
+                .flatten()
+                .map(folder_name);
+            self.prepare(
+                id,
+                directory.join(filename),
+                preferences.directory_identity,
+                folder,
+            );
             return;
         }
         if !in_front {
@@ -817,7 +827,7 @@ impl Downloads {
             transfer.panel_lease.take();
         }
         match path {
-            Some(path) => self.prepare(id, path, None),
+            Some(path) => self.prepare(id, path, None, None),
             None => self.cancel(id, None),
         }
     }

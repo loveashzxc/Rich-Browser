@@ -275,6 +275,32 @@ impl Downloads {
                     );
                 }
             }
+            DownloadCall::SetSortIntoFolders { enabled } => {
+                if let Some(request) = self.calls.borrow_mut().get_mut(&token) {
+                    request.call = DownloadCall::Preferences;
+                }
+                if private {
+                    // A private profile's folder choice stays in memory,
+                    // keyed by its own profile id; nothing is written to
+                    // the regular profile's record.
+                    let mut preferences = self
+                        .preferences
+                        .borrow()
+                        .get(&partition.profile())
+                        .cloned()
+                        .unwrap_or_default();
+                    preferences.sort_into_folders = enabled;
+                    self.ui_reply(token, DownloadStoreReply::Preferences(preferences));
+                } else {
+                    self.ui_store(
+                        token,
+                        partition,
+                        DownloadStoreCall::SetPreferences(
+                            DownloadPreferenceChange::SortIntoFolders(enabled),
+                        ),
+                    );
+                }
+            }
             DownloadCall::Preferences | DownloadCall::ChooseDirectory => {
                 let cached = self.preferences.borrow().get(&partition.profile()).cloned();
                 if private {

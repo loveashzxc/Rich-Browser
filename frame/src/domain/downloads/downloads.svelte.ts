@@ -335,7 +335,7 @@ export class DownloadSession {
       if (response.kind === "error") {
         if (response.error !== "cancelled") this.requestError = response.error;
         if (call.kind === "pause" || call.kind === "resume") await this.refresh();
-        if (call.kind === "set_ask_destination" || call.kind === "set_warn_dangerous_types") {
+        if (call.kind.startsWith("set_")) {
           // A refused switch write must not linger as shown state: read
           // the confirmed preferences back so controls settle on them.
           await this.reloadPreferences(generation);
@@ -367,7 +367,7 @@ export class DownloadSession {
     } catch {
       if (generation === this.generation) {
         this.requestError = "unavailable";
-        if (call.kind === "set_ask_destination" || call.kind === "set_warn_dangerous_types") {
+        if (call.kind.startsWith("set_")) {
           await this.reloadPreferences(generation);
         }
       }

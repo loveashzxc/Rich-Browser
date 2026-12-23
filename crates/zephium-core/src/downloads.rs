@@ -241,6 +241,9 @@ pub struct DownloadPreferences {
     /// Independent of `ask_destination` and of the insecure-source hold.
     #[serde(default = "default_warn_dangerous_types")]
     pub warn_dangerous_types: bool,
+    /// Put a file saved without asking into a folder of its kind.
+    #[serde(default)]
+    pub sort_into_folders: bool,
 }
 impl Default for DownloadPreferences {
     fn default() -> Self {
@@ -249,6 +252,7 @@ impl Default for DownloadPreferences {
             directory: None,
             directory_identity: None,
             warn_dangerous_types: default_warn_dangerous_types(),
+            sort_into_folders: false,
         }
     }
 }
@@ -285,7 +289,32 @@ pub enum DownloadKind {
     File,
 }
 
+/// The folders downloads can be sorted into, in the order their names are
+/// given to the engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DownloadFolder {
+    Pictures,
+    Videos,
+    Music,
+    Documents,
+    Archives,
+    Programs,
+}
+
 impl DownloadKind {
+    /// Where a sorted download of this kind goes; `None` stays at the top.
+    pub fn folder(self) -> Option<DownloadFolder> {
+        match self {
+            Self::Image => Some(DownloadFolder::Pictures),
+            Self::Video => Some(DownloadFolder::Videos),
+            Self::Audio => Some(DownloadFolder::Music),
+            Self::Document | Self::Sheet => Some(DownloadFolder::Documents),
+            Self::Archive => Some(DownloadFolder::Archives),
+            Self::App => Some(DownloadFolder::Programs),
+            Self::Code | Self::File => None,
+        }
+    }
+
     pub fn of(filename: &str) -> Self {
         let Some((stem, extension)) = filename.rsplit_once('.') else {
             return Self::File;
@@ -425,6 +454,9 @@ pub enum DownloadCall {
         enabled: bool,
     },
     SetWarnDangerousTypes {
+        enabled: bool,
+    },
+    SetSortIntoFolders {
         enabled: bool,
     },
 }
@@ -819,6 +851,7 @@ pub enum DownloadPreferenceChange {
     AskDestination(bool),
     Directory { path: String, identity: String },
     WarnDangerousTypes(bool),
+    SortIntoFolders(bool),
 }
 
 #[derive(Clone, Debug)]
@@ -1322,5 +1355,18 @@ mod tests {
             }
         ));
         assert!(recv.recv().is_err());
+    }
+
+    #[test]
+    fn a_download_is_sorted_by_the_same_kind_its_glyph_shows() {
+        let folder = |name| DownloadKind::of(name).folder();
+        assert_eq!(folder("cat.JPG"), Some(DownloadFolder::Pictures));
+        assert_eq!(folder("talk.mp4"), Some(DownloadFolder::Videos));
+        assert_eq!(folder("song.flac"), Some(DownloadFolder::Music));
+        assert_eq!(folder("sheet.xlsx"), Some(DownloadFolder::Documents));
+        assert_eq!(folder("set.tar.gz"), Some(DownloadFolder::Archives));
+        assert_eq!(folder("setup.exe"), Some(DownloadFolder::Programs));
+        assert_eq!(folder("page.html"), None);
+        assert_eq!(folder("noextension"), None);
     }
 }

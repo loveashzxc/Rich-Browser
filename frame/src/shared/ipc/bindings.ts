@@ -1170,7 +1170,7 @@ export type DownloadCall = { kind: "updates" } | { kind: "retry_cleanup" } | { k
  *  `Deleted`. Distinct from `Forget`, which only drops the history
  *  entry and never touches the file.
  */
-{ kind: "delete_file"; id: string } | { kind: "forget"; id: string } | { kind: "clear" } | { kind: "preferences" } | { kind: "choose_directory" } | { kind: "set_ask_destination"; enabled: boolean } | { kind: "set_warn_dangerous_types"; enabled: boolean };
+{ kind: "delete_file"; id: string } | { kind: "forget"; id: string } | { kind: "clear" } | { kind: "preferences" } | { kind: "choose_directory" } | { kind: "set_ask_destination"; enabled: boolean } | { kind: "set_warn_dangerous_types"; enabled: boolean } | { kind: "set_sort_into_folders"; enabled: boolean };
 
 export type DownloadCleanup = {
 	running: boolean,
@@ -1215,6 +1215,8 @@ export type DownloadPreferences = {
 	 *  Independent of `ask_destination` and of the insecure-source hold.
 	 */
 	warn_dangerous_types?: boolean,
+	/**  Put a file saved without asking into a folder of its kind. */
+	sort_into_folders?: boolean,
 };
 
 export type DownloadResponse =

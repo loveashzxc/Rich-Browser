@@ -7,6 +7,7 @@
   import SettingsRow from "$shared/ui/SettingsRow";
   import Button from "$shared/ui/Button";
   import Switch from "$shared/ui/Switch";
+  import { IS_WINDOWS } from "$shared/platform";
   let profile = $derived(tabs.profile()?.id ?? "unbound");
   let session = $state.raw(untrack(() => new DownloadSession(profile)));
   $effect(() => {
@@ -55,6 +56,23 @@
       />
     {/key}
   </SettingsRow>
+  {#if IS_WINDOWS}
+    <SettingsRow
+      settingId="downloads.sort"
+      title={m.pref_downloads_sort()}
+      description={m.pref_downloads_sort_help()}
+    >
+      {#key session.preferences}
+        <Switch
+          label={m.pref_downloads_sort()}
+          labelHidden
+          checked={session.preferences?.sort_into_folders ?? false}
+          disabled={session.busy || !session.preferences || !session.supported}
+          onchange={(enabled) => void session.perform({ kind: "set_sort_into_folders", enabled })}
+        />
+      {/key}
+    </SettingsRow>
+  {/if}
   <SettingsRow
     settingId="downloads.warn"
     title={m.pref_downloads_warn()}

@@ -287,12 +287,15 @@ impl Hub {
                     DownloadPreferenceChange::WarnDangerousTypes(enabled) => {
                         preferences.warn_dangerous_types = enabled
                     }
+                    DownloadPreferenceChange::SortIntoFolders(enabled) => {
+                        preferences.sort_into_folders = enabled
+                    }
                 }
                 if !preferences.validate() {
                     return Ok(DownloadStoreReply::Error(DownloadError::Invalid));
                 }
                 let payload = base_preferences_payload(&preferences);
-                let warning_payload = warning_preferences_payload(preferences.warn_dangerous_types);
+                let warning_payload = warning_preferences_payload(&preferences);
                 let tx = conn.transaction()?;
                 tx.execute("INSERT INTO download_preferences(id,payload) VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload", [&payload])?;
                 tx.execute("INSERT INTO download_warning_preferences(id,payload) VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload", [&warning_payload])?;
@@ -317,8 +320,14 @@ fn base_preferences_payload(preferences: &DownloadPreferences) -> String {
     .to_string()
 }
 
-fn warning_preferences_payload(enabled: bool) -> String {
-    serde_json::json!({ "warn_dangerous_types": enabled }).to_string()
+/// Later choices live beside the warning one, where an older binary reads only
+/// the field it knows.
+fn warning_preferences_payload(preferences: &DownloadPreferences) -> String {
+    serde_json::json!({
+        "warn_dangerous_types": preferences.warn_dangerous_types,
+        "sort_into_folders": preferences.sort_into_folders,
+    })
+    .to_string()
 }
 
 /// Reads the base preferences and overlays the warning choice. A missing
@@ -347,6 +356,15 @@ fn load_download_preferences(conn: &rusqlite::Connection) -> rusqlite::Result<Do
             |row| row.get(0),
         )
         .optional()?;
+    preferences.sort_into_folders = warning
+        .as_deref()
+        .and_then(|value| serde_json::from_str::<serde_json::Value>(value).ok())
+        .and_then(|parsed| {
+            parsed
+                .get("sort_into_folders")
+                .and_then(serde_json::Value::as_bool)
+        })
+        .unwrap_or(false);
     match warning {
         Some(value) => {
             preferences.warn_dangerous_types = serde_json::from_str::<serde_json::Value>(&value)
@@ -504,6 +522,15 @@ mod tests {
             DownloadPreferenceChange::AskDestination(false),
         );
         assert!(!saved.ask_destination && !saved.warn_dangerous_types);
+        // Sorting is stored beside the warning and leaves it alone.
+        assert!(!saved.sort_into_folders);
+        let saved = set(
+            &mut hub,
+            profile,
+            DownloadPreferenceChange::SortIntoFolders(true),
+        );
+        assert!(saved.sort_into_folders && !saved.warn_dangerous_types);
+        assert!(prefs(&mut hub, profile).sort_into_folders);
         // The second profile is unaffected until it chooses for itself.
         assert_eq!(prefs(&mut hub, other), DownloadPreferences::default());
         let saved = set(

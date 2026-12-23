@@ -48,6 +48,7 @@ pub use reputation::{
 
 mod pane_geometry;
 mod platform;
+pub use host::downloads::set_download_folder_names;
 #[cfg(target_os = "windows")]
 pub use host::{
     close_page_menu, close_page_menu_on_scroll, follow_page_menu_window, pointer_over_page,

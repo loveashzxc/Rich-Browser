@@ -4986,6 +4986,7 @@ fn download_preferences_are_validated_and_persist_only_in_registered_profiles() 
     hub.save(&sample()).unwrap();
     let profile = ProfileId::from(1);
     let value = DownloadPreferences {
+        sort_into_folders: true,
         ask_destination: true,
         directory: Some(
             std::env::temp_dir()
@@ -5000,6 +5001,11 @@ fn download_preferences_are_validated_and_persist_only_in_registered_profiles() 
         hub.download_call(profile, DownloadStoreCall::SetPreferences(
             DownloadPreferenceChange::AskDestination(true)
         )), DownloadStoreReply::Preferences(saved) if saved.ask_destination
+    ));
+    assert!(matches!(
+        hub.download_call(profile, DownloadStoreCall::SetPreferences(
+            DownloadPreferenceChange::SortIntoFolders(true)
+        )), DownloadStoreReply::Preferences(saved) if saved.sort_into_folders
     ));
     assert!(matches!(
         hub.download_call(profile, DownloadStoreCall::SetPreferences(

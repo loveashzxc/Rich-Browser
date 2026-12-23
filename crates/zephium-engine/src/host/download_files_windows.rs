@@ -146,6 +146,38 @@ fn lock_ancestors(path: &Path) -> Result<Vec<File>, DownloadError> {
     }
     Ok(files)
 }
+/// Where `requested` goes when downloads are sorted: into `folder` beside it,
+/// with that folder's identity for `prepare` to hold it to. A folder that
+/// cannot be made, or a file or link standing in its place, leaves it where it
+/// was. The chosen directory is verified as `prepare` would have.
+pub(super) fn sorted_into(
+    requested: PathBuf,
+    expected_directory: Option<String>,
+    folder: &str,
+) -> Result<(PathBuf, Option<String>), DownloadError> {
+    let (Some(parent), Some(name)) = (requested.parent(), requested.file_name()) else {
+        return Err(DownloadError::Destination);
+    };
+    if !valid_filename(folder) {
+        return Ok((requested, expected_directory));
+    }
+    let parent = fs::canonicalize(parent).map_err(io)?;
+    let ancestors = lock_ancestors(&parent)?;
+    let held = ancestors.last().ok_or(DownloadError::Destination)?;
+    if expected_directory
+        .as_ref()
+        .is_some_and(|expected| directory_identity(held).ok().as_ref() != Some(expected))
+    {
+        return Err(DownloadError::ChangedFile);
+    }
+    let sorted = parent.join(folder);
+    // Already there, or in the way: opening it tells which.
+    let _ = fs::create_dir(&sorted);
+    Ok(match open_directory(&sorted, false) {
+        Ok(sub) => (sorted.join(name), Some(directory_identity(&sub)?)),
+        Err(_) => (requested, expected_directory),
+    })
+}
 fn open_payload(path: &Path, write: bool) -> Result<File, DownloadError> {
     let file = OpenOptions::new()
         .read(true)
@@ -937,5 +969,39 @@ mod tests {
             Err(DownloadError::Integrity)
         ));
         assert!(!output.exists());
+    }
+
+    #[test]
+    fn a_sorted_download_goes_into_its_folder_or_stays_where_it_was() {
+        let root = tempfile::tempdir().unwrap();
+        let parent = fs::canonicalize(root.path()).unwrap();
+        let file = parent.join("photo.png");
+
+        let (path, identity) = sorted_into(file.clone(), None, "Pictures").unwrap();
+        assert_eq!(path, parent.join("Pictures").join("photo.png"));
+        assert!(identity.is_some());
+        Destination::prepare(DownloadId::generate(), path, identity).unwrap();
+
+        fs::write(parent.join("Music"), b"not a folder").unwrap();
+        let song = parent.join("song.mp3");
+        assert_eq!(sorted_into(song.clone(), None, "Music").unwrap().0, song);
+        assert_eq!(sorted_into(file.clone(), None, "..").unwrap().0, file);
+
+        let elsewhere = tempfile::tempdir().unwrap();
+        let link = parent.join("Videos");
+        let made = std::process::Command::new("cmd")
+            .args(["/d", "/c", "mklink", "/J"])
+            .arg(root.path().join("Videos"))
+            .arg(elsewhere.path())
+            .output()
+            .unwrap();
+        assert!(made.status.success() && link.exists());
+        let clip = parent.join("clip.mp4");
+        assert_eq!(sorted_into(clip.clone(), None, "Videos").unwrap().0, clip);
+
+        assert!(matches!(
+            sorted_into(file, Some("0".repeat(33)), "Pictures"),
+            Err(DownloadError::ChangedFile)
+        ));
     }
 }

@@ -33,6 +33,44 @@ use crate::navigation_epoch::{NavigationActivity, NavigationEpochTracker};
 type SharedStore = Arc<dyn Store + Send + Sync>;
 type Notify = Arc<dyn Fn(ProfileId) + Send + Sync>;
 type Watch = Box<dyn Fn(ProfileId)>;
+/// The sorting folders' names in the interface language, in the order of
+/// `DownloadFolder`.
+static FOLDER_NAMES: std::sync::RwLock<[String; 6]> = std::sync::RwLock::new([
+    String::new(),
+    String::new(),
+    String::new(),
+    String::new(),
+    String::new(),
+    String::new(),
+]);
+const FOLDER_FALLBACK: [&str; 6] = [
+    "Pictures",
+    "Videos",
+    "Music",
+    "Documents",
+    "Archives",
+    "Programs",
+];
+
+pub fn set_download_folder_names(names: [String; 6]) {
+    *FOLDER_NAMES
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = names;
+}
+
+fn folder_name(folder: DownloadFolder) -> String {
+    let index = folder as usize;
+    let named = FOLDER_NAMES
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)[index]
+        .clone();
+    if named.is_empty() {
+        FOLDER_FALLBACK[index].into()
+    } else {
+        named
+    }
+}
+
 struct DestinationReply(Option<Box<dyn FnOnce(Option<PathBuf>)>>);
 impl DestinationReply {
     fn new(done: impl FnOnce(Option<PathBuf>) + 'static) -> Self {
@@ -338,7 +376,14 @@ impl Downloads {
         manager
     }
 
-    fn prepare(self: &Rc<Self>, id: DownloadId, path: PathBuf, expected_directory: Option<String>) {
+    /// `folder` is where beside `path` a sorted download goes, if it can.
+    fn prepare(
+        self: &Rc<Self>,
+        id: DownloadId,
+        path: PathBuf,
+        expected_directory: Option<String>,
+        folder: Option<String>,
+    ) {
         {
             let mut active = self.active.borrow_mut();
             let Some(transfer) = active.get_mut(&id) else {
@@ -359,7 +404,19 @@ impl Downloads {
         if std::thread::Builder::new()
             .name("zephium-download-destination".into())
             .spawn(move || {
-                let result = Destination::prepare(id, path, expected_directory);
+                #[cfg(target_os = "windows")]
+                let result = match folder {
+                    Some(folder) => {
+                        super::download_files::sorted_into(path, expected_directory, &folder)
+                            .and_then(|(path, expected)| Destination::prepare(id, path, expected))
+                    }
+                    None => Destination::prepare(id, path, expected_directory),
+                };
+                #[cfg(not(target_os = "windows"))]
+                let result = {
+                    let _ = folder;
+                    Destination::prepare(id, path, expected_directory)
+                };
                 let _ = sender.send(Message::Prepared(id, result));
             })
             .is_err()

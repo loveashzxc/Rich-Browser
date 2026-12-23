@@ -73,6 +73,17 @@ pub(crate) fn set_language(preference: Option<&str>) -> bool {
     {
         drop(shown);
         zephium_engine::set_split_drop_hint(&text("tab_split_drop", "Drop to open side by side"));
+        zephium_engine::set_download_folder_names(
+            [
+                ("downloads_folder_pictures", "Pictures"),
+                ("downloads_folder_videos", "Videos"),
+                ("downloads_folder_music", "Music"),
+                ("downloads_folder_documents", "Documents"),
+                ("downloads_folder_archives", "Archives"),
+                ("downloads_folder_programs", "Programs"),
+            ]
+            .map(|(key, english)| text(key, english)),
+        );
     }
     true
 }

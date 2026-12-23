@@ -37,9 +37,11 @@ vi.mock("$shared/ipc/bindings", async () => {
           directory: null,
           directory_identity: null,
           warn_dangerous_types: true,
+          sort_into_folders: false,
         } satisfies Prefs);
       if (call.kind === "set_ask_destination") current.ask_destination = call.enabled;
       if (call.kind === "set_warn_dangerous_types") current.warn_dangerous_types = call.enabled;
+      if (call.kind === "set_sort_into_folders") current.sort_into_folders = call.enabled;
       native.stored.set(profile, current);
       return {
         kind: "preferences",
@@ -57,6 +59,7 @@ function seed(profile: string, prefs: Partial<Prefs>) {
     directory: null,
     directory_identity: null,
     warn_dangerous_types: true,
+    sort_into_folders: false,
     ...prefs,
   });
 }
@@ -141,4 +144,14 @@ test("profiles keep opposite warning choices apart", async () => {
     .element(second.getByRole("switch", { name: "Warn about potentially dangerous file types" }))
     .toHaveAttribute("aria-checked", "false");
   await expect.element(page.getByRole("heading", { name: "Downloads" })).toBeVisible();
+});
+
+test("sorting into folders is off until switched on", async () => {
+  seed(profileA, {});
+  const screen = await render(DownloadPreferences);
+  const sort = screen.getByRole("switch", { name: "Sort files into folders" });
+  await expect.element(sort).toHaveAttribute("aria-checked", "false");
+  await sort.click();
+  await expect.element(sort).toHaveAttribute("aria-checked", "true");
+  expect(native.stored.get(profileA)).toMatchObject({ sort_into_folders: true });
 });
