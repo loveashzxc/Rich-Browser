@@ -11,11 +11,18 @@ export function setQuery(value: string) {
   search = value;
   target = null;
 }
-export function select(value: SettingsSection, field: string | null = null) {
+/** Pages that stand inside another one are reached by their first row. */
+const WITHIN = {
+  language: { section: "general", field: "languages.interface" },
+  search: { section: "search", field: "search.provider" },
+} as const;
+
+export function select(value: SettingsSection | "language", field: string | null = null) {
+  const within = value === "language" || value === "search" ? WITHIN[value] : null;
   revision++;
-  current = value;
+  current = within?.section ?? (value as SettingsSection);
   search = "";
-  target = field;
+  target = field ?? within?.field ?? null;
 }
 
 /** Every page another surface may open Settings at, by its id. */
@@ -41,7 +48,7 @@ const PAGES = [
   "features",
   "shortcuts",
   "about",
-] as const satisfies readonly SettingsSection[];
+] as const satisfies readonly (SettingsSection | "language")[];
 
 export function handleNativeSection(id: string) {
   const section = id.slice("settings.section.".length);
@@ -54,5 +61,5 @@ export function handleNativeSection(id: string) {
     return;
   }
   if (id.startsWith("settings.section.") && (PAGES as readonly string[]).includes(section))
-    select(section as SettingsSection);
+    select(section as SettingsSection | "language");
 }

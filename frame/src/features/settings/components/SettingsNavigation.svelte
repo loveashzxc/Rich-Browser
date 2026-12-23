@@ -2,27 +2,20 @@
   import * as m from "$shared/i18n/messages";
   import { surface as browser } from "$domain/surface";
   import * as settings from "../lib/settings-state.svelte";
-  import { groups, shownSections } from "../lib/settings-model";
+  import { categories, categoryOf, sections, shownSections } from "../lib/settings-model";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
   import { Cancel01Icon, Search01Icon } from "@hugeicons/core-free-icons";
   import { untrack } from "svelte";
   import { captureFrom, playTo, type Origin } from "$shared/lib/plate-glide";
 
-  const first: string[] = [
-    "appearance",
-    "newtab",
-    "tabs",
-    "performance",
-    "extensions",
-    "privacy",
-    "language",
-  ];
-  const primary = $derived(first.flatMap((id) => shownSections().filter((item) => item.id === id)));
+  const icon = (id: string) => sections.find((section) => section.id === id)!.icon;
+  let offered = $derived(new Set(shownSections().map((section) => section.id)));
+  let here = $derived(categoryOf(settings.section()).id);
 
   // The current page's plate travels to the next one, as a tab's does.
   let nav = $state<HTMLElement>();
-  let current = $derived(settings.query() ? null : settings.section());
+  let current = $derived(settings.query() ? null : here);
   let shown: string | null | undefined;
   let origin: Origin | null = null;
   const plate = () => nav?.querySelector<HTMLElement>('[data-plate][aria-current="page"]') ?? null;
@@ -66,19 +59,16 @@
     />
   </div>
   <div class="settings-navigation-list" data-glide-scroller>
-    {#each [{ id: "folio", label: () => "" }, ...groups] as group (group.id)}<div
-        class="settings-nav-group"
-      >
-        {#if group.id !== "folio"}<h2>{group.label()}</h2>{/if}
-        {#each group.id === "folio" ? primary : shownSections().filter((item) => item.group === group.id && !first.includes(item.id)) as item (item.id)}<button
-            type="button"
-            class="settings-nav-item"
-            data-plate
-            aria-current={settings.section() === item.id && !settings.query() ? "page" : undefined}
-            onclick={() => settings.select(item.id)}
-            ><Icon icon={item.icon} size={16} /><span>{item.title()}</span></button
-          >{/each}
-      </div>{/each}
+    <div class="settings-nav-group">
+      {#each categories.filter((category) => offered.has(category.id)) as item (item.id)}<button
+          type="button"
+          class="settings-nav-item"
+          data-plate
+          aria-current={here === item.id && !settings.query() ? "page" : undefined}
+          onclick={() => settings.select(item.id)}
+          ><Icon icon={icon(item.id)} size={16} /><span>{item.title()}</span></button
+        >{/each}
+    </div>
   </div>
 </nav>
 

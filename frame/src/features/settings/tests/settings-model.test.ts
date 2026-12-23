@@ -39,27 +39,47 @@ it("no longer offers an Account section, in sections or search", async () => {
   );
 });
 
-it("groups sections as Browser, Work and App with stable ids", async () => {
-  const { groups, sections } = await import("../lib/settings-model");
-  const listed = (group: string) =>
-    sections.filter((section) => section.group === group).map((section) => section.id);
-  expect(groups.map((group) => group.id)).toEqual(["browser", "work", "app"]);
-  expect(listed("browser").filter((id) => id !== "profiles")).toEqual([
-    "language",
-    "general",
-    "appearance",
-    "tabs",
-    "newtab",
-    "search",
-    "privacy",
-    "passwords",
-    "focus",
-    "performance",
-    "extensions",
-  ]);
-  expect(listed("browser").indexOf("extensions")).toBe(listed("browser").indexOf("profiles") + 1);
-  expect(listed("work")).toEqual(["work", "ai", "skills", "memory", "sites", "mcp"]);
-  expect(listed("app")).toEqual(["features", "shortcuts", "about"]);
+it("stands every page in exactly one of the eight categories", async () => {
+  const { categories, sections } = await import("../lib/settings-model");
+  expect(categories).toHaveLength(8);
+  const stood = categories.flatMap(({ id, parts, pages }) => [id, ...parts, ...pages]);
+  expect(stood.toSorted()).toEqual(sections.map((section) => section.id).toSorted());
+});
+
+it("opens every earlier deep link where its settings now stand", async () => {
+  const state = await import("../lib/settings-state.svelte");
+  const { categoryOf } = await import("../lib/settings-model");
+  const home = {
+    language: "general",
+    general: "general",
+    profiles: "general",
+    appearance: "appearance",
+    newtab: "appearance",
+    tabs: "tabs",
+    search: "tabs",
+    privacy: "privacy",
+    passwords: "passwords",
+    work: "work",
+    ai: "work",
+    skills: "work",
+    memory: "work",
+    sites: "work",
+    mcp: "work",
+    features: "features",
+    focus: "features",
+    extensions: "features",
+    performance: "performance",
+    shortcuts: "performance",
+    about: "performance",
+  };
+  for (const [id, category] of Object.entries(home)) {
+    state.handleNativeSection(`settings.section.${id}`);
+    expect(categoryOf(state.section()).id, id).toBe(category);
+  }
+  state.handleNativeSection("settings.section.language");
+  expect(state.highlighted()).toBe("languages.interface");
+  state.handleNativeSection("settings.section.search");
+  expect(state.highlighted()).toBe("search.provider");
 });
 
 it("offers the passwords in a release, in navigation and search", async () => {

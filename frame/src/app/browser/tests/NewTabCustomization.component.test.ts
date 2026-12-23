@@ -142,7 +142,10 @@ test("New Tab's settings offer what the page draws and nothing else, in the page
   /** The new tab's rows among the search's results. */
   const found = () =>
     [...settings.container.querySelectorAll(".settings-results button")]
-      .filter((row) => row.querySelector(".settings-result-section")?.textContent === "New Tab")
+      .filter(
+        (row) =>
+          row.querySelector(".settings-result-section")?.textContent === "Appearance · New Tab",
+      )
       .map((row) => row.querySelector("strong")?.textContent);
   // The search does find what stayed, so an empty answer means something.
   await search.fill("Dim");

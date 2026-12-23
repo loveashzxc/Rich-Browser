@@ -4,6 +4,7 @@
   import * as m from "$shared/i18n/messages";
   import { preferences } from "$domain/preferences";
   import {
+    categoryOf,
     sections,
     searchSettings,
     shownSections,
@@ -12,13 +13,12 @@
   import * as state from "../lib/settings-state.svelte";
   import NewTabPage from "./sections/NewTabPage.svelte";
   import Icon from "$shared/ui/Icon";
-  import { ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons";
+  import { ArrowLeft02Icon, ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons";
   import EmptyState from "$shared/ui/EmptyState";
   import Button from "$shared/ui/Button";
   import type { Snippet } from "svelte";
   let { vault }: { vault?: Snippet<[profile: string]> } = $props();
   const loaders = {
-    language: () => import("./sections/LanguagePage.svelte"),
     appearance: () => import("./sections/AppearancePage.svelte"),
     general: () => import("./sections/GeneralPage.svelte"),
     tabs: () => import("./sections/TabsPage.svelte"),
@@ -46,12 +46,25 @@
     const wanted = sections.find((section) => section.id === state.section());
     return (
       offered.find((section) => section === wanted) ??
-      offered.find((section) => wanted?.group === "work" && section.id === "work") ??
+      offered.find((section) => wanted && section.id === categoryOf(wanted.id).id) ??
       offered[0]!
     );
   });
-  let loader = $derived(current.id in loaders ? loaders[current.id as keyof typeof loaders] : null);
+  let category = $derived(categoryOf(current.id));
+  let inner = $derived(category.pages.includes(current.id));
+  let shown = $derived(inner ? [current.id] : [category.id, ...category.parts]);
+  let doors = $derived(
+    inner ? [] : offered.filter((section) => category.pages.includes(section.id)),
+  );
+  let heading = $derived(inner ? current.title() : category.title());
   let results = $derived(searchSettings(state.query()));
+  /** Where a result stands, as the sidebar and the back button name it. */
+  function place(id: SettingsSection) {
+    const home = categoryOf(id);
+    return home.pages.includes(id)
+      ? `${home.title()} · ${offered.find((section) => section.id === id)?.title()}`
+      : home.title();
+  }
   let content: HTMLElement;
   let focusedRevision = -1;
   async function focusTarget() {
@@ -104,12 +117,16 @@
 <section class="settings-shell" data-section={current.id} aria-label={m.settings_title()}>
   <div class="settings-content scrolls" bind:this={content}>
     <div class="settings-page">
-      {#key state.query() ? "search" : current.id}<div class="settings-view">
+      {#key state.query() ? "search" : shown[0]}<div class="settings-view">
           <header class="settings-page-heading">
+            {#if inner && !state.query()}<div class="settings-back">
+                <Button size="compact" variant="ghost" onclick={() => state.select(category.id)}
+                  ><Icon icon={ArrowLeft02Icon} size={14} />{category.title()}</Button
+                >
+              </div>{/if}
             <h1 tabindex="-1">
-              {state.query() ? m.settings_search_results() : current.title()}
+              {state.query() ? m.settings_search_results() : heading}
             </h1>
-            {#if !state.query() && current.description()}<p>{current.description()}</p>{/if}
           </header>
           {#if preferences.saveFailed()}<div class="settings-feedback" role="alert">
               {m.settings_save_error()}
@@ -131,26 +148,41 @@
                     onclick={() => state.select(result.section as SettingsSection, result.target)}
                     ><span
                       ><span class="settings-result-section"
-                        >{offered.find((section) => section.id === result.section)?.title()}</span
+                        >{place(result.section as SettingsSection)}</span
                       ><strong>{result.label()}</strong><small>{result.description()}</small></span
                     ><Icon icon={ArrowRight01Icon} size={16} /></button
                   >{/each}
               </div>{/if}
-          {:else if current.id === "newtab"}<NewTabPage />
-          {:else if current.id === "passwords"}
-            <LazyView
-              loader={loaders.passwords}
-              loadingLabel={m.surface_loading()}
-              failureLabel={m.surface_render_failed()}
-              retryLabel={m.surface_retry()}
-              >{#snippet children(View)}<View {vault} />{/snippet}</LazyView
-            >
-          {:else if loader}<LazyView
-              {loader}
-              loadingLabel={m.surface_loading()}
-              failureLabel={m.surface_render_failed()}
-              retryLabel={m.surface_retry()}>{#snippet children(View)}<View />{/snippet}</LazyView
-            >{/if}
+          {:else}
+            {#each shown as id (id)}
+              {#if id === "newtab"}<NewTabPage />
+              {:else if id === "passwords"}
+                <LazyView
+                  loader={loaders.passwords}
+                  loadingLabel={m.surface_loading()}
+                  failureLabel={m.surface_render_failed()}
+                  retryLabel={m.surface_retry()}
+                  >{#snippet children(View)}<View {vault} />{/snippet}</LazyView
+                >
+              {:else}
+                <LazyView
+                  loader={loaders[id as keyof typeof loaders]}
+                  loadingLabel={m.surface_loading()}
+                  failureLabel={m.surface_render_failed()}
+                  retryLabel={m.surface_retry()}
+                  >{#snippet children(View)}<View />{/snippet}</LazyView
+                >
+              {/if}
+            {/each}
+            {#if doors.length}<div class="settings-results">
+                {#each doors as door (door.id)}<button
+                    type="button"
+                    onclick={() => state.select(door.id)}
+                    ><span><strong>{door.title()}</strong><small>{door.description()}</small></span
+                    ><Icon icon={ArrowRight01Icon} size={16} /></button
+                  >{/each}
+              </div>{/if}
+          {/if}
         </div>{/key}
       <span class="sr-only" role="status">{preferences.saving() ? m.settings_saving() : ""}</span>
     </div>
@@ -194,8 +226,8 @@
     letter-spacing: -0.035em;
   }
 
-  .settings-page-heading p {
-    display: none;
+  .settings-back {
+    margin: 0 0 6px -8px;
   }
 
   .settings-page :global(.ui-settings-section) {

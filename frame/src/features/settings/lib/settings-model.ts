@@ -24,152 +24,125 @@ import {
   DashboardSquare02Icon,
   PuzzleIcon,
 } from "@hugeicons/core-free-icons";
-/** Navigation order: groups in `groups` order, sections within a group as
- *  listed here. Ids are deep-link targets, so a rename changes titles only. */
+/** Every settings page. Ids are deep-link targets, so a rename changes titles
+ *  only; `categories` below says where each page stands. */
 export const sections = [
   {
-    id: "language",
-    group: "browser",
-    title: m.folio_lang,
-    description: () => "",
-    icon: Globe02Icon,
-  },
-  {
     id: "general",
-    group: "browser",
     title: m.section_general,
     description: m.section_general_description,
     icon: Settings01Icon,
   },
   {
     id: "appearance",
-    group: "browser",
     title: m.section_appearance,
     description: m.section_appearance_description,
     icon: PaintBoardIcon,
   },
   {
     id: "tabs",
-    group: "browser",
     title: m.folio_tabs,
     description: m.section_tabs_description,
     icon: Layers01Icon,
   },
   {
     id: "newtab",
-    group: "browser",
     title: m.section_newtab,
     description: m.section_newtab_description,
     icon: Add01Icon,
   },
   {
     id: "search",
-    group: "browser",
     title: m.section_search,
     description: m.section_search_description,
     icon: Search01Icon,
   },
   {
     id: "privacy",
-    group: "browser",
     title: m.section_privacy,
     description: m.section_privacy_description,
     icon: Shield01Icon,
   },
   {
     id: "passwords",
-    group: "browser",
     title: m.menu_passwords,
     description: m.settings_passwords_desc,
     icon: Key01Icon,
   },
   {
     id: "focus",
-    group: "browser",
     title: m.section_focus,
     description: m.section_focus_description,
     icon: Clock01Icon,
   },
   {
     id: "performance",
-    group: "browser",
     title: m.section_performance,
     description: m.section_performance_description,
     icon: DashboardSpeed01Icon,
   },
   {
     id: "profiles",
-    group: "browser",
     title: m.section_profiles,
     description: m.section_profiles_description,
     icon: UserMultiple02Icon,
   },
   {
     id: "extensions",
-    group: "browser",
     title: m.section_extensions,
     description: m.section_extensions_description,
     icon: PuzzleIcon,
   },
   {
     id: "work",
-    group: "work",
     title: m.section_work,
     description: m.ai_switch_section_description,
     icon: Briefcase02Icon,
   },
   {
     id: "ai",
-    group: "work",
     title: m.section_ai,
     description: m.section_ai_description,
     icon: ChipIcon,
   },
   {
     id: "skills",
-    group: "work",
     title: m.section_skills,
     description: m.section_skills_description,
     icon: Mortarboard02Icon,
   },
   {
     id: "memory",
-    group: "work",
     title: m.section_memory,
     description: m.section_memory_description,
     icon: Brain01Icon,
   },
   {
     id: "sites",
-    group: "work",
     title: m.section_sites,
     description: m.section_sites_description,
     icon: Globe02Icon,
   },
   {
     id: "mcp",
-    group: "work",
     title: m.section_mcp,
     description: m.section_mcp_description,
     icon: Plug01Icon,
   },
   {
     id: "features",
-    group: "app",
     title: m.section_features,
     description: m.section_features_description,
     icon: DashboardSquare02Icon,
   },
   {
     id: "shortcuts",
-    group: "app",
     title: m.section_shortcuts,
     description: m.section_shortcuts_description,
     icon: KeyboardIcon,
   },
   {
     id: "about",
-    group: "app",
     title: m.section_about,
     description: m.section_about_description,
     icon: InformationCircleIcon,
@@ -191,11 +164,34 @@ const featureSections: Partial<Record<SettingsSection, () => boolean>> = {
 };
 export const shownSections = () =>
   sections.filter((section) => featureSections[section.id]?.() ?? true);
-export const groups = [
-  { id: "browser", label: m.settings_browser },
-  { id: "work", label: m.section_work },
-  { id: "app", label: m.settings_application },
-] as const;
+type Category = {
+  id: SettingsSection;
+  title: () => string;
+  /** Pages shown one after another under the category's own. */
+  parts: readonly SettingsSection[];
+  /** Pages opened from the category, with a way back. */
+  pages: readonly SettingsSection[];
+};
+/** The sidebar, in order. Each category is named by its own first page. */
+export const categories: readonly Category[] = [
+  { id: "general", title: m.section_general, parts: [], pages: ["profiles"] },
+  { id: "appearance", title: m.section_appearance, parts: [], pages: ["newtab"] },
+  { id: "tabs", title: m.category_tabs_search, parts: ["search"], pages: [] },
+  { id: "privacy", title: m.category_privacy, parts: [], pages: [] },
+  { id: "passwords", title: m.menu_passwords, parts: [], pages: [] },
+  {
+    id: "work",
+    title: m.category_ai,
+    parts: [],
+    pages: ["ai", "skills", "memory", "sites", "mcp"],
+  },
+  { id: "features", title: m.category_tools, parts: [], pages: ["focus", "extensions"] },
+  { id: "performance", title: m.category_system, parts: [], pages: ["shortcuts", "about"] },
+];
+export const categoryOf = (id: SettingsSection) =>
+  categories.find(
+    (category) => category.id === id || category.parts.includes(id) || category.pages.includes(id),
+  )!;
 export function searchSettings(query: string) {
   const words = query.trim().toLocaleLowerCase().split(/\s+/u);
   const matches = (text: string) => words.every((word) => text.toLocaleLowerCase().includes(word));
