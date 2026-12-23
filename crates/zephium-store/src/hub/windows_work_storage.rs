@@ -79,12 +79,7 @@ impl WindowsWorkStorage {
                 Ok(None)
             };
         }
-        if cfg!(test)
-            || !matches!(
-                self.application,
-                NativeApplication::Product | NativeApplication::Development
-            )
-        {
+        if cfg!(test) || !self.application.keeps_passwords() {
             return Ok(None);
         }
         NativePasswordStorage::prepare(self.application).map(Some)

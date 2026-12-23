@@ -6,7 +6,7 @@ use crate::{PrivateEntryName, PrivateFsError};
 use std::path::Path;
 
 /// A separate, process-exclusive vault directory. No generic namespace access.
-pub struct NativePasswordStorage(NativeStorageAnchor);
+pub struct NativePasswordStorage(pub(super) NativeStorageAnchor);
 
 fn names(profile: [u8; 16]) -> [String; 5] {
     let base = format!("profile-{:032x}.sqlite", u128::from_be_bytes(profile));
@@ -14,12 +14,9 @@ fn names(profile: [u8; 16]) -> [String; 5] {
 }
 
 impl NativePasswordStorage {
-    /// Resolve only the product or development identity via the OS KnownFolder.
+    /// Resolve only an identity that keeps passwords, via the OS KnownFolder.
     pub fn prepare(application: NativeApplication) -> Result<Self, PrivateFsError> {
-        if !matches!(
-            application,
-            NativeApplication::Product | NativeApplication::Development
-        ) {
+        if !application.keeps_passwords() {
             return Err(PrivateFsError::Unsafe);
         }
         Self::open(&known_profile()?, application)
@@ -32,7 +29,7 @@ impl NativePasswordStorage {
         Self::open(profile, NativeApplication::FilesIntegrationQa)
     }
 
-    fn open(profile: &Path, app: NativeApplication) -> Result<Self, PrivateFsError> {
+    pub(super) fn open(profile: &Path, app: NativeApplication) -> Result<Self, PrivateFsError> {
         NativeStorageAnchor::prepare_under_impl_inner(
             profile,
             Root::Passwords(app),

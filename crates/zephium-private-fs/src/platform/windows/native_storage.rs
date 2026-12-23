@@ -56,6 +56,13 @@ pub enum NativeApplication {
 }
 
 impl NativeApplication {
+    /// Whether this identity may hold a password vault. Each has a directory
+    /// of its own. The performance build is what a person tries a release in,
+    /// so it opens one; every qualification identity is refused.
+    pub fn keeps_passwords(self) -> bool {
+        matches!(self, Self::Product | Self::Development | Self::Performance)
+    }
+
     fn component(self) -> &'static str {
         match self {
             Self::Product => "app.richbrowser",

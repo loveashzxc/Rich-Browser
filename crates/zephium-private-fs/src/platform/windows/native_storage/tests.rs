@@ -14,6 +14,31 @@ fn activation_is_gated_before_known_folder_or_directory_creation() {
 }
 
 #[test]
+fn only_the_product_and_the_builds_a_person_runs_keep_passwords() {
+    use NativeApplication as App;
+    for application in [App::Product, App::Development, App::Performance] {
+        assert!(application.keeps_passwords(), "{application:?}");
+    }
+    for application in [
+        App::ReviewQa,
+        App::ExtensionQa,
+        App::FilesIntegrationQa,
+        App::Benchmark,
+        App::ProtectionQa,
+        App::WorkIntegration,
+        App::WorkNavigationProbe,
+        App::WorkRenderingProbe,
+    ] {
+        assert!(!application.keeps_passwords(), "{application:?}");
+        // Refused before any folder is resolved, let alone made.
+        assert!(matches!(
+            NativePasswordStorage::prepare(application),
+            Err(PrivateFsError::Unsafe)
+        ));
+    }
+}
+
+#[test]
 fn session_labels_cannot_select_paths_or_streams() {
     assert!(NativeSession::new("qualification-20261002").is_ok());
     for value in [
@@ -40,6 +65,24 @@ mod validation {
 
     fn fixture() -> TempDir {
         tempfile::tempdir().unwrap()
+    }
+
+    #[test]
+    fn a_performance_vault_is_never_the_products() {
+        let fixture = fixture();
+        let opened = [NativeApplication::Product, NativeApplication::Performance]
+            .map(|application| NativePasswordStorage::open(fixture.path(), application).unwrap());
+        let root = fixture.path().join(ANCHOR);
+        assert_eq!(
+            opened
+                .each_ref()
+                .map(|vault| vault.0.directory().to_owned()),
+            [
+                root.join("app.richbrowser.passwords"),
+                root.join("app.richbrowser.performance.passwords"),
+            ]
+        );
+        assert_ne!(opened[0].0.identity(), opened[1].0.identity());
     }
 
     #[test]
