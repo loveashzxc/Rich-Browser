@@ -180,7 +180,14 @@ impl Stand {
         let address = format!("{SITE}{path}");
         self.tracker.begin(&address).unwrap();
         self.view.load_url(&address).unwrap();
-        until(|| self.finished.get() > before);
+        // The view's first empty page may finish this late too.
+        until(|| {
+            self.finished.get() > before
+                && self
+                    .tracker
+                    .committed_snapshot()
+                    .is_some_and(|(_, at)| at == address)
+        });
         self.page.attach();
         self.pause(300);
         self.reports.borrow_mut().clear();
