@@ -82,6 +82,37 @@
   ${EndIf}
 !macroend
 
+; Versions 1.1.3 and 1.1.4 named another publisher, and the remembered folder
+; lies under that name. Without a folder of its own yet, and unless the command
+; line names one with /D=, this installer goes where that version is. NSIS
+; cuts /D= out of $CMDLINE, so the whole line comes from Windows.
+!define RICH_OLD_MANUKEY "Software\Rich"
+!define RICH_OLD_PRODUCTKEY "${RICH_OLD_MANUKEY}\${PRODUCTNAME}"
+!macro RICH_RESTORE_OLD_FOLDER
+  Push $0
+  Push $1
+  ReadRegStr $0 HKCU "${MANUPRODUCTKEY}" ""
+  ${If} $0 == ""
+    ReadRegStr $0 HKCU "${RICH_OLD_PRODUCTKEY}" ""
+    System::Call 'kernel32::GetCommandLineW()w.r1'
+    ${StrLoc} $1 $1 " /D=" ">"
+    ${If} $0 != ""
+    ${AndIf} $1 == ""
+      StrCpy $INSTDIR $0
+    ${EndIf}
+  ${EndIf}
+  Pop $1
+  Pop $0
+!macroend
+
+; With a window, RichKeepInstalled has done this before the folder page.
+!macro NSIS_HOOK_PREINSTALL
+  ${If} ${Silent}
+    !insertmacro RICH_RESTORE_OLD_FOLDER
+    SetOutPath $INSTDIR
+  ${EndIf}
+!macroend
+
 ; A silent install skips the page that stores the language, and an uninstaller
 ; that finds none stored asks for it in a window of its own.
 ;
@@ -92,6 +123,8 @@
 !define RICH_REMOVE_WINDOW "$INSTDIR\RichBrowser-Remove.exe"
 !macro NSIS_HOOK_POSTINSTALL
   WriteRegStr HKCU "${MANUPRODUCTKEY}" "Installer Language" $LANGUAGE
+  DeleteRegKey HKCU "${RICH_OLD_PRODUCTKEY}"
+  DeleteRegKey /ifempty HKCU "${RICH_OLD_MANUKEY}"
   Push $0
   ClearErrors
   ${GetOptions} $CMDLINE "/STARTMENU" $0
@@ -117,6 +150,7 @@
 !define MUI_CUSTOMFUNCTION_GUIINIT RichKeepInstalled
 !macro RICH_KEEP_INSTALLED
   Function RichKeepInstalled
+    !insertmacro RICH_RESTORE_OLD_FOLDER
     Push $0
     ReadRegStr $0 SHCTX "${UNINSTKEY}" "DisplayVersion"
     ${If} $0 != ""

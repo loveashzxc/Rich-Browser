@@ -40,6 +40,9 @@ use crate::text::Language;
 
 /// Every private folder starts with this, and only such folders are deleted.
 const PRIVATE_PREFIX: &str = "RichBrowser-Setup-";
+/// Versions 1.1.3 and 1.1.4 kept the remembered folder under this name. The
+/// NSIS installer (desktop/windows/installer-hooks.nsh) removes that key.
+const OLD_PUBLISHER: &str = "Rich";
 /// The identity of the Evergreen WebView2 runtime in Edge's updater.
 const WEBVIEW2: &str = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
 
@@ -146,8 +149,15 @@ pub fn installed() -> Option<Installed> {
 
 /// Where a fresh install goes: the folder used before, or the user's own.
 pub fn usual_folder() -> PathBuf {
-    let key = format!(r"Software\{PUBLISHER}\{PRODUCT}");
-    read_text(HKEY_CURRENT_USER, &key, "")
+    [PUBLISHER, OLD_PUBLISHER]
+        .iter()
+        .find_map(|publisher| {
+            read_text(
+                HKEY_CURRENT_USER,
+                &format!(r"Software\{publisher}\{PRODUCT}"),
+                "",
+            )
+        })
         .map(PathBuf::from)
         .filter(|folder| folder_refusal(folder).is_none())
         .unwrap_or_else(|| {
