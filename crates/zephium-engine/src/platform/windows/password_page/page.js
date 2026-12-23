@@ -19,6 +19,8 @@
   const getter = (prototype, name) =>
     Object.getOwnPropertyDescriptor(prototype, name).get;
   const active = getter(Document.prototype, "activeElement");
+  const focused = Document.prototype.hasFocus;
+  const visibility = getter(Document.prototype, "visibilityState");
   const select = Document.prototype.querySelectorAll;
   const matches = Element.prototype.matches;
   const value = Object.getOwnPropertyDescriptor(
@@ -226,10 +228,19 @@
   const approach = (node) => {
     if (stopped) return;
     const over = node instanceof HTMLInputElement;
-    const at = over ? node : active.call(root);
+    const at = over ? node : focused.call(root) ? active.call(root) : null;
     if (!over && at === judged) return;
     judged = at;
-    near = at instanceof HTMLInputElement && takesLogin(at);
+    nearer(at instanceof HTMLInputElement && takesLogin(at));
+  };
+  // That list is one for every tab of the profile, so it must come back as
+  // soon as the person turns to another one.
+  const away = () => {
+    judged = null;
+    nearer(false);
+  };
+  const nearer = (next) => {
+    near = next;
     if (near === heard || !waiter) return;
     heard = near;
     tell({ kind: "near", near });
@@ -343,6 +354,17 @@
   addEventListener(
     "pointerover",
     (event) => event.isTrusted && approach(event.composedPath()[0]),
+    true,
+  );
+  addEventListener(
+    "pointerout",
+    (event) => event.isTrusted && !event.relatedTarget && approach(null),
+    true,
+  );
+  addEventListener("blur", (event) => event.isTrusted && event.target === window && away());
+  addEventListener(
+    "visibilitychange",
+    (event) => event.isTrusted && visibility.call(root) === "hidden" && away(),
     true,
   );
   // A label pressed by a script clicks its field with a trusted event. Only a

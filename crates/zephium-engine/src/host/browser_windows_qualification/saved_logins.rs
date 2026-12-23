@@ -276,6 +276,14 @@ impl Browser {
         let token = self.tokens.borrow()[0].clone();
         on_host(move |host| host.navigate(tab, &address, NavigationRequestId(1), token));
         self.wait(|| self.heard(tab, "loaded") > before);
+        // Chromium drops a press that comes before the page's first frame, and
+        // the view's first empty page may finish late.
+        self.wait(|| {
+            self.eval(tab, "location.href + document.readyState") == format!("{SITE}{path}complete")
+        });
+        self.eval(tab, "requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.dataset.drawn = 1)), 1");
+        self.wait(|| self.eval(tab, "document.documentElement.dataset.drawn ?? ''") == "1");
+        self.pause(300);
     }
 
     fn cdp(&self, tab: ItemId, method: &str, parameters: Value) -> Value {
@@ -606,4 +614,56 @@ fn native_earlier_entries_stay_away_only_from_a_saved_sites_login_fields() {
     assert!(!fills());
     on_host(move |host| host.views[&tab].passwords.as_ref().unwrap().sleep());
     assert!(fills());
+}
+
+#[test]
+#[ignore = "requires installed WebView2; offline pages on disposable profiles"]
+fn native_earlier_entries_come_back_for_the_other_tabs() {
+    let folder = tempfile::tempdir().unwrap();
+    let profile = ProfileId::generate();
+    let browser = browser(&folder);
+    let tab = browser.tab(Partition::Persistent(profile));
+    let other = browser.tab(Partition::Persistent(profile));
+    browser.serve(tab);
+    browser.show(tab);
+    browser.open(tab, "/login");
+    // One switch for both: what the other tab says is what it does.
+    let fills = || {
+        browser.pause(300);
+        browser.keeps(other).2
+    };
+    let off = |when: &str| {
+        hover(&browser, tab, "go");
+        hover(&browser, tab, "name");
+        on_host(move |host| host.password_site_saved(tab, SITE, true));
+        assert!(!fills(), "{when}");
+    };
+
+    off("at first");
+    browser.show(other);
+    assert!(fills(), "the person went to the other tab");
+
+    browser.show(tab);
+    off("back in the tab");
+    browser.cdp(
+        tab,
+        "Input.dispatchMouseEvent",
+        json!({ "type": "mouseMoved", "x": -20, "y": -20 }),
+    );
+    browser.pause(300);
+    assert!(fills(), "the mouse went to the page beside this one");
+
+    off("back from there");
+    on_host(move |host| {
+        let _ = host.views[&tab].focus();
+    });
+    browser.pause(500);
+    browser.eval(tab, "document.getElementById('name').focus()");
+    assert!(!fills(), "the keyboard is in the login field");
+    unsafe { windows::Win32::UI::Input::KeyboardAndMouse::SetFocus(Some(browser._window.0)) }
+        .unwrap();
+    assert!(fills(), "the keyboard left the page");
+    off("and again");
+    on_host(move |host| host.close(tab));
+    assert!(fills(), "the tab closed at a login field");
 }

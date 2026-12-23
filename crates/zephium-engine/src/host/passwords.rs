@@ -86,7 +86,8 @@ impl PasswordTicket {
 
 /// WebView2 keeps what was typed into ordinary fields and lists it in a window
 /// above all of ours. At a field where Rich Browser lists the saved logins it
-/// has to stay away, and it cannot be closed once it is open.
+/// has to stay away, and it cannot be closed once it is open. The switch is
+/// one for every tab of the profile, whichever of them it is set on.
 struct EarlierEntries {
     core: ICoreWebView2,
     /// Whether the vault has logins for the site on screen, once known.
@@ -130,6 +131,7 @@ pub(super) struct TabPasswords {
 impl Drop for TabPasswords {
     fn drop(&mut self) {
         self.page.revoke();
+        self.earlier.forget();
         self.tell(PasswordEvent::Closed);
     }
 }
