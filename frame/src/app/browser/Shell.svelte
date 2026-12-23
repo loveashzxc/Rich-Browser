@@ -347,8 +347,7 @@
       void loadClearSiteData().then((module) => (ClearSiteData = module.default));
   });
 
-  // Kept once it is there, for the same reason. A profile is asked only once,
-  // so another one of these never waits behind it.
+  // Kept once it is there, for the same reason.
   let oldLogins = $state.raw<{
     profile: { id: string; name: string };
     Question: Awaited<ReturnType<typeof loadOldPasswordsQuestion>>["default"];
@@ -356,6 +355,8 @@
   const ordinaryProfile = $derived(incognito ? undefined : tabs.profile()?.id);
   $effect(() => {
     const id = ordinaryProfile;
+    // Asked about the profile on screen only. Another one is asked in its turn.
+    if (untrack(() => oldLogins)?.profile.id !== id) oldLogins = null;
     if (!id) return;
     void oldPasswords(id).then(async (known) => {
       if (known !== "ask") return;

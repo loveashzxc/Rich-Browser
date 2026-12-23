@@ -147,3 +147,15 @@ test("the front profile is asked about its old passwords once, and a new one nev
   expect(old.mock.calls.map(([, asked]) => asked)).toEqual([false, true]);
   await view.unmount();
 });
+
+test("the question about old passwords goes with the profile it was about", async () => {
+  await page.viewport(1100, 640);
+  old.mockResolvedValue({ status: "ok", data: "ask" });
+  const view = await render(Shell);
+  await paint("default");
+  const question = view.getByRole("dialog", { name: "Passwords saved before" });
+  await expect.element(question).toBeVisible();
+  await paint("incognito");
+  await expect.element(question).not.toBeInTheDocument();
+  expect(old.mock.calls).toEqual([["p", false]]);
+});

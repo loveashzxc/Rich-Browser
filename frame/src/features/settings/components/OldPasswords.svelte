@@ -9,7 +9,7 @@
 
   let { profile, name }: { profile: string; name: string } = $props();
 
-  let logins = $state<"unknown" | "none" | "left" | "deleted">("unknown");
+  let logins = $state<"none" | "left" | "deleted">("none");
   let open = $state(false);
   let busy = $state(false);
 
@@ -19,7 +19,7 @@
   });
 </script>
 
-{#if logins === "left" || logins === "deleted"}
+{#if logins !== "none"}
   <SettingsGroup title={m.vault_old_title()}>
     {#if logins === "left"}
       <SettingsRow title={m.vault_old_help()}>
