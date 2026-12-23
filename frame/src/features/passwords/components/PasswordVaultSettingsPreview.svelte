@@ -11,6 +11,7 @@
   } from "@hugeicons/core-free-icons";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
+  import KeyHint from "$shared/ui/KeyHint";
   import SearchField from "$shared/ui/SearchField";
   import { siteName } from "../lib/site";
   import SiteIcon from "./SiteIcon.svelte";
@@ -176,11 +177,7 @@
         bind:value={query}
         bind:ref={field}
       />
-      <span class="keys"
-        ><!-- The shared KeyHint would cost every launch two more requests. --><kbd>Ctrl</kbd><kbd
-          >K</kbd
-        ></span
-      >
+      <span class="keys"><KeyHint keys={["Ctrl", "K"]} /></span>
     </div>
 
     <div class="vault-grid">
@@ -367,19 +364,6 @@
     display: flex;
     align-items: center;
     pointer-events: none;
-  }
-
-  kbd {
-    padding: 2px 5px;
-    border-radius: var(--radius-inset);
-    background: var(--color-control);
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 500;
-  }
-
-  kbd + kbd {
-    margin-inline-start: 3px;
   }
 
   .caption {

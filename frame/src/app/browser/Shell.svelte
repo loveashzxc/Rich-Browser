@@ -3,6 +3,8 @@
   // Dynamic like the panel's own path to Notes, so the feature's entry is
   // never a startup request.
   const loadNotesPage = () => import("$features/notes").then((notes) => notes.loadNotesPage());
+  const loadPagePasswords = () =>
+    import("$features/passwords").then((passwords) => passwords.loadPagePasswords());
   import LazyView from "$shared/ui/LazyView";
   import { commands, type TabView } from "$shared/ipc/bindings";
   import { newTabImage } from "$session/newtab-background.svelte";
@@ -18,7 +20,6 @@
   import { loadMediaPlayer } from "$features/media";
   import { mediaPlayer } from "$domain/media-player";
   import { pagePasswords } from "$domain/page-passwords";
-  import { loadPagePasswords } from "$features/passwords";
   import { UpdateNotice, updateNotices } from "$features/updates";
   import { EssentialsRail } from "$features/essentials";
   import { chooseFromButtonMenu, ExtensionsSection, PinnedExtensions } from "$features/extensions";
