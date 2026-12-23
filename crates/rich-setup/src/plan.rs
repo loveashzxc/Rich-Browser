@@ -34,6 +34,7 @@ pub enum Problem {
 pub enum Left {
     Profile,
     Work,
+    Passwords,
     Keys,
     Registry,
 }
@@ -83,6 +84,7 @@ impl Problem {
         all.push(Self::DataLeft(vec![
             Left::Profile,
             Left::Work,
+            Left::Passwords,
             Left::Keys,
             Left::Registry,
         ]));

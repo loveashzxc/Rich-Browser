@@ -64,8 +64,8 @@ phrases! {
     remove: "Удалить", "Remove";
     remove_data: "Удалить и мои данные", "Remove my data too";
     remove_data_detail:
-        "Вкладки, историю, закладки, настройки, данные Work\nи сохранённые ключи. Вернуть их будет нельзя.",
-        "Tabs, history, bookmarks, settings, Work data\nand saved keys. They cannot be brought back.";
+        "Вкладки, историю, закладки, настройки, пароли,\nданные Work и ключи. Вернуть их будет нельзя.",
+        "Tabs, history, bookmarks, settings, passwords,\nWork data and keys. They cannot be brought back.";
 }
 
 impl Language {
@@ -191,6 +191,7 @@ impl Language {
                     .map(|left| match left {
                         Left::Profile => self.pick("вкладки и настройки", "tabs and settings"),
                         Left::Work => self.pick("данные Work", "Work data"),
+                        Left::Passwords => self.pick("сохранённые пароли", "saved passwords"),
                         Left::Keys => self.pick("сохранённые ключи", "saved keys"),
                         Left::Registry => self.pick("записи в реестре", "registry entries"),
                     })

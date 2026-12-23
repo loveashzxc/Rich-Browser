@@ -1522,7 +1522,11 @@ pub fn pictures(into: &Path, dpi: Option<u32>) -> Result<()> {
         removing: false,
     };
     let occupied = Problem::Folder(crate::plan::FolderRefusal::Occupied);
-    let left = Problem::DataLeft(vec![crate::plan::Left::Work, crate::plan::Left::Keys]);
+    let left = Problem::DataLeft(vec![
+        crate::plan::Left::Work,
+        crate::plan::Left::Passwords,
+        crate::plan::Left::Keys,
+    ]);
     let screens = [
         ("1-hello", Screen::Hello),
         ("2-options", Screen::Options),
