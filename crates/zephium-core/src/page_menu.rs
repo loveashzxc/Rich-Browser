@@ -215,6 +215,9 @@ impl PageMenuSubject {
 const MAX_LINK_BYTES: usize = 8 * 1024;
 /// The longest selection Google Translate takes in an address.
 const MAX_TRANSLATE_CHARS: usize = 2000;
+/// And the longest address: a first visit goes through a consent page that
+/// encodes it a second time, and Google answers 400 past about 11 000.
+const MAX_TRANSLATE_ADDRESS: usize = 6000;
 
 /// The language translations are into: the interface's.
 static TRANSLATE_INTO: std::sync::RwLock<&str> = std::sync::RwLock::new("en");
@@ -245,7 +248,7 @@ fn translate_text_address(selection: &str) -> Option<String> {
         .append_pair("tl", translation_language())
         .append_pair("text", text)
         .append_pair("op", "translate");
-    Some(url.into())
+    Some(String::from(url)).filter(|url| url.len() <= MAX_TRANSLATE_ADDRESS)
 }
 
 /// Google Translate showing `page`, for a page on the public web only: an
@@ -547,6 +550,13 @@ mod tests {
         );
         assert_eq!(search_label("lakes"), "lakes");
         assert_eq!(format!("{:?}", actions[0]), "SearchSelection");
+    }
+
+    #[test]
+    fn a_selection_too_long_for_an_address_is_not_sent() {
+        assert!(translate_text_address(&"a".repeat(2000)).is_some());
+        assert!(translate_text_address(&"ы".repeat(900)).is_some());
+        assert_eq!(translate_text_address(&"ы".repeat(1100)), None);
     }
 
     #[test]
