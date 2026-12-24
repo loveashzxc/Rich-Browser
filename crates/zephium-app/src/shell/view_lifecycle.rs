@@ -1166,6 +1166,8 @@ impl Shell {
                             .is_some_and(|tab| tab.has_view() && tab.failure_covers_page())
                     }),
             );
+            // The quick look is on screen though no tree of the window has it.
+            shown.extend(self.preview.as_ref().map(|preview| preview.tab));
             shown
         } else {
             std::collections::HashSet::new()

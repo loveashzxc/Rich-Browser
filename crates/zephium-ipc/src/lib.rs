@@ -1614,6 +1614,15 @@ pub struct LayoutState {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 pub struct PreviewLayout {
     pub tab: String,
+    /// The look's own address: its tab is in no list to read it from.
+    pub url: String,
+    /// A picture of the page under the look, as a data address, and where
+    /// that page was.
+    pub backdrop: Option<String>,
+    pub page_x: f64,
+    pub page_y: f64,
+    pub page_width: f64,
+    pub page_height: f64,
     pub x: f64,
     pub y: f64,
     pub width: f64,

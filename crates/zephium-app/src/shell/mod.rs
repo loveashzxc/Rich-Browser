@@ -335,6 +335,8 @@ pub struct Shell {
     work_pane: Option<work_pane::WorkPane>,
     work_pane_generation: u32,
     preview: Option<preview::Preview>,
+    pending_look: Option<preview::PendingLook>,
+    preview_requests: u64,
     runtime_restart_required: bool,
     /// Profiles whose browser engine only a restart can trust again.
     restart_profiles: std::collections::HashSet<ProfileId>,
@@ -605,6 +607,8 @@ impl Shell {
             work_pane: None,
             work_pane_generation: 0,
             preview: None,
+            pending_look: None,
+            preview_requests: 0,
             runtime_restart_required: false,
             restart_profiles: std::collections::HashSet::new(),
             session_set_aside: false,
@@ -714,6 +718,7 @@ impl Shell {
             Command::TabSwitcher { session, action } => self.tab_switcher_action(session, action),
             Command::RevealTabSwitcher { session } => self.reveal_tab_switcher(session),
             Command::CaptureTabPreview => self.capture_tab_preview(),
+            Command::PreviewBackdrop { request, bytes } => self.preview_backdrop(request, bytes),
             Command::TabPreviewReady { request, bytes } => self.tab_preview_ready(request, bytes),
             Command::ReadTabPreview {
                 window,

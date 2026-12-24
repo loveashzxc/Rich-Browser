@@ -1,7 +1,4 @@
 #[cfg(target_os = "windows")]
-/// The window `alt_preview.js` asks for.
-const PREVIEW_WINDOW: (f64, f64) = (119.0, 117.0);
-
 use super::dispatch::with_fullscreen_observation;
 #[cfg(target_os = "windows")]
 use super::dispatch::with_profile_exit;
@@ -37,6 +34,9 @@ use zephium_core::ports::engine::{EngineEvent, Partition, RunAt, UserScript, Wor
 
 #[cfg(target_os = "windows")]
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment;
+
+/// The window `alt_preview.js` asks for.
+const PREVIEW_WINDOW: (f64, f64) = (119.0, 117.0);
 
 fn admit_native_url_refusal(
     target: wry::NativeUrlTarget,

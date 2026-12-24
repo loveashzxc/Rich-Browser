@@ -11,7 +11,6 @@
   // backdrop around it and the header are chrome's to draw.
   let { look }: { look: PreviewHole } = $props();
 
-  let tab = $derived(tabs.tabs().find((one) => one.id === look.tab));
   let dialog = $state<HTMLDivElement>();
 
   const close = () => tabs.close(look.tab);
@@ -27,6 +26,18 @@
   });
 </script>
 
+{#if look.backdrop}
+  <!-- The page under the look: a picture, so nothing in it can be touched. -->
+  <img
+    class="page"
+    src={look.backdrop}
+    alt=""
+    style:left="{look.page.x}px"
+    style:top="{look.page.y}px"
+    style:width="{look.page.width}px"
+    style:height="{look.page.height}px"
+  />
+{/if}
 <div class="backdrop" role="presentation" onclick={close}></div>
 <div
   bind:this={dialog}
@@ -38,13 +49,15 @@
   aria-label={m.preview_title()}
   tabindex="-1"
   onkeydown={(event) => {
+    // The browser's own keys act on the page hidden under the look.
+    if (event.ctrlKey || event.metaKey || event.altKey) event.stopPropagation();
     if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopPropagation();
     close();
   }}
 >
-  <p class="address" title={tab?.url ?? ""}>{tab?.url ?? ""}</p>
+  <p class="address" title={look.url}>{look.url}</p>
   <Button size="compact" variant="primary" onclick={keep}>{m.preview_open_tab()}</Button>
   <button type="button" class="close" aria-label={m.preview_close()} onclick={close}>
     <Icon icon={Cancel01Icon} size={16} />
@@ -52,6 +65,15 @@
 </div>
 
 <style>
+  .page {
+    position: fixed;
+    z-index: 29;
+    object-fit: cover;
+    object-position: top left;
+    border-radius: var(--radius-row);
+    pointer-events: none;
+  }
+
   .backdrop {
     position: fixed;
     inset: 0;

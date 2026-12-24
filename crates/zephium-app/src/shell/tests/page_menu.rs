@@ -315,6 +315,7 @@ fn a_quick_look_stands_over_its_page_and_closes_or_stays() {
         Some(tab.clone()),
         "and the look is shown"
     );
+    assert_eq!(tab_urls(&screen).len(), before, "it is in no list");
 
     // Closing the page under it closes the look, not the page.
     shell.handle(Command::Close(id));
@@ -328,7 +329,12 @@ fn a_quick_look_stands_over_its_page_and_closes_or_stays() {
         item,
         command: "preview.close".into(),
     }));
-    assert_eq!(tab_urls(&screen).len(), before);
+    assert!(shell.items.tab(item).is_none());
+    shell.handle(Command::Run("tab.reopen".into()));
+    assert!(
+        !tab_urls(&screen).contains(&Some(link.clone())),
+        "a closed look is not reopened"
+    );
 
     // Switching to it keeps the same live page as a tab.
     let tab = look(&mut shell);
@@ -353,28 +359,21 @@ fn a_quick_look_ends_with_a_switch_and_refuses_what_is_not_a_page() {
     }
     let link = "https://b.example/peek".to_owned();
     choose(&mut shell, id, PageMenuAction::PreviewLink(link.clone()));
-    let elsewhere = "https://c.example/".to_owned();
+    let tab = ItemId::parse(&sent_to(&engine, &link).unwrap()).unwrap();
     shell.handle(Command::Engine(EngineEvent::NewWindowRequested {
         id,
-        url: elsewhere,
+        url: "https://c.example/".into(),
     }));
-    let urls = tab_urls(&screen);
-    assert!(!urls.contains(&Some(link.clone())), "{urls:?}");
-    assert_ne!(last_shown(&engine), sent_to(&engine, &link));
+    assert!(shell.items.tab(tab).is_none(), "the look is gone");
+    assert!(!tab_urls(&screen).contains(&Some(link.clone())));
 }
 
 #[test]
-fn what_a_quick_looks_page_asks_for_is_refused() {
+fn a_looks_page_opens_a_clicked_window_as_a_tab_and_is_asked_nothing() {
     let (mut shell, engine, screen, id, _) = menus();
     let link = "https://b.example/peek".to_owned();
     choose(&mut shell, id, PageMenuAction::PreviewLink(link.clone()));
     let tab = ItemId::parse(&sent_to(&engine, &link).unwrap()).unwrap();
-    let tabs = tab_urls(&screen).len();
-
-    shell.handle(Command::Engine(EngineEvent::NewWindowRequested {
-        id: tab,
-        url: "https://c.example/".into(),
-    }));
     shell.handle(Command::Engine(EngineEvent::ExternalAppRequested {
         id: tab,
         url: "mailto:a@b.example".into(),
@@ -382,12 +381,38 @@ fn what_a_quick_looks_page_asks_for_is_refused() {
         user_gesture: true,
         initiator: zephium_core::navigation::AppLinkSource::Page,
     }));
-    assert_eq!(tab_urls(&screen).len(), tabs, "no tab behind the look");
-    let asked = last(&screen)
-        .tabs
-        .iter()
-        .find(|one| one.id == tab.to_string())
-        .and_then(|one| one.page_request.clone());
-    assert_eq!(asked, None);
-    assert_eq!(active_id(&screen), id);
+    assert_eq!(shell.items.tab(tab).unwrap().page_request, None);
+
+    // The engine only reports a window a click asked for.
+    let target = "https://c.example/".to_owned();
+    shell.handle(Command::Engine(EngineEvent::NewWindowRequested {
+        id: tab,
+        url: target.clone(),
+    }));
+    assert!(shell.items.tab(tab).is_none(), "the look gave way");
+    assert_eq!(
+        sent_to(&engine, &target),
+        Some(active_id(&screen).to_string())
+    );
+}
+
+#[test]
+fn a_pictures_text_does_not_push_aside_a_question() {
+    use zephium_core::image_text::ImageText;
+    let (mut shell, _, _, id, _) = menus();
+    let read = || EngineEvent::ImageText {
+        id,
+        result: ImageText::Empty,
+    };
+    shell.handle(Command::Engine(EngineEvent::ExternalAppRequested {
+        id,
+        url: "mailto:a@b.example".into(),
+        app: Some("Mail".into()),
+        user_gesture: true,
+        initiator: zephium_core::navigation::AppLinkSource::Page,
+    }));
+    let asked = shell.items.tab(id).unwrap().page_request.clone();
+    assert!(asked.is_some());
+    shell.handle(Command::Engine(read()));
+    assert_eq!(shell.items.tab(id).unwrap().page_request, asked);
 }

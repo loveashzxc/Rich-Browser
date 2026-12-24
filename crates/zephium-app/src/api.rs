@@ -352,6 +352,10 @@ pub enum Command {
         session: u64,
     },
     CaptureTabPreview,
+    PreviewBackdrop {
+        request: u64,
+        bytes: Option<Vec<u8>>,
+    },
     TabPreviewReady {
         request: u64,
         bytes: Option<Vec<u8>>,

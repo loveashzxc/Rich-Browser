@@ -2208,6 +2208,17 @@ export type PersonalHideView = {
 /**  The applied place of a quick look's page; chrome draws around it. */
 export type PreviewLayout = {
 	tab: string,
+	/**  The look's own address: its tab is in no list to read it from. */
+	url: string,
+	/**
+	 *  A picture of the page under the look, as a data address, and where
+	 *  that page was.
+	 */
+	backdrop: string | null,
+	page_x: number | null,
+	page_y: number | null,
+	page_width: number | null,
+	page_height: number | null,
 	x: number | null,
 	y: number | null,
 	width: number | null,

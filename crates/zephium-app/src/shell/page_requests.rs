@@ -93,7 +93,15 @@ impl Shell {
         id: ItemId,
         result: zephium_core::image_text::ImageText,
     ) {
-        if self.item_in_focused_scope(id)
+        // A question of the page's that still waits is not pushed aside.
+        let free = matches!(
+            self.items
+                .tab(id)
+                .and_then(|tab| tab.page_request.as_deref()),
+            None | Some(PageRequest::Popup { .. } | PageRequest::ImageText(_))
+        );
+        if free
+            && self.item_in_focused_scope(id)
             && self.replace_page_request(id, PageRequest::ImageText(result))
         {
             self.project_tab(id);

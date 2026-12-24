@@ -4,7 +4,9 @@
 // tab anyway.
 (() => {
   const open = window.open;
-  addEventListener("click", (event) => {
+  // Taken on the way down: a page that stops the click from bubbling would
+  // otherwise leave the runtime to download the link.
+  const take = (event) => {
     if (!event.isTrusted || event.defaultPrevented || event.button !== 0) return;
     if (!event.altKey || event.ctrlKey || event.shiftKey || event.metaKey) return;
     const link = event
@@ -13,5 +15,6 @@
     if (!link || (link.protocol !== "https:" && link.protocol !== "http:")) return;
     event.preventDefault();
     open.call(window, link.href, "_blank", "noopener,width=119,height=117");
-  });
+  };
+  addEventListener("click", take, true);
 })();

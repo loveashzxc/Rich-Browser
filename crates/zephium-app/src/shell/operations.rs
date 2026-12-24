@@ -872,6 +872,7 @@ impl Shell {
         if !self.item_in_focused_scope(id) {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         }
+        self.keep_preview(id);
         let active = self.windows.focused().and_then(|window| window.active);
         if active == Some(id)
             && self
@@ -925,6 +926,7 @@ impl Shell {
         // the person sees.
         let id = self
             .preview
+            .as_ref()
             .filter(|preview| preview.opener == id)
             .map_or(id, |preview| preview.tab);
         if self.is_lone_new_tab(id) {

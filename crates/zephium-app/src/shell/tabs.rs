@@ -347,8 +347,12 @@ impl Shell {
         self.close_with_history(id, true)
     }
 
-    fn close_with_history(&mut self, id: ItemId, remember: bool) -> NativeWork {
-        if !self.item_in_focused_scope(id) || (remember && self.is_lone_new_tab(id)) {
+    pub(super) fn close_with_history(&mut self, id: ItemId, remember: bool) -> NativeWork {
+        // A quick look closes wherever the window has gone, and leaves no
+        // record of itself.
+        let look = self.is_preview(id);
+        let remember = remember && !look;
+        if (!look && !self.item_in_focused_scope(id)) || (remember && self.is_lone_new_tab(id)) {
             return NativeWork::default();
         }
         // A stand-in New Tab leaves nothing worth reopening.
@@ -1101,7 +1105,6 @@ impl Shell {
             return;
         };
         if !self.item_in_scope(source, profile, space)
-            || self.is_preview(source)
             || self.items.view_ids().len() >= LIVE_VIEW_ABSOLUTE_LIMIT
             || self.items.get(child).is_some()
         {
@@ -1213,7 +1216,7 @@ impl Shell {
         else {
             return;
         };
-        if !self.item_in_scope(source, profile, space) || self.is_preview(source) {
+        if !self.item_in_scope(source, profile, space) {
             return;
         }
         let id = ItemId::generate();

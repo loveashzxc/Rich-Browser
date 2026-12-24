@@ -294,6 +294,33 @@ impl Items {
         true
     }
 
+    /// A tab in no list: it has a page, but the sidebar, the saved session,
+    /// search and every other walk of the lists pass it by until [`attach`].
+    ///
+    /// [`attach`]: Self::attach
+    pub fn insert_detached_tab(&mut self, id: ItemId, placement: Placement) -> bool {
+        if !self.insert_tab(id, placement) {
+            return false;
+        }
+        if let Some(list) = self.roots.get_mut(&placement) {
+            list.retain(|x| *x != id);
+        }
+        true
+    }
+
+    /// Puts a detached tab into its list, after `after` when that is in it.
+    pub fn attach(&mut self, id: ItemId, after: ItemId) {
+        let Some(item) = self.items.get(&id).filter(|item| item.parent.is_none()) else {
+            return;
+        };
+        let list = self.roots.entry(item.placement).or_default();
+        if list.contains(&id) {
+            return;
+        }
+        let at = list.iter().position(|x| *x == after);
+        list.insert(at.map_or(list.len(), |at| at + 1), id);
+    }
+
     pub fn insert_tab(&mut self, id: ItemId, placement: Placement) -> bool {
         self.insert(Item {
             id,

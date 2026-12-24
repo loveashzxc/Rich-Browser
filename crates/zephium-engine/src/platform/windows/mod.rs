@@ -2289,6 +2289,12 @@ pub fn install_accelerators(
             Shortcut::match_windows(&shortcuts, key, ctrl, shift, alt)
                 .map(|shortcut| shortcut.id.clone())
         };
+        // The app's commands act on the tab in front, which in a quick look
+        // is the page hidden under it. Only closing means the look.
+        let looking = PREVIEW_VIEW
+            .lock()
+            .is_ok_and(|preview| *preview == Some(item()));
+        let hit = hit.filter(|command| !looking || command == "tab.close");
         if let Some(command) = hit {
             unsafe { args.SetHandled(true)? };
             sink(EngineEvent::ShortcutPressed {

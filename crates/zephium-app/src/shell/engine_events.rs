@@ -778,7 +778,7 @@ impl Shell {
                     return;
                 }
                 self.update_new_tab_destination(id, &committed_url, adopt_new_tab_destination);
-                if uncovered {
+                if uncovered || self.is_preview(id) {
                     // The view holds a real document again; lay it out before
                     // its presentation is acknowledged.
                     let _ = self.relayout();

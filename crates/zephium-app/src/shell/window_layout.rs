@@ -103,7 +103,15 @@ impl Shell {
             || self.focus_covers();
         // A quick look stands alone over chrome's own dimmed backdrop.
         let preview = self.preview_rect().filter(|_| !privileged_overlay_active);
-        let tree = preview.map_or(tree, |(tab, _)| Some(Pane::Leaf(tab)));
+        // A failed look keeps its header and no page under it.
+        let tree = match &preview {
+            Some((tab, ..)) => self
+                .items
+                .tab(*tab)
+                .is_some_and(TabState::shows_page)
+                .then_some(Pane::Leaf(*tab)),
+            None => tree,
+        };
         let privileged_overlay_active = privileged_overlay_active || preview.is_some();
         // `Items` marks a prospective view resident before its CreateView
         // effect is dispatched. While the profile's first explicit native
@@ -158,8 +166,8 @@ impl Shell {
                 })
             });
         let preview = preview.filter(|_| self.window_visible && native_policy_available);
-        if let Some((_, rect)) = preview {
-            l.content = Some(rect);
+        if let Some((_, rect, _)) = &preview {
+            l.content = tree.is_some().then_some(*rect);
         }
         let chrome_layout = layout::compute(win.size, win.mode, win.metrics, chrome_present);
         if !self.chrome.position(ChromeFrame {
@@ -188,18 +196,13 @@ impl Shell {
         (self.emit)(Projection::Layout(LayoutState {
             dividers,
             work_pane,
-            preview: preview.map(|(tab, rect)| zephium_ipc::PreviewLayout {
-                tab: tab.to_string(),
-                x: rect.x,
-                y: rect.y,
-                width: rect.width,
-                height: rect.height,
-            }),
+            preview: preview.as_ref().map(|(_, _, layout)| layout.clone()),
         }));
         let active = l.content.and_then(|_| {
             tree.as_ref().and_then(|tree| {
                 preview
-                    .map(|(tab, _)| tab)
+                    .as_ref()
+                    .map(|(tab, ..)| *tab)
                     .or(filling)
                     .or(win.active)
                     .filter(|id| tree.contains(*id))

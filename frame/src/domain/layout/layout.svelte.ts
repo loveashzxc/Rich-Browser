@@ -29,12 +29,35 @@ function hole(pane: WorkPaneLayout | null): WorkPaneHole | null {
 }
 
 /** Where a quick look's page is, with finite geometry. */
-export type PreviewHole = { tab: string; x: number; y: number; width: number; height: number };
+export type PreviewHole = {
+  tab: string;
+  url: string;
+  backdrop: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  page: { x: number; y: number; width: number; height: number };
+};
 
 function lookHole(look: PreviewLayout | null): PreviewHole | null {
   if (!look || look.x === null || look.y === null || look.width === null || look.height === null)
     return null;
-  return { tab: look.tab, x: look.x, y: look.y, width: look.width, height: look.height };
+  return {
+    tab: look.tab,
+    url: look.url,
+    backdrop: look.backdrop,
+    x: look.x,
+    y: look.y,
+    width: look.width,
+    height: look.height,
+    page: {
+      x: look.page_x ?? 0,
+      y: look.page_y ?? 0,
+      width: look.page_width ?? 0,
+      height: look.page_height ?? 0,
+    },
+  };
 }
 
 let previewState = $state.raw<PreviewHole | null>(null);
