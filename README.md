@@ -15,7 +15,7 @@
 </tr>
 </table>
 
-<a href="https://github.com/loveashzxc/Rich-Browser/releases/latest"><img src="https://img.shields.io/github/v/release/loveashzxc/Rich-Browser?label=%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F&labelColor=2b2b33&color=7c5cff" alt="Последняя версия" /></a>
+<a href="https://github.com/loveashzxc/Rich-Browser/releases/latest"><img src="https://img.shields.io/github/v/release/loveashzxc/Rich-Browser?label=%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F&labelColor=2b2b33&color=7c5cff&cacheSeconds=300" alt="Последняя версия" /></a>
 <img src="https://img.shields.io/badge/Windows%2010%20%7C%2011-x64-555560?labelColor=2b2b33" alt="Windows 10 и 11, x64" />
 <img src="https://img.shields.io/badge/Rust-Tauri%20%2B%20Svelte-555560?labelColor=2b2b33" alt="Rust, Tauri и Svelte" />
 <a href="LICENSE"><img src="https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-MPL%202.0-555560?labelColor=2b2b33" alt="Лицензия MPL 2.0" /></a>
