@@ -184,6 +184,8 @@ pub enum PageRequest {
     InsecureAutofill,
     /// The page stopped responding; the person may wait or end it.
     Unresponsive,
+    /// What the text of a picture the person chose came to.
+    ImageText(crate::image_text::ImageText),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

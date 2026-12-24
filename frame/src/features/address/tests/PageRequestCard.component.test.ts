@@ -280,3 +280,40 @@ test("an embedded refusal identifies child content and offers only dismissal", a
   await userEvent.click(page.getByRole("button", { name: "OK", exact: true }));
   expect(pageAnswers).toHaveBeenCalledExactlyOnceWith("tab-1", 10, "dismiss");
 });
+
+test("a picture's text is shown as text, copied whole and dismissed", async () => {
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  const text = "<img src=x onerror=alert(1)>\nsecond line";
+  const screen = await render(PageRequestCard, {
+    tab: "tab-1",
+    serial: 5,
+    request: { kind: "image_text", text, language: null, unreadable: false },
+  });
+  const card = page.getByRole("alertdialog");
+  await expect.element(card).toHaveTextContent("Text from the image");
+  expect(screen.container.querySelector("pre")?.textContent).toBe(text);
+  expect(screen.container.querySelector("img")).toBeNull();
+  await page.getByRole("button", { name: "Copy all" }).click();
+  expect(write).toHaveBeenCalledExactlyOnceWith(text);
+  await expect.element(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  expect(pageAnswers).toHaveBeenCalledExactlyOnceWith("tab-1", 5, "dismiss");
+  write.mockRestore();
+});
+
+test("a picture that gave no text says why, with nothing to copy", async () => {
+  for (const [language, unreadable, said] of [
+    [null, false, "No text found"],
+    [null, true, "This image could not be read"],
+    ["English", false, "Windows cannot read English yet"],
+  ] as const) {
+    const screen = await render(PageRequestCard, {
+      tab: "tab-1",
+      serial: 5,
+      request: { kind: "image_text", text: null, language, unreadable },
+    });
+    await expect.element(page.getByRole("alertdialog")).toHaveTextContent(said);
+    expect(page.getByRole("button", { name: "Copy all" }).query()).toBeNull();
+    await screen.unmount();
+  }
+});

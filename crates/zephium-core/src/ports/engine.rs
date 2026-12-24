@@ -1834,6 +1834,11 @@ pub enum EngineEvent {
         id: ItemId,
         audible: bool,
     },
+    /// What reading the picture chosen in the page menu came to.
+    ImageText {
+        id: ItemId,
+        result: crate::image_text::ImageText,
+    },
     /// After a tab was turned down: whether its documents had anything that
     /// can be. A page making its sound another way has nothing.
     VolumeReach {

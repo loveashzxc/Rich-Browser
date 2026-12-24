@@ -80,6 +80,8 @@ impl Shell {
             PageMenuAction::PrintPage => {
                 let _ = self.engine.print(id);
             }
+            // The engine reads the picture itself.
+            PageMenuAction::CopyImageText(_) => {}
         }
     }
 
@@ -158,6 +160,7 @@ fn command(command: PageMenuCommand) -> PageMenuCommandView {
         From::SaveImage => To::SaveImage,
         From::CopyImage => To::CopyImage,
         From::CopyImageAddress => To::CopyImageAddress,
+        From::CopyImageText => To::CopyImageText,
         From::SaveMedia => To::SaveMedia,
         From::Loop => To::Loop,
         From::ShowControls => To::ShowControls,

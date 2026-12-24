@@ -544,6 +544,7 @@ impl Shell {
             }
             EngineEvent::AudioChanged { id, audible } => self.on_audio_changed(id, audible),
             EngineEvent::VolumeReach { id, reached } => self.on_volume_reach(id, reached),
+            EngineEvent::ImageText { id, result } => self.on_image_text(id, result),
             EngineEvent::MediaChanged { id, media } => {
                 self.on_media_changed(id, media.map(|media| *media))
             }
@@ -917,6 +918,7 @@ impl Shell {
             EngineEvent::MediaCaptureChanged { id, .. }
             | EngineEvent::AudioChanged { id, .. }
             | EngineEvent::VolumeReach { id, .. }
+            | EngineEvent::ImageText { id, .. }
             | EngineEvent::MediaChanged { id, .. }
             | EngineEvent::PageResponsiveness { id, .. }
             | EngineEvent::FullscreenChanged { id, .. } => self.profile_of_item(*id),

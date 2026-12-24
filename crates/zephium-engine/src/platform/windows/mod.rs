@@ -36,6 +36,7 @@ pub use leftover_processes::{
 };
 pub use middle_click::{record_middle_click, watch_middle_clicks};
 mod http_auth;
+pub(crate) mod image_text;
 pub(crate) use certificates::clear_certificate_decisions;
 pub(crate) use find::{find, FindReport, FindSession};
 pub(crate) use http_auth::BasicAuthResponder;

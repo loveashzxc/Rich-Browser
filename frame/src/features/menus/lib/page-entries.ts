@@ -9,6 +9,7 @@ import {
   CopyLinkIcon,
   Download04Icon,
   Image01Icon,
+  TextIcon,
   ImageDownload02Icon,
   IncognitoIcon,
   InspectCodeIcon,
@@ -61,6 +62,7 @@ const ROWS: Record<PageMenuCommandView, Row> = {
     label: m.page_menu_copy_image_address,
     icon: CopyLinkIcon,
   },
+  copy_image_text: { group: "image", label: m.page_menu_copy_image_text, icon: TextIcon },
   save_media: { group: "media", label: m.page_menu_save_media, icon: Download04Icon },
   loop: { group: "media", label: m.page_menu_loop, icon: RepeatIcon },
   show_controls: {

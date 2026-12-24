@@ -816,6 +816,20 @@ fn tab_view(
             zephium_core::item::PageRequest::Unresponsive => {
                 zephium_ipc::PageRequestView::Unresponsive
             }
+            zephium_core::item::PageRequest::ImageText(result) => {
+                use zephium_core::image_text::ImageText;
+                zephium_ipc::PageRequestView::ImageText {
+                    text: match result {
+                        ImageText::Read(text) => Some(text.clone()),
+                        _ => None,
+                    },
+                    language: match result {
+                        ImageText::NoLanguage(language) => Some(language.clone()),
+                        _ => None,
+                    },
+                    unreadable: *result == ImageText::Unreadable,
+                }
+            }
         }),
         page_request_serial: tab.page_request.as_ref().map(|_| tab.page_request_serial),
         availability: None,

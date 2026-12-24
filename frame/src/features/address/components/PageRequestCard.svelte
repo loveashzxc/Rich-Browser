@@ -66,6 +66,17 @@
   let app = $derived(request.kind === "external_app" ? request : null);
   // A hung page: the person may wait for it or reload it in a fresh view.
   let hung = $derived(request.kind === "unresponsive");
+  let picture = $derived(request.kind === "image_text" ? request : null);
+  let copied = $state(false);
+  async function copyText() {
+    if (!picture?.text) return;
+    try {
+      await navigator.clipboard.writeText(picture.text);
+      copied = true;
+    } catch {
+      failed = true;
+    }
+  }
   let navigationRefused = $derived(request.kind === "navigation_refused" ? request : null);
   // A site that wants to save a file: asked once per site, or for a download
   // nobody clicked even where the site is allowed.
@@ -74,48 +85,60 @@
   // crosses the network readable.
   let fill = $derived(request.kind === "insecure_autofill" ? request : null);
   let title = $derived(
-    download
-      ? download.allowed
-        ? m.page_request_download_unclicked_title({ site: download.site })
-        : m.page_request_download_title({ site: download.site })
-      : fill
-        ? m.page_request_autofill_insecure_title()
-        : auth
-          ? auth.proxy
-            ? m.page_request_sign_in_proxy_title({ host: auth.host })
-            : m.page_request_sign_in_title({ host: auth.host })
-          : app
-            ? app.app
-              ? m.page_request_app_title({ app: app.app })
-              : m.page_request_app_missing({ scheme: app.scheme })
-            : hung
-              ? m.page_request_unresponsive_title()
-              : navigationRefused
-                ? navigationRefused.embedded
-                  ? m.page_request_embedded_refused_title()
-                  : m.page_request_navigation_refused_title()
-                : m.page_request_popup_title(),
+    picture
+      ? picture.text
+        ? m.image_text_title()
+        : picture.language !== null
+          ? m.image_text_no_language({ language: picture.language })
+          : picture.unreadable
+            ? m.image_text_unreadable()
+            : m.image_text_empty()
+      : download
+        ? download.allowed
+          ? m.page_request_download_unclicked_title({ site: download.site })
+          : m.page_request_download_title({ site: download.site })
+        : fill
+          ? m.page_request_autofill_insecure_title()
+          : auth
+            ? auth.proxy
+              ? m.page_request_sign_in_proxy_title({ host: auth.host })
+              : m.page_request_sign_in_title({ host: auth.host })
+            : app
+              ? app.app
+                ? m.page_request_app_title({ app: app.app })
+                : m.page_request_app_missing({ scheme: app.scheme })
+              : hung
+                ? m.page_request_unresponsive_title()
+                : navigationRefused
+                  ? navigationRefused.embedded
+                    ? m.page_request_embedded_refused_title()
+                    : m.page_request_navigation_refused_title()
+                  : m.page_request_popup_title(),
   );
   let detail = $derived(
-    download
-      ? download.filename
-      : fill
-        ? m.page_request_autofill_insecure_detail({ host: fill.host })
-        : app
-          ? app.app
-            ? app.site
-              ? m.page_request_app_detail({ site: app.site })
-              : m.page_request_app_detail_page()
-            : null
-          : hung
-            ? m.page_request_unresponsive_detail()
-            : navigationRefused
-              ? navigationRefused.embedded
-                ? m.page_request_embedded_refused_detail()
-                : m.page_request_navigation_refused_detail()
-              : request.kind === "popup" && request.host
-                ? request.host
-                : null,
+    picture
+      ? picture.language !== null
+        ? m.image_text_add_language()
+        : null
+      : download
+        ? download.filename
+        : fill
+          ? m.page_request_autofill_insecure_detail({ host: fill.host })
+          : app
+            ? app.app
+              ? app.site
+                ? m.page_request_app_detail({ site: app.site })
+                : m.page_request_app_detail_page()
+              : null
+            : hung
+              ? m.page_request_unresponsive_detail()
+              : navigationRefused
+                ? navigationRefused.embedded
+                  ? m.page_request_embedded_refused_detail()
+                  : m.page_request_navigation_refused_detail()
+                : request.kind === "popup" && request.host
+                  ? request.host
+                  : null,
   );
   let openable = $derived(
     app ? app.app !== null : request.kind === "popup" && request.host !== null,
@@ -163,7 +186,25 @@
       {#if detail}<p class="detail">{detail}</p>{/if}
     </div>
   </div>
-  {#if auth}
+  {#if picture}
+    {#if failed}
+      <p class="notice" role="alert">{m.page_request_failed()}</p>
+    {/if}
+    {#if picture.text}
+      <!-- Plain text: the picture's words are the page's, never markup. -->
+      <pre class="read">{picture.text}</pre>
+    {/if}
+    <div class="actions">
+      <Button size="compact" variant="ghost" onclick={() => answer("dismiss")}>
+        {m.image_text_close()}
+      </Button>
+      {#if picture.text}
+        <Button size="compact" variant="primary" onclick={copyText}>
+          {copied ? m.image_text_copied() : m.image_text_copy()}
+        </Button>
+      {/if}
+    </div>
+  {:else if auth}
     {#if failed}
       <p class="notice" role="alert">{m.page_request_failed()}</p>
     {:else if auth.retry}
@@ -313,6 +354,18 @@
     font-size: 11px;
     line-height: 14px;
     overflow-wrap: anywhere;
+  }
+
+  .read {
+    max-height: min(240px, 40dvh);
+    margin: 0;
+    overflow: auto;
+    font: inherit;
+    font-size: 12px;
+    line-height: 16px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
   }
 
   .actions {

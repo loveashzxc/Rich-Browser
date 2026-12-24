@@ -164,6 +164,13 @@ pub enum PageRequestView {
     InsecureAutofill { host: String },
     /// The page stopped responding: wait for it, or reload it.
     Unresponsive,
+    /// The text read from a picture of the page. With neither a text nor a
+    /// language to add, `unreadable` says whether the picture could be read.
+    ImageText {
+        text: Option<String>,
+        language: Option<String>,
+        unreadable: bool,
+    },
 }
 
 /// What the person typed into a sign-in prompt. Deliberately not Debug or
@@ -455,6 +462,7 @@ pub enum PageMenuCommandView {
     SaveImage,
     CopyImage,
     CopyImageAddress,
+    CopyImageText,
     SaveMedia,
     Loop,
     ShowControls,

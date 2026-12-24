@@ -87,6 +87,19 @@ impl Shell {
         }
     }
 
+    /// The person asked for this a moment ago, on the tab in front.
+    pub(super) fn on_image_text(
+        &mut self,
+        id: ItemId,
+        result: zephium_core::image_text::ImageText,
+    ) {
+        if self.item_in_focused_scope(id)
+            && self.replace_page_request(id, PageRequest::ImageText(result))
+        {
+            self.project_tab(id);
+        }
+    }
+
     /// AutoFill on a page that is not encrypted waits for the person, on the
     /// tab in front only.
     pub(super) fn on_insecure_autofill_requested(&mut self, id: ItemId) {
@@ -288,6 +301,10 @@ impl Shell {
                 ),
                 _ => operation_result(OperationOutcome::Applied, OperationReason::MutationApplied),
             },
+            // Taking the card down is all there is to it.
+            (PageRequest::ImageText(_), _) => {
+                operation_result(OperationOutcome::Applied, OperationReason::MutationApplied)
+            }
             (PageRequest::Unresponsive, PageRequestDecision::Dismiss) => {
                 self.crash
                     .unresponsive_waits

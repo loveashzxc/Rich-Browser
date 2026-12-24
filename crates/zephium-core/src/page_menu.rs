@@ -18,6 +18,7 @@ pub enum PageMenuCommand {
     SaveImage,
     CopyImage,
     CopyImageAddress,
+    CopyImageText,
     SaveMedia,
     Loop,
     ShowControls,
@@ -100,6 +101,9 @@ pub enum PageMenuAction {
     CopyPageAddress,
     SavePage,
     PrintPage,
+    /// The address of the picture whose text is to be read. The engine
+    /// does the reading itself.
+    CopyImageText(String),
 }
 
 impl PageMenuAction {
@@ -114,6 +118,7 @@ impl PageMenuAction {
             Self::CopyPageAddress => PageMenuCommand::CopyPageAddress,
             Self::SavePage => PageMenuCommand::SavePage,
             Self::PrintPage => PageMenuCommand::PrintPage,
+            Self::CopyImageText(_) => PageMenuCommand::CopyImageText,
         }
     }
 }
@@ -136,6 +141,8 @@ pub struct PageMenuSubject {
     pub media: bool,
     /// A private window sends nothing to a translation service.
     pub private: bool,
+    /// The address of the picture clicked, when it was one.
+    pub image: Option<String>,
 }
 
 impl PageMenuSubject {
@@ -152,6 +159,14 @@ impl PageMenuSubject {
         if self.editable {
             return Vec::new();
         }
+        let read = self
+            .image
+            .filter(|image| {
+                ["https://", "http://", "data:", "blob:"]
+                    .iter()
+                    .any(|scheme| image.starts_with(scheme))
+            })
+            .map(Action::CopyImageText);
         let query = self.selection.as_deref().and_then(search_text);
         let translation = query.as_ref().filter(|_| !self.private).map(|_| {
             let selection = self.selection.as_deref().unwrap_or_default();
@@ -165,10 +180,11 @@ impl PageMenuSubject {
             }
             actions.extend(query.map(Action::SearchSelection));
             actions.extend(translation);
+            actions.extend(read);
             return actions;
         }
         let Some(page) = self.page.and_then(web).filter(|_| !self.media) else {
-            return Vec::new();
+            return read.into_iter().collect();
         };
         match query {
             Some(query) => [Some(Action::SearchSelection(query)), translation]
@@ -471,6 +487,40 @@ mod tests {
         })
         .is_empty());
         assert!(rows(PageMenuSubject::default()).is_empty());
+    }
+
+    #[test]
+    fn a_picture_offers_its_text_wherever_it_is_from_the_page() {
+        use PageMenuCommand::*;
+        let picture = |image: &str| PageMenuSubject {
+            page: Some("https://a.example/".into()),
+            image: Some(image.into()),
+            media: true,
+            ..PageMenuSubject::default()
+        };
+        let rows = |subject: PageMenuSubject| -> Vec<_> {
+            subject
+                .actions()
+                .iter()
+                .map(PageMenuAction::command)
+                .collect()
+        };
+        for image in [
+            "https://a.example/p.png",
+            "data:image/png;base64,aGk=",
+            "blob:x",
+        ] {
+            assert_eq!(rows(picture(image)), [CopyImageText], "{image}");
+        }
+        assert!(rows(picture("file:///c:/secret.png")).is_empty());
+        let linked = PageMenuSubject {
+            link: Some("https://b.example/".into()),
+            ..picture("https://a.example/p.png")
+        };
+        assert_eq!(
+            rows(linked),
+            [OpenLinkBeside, OpenLinkPrivate, CopyImageText]
+        );
     }
 
     #[test]

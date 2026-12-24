@@ -97,6 +97,11 @@ raw-window-handle.workspace = true
 webview2-com = "0.38"
 windows = { version = "0.61", features = [
     "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage_Streams",
+    "System_UserProfile",
     "Foundation_Numerics",
     "System",
     "UI_Composition_Desktop",

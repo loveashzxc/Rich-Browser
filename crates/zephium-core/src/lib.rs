@@ -16,6 +16,7 @@ pub mod geometry;
 pub mod http_auth;
 pub mod icon;
 pub mod ids;
+pub mod image_text;
 pub mod injection;
 pub mod item;
 pub mod items;

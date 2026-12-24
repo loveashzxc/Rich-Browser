@@ -24,6 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetCursorPos, IsChild, WindowFromPoint, GA_ROOT,
 };
 use zephium_core::ids::ItemId;
+use zephium_core::image_text::ImageText;
 use zephium_core::page_menu::{
     extension_label, search_label, PageMenu, PageMenuAction, PageMenuCommand, PageMenuItem,
     PageMenuSubject,
@@ -180,6 +181,11 @@ impl NativeMenu for WebViewMenu {
     }
 }
 
+/// A data address holds the picture itself.
+const MAX_IMAGE_ADDRESS: usize = 28 * 1024 * 1024;
+const IMAGE_READING_STEP: std::time::Duration = std::time::Duration::from_millis(100);
+const IMAGE_READING_STEPS: u32 = 300;
+
 /// What opening one menu leaves to undo.
 struct Opened {
     controller: ICoreWebView2Controller,
@@ -202,6 +208,8 @@ pub(super) struct PageMenuBroker {
     table: PageMenuTable<WebViewMenu>,
     opened: RefCell<Option<Opened>>,
     finishing: RefCell<Option<ContentPolicyTimeout>>,
+    /// The next look at a picture being read.
+    reading: RefCell<Option<ContentPolicyTimeout>>,
     /// A test's own window is never the one in front.
     #[cfg(test)]
     pub(super) assume_foreground: Cell<bool>,
@@ -227,6 +235,7 @@ impl PageMenuBroker {
             table: PageMenuTable::default(),
             opened: RefCell::new(None),
             finishing: RefCell::new(None),
+            reading: RefCell::new(None),
             #[cfg(test)]
             assume_foreground: Cell::new(false),
         })
@@ -357,7 +366,16 @@ impl PageMenuBroker {
             Choice::Own(action) => {
                 self.save.revoke();
                 // The runtime's own request ends without a command.
+                let activity = pending.activity;
                 drop(pending);
+                if let PageMenuAction::CopyImageText(source) = &action {
+                    // SAFETY: a plain query of this view's controller.
+                    if let Ok(core) = unsafe { opened.controller.CoreWebView2() } {
+                        let answer = crate::platform::imp::image_text::read(&core, source);
+                        self.await_image_text(activity, answer, IMAGE_READING_STEPS);
+                    }
+                    return;
+                }
                 self.permit.emit(
                     &self.sink,
                     EngineEvent::PageMenuChosen {
@@ -389,6 +407,37 @@ impl PageMenuBroker {
             self.save.revoke();
         }
         self.finishing.replace(finish);
+    }
+
+    /// Looks again until the picture is read. Nothing is said for a page
+    /// that moved on or a tab that closed.
+    fn await_image_text(
+        self: &Rc<Self>,
+        activity: NavigationActivity,
+        answer: std::sync::mpsc::Receiver<ImageText>,
+        steps: u32,
+    ) {
+        let text = crate::platform::imp::image_text::poll(&answer)
+            .or_else(|| (steps == 0).then_some(ImageText::Unreadable));
+        if let Some(result) = text {
+            if self.current(activity) {
+                self.permit.emit(
+                    &self.sink,
+                    EngineEvent::ImageText {
+                        id: self.item.get(),
+                        result,
+                    },
+                );
+            }
+            return;
+        }
+        let broker = Rc::downgrade(self);
+        let next = schedule_browser_timeout(IMAGE_READING_STEP, move || {
+            if let Some(broker) = broker.upgrade() {
+                broker.await_image_text(activity, answer, steps - 1);
+            }
+        });
+        self.reading.replace(next);
     }
 
     /// Ends `request` without a choice and tells chrome.
@@ -818,6 +867,9 @@ fn subject(args: &ICoreWebView2ContextMenuRequestedEventArgs) -> PageMenuSubject
                 .flatten(),
             editable: editable.as_bool(),
             private: false,
+            image: (kind == COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE)
+                .then(|| read_string(|value| target.SourceUri(value), MAX_IMAGE_ADDRESS))
+                .flatten(),
             media: matches!(
                 kind,
                 COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE
