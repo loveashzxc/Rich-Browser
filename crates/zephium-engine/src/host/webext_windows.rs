@@ -1,4 +1,5 @@
 //! Windows owns native extension profiles and their bounded presentation views.
+use super::webext_adds::{Adds, Admission, Cancel, Running};
 use crate::platform::imp::extensions as native;
 #[path = "webext_windows_popup.rs"]
 mod popup;
@@ -9,6 +10,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::mpsc;
+use std::time::Duration;
 use webview2_com::take_pwstr;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use windows::core::{Interface, PWSTR};
@@ -24,6 +27,24 @@ use zephium_core::extensions::{ExtensionRuntimeGeneration, ExtensionRuntimeInsta
 use zephium_core::ids::ItemId;
 use zephium_core::ids::{ExtensionInstallId, ProfileId};
 use zephium_core::ports::engine::{EngineEvent, WebExtensionLoad, WebExtensionLoaded};
+
+/// Runs `task` on the host from a later turn of the loop, never inside the
+/// caller: a WebView2 callback may hand over its result and nothing else.
+fn post_to_host(
+    dispatch: crate::MainThreadDispatch,
+    delay: Duration,
+    task: impl FnOnce(&mut super::EngineHost) + Send + 'static,
+) {
+    let posted = std::thread::Builder::new()
+        .name("extension-add".into())
+        .spawn(move || {
+            std::thread::sleep(delay);
+            dispatch(Box::new(move || super::dispatch::with_extension_add(task)));
+        });
+    if let Err(error) = posted {
+        eprintln!("extensions: could not schedule an install step: {error}");
+    }
+}
 
 struct ExtensionView {
     crash_observer: Option<crate::platform::imp::CrashObserver>,
@@ -160,11 +181,29 @@ pub(super) struct WindowsExtensions {
     // click's later toolbar IPC dismisses instead of reopening it.
     dismissed_action: Option<(ExtensionRuntimeInstance, ItemId, std::time::Instant)>,
     navigation: HashMap<ProfileId, super::permits::ExtensionNavigationGrants>,
+    adds: Adds<Adding>,
+}
+
+type NativeItem = Result<ICoreWebView2BrowserExtension, String>;
+
+/// What an add holds while WebView2 unpacks the package.
+struct Adding {
+    /// The profile object belongs to this controller, so it lives until the
+    /// answer. `None` once the profile has been retired.
+    view: Option<ExtensionView>,
+    runtime: ExtensionRuntimeInstance,
+    action: Rc<RefCell<Action>>,
+    manifest: zephium_webext::manifest::Manifest,
+    answer: mpsc::Receiver<NativeItem>,
 }
 
 impl WindowsExtensions {
     pub(super) fn has_native_views_for_profile(&self, profile: ProfileId) -> bool {
         self.installs.keys().any(|(owner, _)| *owner == profile)
+            || self
+                .adds
+                .running()
+                .any(|(owner, running)| *owner == profile && running.native.view.is_some())
             || self
                 .popup
                 .as_ref()
@@ -176,6 +215,11 @@ impl WindowsExtensions {
         profile: ProfileId,
     ) -> super::permits::ExtensionNavigationGrants {
         self.navigation.entry(profile).or_default().clone()
+    }
+
+    /// The browser process exited: its add can no longer answer.
+    pub(super) fn abandon_adds(&mut self, profile: ProfileId) {
+        self.adds.abandon(profile);
     }
 
     fn revoke_navigation(&mut self, profile: ProfileId, id: &str) {
@@ -332,8 +376,16 @@ impl super::EngineHost {
             .installs
             .iter()
             .find(|((owner, _), _)| *owner == profile)
-            .map(|(_, install)| {
-                native::profile(&install.bridge.view.webview()).and_then(|profile| profile.cast())
+            .map(|(_, install)| &install.bridge)
+            .or_else(|| {
+                self.windows_extensions
+                    .adds
+                    .running()
+                    .find(|(owner, _)| **owner == profile)
+                    .and_then(|(_, running)| running.native.view.as_ref())
+            })
+            .map(|bridge| {
+                native::profile(&bridge.view.webview()).and_then(|profile| profile.cast())
             })
     }
     pub(super) fn windows_extension_startup(
@@ -379,6 +431,14 @@ impl super::EngineHost {
         {
             self.close_windows_extension_popup();
         }
+        if let Some(view) = self
+            .windows_extensions
+            .adds
+            .forget(profile)
+            .and_then(|adding| adding.view.take())
+        {
+            self.close_extension_view(profile, view);
+        }
         let keys: Vec<_> = self
             .windows_extensions
             .installs
@@ -414,7 +474,23 @@ impl super::EngineHost {
 
     pub(crate) fn load_web_extension(&mut self, profile: ProfileId, load: WebExtensionLoad) {
         let install = load.install;
-        let result = self.load_windows_extension(profile, load);
+        match self.windows_extensions.adds.request(profile, load) {
+            Admission::Start(load) => self.start_extension_add(profile, load),
+            Admission::Wait => {}
+            Admission::Stuck => self.settle_extension(
+                profile,
+                install,
+                Err("The browser is still installing another extension.".into()),
+            ),
+        }
+    }
+
+    fn settle_extension(
+        &mut self,
+        profile: ProfileId,
+        install: ExtensionInstallId,
+        result: Result<WebExtensionLoaded, String>,
+    ) {
         self.sink.emit(EngineEvent::WebExtensionSettled {
             profile,
             install,
@@ -424,11 +500,26 @@ impl super::EngineHost {
             .emit(EngineEvent::ExtensionActionsInvalidated { profile });
     }
 
-    fn load_windows_extension(
+    fn start_extension_add(&mut self, profile: ProfileId, load: WebExtensionLoad) {
+        let install = load.install;
+        if let Err(error) = self.begin_windows_extension(profile, load) {
+            self.settle_extension(profile, install, Err(error));
+        }
+    }
+
+    fn drain_extension_adds(&mut self, profile: ProfileId) {
+        while let Some(load) = self.windows_extensions.adds.next(profile) {
+            self.start_extension_add(profile, load);
+        }
+    }
+
+    /// Everything up to the native add, which answers later through
+    /// `finish_extension_add`.
+    fn begin_windows_extension(
         &mut self,
         profile: ProfileId,
         load: WebExtensionLoad,
-    ) -> Result<WebExtensionLoaded, String> {
+    ) -> Result<(), String> {
         if self.windows_view_admission_blocked(profile)
             || self.erasure_tombstones.contains(&profile)
         {
@@ -445,7 +536,9 @@ impl super::EngineHost {
         // already measured ~406 MiB with one lab page. Keep observer resources
         // bounded separately from browsing/Work; reserve one slot for a popup.
         // The measured shared-view tradeoff is in docs/windows-extension-qa.md.
-        if self.windows_extensions.installs.len() >= NativeResourceClass::Extension.limit() - 1
+        let adding = self.windows_extensions.adds.running().count();
+        if self.windows_extensions.installs.len() + adding
+            >= NativeResourceClass::Extension.limit() - 1
             && !self
                 .windows_extensions
                 .installs
@@ -475,7 +568,7 @@ impl super::EngineHost {
         let generation =
             ExtensionRuntimeGeneration::new(next).ok_or("Invalid extension generation.")?;
         self.windows_extensions.generation = next;
-        self.unload_web_extension(profile, load.install);
+        self.retire_extension_install(profile, load.install);
         if self.windows_view_admission_blocked(profile) {
             return Err("Extension replacement could not retire the previous runtime.".into());
         }
@@ -500,54 +593,172 @@ impl super::EngineHost {
         };
         // A new browser keeps its bootstrap until this management controller exists.
         drop(environment_bootstrap);
-        let mut rollback_failed = false;
-        let result = (|| {
-            let native_profile = native::profile(&bridge.view.webview())
-                .map_err(|error| format!("Extension profile: {error}"))?;
-            let item = native::add(&native_profile, &load.root)
-                .map_err(|error| format!("AddBrowserExtension: {error}"))?;
-            let result = (|| {
-                if native::extension_id(&item).map_err(|e| e.to_string())? != load.extension_id {
-                    return Err(
-                        "Native extension identity does not match the verified package.".into(),
-                    );
-                }
-                native::enable(&item, true)
-                    .map_err(|error| format!("Enable extension: {error}"))?;
-                bridge
-                    .view
-                    .load_url(&format!(
-                        "chrome-extension://{}/{}/host.html",
-                        load.extension_id,
-                        zephium_webext::windows::HOST_DIRECTORY
-                    ))
-                    .map_err(|error| error.to_string())
-            })();
-            if let Err(error) = result {
-                rollback_failed = native::enable(&item, false).is_err();
-                return Err(error);
+        let (tx, answer) = mpsc::channel();
+        let dispatch = self.main_dispatch.clone();
+        let generation = next;
+        let started = native::profile(&bridge.view.webview())
+            .map_err(|error| format!("Extension profile: {error}"))
+            .and_then(|native_profile| {
+                native::begin_add(&native_profile, &load.root, move |item| {
+                    match tx.send(item) {
+                        Ok(()) => post_to_host(dispatch, Duration::ZERO, move |host| {
+                            host.finish_extension_add(profile, generation)
+                        }),
+                        // Nothing waits for it any more.
+                        Err(mpsc::SendError(Ok(item))) => native::disable_unobserved(&item),
+                        Err(_) => {}
+                    }
+                })
+                .map_err(|error| format!("AddBrowserExtension: {error}"))
+            });
+        if let Err(error) = started {
+            self.abort_extension_add(profile, bridge, false);
+            return Err(error);
+        }
+        post_to_host(
+            self.main_dispatch.clone(),
+            native::ADD_BUDGET,
+            move |host| host.expire_extension_add(profile, generation),
+        );
+        self.windows_extensions.adds.started(
+            profile,
+            Running {
+                load,
+                generation,
+                cancel: None,
+                expired: false,
+                native: Adding {
+                    view: Some(bridge),
+                    runtime,
+                    action,
+                    manifest,
+                    answer,
+                },
+            },
+        );
+        Ok(())
+    }
+
+    fn expire_extension_add(&mut self, profile: ProfileId, generation: u64) {
+        for install in self.windows_extensions.adds.expire(profile, generation) {
+            self.settle_extension(
+                profile,
+                install,
+                Err("The browser did not finish installing the extension.".into()),
+            );
+        }
+    }
+
+    fn finish_extension_add(&mut self, profile: ProfileId, generation: u64) {
+        let Some(running) = self.windows_extensions.adds.answer(profile, generation) else {
+            return;
+        };
+        let Running {
+            load,
+            cancel,
+            expired,
+            native: mut adding,
+            ..
+        } = running;
+        let item = adding
+            .answer
+            .try_recv()
+            .unwrap_or_else(|_| Err("Native extension callback was lost.".into()));
+        let install = load.install;
+        let unavailable = self.windows_view_admission_blocked(profile)
+            || self.erasure_tombstones.contains(&profile);
+        match adding.view.take() {
+            Some(bridge) if cancel.is_none() && !expired && !unavailable => {
+                let result = self.complete_windows_extension(profile, load, adding, bridge, item);
+                self.settle_extension(profile, install, result);
             }
-            Ok(item)
-        })();
+            Some(bridge) => {
+                // A late successful add must not keep running.
+                let failed = item.is_ok_and(|item| native::enable(&item, false).is_err());
+                self.abort_extension_add(profile, bridge, failed);
+            }
+            None => {
+                if let Ok(item) = item {
+                    native::disable_unobserved(&item);
+                }
+            }
+        }
+        if let Some(Cancel::Remove(load)) = cancel {
+            self.erase_extension_record(profile, *load);
+        }
+        self.drain_extension_adds(profile);
+    }
+
+    /// Package rejection, ID mismatch and add/enable errors belong to this
+    /// install (Failed/Retry), not the browsing profile. Quarantine only if
+    /// startup attestation lost the exact native environment/profile/private
+    /// identity, or rollback cannot prove a partially loaded extension
+    /// disabled. Failed native view closure separately retains its cleanup-debt
+    /// lease.
+    fn abort_extension_add(
+        &mut self,
+        profile: ProfileId,
+        bridge: ExtensionView,
+        rollback_failed: bool,
+    ) {
+        self.close_extension_view(profile, bridge);
+        if rollback_failed
+            || self
+                .windows_extensions
+                .startups
+                .get(&profile)
+                .is_some_and(|startup| startup.failed.get())
+        {
+            self.quarantine_unverifiable_windows_profile(profile);
+        }
+    }
+
+    fn complete_windows_extension(
+        &mut self,
+        profile: ProfileId,
+        load: WebExtensionLoad,
+        adding: Adding,
+        bridge: ExtensionView,
+        item: NativeItem,
+    ) -> Result<WebExtensionLoaded, String> {
+        let Adding {
+            runtime,
+            action,
+            manifest,
+            ..
+        } = adding;
+        let mut rollback_failed = false;
+        let result = item
+            .map_err(|error| format!("AddBrowserExtension: {error}"))
+            .and_then(|item| {
+                let result = (|| {
+                    if native::extension_id(&item).map_err(|e| e.to_string())? != load.extension_id
+                    {
+                        return Err(
+                            "Native extension identity does not match the verified package.".into(),
+                        );
+                    }
+                    native::enable(&item, true)
+                        .map_err(|error| format!("Enable extension: {error}"))?;
+                    bridge
+                        .view
+                        .load_url(&format!(
+                            "chrome-extension://{}/{}/host.html",
+                            load.extension_id,
+                            zephium_webext::windows::HOST_DIRECTORY
+                        ))
+                        .map_err(|error| error.to_string())
+                })();
+                if let Err(error) = result {
+                    rollback_failed = native::enable(&item, false).is_err();
+                    return Err(error);
+                }
+                Ok(item)
+            });
         let item = match result {
             Ok(item) => item,
             Err(error) => {
-                self.close_extension_view(profile, bridge);
-                // Package rejection, ID mismatch and add/enable errors belong
-                // to this install (Failed/Retry), not the browsing profile.
-                // Quarantine only if startup attestation lost the exact native
-                // environment/profile/private identity, or rollback cannot
-                // prove a partially loaded extension disabled. Failed native
-                // view closure separately retains its cleanup-debt lease.
-                if rollback_failed
-                    || self
-                        .windows_extensions
-                        .startups
-                        .get(&profile)
-                        .is_some_and(|startup| startup.failed.get())
-                {
-                    self.quarantine_unverifiable_windows_profile(profile);
-                }
+                self.abort_extension_add(profile, bridge, rollback_failed);
                 return Err(error);
             }
         };
@@ -594,6 +805,13 @@ impl super::EngineHost {
     }
 
     pub(crate) fn unload_web_extension(&mut self, profile: ProfileId, install: ExtensionInstallId) {
+        self.windows_extensions
+            .adds
+            .cancel(profile, install, Cancel::Disable);
+        self.retire_extension_install(profile, install);
+    }
+
+    fn retire_extension_install(&mut self, profile: ProfileId, install: ExtensionInstallId) {
         if self.windows_extensions.popup.as_ref().is_some_and(|popup| {
             popup.runtime.profile() == profile && popup.runtime.install_id() == install
         }) {
@@ -615,6 +833,18 @@ impl super::EngineHost {
     }
 
     pub(crate) fn remove_web_extension(&mut self, profile: ProfileId, load: WebExtensionLoad) {
+        let adding = self.windows_extensions.adds.cancel(
+            profile,
+            load.install,
+            Cancel::Remove(Box::new(load.clone())),
+        );
+        // While it is being added the record is erased after the answer.
+        if !adding {
+            self.erase_extension_record(profile, load);
+        }
+    }
+
+    fn erase_extension_record(&mut self, profile: ProfileId, load: WebExtensionLoad) {
         self.close_windows_extension_popup();
         let mut native_change_started = false;
         let result = (|| -> Result<(), String> {

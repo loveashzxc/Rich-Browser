@@ -1058,6 +1058,7 @@ impl EngineHost {
         }
         self.exiting_browser_processes.insert(profile);
         let ids = self.retire_profile_process_views(profile);
+        self.windows_extensions.abandon_adds(profile);
         self.remember_profile_recovery_ids(profile, ids);
 
         let observer = self.browser_process_exit_observers.get(&profile);
@@ -1154,6 +1155,7 @@ impl EngineHost {
         // for this exact PID are released. It can subsume a coalesced
         // ProcessFailed callback, so retire any still-associated controllers.
         let ids = self.retire_profile_process_views(profile);
+        self.windows_extensions.abandon_adds(profile);
         self.remember_profile_recovery_ids(profile, ids);
         self.finalize_and_authorize_profile_recovery(profile, expected_process_id, generation);
     }

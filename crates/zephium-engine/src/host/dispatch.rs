@@ -863,6 +863,15 @@ pub(super) fn with_extension_lifecycle<F>(
     );
 }
 
+/// Unkeyed: an add's answer must never be replaced by another extension task.
+#[cfg(target_os = "windows")]
+pub(super) fn with_extension_add<F>(f: F)
+where
+    F: FnOnce(&mut EngineHost) + 'static,
+{
+    let _ = with_priority(HostTaskPriority::Lifecycle, None, f);
+}
+
 /// A view took, or failed to take, a replaced scriptlet program.
 #[cfg(target_os = "windows")]
 pub(super) fn with_scriptlets<F>(f: F)

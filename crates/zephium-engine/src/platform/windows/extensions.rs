@@ -25,7 +25,9 @@ const TIMED_OUT: &str = "Native extension operation timed out.";
 // (an extension's prompt, for one). Every further call would hold this UI
 // thread for the whole deadline again, so they are refused for a while.
 const CDP_PAUSE: Duration = Duration::from_secs(30);
-const ADD_BUDGET: Duration = Duration::from_secs(60);
+/// WebView2 unpacks and indexes the whole extension before it answers; a large
+/// one (an ad blocker) takes seconds.
+pub(crate) const ADD_BUDGET: Duration = Duration::from_secs(60);
 
 thread_local! {
     static CDP_PAUSED_UNTIL: Cell<Option<Instant>> = const { Cell::new(None) };
@@ -170,30 +172,45 @@ pub(crate) fn remove(item: &ICoreWebView2BrowserExtension) -> Result<()> {
     wait(rx)
 }
 
-pub(crate) fn add(
+/// Starts the add and returns. `done` runs on this apartment once WebView2
+/// answers, inside its callback: it must only hand the result on.
+pub(crate) fn begin_add(
     profile: &ICoreWebView2Profile7,
     root: &std::path::Path,
-) -> Result<ICoreWebView2BrowserExtension> {
-    let (tx, rx) = mpsc::channel();
+    done: impl FnOnce(Result<ICoreWebView2BrowserExtension>) + 'static,
+) -> Result<()> {
     let handler =
         ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |status, item| {
-            let result =
-                status.and_then(|()| item.ok_or_else(|| windows::core::Error::from(E_FAIL)));
-            if let Err(mpsc::SendError(Ok(item))) = tx.send(result) {
-                // A late successful install must not execute after the owner gave up.
-                let handler = BrowserExtensionEnableCompletedHandler::create(Box::new(|_| Ok(())));
-                // SAFETY: late callback still runs on the owning apartment.
-                let _ = unsafe { item.Enable(false, &handler) };
-            }
+            done(
+                status
+                    .and_then(|()| item.ok_or_else(|| windows::core::Error::from(E_FAIL)))
+                    .map_err(|e| e.to_string()),
+            );
             Ok(())
         }));
     // SAFETY: the immutable package remains on disk while installed.
     unsafe {
         profile.AddBrowserExtension(&HSTRING::from(root.to_string_lossy().as_ref()), &handler)
     }
-    .map_err(|e| e.to_string())?;
-    // WebView2 unpacks and indexes the whole extension before answering; a large
-    // one (an ad blocker) takes well over the usual five seconds.
+    .map_err(|e| e.to_string())
+}
+
+/// Disables an item nobody owns any more, without waiting for the answer.
+pub(crate) fn disable_unobserved(item: &ICoreWebView2BrowserExtension) {
+    let handler = BrowserExtensionEnableCompletedHandler::create(Box::new(|_| Ok(())));
+    // SAFETY: retained native extension on its apartment.
+    let _ = unsafe { item.Enable(false, &handler) };
+}
+
+#[cfg(test)]
+pub(crate) fn add(
+    profile: &ICoreWebView2Profile7,
+    root: &std::path::Path,
+) -> Result<ICoreWebView2BrowserExtension> {
+    let (tx, rx) = mpsc::channel();
+    begin_add(profile, root, move |result| {
+        let _ = tx.send(result.map_err(|_| windows::core::Error::from(E_FAIL)));
+    })?;
     wait_within(rx, ADD_BUDGET)
 }
 

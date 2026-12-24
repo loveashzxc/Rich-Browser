@@ -71,6 +71,8 @@ mod store_button;
 mod style_worker;
 
 #[cfg(target_os = "windows")]
+mod webext_adds;
+#[cfg(target_os = "windows")]
 mod webext_windows;
 #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
 pub(crate) mod work_frames;

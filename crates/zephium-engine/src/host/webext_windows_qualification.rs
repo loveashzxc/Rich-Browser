@@ -131,6 +131,34 @@ fn host<R: 'static>(f: impl FnOnce(&mut super::super::EngineHost) -> R + 'static
         .expect("synchronous test host access");
     value
 }
+/// Runs a load to its settlement, pumping the loop the add answers on.
+fn load_now(
+    events: &Arc<Mutex<Vec<EngineEvent>>>,
+    profile: ProfileId,
+    load: WebExtensionLoad,
+) -> Result<zephium_core::ports::engine::WebExtensionLoaded, String> {
+    let install = load.install;
+    let start = events.lock().unwrap().len();
+    host(move |h| h.load_web_extension(profile, load));
+    let mut settled = None;
+    until(
+        || {
+            settled = events.lock().unwrap()[start..]
+                .iter()
+                .find_map(|event| match event {
+                    EngineEvent::WebExtensionSettled {
+                        install: done,
+                        result,
+                        ..
+                    } if *done == install => Some(result.clone()),
+                    _ => None,
+                });
+            settled.is_some()
+        },
+        70,
+    );
+    settled.unwrap()
+}
 fn crash(view: &WebView) {
     let callback =
         webview2_com::CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
@@ -379,7 +407,7 @@ fn native_windows_runtime_recovery() {
         package(&root, 1)
     };
     let first = load.clone();
-    host(move |h| h.load_windows_extension(profile, first)).unwrap();
+    load_now(&events, profile, first).unwrap();
     let key = (profile, load.install);
     if restart.is_some() {
         let tab = ItemId::from(200);
@@ -649,7 +677,7 @@ fn native_windows_runtime_recovery() {
     zephium_webext::archive::copy_dir(&load.root, &rebuilt_root, &Default::default()).unwrap();
     let mut rebuilt = load.clone();
     rebuilt.root = rebuilt_root;
-    host(move |h| h.load_windows_extension(profile, rebuilt)).unwrap();
+    load_now(&events, profile, rebuilt).unwrap();
     let restored = ItemId::from(103);
     let target = format!("chrome-extension://{}/popup.html", load.extension_id);
     host(move |h| {
@@ -867,12 +895,12 @@ fn native_windows_runtime_recovery() {
     // Eight managers plus the one reserved popup/removal slot.
     for index in 2..=8 {
         let next = package(&root, index);
-        host(move |h| h.load_windows_extension(profile, next)).unwrap();
+        load_now(&events, profile, next).unwrap();
     }
     let ninth = package(&root, 9);
     let blocked = ninth.clone();
     assert_eq!(
-        host(move |h| h.load_windows_extension(profile, blocked)).unwrap_err(),
+        load_now(&events, profile, blocked).unwrap_err(),
         zephium_core::extensions::WINDOWS_EXTENSION_CAPACITY_MESSAGE
     );
     // A disabled native package has no manager; removal uses the reserved slot.
@@ -899,7 +927,7 @@ fn native_windows_runtime_recovery() {
         drop(reserved);
     });
     host(move |h| h.unload_web_extension(profile, ExtensionInstallId::from(8)));
-    host(move |h| h.load_windows_extension(profile, ninth)).unwrap();
+    load_now(&events, profile, ninth).unwrap();
     println!("RUNTIME_PASS cap, disabled removal, pre-native error, and freed-slot admission");
     host(move |h| {
         h.forget_windows_extensions(profile);
