@@ -1101,6 +1101,7 @@ impl Shell {
             return;
         };
         if !self.item_in_scope(source, profile, space)
+            || self.is_preview(source)
             || self.items.view_ids().len() >= LIVE_VIEW_ABSOLUTE_LIMIT
             || self.items.get(child).is_some()
         {
@@ -1212,7 +1213,7 @@ impl Shell {
         else {
             return;
         };
-        if !self.item_in_scope(source, profile, space) {
+        if !self.item_in_scope(source, profile, space) || self.is_preview(source) {
             return;
         }
         let id = ItemId::generate();

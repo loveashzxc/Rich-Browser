@@ -54,6 +54,12 @@ impl Shell {
         let _ = self.relayout();
     }
 
+    /// A look has no address field to put a question under and no tab in the
+    /// strip to open beside, so whatever its page asks for is refused.
+    pub(super) fn is_preview(&self, id: ItemId) -> bool {
+        self.preview.is_some_and(|preview| preview.tab == id)
+    }
+
     /// Escape in the look's own page.
     pub(super) fn close_preview(&mut self, tab: ItemId) {
         if self.preview.is_some_and(|preview| preview.tab == tab) {

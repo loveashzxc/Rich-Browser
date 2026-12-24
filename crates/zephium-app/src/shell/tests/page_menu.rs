@@ -362,3 +362,32 @@ fn a_quick_look_ends_with_a_switch_and_refuses_what_is_not_a_page() {
     assert!(!urls.contains(&Some(link.clone())), "{urls:?}");
     assert_ne!(last_shown(&engine), sent_to(&engine, &link));
 }
+
+#[test]
+fn what_a_quick_looks_page_asks_for_is_refused() {
+    let (mut shell, engine, screen, id, _) = menus();
+    let link = "https://b.example/peek".to_owned();
+    choose(&mut shell, id, PageMenuAction::PreviewLink(link.clone()));
+    let tab = ItemId::parse(&sent_to(&engine, &link).unwrap()).unwrap();
+    let tabs = tab_urls(&screen).len();
+
+    shell.handle(Command::Engine(EngineEvent::NewWindowRequested {
+        id: tab,
+        url: "https://c.example/".into(),
+    }));
+    shell.handle(Command::Engine(EngineEvent::ExternalAppRequested {
+        id: tab,
+        url: "mailto:a@b.example".into(),
+        app: Some("Mail".into()),
+        user_gesture: true,
+        initiator: zephium_core::navigation::AppLinkSource::Page,
+    }));
+    assert_eq!(tab_urls(&screen).len(), tabs, "no tab behind the look");
+    let asked = last(&screen)
+        .tabs
+        .iter()
+        .find(|one| one.id == tab.to_string())
+        .and_then(|one| one.page_request.clone());
+    assert_eq!(asked, None);
+    assert_eq!(active_id(&screen), id);
+}

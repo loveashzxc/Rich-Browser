@@ -65,7 +65,7 @@ impl Shell {
         {
             return;
         }
-        if !self.item_in_focused_scope(id) {
+        if !self.item_in_focused_scope(id) || self.is_preview(id) {
             return;
         }
         // Only a site the engine can name may open by a kept answer; one it
@@ -115,7 +115,7 @@ impl Shell {
 
     pub(super) fn on_http_auth_requested(&mut self, id: ItemId, prompt: HttpAuthPrompt) {
         let request = prompt.request;
-        if self.replace_page_request(id, PageRequest::HttpAuth(prompt)) {
+        if !self.is_preview(id) && self.replace_page_request(id, PageRequest::HttpAuth(prompt)) {
             self.project_tab(id);
         } else {
             let _ = self.engine.answer_http_auth(id, request, None);
@@ -129,12 +129,13 @@ impl Shell {
         prompt: DownloadPermissionPrompt,
     ) {
         let request = prompt.request;
-        let shown = matches!(
-            self.items
-                .tab(id)
-                .and_then(|tab| tab.page_request.as_deref()),
-            None | Some(PageRequest::Popup { .. } | PageRequest::ExternalApp { .. })
-        ) || self.download_prompt(id).is_some();
+        let shown = !self.is_preview(id)
+            && (matches!(
+                self.items
+                    .tab(id)
+                    .and_then(|tab| tab.page_request.as_deref()),
+                None | Some(PageRequest::Popup { .. } | PageRequest::ExternalApp { .. })
+            ) || self.download_prompt(id).is_some());
         if shown {
             self.withdraw_download_prompt(id);
         }
