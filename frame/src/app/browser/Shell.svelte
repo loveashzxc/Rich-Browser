@@ -1765,7 +1765,9 @@
   /* A panel shows itself once, at its own size: with its view or its first
      read still on the way it would grow under the eye. One that never
      arrives shows what it has after a moment. */
-  .folio-panel:not(.leaving):has(:global(:is(.load-state[role="status"], [data-settling]))) {
+  .folio-panel:not(.leaving):has(
+      :global(:is(.load-state[role="status"], .tool-load-state, [data-settling]))
+    ) {
     opacity: 0;
     animation: folio-panel-wait 0s 1.5s forwards;
   }
