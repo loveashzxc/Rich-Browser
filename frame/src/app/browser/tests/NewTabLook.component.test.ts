@@ -276,7 +276,11 @@ test("the field's mark opens the engines and shortcuts", async () => {
 
 test("beside a column of tabs the group stands at the window's centre", async () => {
   const screen = await setup();
+  // The column is still sliding in: the page is drawn off to the side of
+  // where it will stand, and the group must not take that for its place.
+  screen.container.style.translate = "-200px 0";
   await screen.rerender({ byWindow: true });
+  screen.container.style.translate = "none";
   const off = (box: DOMRect) => Math.abs(box.left + box.width / 2 - window.innerWidth / 2);
   const bar = () => screen.container.querySelector(".dock .bar")!.getBoundingClientRect();
   await expect.poll(() => off(bar())).toBeLessThanOrEqual(1);

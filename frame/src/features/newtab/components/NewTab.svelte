@@ -73,9 +73,13 @@
       shift = 0;
       return;
     }
-    const box = page.getBoundingClientRect();
-    const room = Math.max(0, (box.width - launch.offsetWidth) / 2 - 24);
-    const wanted = windowWidth / 2 - (box.left + box.width / 2);
+    // Where the layout puts the page: while the column slides in, the page
+    // is still drawn off to the side of that.
+    let left = 0;
+    for (let part: HTMLElement | null = page; part; part = part.offsetParent as HTMLElement | null)
+      left += part.offsetLeft + (part === page ? 0 : part.clientLeft);
+    const room = Math.max(0, (page.offsetWidth - launch.offsetWidth) / 2 - 24);
+    const wanted = windowWidth / 2 - (left + page.offsetWidth / 2);
     shift = Math.round(Math.min(room, Math.max(-room, wanted)));
   });
 
