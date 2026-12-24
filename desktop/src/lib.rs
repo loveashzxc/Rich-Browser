@@ -8660,7 +8660,10 @@ fn finish_browser_setup(
             blocker_bench::engine_event(&event);
 
             use zephium_core::ports::engine::EngineEvent;
-            if let EngineEvent::ShortcutPressed { item: _, command } = &event {
+            // The quick look's Escape is the shell's, not a command of the app.
+            let pressed = matches!(&event, EngineEvent::ShortcutPressed { command, .. }
+                if command != "preview.close");
+            if let (true, EngineEvent::ShortcutPressed { command, .. }) = (pressed, &event) {
                 let _ = execute_command(&sink_app, command);
                 return;
             }

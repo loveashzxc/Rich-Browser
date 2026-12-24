@@ -56,6 +56,7 @@ impl Shell {
             PageMenuAction::OpenLinkPrivate(url) => {
                 let _ = self.handle_operation(open(url, crate::LinkPlace::Private));
             }
+            PageMenuAction::PreviewLink(url) => self.open_preview(id, &url),
             PageMenuAction::SearchSelection(query) => {
                 let found = self
                     .search
@@ -154,6 +155,7 @@ fn command(command: PageMenuCommand) -> PageMenuCommandView {
         From::OpenLinkInNewTab => To::OpenLinkInNewTab,
         From::OpenLinkBeside => To::OpenLinkBeside,
         From::OpenLinkPrivate => To::OpenLinkPrivate,
+        From::PreviewLink => To::PreviewLink,
         From::SaveLink => To::SaveLink,
         From::CopyLinkAddress => To::CopyLinkAddress,
         From::OpenImageInNewTab => To::OpenImageInNewTab,

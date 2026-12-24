@@ -12,6 +12,7 @@ pub enum PageMenuCommand {
     OpenLinkInNewTab,
     OpenLinkBeside,
     OpenLinkPrivate,
+    PreviewLink,
     CopyLinkAddress,
     SaveLink,
     OpenImageInNewTab,
@@ -91,6 +92,7 @@ impl PageMenuCommand {
 pub enum PageMenuAction {
     OpenLinkBeside(String),
     OpenLinkPrivate(String),
+    PreviewLink(String),
     SearchSelection(String),
     /// The address of Google Translate with the selected text, empty when the
     /// text is too long for one: the row is then shown but cannot be chosen.
@@ -111,6 +113,7 @@ impl PageMenuAction {
         match self {
             Self::OpenLinkBeside(_) => PageMenuCommand::OpenLinkBeside,
             Self::OpenLinkPrivate(_) => PageMenuCommand::OpenLinkPrivate,
+            Self::PreviewLink(_) => PageMenuCommand::PreviewLink,
             Self::SearchSelection(_) => PageMenuCommand::SearchSelection,
             Self::TranslateSelection(_) => PageMenuCommand::TranslateSelection,
             Self::TranslatePage(_) => PageMenuCommand::TranslatePage,
@@ -176,7 +179,8 @@ impl PageMenuSubject {
             let mut actions = Vec::new();
             if let Some(link) = web(link) {
                 actions.push(Action::OpenLinkBeside(link.clone()));
-                actions.push(Action::OpenLinkPrivate(link));
+                actions.push(Action::OpenLinkPrivate(link.clone()));
+                actions.push(Action::PreviewLink(link));
             }
             actions.extend(query.map(Action::SearchSelection));
             actions.extend(translation);
@@ -445,7 +449,7 @@ mod tests {
         };
         assert_eq!(
             rows(link("https://b.example/")),
-            [OpenLinkBeside, OpenLinkPrivate]
+            [OpenLinkBeside, OpenLinkPrivate, PreviewLink]
         );
         for refused in [
             "javascript:alert(1)",
@@ -519,7 +523,7 @@ mod tests {
         };
         assert_eq!(
             rows(linked),
-            [OpenLinkBeside, OpenLinkPrivate, CopyImageText]
+            [OpenLinkBeside, OpenLinkPrivate, PreviewLink, CopyImageText]
         );
     }
 

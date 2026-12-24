@@ -1,4 +1,7 @@
 #[cfg(target_os = "windows")]
+/// The window `alt_preview.js` asks for.
+const PREVIEW_WINDOW: (f64, f64) = (119.0, 117.0);
+
 use super::dispatch::with_fullscreen_observation;
 #[cfg(target_os = "windows")]
 use super::dispatch::with_profile_exit;
@@ -1227,8 +1230,13 @@ impl EngineHost {
             let popup_sink = self.sink.clone();
             let popup_app_link = app_link.clone();
             let popup_policy = popup_policy.clone();
+            builder = builder
+                .with_initialization_script_for_main_only(include_str!("alt_preview.js"), false);
             builder = builder.with_new_window_req_handler(move |url, mut features| {
                 let url = super::popup_sites::new_window_target(url);
+                let look = features
+                    .size
+                    .is_some_and(|size| (size.width, size.height) == PREVIEW_WINDOW);
                 let clicked = popup_policy.clicked(features.user_initiated);
                 #[cfg(target_os = "windows")]
                 if permit.active_token().is_some() {
@@ -1248,6 +1256,16 @@ impl EngineHost {
                 if features.user_initiated
                     && popup_app_link(&url, true, zephium_core::navigation::AppLinkSource::Unknown)
                 {
+                    return wry::NewWindowResponse::Deny;
+                }
+                if look && features.user_initiated {
+                    permit.emit(
+                        &popup_sink,
+                        EngineEvent::PreviewRequested {
+                            id: source.get(),
+                            url,
+                        },
+                    );
                     return wry::NewWindowResponse::Deny;
                 }
                 // Bound script-triggered bursts without delaying ordinary rapid

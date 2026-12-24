@@ -32,6 +32,7 @@ mod page_requests;
 mod page_source;
 mod persistence;
 mod presentation;
+mod preview;
 mod private;
 mod profile_deletion;
 mod profile_roster;
@@ -333,6 +334,7 @@ pub struct Shell {
     browser_return: Option<browser_pages::PendingBrowserReturn>,
     work_pane: Option<work_pane::WorkPane>,
     work_pane_generation: u32,
+    preview: Option<preview::Preview>,
     runtime_restart_required: bool,
     /// Profiles whose browser engine only a restart can trust again.
     restart_profiles: std::collections::HashSet<ProfileId>,
@@ -602,6 +604,7 @@ impl Shell {
             browser_return: None,
             work_pane: None,
             work_pane_generation: 0,
+            preview: None,
             runtime_restart_required: false,
             restart_profiles: std::collections::HashSet::new(),
             session_set_aside: false,

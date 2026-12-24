@@ -1,5 +1,5 @@
 import { createLifecycle } from "$shared/lib/lifecycle";
-import type { DividerView, WorkPaneLayout } from "$shared/ipc/bindings";
+import type { DividerView, PreviewLayout, WorkPaneLayout } from "$shared/ipc/bindings";
 import { commands } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
 
@@ -28,12 +28,23 @@ function hole(pane: WorkPaneLayout | null): WorkPaneHole | null {
   };
 }
 
+/** Where a quick look's page is, with finite geometry. */
+export type PreviewHole = { tab: string; x: number; y: number; width: number; height: number };
+
+function lookHole(look: PreviewLayout | null): PreviewHole | null {
+  if (!look || look.x === null || look.y === null || look.width === null || look.height === null)
+    return null;
+  return { tab: look.tab, x: look.x, y: look.y, width: look.width, height: look.height };
+}
+
+let previewState = $state.raw<PreviewHole | null>(null);
 let dividerState = $state.raw<DividerView[]>([]);
 let workPaneState = $state.raw<WorkPaneHole | null>(null);
 
 export const dividers = () => dividerState;
 /** The applied native hole of the Work browser pane, or null while no pane is shown. */
 export const workPane = () => workPaneState;
+export const preview = () => previewState;
 
 const lifecycle = createLifecycle();
 let initialized = false;
@@ -45,6 +56,7 @@ async function initialize(generation: number) {
     if (!lifecycle.isCurrent(generation)) return;
     dividerState = event.payload.dividers;
     workPaneState = hole(event.payload.work_pane);
+    previewState = lookHole(event.payload.preview);
   });
 
   if (!lifecycle.isCurrent(generation)) {
@@ -83,6 +95,7 @@ export function dispose() {
   unlisten?.();
   unlisten = null;
   workPaneState = null;
+  previewState = null;
 }
 
 export const grab = (x: number, y: number) => void commands.dividerGrab(x, y);

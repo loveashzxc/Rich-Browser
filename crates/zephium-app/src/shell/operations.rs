@@ -921,6 +921,12 @@ impl Shell {
         if !self.item_in_focused_scope(id) {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         }
+        // Closing the page under a quick look closes the look, which is what
+        // the person sees.
+        let id = self
+            .preview
+            .filter(|preview| preview.opener == id)
+            .map_or(id, |preview| preview.tab);
         if self.is_lone_new_tab(id) {
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         }

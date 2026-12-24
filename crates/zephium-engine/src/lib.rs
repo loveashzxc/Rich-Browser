@@ -830,6 +830,7 @@ impl RetirementGate {
             | event @ EngineEvent::NativeTabOpened { id, .. }
             | event @ EngineEvent::LinkedDownloadStarted { id }
             | event @ EngineEvent::NewWindowRequested { id, .. }
+            | event @ EngineEvent::PreviewRequested { id, .. }
             | event @ EngineEvent::DownloadRequested { id, .. }
             | event @ EngineEvent::Captured { id, .. }
             | event @ EngineEvent::HtmlExtracted { id, .. }
@@ -3067,6 +3068,15 @@ impl Engine for WebviewEngine {
 
     fn set_proxy(&self, proxy: Option<zephium_core::proxy::ProxyServer>) {
         network::set(proxy);
+    }
+
+    fn set_preview_view(&self, id: Option<ItemId>) {
+        #[cfg(target_os = "windows")]
+        if let Ok(mut preview) = platform::imp::PREVIEW_VIEW.lock() {
+            *preview = id;
+        }
+        #[cfg(not(target_os = "windows"))]
+        let _ = id;
     }
 
     fn set_shortcuts(&self, shortcuts: Vec<Shortcut>) {

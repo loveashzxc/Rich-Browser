@@ -1107,6 +1107,8 @@ pub trait Engine {
         content: UserContent,
     ) -> NativeDispatch;
     fn set_shortcuts(&self, shortcuts: Vec<Shortcut>);
+    /// The view in which Escape asks to close the quick look.
+    fn set_preview_view(&self, _id: Option<ItemId>) {}
     /// The proxy views created from now on go through, or none for the
     /// system's. Views already open keep what they were made with.
     fn set_proxy(&self, _proxy: Option<crate::proxy::ProxyServer>) {}
@@ -1992,6 +1994,11 @@ pub enum EngineEvent {
         id: ItemId,
     },
     NewWindowRequested {
+        id: ItemId,
+        url: String,
+    },
+    /// The person asked for a quick look at a link of this page.
+    PreviewRequested {
         id: ItemId,
         url: String,
     },

@@ -472,6 +472,7 @@ impl Shell {
                 }
             }
             EngineEvent::NewWindowRequested { id, url } => self.open_linked_tab(id, &url),
+            EngineEvent::PreviewRequested { id, url } => self.open_preview(id, &url),
             EngineEvent::WorkPageFavicon {
                 profile,
                 page_url,
@@ -691,8 +692,12 @@ impl Shell {
                     }));
                 }
             }
-            EngineEvent::ShortcutPressed { .. }
-            | EngineEvent::ExtensionActionMenuSelected { .. } => {}
+            EngineEvent::ShortcutPressed { item, command } => {
+                if command == "preview.close" {
+                    self.close_preview(item);
+                }
+            }
+            EngineEvent::ExtensionActionMenuSelected { .. } => {}
             EngineEvent::TitleChanged { id, title } => {
                 self.crash.presentations.remove(&id);
                 // Pages re-publish the title they already have (counters,
@@ -907,6 +912,7 @@ impl Shell {
             | EngineEvent::NativeTabOpened { id, .. }
             | EngineEvent::LinkedDownloadStarted { id }
             | EngineEvent::NewWindowRequested { id, .. }
+            | EngineEvent::PreviewRequested { id, .. }
             | EngineEvent::DownloadRequested { id, .. }
             | EngineEvent::ViewCreationFailed { id }
             | EngineEvent::Crashed { id }

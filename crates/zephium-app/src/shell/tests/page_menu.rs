@@ -286,3 +286,79 @@ fn repeats_of_a_page_close_without_the_tab_asked_from() {
     });
     assert_eq!(again.outcome, OperationOutcome::NoOp);
 }
+
+fn last_shown(engine: &FakeEngine) -> Option<String> {
+    engine
+        .layout_actives
+        .lock()
+        .unwrap()
+        .last()
+        .copied()
+        .flatten()
+        .map(|id| id.to_string())
+}
+
+#[test]
+fn a_quick_look_stands_over_its_page_and_closes_or_stays() {
+    let (mut shell, engine, screen, id, _) = menus();
+    let link = "https://b.example/peek".to_owned();
+    let before = tab_urls(&screen).len();
+    let look = |shell: &mut Shell| {
+        choose(shell, id, PageMenuAction::PreviewLink(link.clone()));
+        sent_to(&engine, &link).unwrap()
+    };
+
+    let tab = look(&mut shell);
+    assert_eq!(active_id(&screen), id, "the page stays in front");
+    assert_eq!(
+        last_shown(&engine),
+        Some(tab.clone()),
+        "and the look is shown"
+    );
+
+    // Closing the page under it closes the look, not the page.
+    shell.handle(Command::Close(id));
+    assert_eq!(tab_urls(&screen).len(), before);
+    assert_eq!(active_id(&screen), id);
+    assert_eq!(last_shown(&engine), Some(id.to_string()));
+
+    let tab = look(&mut shell);
+    let item = ItemId::parse(&tab).unwrap();
+    shell.handle(Command::Engine(EngineEvent::ShortcutPressed {
+        item,
+        command: "preview.close".into(),
+    }));
+    assert_eq!(tab_urls(&screen).len(), before);
+
+    // Switching to it keeps the same live page as a tab.
+    let tab = look(&mut shell);
+    let item = ItemId::parse(&tab).unwrap();
+    shell.handle(Command::Activate(item));
+    assert_eq!(active_id(&screen), item);
+    assert_eq!(tab_urls(&screen).len(), before + 1);
+    assert_eq!(last_shown(&engine), Some(tab));
+}
+
+#[test]
+fn a_quick_look_ends_with_a_switch_and_refuses_what_is_not_a_page() {
+    let (mut shell, engine, screen, id, _) = menus();
+    let before = tab_urls(&screen).len();
+    for url in [
+        "javascript:alert(1)",
+        "file:///c:/secret",
+        "data:text/html,x",
+    ] {
+        choose(&mut shell, id, PageMenuAction::PreviewLink(url.into()));
+        assert_eq!(tab_urls(&screen).len(), before, "{url}");
+    }
+    let link = "https://b.example/peek".to_owned();
+    choose(&mut shell, id, PageMenuAction::PreviewLink(link.clone()));
+    let elsewhere = "https://c.example/".to_owned();
+    shell.handle(Command::Engine(EngineEvent::NewWindowRequested {
+        id,
+        url: elsewhere,
+    }));
+    let urls = tab_urls(&screen);
+    assert!(!urls.contains(&Some(link.clone())), "{urls:?}");
+    assert_ne!(last_shown(&engine), sent_to(&engine, &link));
+}

@@ -35,6 +35,7 @@ async function divider() {
   emitNativeEvent("layoutChanged", {
     dividers: [{ x: 500, y: 8, width: 8, height: 600, vertical: true }],
     work_pane: null,
+    preview: null,
   });
   const screen = await render(Dividers);
   const handle = screen.getByRole("slider", { name: "Split position" }).element();

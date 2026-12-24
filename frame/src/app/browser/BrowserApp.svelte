@@ -39,6 +39,16 @@
   import * as m from "$shared/i18n/messages";
   import Shell from "./Shell.svelte";
 
+  // Fetched the first time a link is looked at, not at startup.
+  let QuickPreview = $state.raw<typeof import("$features/preview").QuickPreview | null>(null);
+  $effect(() => {
+    if (layout.preview() && QuickPreview === null)
+      void import("$features/preview").then(
+        (module) => (QuickPreview = module.QuickPreview),
+        () => {},
+      );
+  });
+
   // Follows the stored preference and nothing else. Adopting reads the
   // sidebar's own shape; tracked, that read made every toggle re-adopt the
   // not-yet-saved old value, bouncing the column back and forth and cutting
@@ -292,6 +302,7 @@
 <div class="contents" inert={consentActive}>
   <Shell />
   <Dividers />
+  {#if QuickPreview && layout.preview()}<QuickPreview look={layout.preview()!} />{/if}
 </div>
 {#if webext.review() !== null}
   <WebExtensionReview review={webext.review()!} />
