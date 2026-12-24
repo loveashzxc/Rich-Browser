@@ -6970,6 +6970,17 @@ fn tab_layout_set(
     });
 }
 
+/// Whether a panel or menu is open over the page, and how chrome draws it:
+/// under a see-through one the page is cut away too, so the window's material
+/// shows through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+enum OverlayCut {
+    Closed,
+    Solid,
+    SeeThrough,
+}
+
 /// A panel hanging from the top band, cut over the page while it is open:
 /// the frame measures it and publishes its rect in window coordinates, and
 /// the engine stacks the chrome over the content there. No pane geometry
@@ -6979,7 +6990,7 @@ fn tab_layout_set(
 fn panel_overlay_set(
     caller: WebviewWindow,
     shell: State<'_, Handle>,
-    open: bool,
+    cut: OverlayCut,
     x: f64,
     y: f64,
     width: f64,
@@ -6988,10 +6999,13 @@ fn panel_overlay_set(
     if !authorize(&caller, CallerPolicy::Main, "panel_overlay_set") {
         return;
     }
-    let rect = open
+    let rect = (cut != OverlayCut::Closed)
         .then(|| Rect::new(x, y, width, height))
         .filter(overlay_rect_valid);
-    shell.dispatch(Command::SetPanelOverlay { rect });
+    shell.dispatch(Command::SetPanelOverlay {
+        rect,
+        see_through: cut == OverlayCut::SeeThrough,
+    });
 }
 
 fn overlay_rect_valid(rect: &Rect) -> bool {
@@ -7009,7 +7023,7 @@ fn overlay_rect_valid(rect: &Rect) -> bool {
 fn menu_overlay_set(
     caller: WebviewWindow,
     shell: State<'_, Handle>,
-    open: bool,
+    cut: OverlayCut,
     x: f64,
     y: f64,
     width: f64,
@@ -7018,11 +7032,14 @@ fn menu_overlay_set(
     if !authorize(&caller, CallerPolicy::Main, "menu_overlay_set") {
         return;
     }
-    chrome_menu::raised(open);
-    let rect = open
+    chrome_menu::raised(cut != OverlayCut::Closed);
+    let rect = (cut != OverlayCut::Closed)
         .then(|| Rect::new(x, y, width, height))
         .filter(overlay_rect_valid);
-    shell.dispatch(Command::SetMenuOverlay { rect });
+    shell.dispatch(Command::SetMenuOverlay {
+        rect,
+        see_through: cut == OverlayCut::SeeThrough,
+    });
 }
 
 /// Puts the sidebar away, the page taking the window, or brings it back.
@@ -8532,7 +8549,14 @@ fn finish_browser_setup(
                     });
                     shell.dispatch(Command::SetChromeModal(false));
                     shell.dispatch(Command::SetPageMenuHost(false));
-                    shell.dispatch(Command::SetMenuOverlay { rect: None });
+                    shell.dispatch(Command::SetPanelOverlay {
+                        rect: None,
+                        see_through: false,
+                    });
+                    shell.dispatch(Command::SetMenuOverlay {
+                        rect: None,
+                        see_through: false,
+                    });
                 }
                 chrome_menu::reset(window.app_handle());
             }
@@ -10338,7 +10362,8 @@ mod tests {
                 < reset.find("Command::SetChromeModal").unwrap()
         );
         // Nothing the gone document drew stays cut out of a page or open.
-        assert!(compact.contains("Command::SetMenuOverlay{rect:None}"));
+        assert!(compact.contains("Command::SetPanelOverlay{rect:None,see_through:false,}"));
+        assert!(compact.contains("Command::SetMenuOverlay{rect:None,see_through:false,}"));
         assert!(compact.contains("chrome_menu::reset(window.app_handle())"));
     }
 

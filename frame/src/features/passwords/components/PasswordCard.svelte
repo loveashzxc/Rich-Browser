@@ -41,7 +41,7 @@
   }
 </script>
 
-<div class="card" role="dialog" tabindex="-1" aria-label={label} onkeydown={pressed}>
+<div class="card" data-surface role="dialog" tabindex="-1" aria-label={label} onkeydown={pressed}>
   <header>
     <span class="mark" aria-hidden="true"><Icon icon={Key01Icon} size={18} /></span>
     <b>{heading}</b>
@@ -60,7 +60,7 @@
     border: 1px solid var(--color-menu-separator);
     border-radius: var(--radius-menu);
     outline: none;
-    background: var(--color-float);
+    background: var(--color-menu);
     box-shadow: var(--shadow-raised);
     transform-origin: right top;
     animation: unfold var(--motion-page) var(--ease-emphasized) backwards;

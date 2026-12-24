@@ -180,6 +180,7 @@
   >
     <div
       class="window"
+      data-surface
       class:above={place.above}
       role="dialog"
       tabindex="-1"
@@ -268,7 +269,7 @@
     border: 1px solid var(--color-menu-separator);
     border-radius: var(--radius-menu);
     outline: none;
-    background: var(--color-float);
+    background: var(--color-menu);
     box-shadow: var(--shadow-raised);
     transform-origin: 24px top;
     animation: unfold var(--motion-page) var(--ease-emphasized) backwards;

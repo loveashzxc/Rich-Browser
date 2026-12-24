@@ -18,7 +18,7 @@ const native = vi.hoisted(() => ({
   setLayout: vi.fn(async () => undefined),
   panelOverlay: vi.fn(
     async (
-      _open: boolean,
+      _cut: string,
       _x: number | null,
       _y: number | null,
       _width: number | null,
@@ -211,7 +211,7 @@ test("a tool floats at the top-right over the page, and Esc or an outside press 
   // The sidebar card stays away; native was told to cut the panel over the page.
   expect(aside.hasAttribute("data-peek")).toBe(false);
   await expect
-    .poll(() => native.panelOverlay.mock.calls.some(([raised]) => raised), { timeout: 3000 })
+    .poll(() => native.panelOverlay.mock.calls.some(([cut]) => cut !== "closed"), { timeout: 3000 })
     .toBe(true);
   // Over the page, not beside it: the stage has not moved.
   const during = stage.getBoundingClientRect();
@@ -450,7 +450,7 @@ test("the site panel replaces the tool panel, and Escape closes it alone", async
     .poll(() => native.panelOverlay.mock.calls.at(-1)?.[4], { timeout: 3000 })
     .toBe(Math.round(rect.height));
   const [raised, px, py, pw, ph] = native.panelOverlay.mock.calls.at(-1)!;
-  expect(raised).toBe(true);
+  expect(raised).toBe("solid");
   expect(px).toBeCloseTo(rect.left, 0);
   expect(py).toBeCloseTo(rect.top, 0);
   expect(pw).toBeCloseTo(rect.width, 0);
@@ -472,7 +472,7 @@ test("the site panel replaces the tool panel, and Escape closes it alone", async
     .toBeNull();
   await expect
     .poll(() => native.panelOverlay.mock.calls.at(-1)?.[0], { timeout: 3000 })
-    .toBe(false);
+    .toBe("closed");
   // The tray took the key; the tool panel it replaced stays away.
   expect(folioPanel(screen)).toBeNull();
 });

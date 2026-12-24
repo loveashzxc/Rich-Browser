@@ -104,10 +104,10 @@ test("the panel stands at the click, and the page is cut to exactly that", async
   expect([box.left, box.top]).toEqual([60, 80]);
   await expect
     .poll(() => native.overlay.mock.lastCall)
-    .toEqual([true, 60, 80, Math.round(box.width), Math.round(box.height)]);
+    .toEqual(["solid", 60, 80, Math.round(box.width), Math.round(box.height)]);
   emitNativeEvent("pageMenu", null);
   await expect.element(menu()).not.toBeInTheDocument();
-  expect(native.overlay.mock.lastCall).toEqual([false, 0, 0, 0, 0]);
+  expect(native.overlay.mock.lastCall).toEqual(["closed", 0, 0, 0, 0]);
   expect(native.answer).not.toHaveBeenCalled();
 });
 
@@ -202,7 +202,7 @@ test("a menu native ends as soon as it opened leaves nothing behind", async () =
   emitNativeEvent("pageMenu", null);
   await expect.element(menu()).not.toBeInTheDocument();
   await new Promise((done) => setTimeout(done, 100));
-  expect(native.overlay.mock.lastCall?.[0] ?? false).toBe(false);
+  expect(native.overlay.mock.lastCall?.[0] ?? "closed").toBe("closed");
   expect(document.body.style.pointerEvents).not.toBe("none");
   expect(native.answer).not.toHaveBeenCalled();
 });
@@ -246,7 +246,7 @@ test("extensions open under their own row and stay in the window", async () => {
   await expect
     .poll(() => native.overlay.mock.lastCall)
     .toEqual([
-      true,
+      "solid",
       Math.round(panel().left),
       Math.round(panel().top),
       Math.round(panel().width),

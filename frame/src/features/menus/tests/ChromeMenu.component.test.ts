@@ -115,7 +115,7 @@ test("it stands at its point and the page is cut to exactly that", async () => {
   const box = panel();
   expect([box.left, box.top]).toEqual([60, 80]);
   expect(native.overlay.mock.lastCall).toEqual([
-    true,
+    "solid",
     60,
     80,
     Math.round(box.width),
@@ -123,7 +123,7 @@ test("it stands at its point and the page is cut to exactly that", async () => {
   ]);
   emitNativeEvent("chromeMenu", { request, menu: null });
   await expect.element(menu()).not.toBeInTheDocument();
-  expect(native.overlay.mock.lastCall).toEqual([false, 0, 0, 0, 0]);
+  expect(native.overlay.mock.lastCall).toEqual(["closed", 0, 0, 0, 0]);
   expect(native.answer).not.toHaveBeenCalled();
 });
 

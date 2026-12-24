@@ -36,7 +36,7 @@ const SHADOW_OPACITY_LIGHT: f32 = 0.14;
 const FADE: Duration = Duration::from_millis(200);
 /// How far in from the card's edge the shadow's own fill stays: past the
 /// curve of the card's corners, and far too little to show in the shadow.
-const FILL_INSET: f32 = 4.0;
+const FILL_INSET: f32 = 8.0;
 /// The class wry gives every WebView2 host window.
 const HOST_CLASS: &str = "WRY_WEBVIEW";
 
@@ -233,8 +233,9 @@ impl Shadow {
         shadow.SetOpacity(opacity).ok()?;
         // A shadow takes its shape from what the sprite paints, so it paints
         // the card's own rectangle. That stays beneath the raised chrome,
-        // drawn in a little from the card's edge so its square corners never
-        // show past the card's rounded ones.
+        // drawn in from the card's edge so its square corners never show
+        // past the card's rounded ones, nor past the hole cut for a
+        // see-through panel.
         let fill = compositor
             .CreateColorBrushWithColor(Color {
                 A: 255,

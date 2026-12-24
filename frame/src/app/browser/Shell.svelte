@@ -1336,6 +1336,7 @@
 {#if floating}{#key toolHost.activePanel()}<div
       bind:this={panelEl}
       class="folio-panel"
+      data-surface
       class:leaving={panelLeaving}
       inert={panelLeaving}
       role="dialog"
@@ -1712,7 +1713,7 @@
     scrollbar-width: thin;
     padding: calc(4px + var(--g));
     border-radius: var(--radius-aside);
-    background: color-mix(in srgb, var(--color-raised) var(--wash-raised), transparent);
+    background: var(--color-menu);
     backdrop-filter: blur(26px) saturate(127%);
     box-shadow: var(--shadow-float);
     animation: folio-panel-in 160ms ease-out backwards;

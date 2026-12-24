@@ -2695,14 +2695,19 @@ impl Engine for WebviewEngine {
         }
     }
 
-    fn overlay_chrome(&self, window: WindowId, rect: Option<Rect>) -> NativeDispatch {
+    fn overlay_chrome(
+        &self,
+        window: WindowId,
+        rect: Option<Rect>,
+        see_through: bool,
+    ) -> NativeDispatch {
         #[cfg(target_os = "windows")]
         {
             let queued_retirement = self.retirement.clone();
             let queued_delivery = self.event_delivery.clone();
             let queued_fatal = self.fatal_security_failure.clone();
             NativeDispatch::from_scheduled(self.run(move || {
-                if !host::try_with(move |host| host.overlay_chrome(window, rect)) {
+                if !host::try_with(move |host| host.overlay_chrome(window, rect, see_through)) {
                     fail_native_host_admission(
                         &queued_delivery,
                         &queued_retirement,
@@ -2714,19 +2719,24 @@ impl Engine for WebviewEngine {
         }
         #[cfg(not(target_os = "windows"))]
         {
-            let _ = (window, rect);
+            let _ = (window, rect, see_through);
             NativeDispatch::Unsupported
         }
     }
 
-    fn overlay_menu(&self, window: WindowId, rect: Option<Rect>) -> NativeDispatch {
+    fn overlay_menu(
+        &self,
+        window: WindowId,
+        rect: Option<Rect>,
+        see_through: bool,
+    ) -> NativeDispatch {
         #[cfg(target_os = "windows")]
         {
             let queued_retirement = self.retirement.clone();
             let queued_delivery = self.event_delivery.clone();
             let queued_fatal = self.fatal_security_failure.clone();
             NativeDispatch::from_scheduled(self.run(move || {
-                if !host::try_with(move |host| host.overlay_menu(window, rect)) {
+                if !host::try_with(move |host| host.overlay_menu(window, rect, see_through)) {
                     fail_native_host_admission(
                         &queued_delivery,
                         &queued_retirement,
@@ -2738,7 +2748,7 @@ impl Engine for WebviewEngine {
         }
         #[cfg(not(target_os = "windows"))]
         {
-            let _ = (window, rect);
+            let _ = (window, rect, see_through);
             NativeDispatch::Unsupported
         }
     }

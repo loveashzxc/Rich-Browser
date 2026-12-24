@@ -487,9 +487,9 @@ test("the field's own menu stands over the list, and each keeps its cut", async 
   await userEvent.click(address(), { button: "right" });
   const menu = page.getByRole("menu", { name: "Menu" });
   await expect.element(menu).toBeInTheDocument();
-  await expect.poll(() => native.menu.mock.calls.at(-1)?.[0]).toBe(true);
+  await expect.poll(() => native.menu.mock.calls.at(-1)?.[0]).toBe("solid");
   expect(list()).not.toBeNull();
-  expect(native.panel.mock.calls.every((call) => call[0] === true)).toBe(true);
+  expect(native.panel.mock.calls.every((call) => call[0] === "solid")).toBe(true);
   const box = menu.element().getBoundingClientRect();
   const over = document.elementFromPoint(box.left + box.width / 2, box.bottom - 12);
   expect(menu.element().contains(over)).toBe(true);
@@ -497,7 +497,7 @@ test("the field's own menu stands over the list, and each keeps its cut", async 
   await expect.element(menu).not.toBeInTheDocument();
   expect(list()).not.toBeNull();
   expect(document.activeElement).toBe(address());
-  expect(native.panel.mock.calls.every((call) => call[0] === true)).toBe(true);
+  expect(native.panel.mock.calls.every((call) => call[0] === "solid")).toBe(true);
 });
 
 test("paste and go does not wait for the list", async () => {
@@ -526,7 +526,7 @@ test("a page request waits for the list and then has the cut again", async () =>
   await userEvent.keyboard("{Escape}");
   await closed(context);
   await pause(400);
-  expect(cut()[0]).toBe(true);
+  expect(cut()[0]).toBe("solid");
   expect(cut()).not.toEqual(own);
 });
 
@@ -558,7 +558,7 @@ for (const layout of ["horizontal", "vertical"] as const)
           expect(row.contains(hit)).toBe(true);
         }
         expect(native.panel.mock.calls.at(-1)).toEqual([
-          true,
+          "solid",
           ...[at.left, at.top, at.width, at.height].map(Math.round),
         ]);
         await page.screenshot({

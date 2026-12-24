@@ -1,6 +1,7 @@
 import { tick } from "svelte";
 import { commands } from "$shared/ipc/bindings";
 import { preferences } from "$domain/preferences";
+import { overlayCut, solidBeneath } from "./overlay-cut";
 import { holdLayoutAway } from "./sidebar-mode.svelte";
 
 /** The tab layout, and the height of the chrome band it stands in.
@@ -46,7 +47,13 @@ let panelSince = 0;
 let panelLimit: ReturnType<typeof setTimeout> | null = null;
 let panelElement: HTMLElement | null = null;
 let panelSettle: ReturnType<typeof setTimeout> | null = null;
-let overlaySent: { x: number; y: number; width: number; height: number } | null = null;
+let overlaySent: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  cut: ReturnType<typeof overlayCut>;
+} | null = null;
 // The cut shows the chrome, so one taken before the panel is painted is an
 // empty box over the page: a panel's first cut waits for a frame with it.
 let paintedPanel: HTMLElement | null = null;
@@ -167,8 +174,9 @@ function observeBand() {
   if (typeof ResizeObserver !== "undefined") {
     observer = new ResizeObserver(() => {
       publish(false);
-      // A centered prompt moves when the band widens, even if its own size is unchanged.
-      if (waitingRequest && panelOwner === waitingRequest.owner) measurePanel();
+      // A centred prompt or a panel at the far edge moves when the band widens,
+      // even if its own size is unchanged, and the cut must follow it.
+      measurePanel();
       settleReady();
     });
     observer.observe(band);
@@ -226,20 +234,23 @@ function measurePanel() {
   }
   const rect = panelRect();
   if (!rect) return;
+  const cut = overlayCut(panelElement!);
   if (
     overlaySent &&
     overlaySent.x === rect.x &&
     overlaySent.y === rect.y &&
     overlaySent.width === rect.width &&
-    overlaySent.height === rect.height
+    overlaySent.height === rect.height &&
+    overlaySent.cut === cut
   ) {
     return;
   }
-  overlaySent = rect;
+  const raise = { ...rect, cut };
+  overlaySent = raise;
   // Admission is not durable success: a refused raise must not wedge the
   // next measurement behind a cut this session only hoped native took.
-  void commands.panelOverlaySet(true, rect.x, rect.y, rect.width, rect.height).catch(() => {
-    if (overlaySent === rect) overlaySent = null;
+  void commands.panelOverlaySet(cut, rect.x, rect.y, rect.width, rect.height).catch(() => {
+    if (overlaySent === raise) overlaySent = null;
   });
 }
 
@@ -250,7 +261,7 @@ function lowerPanel() {
   }
   if (!overlaySent) return;
   overlaySent = null;
-  void commands.panelOverlaySet(false, 0, 0, 0, 0).catch(() => {});
+  void commands.panelOverlaySet("closed", 0, 0, 0, 0).catch(() => {});
 }
 
 /** Raises a panel hanging from the band over the page, for as long as its
@@ -259,6 +270,7 @@ function lowerPanel() {
 export function showRequestPanel(owner: object, panel: HTMLElement) {
   waitingRequest = { owner, panel };
   if (!panelOwner || panelOwner === owner) showPanel(owner, panel);
+  else solidBeneath(panel);
 }
 
 export function showPanel(owner: object, panel: HTMLElement | null) {
@@ -268,6 +280,7 @@ export function showPanel(owner: object, panel: HTMLElement | null) {
   }
   panelOwner = owner;
   if (panelElement !== panel) {
+    solidBeneath(panel);
     panelObserver?.disconnect();
     panelElement = panel;
     panelObserver =

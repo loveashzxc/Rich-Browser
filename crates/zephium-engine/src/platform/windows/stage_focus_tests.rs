@@ -235,6 +235,7 @@ fn hides_return_focus_after_settlement_including_a_revision_redrive() {
                     terminal_failure_reported: Cell::new(false),
                     generation: Arc::new(AtomicBool::new(true)),
                     presentation_permit: Arc::new(AtomicBool::new(true)),
+                    cut: Default::default(),
                 },
             );
             if deny == "selected" {
@@ -309,6 +310,7 @@ fn a_page_never_revealed_returns_focus_once_deselected() {
                 terminal_failure_reported: Cell::new(false),
                 generation: Arc::new(AtomicBool::new(true)),
                 presentation_permit: Arc::new(AtomicBool::new(true)),
+                cut: Default::default(),
             },
         );
         if selected {
@@ -372,6 +374,7 @@ fn closing_a_focused_tab_returns_focus_before_teardown_and_focuses_the_successor
                 terminal_failure_reported: Cell::new(false),
                 generation: Arc::new(AtomicBool::new(true)),
                 presentation_permit: Arc::new(AtomicBool::new(true)),
+                cut: Default::default(),
             },
         );
         s.views.insert(
@@ -389,6 +392,7 @@ fn closing_a_focused_tab_returns_focus_before_teardown_and_focuses_the_successor
                 terminal_failure_reported: Cell::new(false),
                 generation: Arc::new(AtomicBool::new(true)),
                 presentation_permit: Arc::new(AtomicBool::new(true)),
+                cut: Default::default(),
             },
         );
         s.ready.insert(tab_a);
@@ -478,6 +482,7 @@ fn switching_tabs_transfers_focus_to_the_revealed_page_unless_chrome_held_focus(
                     terminal_failure_reported: Cell::new(false),
                     generation: Arc::new(AtomicBool::new(true)),
                     presentation_permit: Arc::new(AtomicBool::new(true)),
+                    cut: Default::default(),
                 },
             );
             s.views.insert(
@@ -495,6 +500,7 @@ fn switching_tabs_transfers_focus_to_the_revealed_page_unless_chrome_held_focus(
                     terminal_failure_reported: Cell::new(false),
                     generation: Arc::new(AtomicBool::new(true)),
                     presentation_permit: Arc::new(AtomicBool::new(true)),
+                    cut: Default::default(),
                 },
             );
             s.ready.insert(tab_a);
@@ -566,6 +572,7 @@ fn empty_stage_clears_pending_focus_handoff_so_chrome_keeps_focus() {
                 terminal_failure_reported: Cell::new(false),
                 generation: Arc::new(AtomicBool::new(true)),
                 presentation_permit: Arc::new(AtomicBool::new(true)),
+                cut: Default::default(),
             },
         );
         s.views.insert(
@@ -587,6 +594,7 @@ fn empty_stage_clears_pending_focus_handoff_so_chrome_keeps_focus() {
                 terminal_failure_reported: Cell::new(false),
                 generation: Arc::new(AtomicBool::new(true)),
                 presentation_permit: Arc::new(AtomicBool::new(true)),
+                cut: Default::default(),
             },
         );
         s.ready.insert(tab_a);
@@ -655,6 +663,7 @@ fn removing_focused_split_pane_schedules_sync_when_surviving_pane_is_clean() {
                 terminal_failure_reported: Cell::new(false),
                 generation: Arc::new(AtomicBool::new(true)),
                 presentation_permit: Arc::new(AtomicBool::new(true)),
+                cut: Default::default(),
             },
         );
         s.views.insert(
@@ -676,6 +685,7 @@ fn removing_focused_split_pane_schedules_sync_when_surviving_pane_is_clean() {
                 terminal_failure_reported: Cell::new(false),
                 generation: Arc::new(AtomicBool::new(true)),
                 presentation_permit: Arc::new(AtomicBool::new(true)),
+                cut: Default::default(),
             },
         );
         s.ready.insert(tab_a);
@@ -806,6 +816,7 @@ fn closing_focused_split_pane_focuses_the_intended_successor_not_first_tree_leaf
                     terminal_failure_reported: Cell::new(false),
                     generation: Arc::new(AtomicBool::new(true)),
                     presentation_permit: Arc::new(AtomicBool::new(true)),
+                    cut: Default::default(),
                 },
             );
             s.ready.insert(id);
@@ -947,6 +958,7 @@ fn delayed_split_handoff(interrupt: impl FnOnce(HWND, HWND, HWND), should_focus:
                     terminal_failure_reported: Cell::new(false),
                     generation: Arc::new(AtomicBool::new(true)),
                     presentation_permit: Arc::new(AtomicBool::new(true)),
+                    cut: Default::default(),
                 },
             );
             if shown {
@@ -999,4 +1011,131 @@ fn delayed_split_handoff(interrupt: impl FnOnce(HWND, HWND, HWND), should_focus:
         assert_eq!(record.borrow().as_ref().unwrap().moved, expected);
     });
     assert!(stage.state.borrow().pending_page_focus.is_none());
+}
+
+#[test]
+fn a_see_through_surface_cuts_the_page_and_closing_it_gives_the_page_back() {
+    use windows::Win32::Graphics::Gdi::{
+        CreateRectRgn, DeleteObject, GetWindowRgn, PtInRegion, RGN_ERROR,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
+
+    let mut windows = Windows(Vec::new());
+    let owner = windows.create(None);
+    let page = windows.create(Some(owner));
+    let chrome = windows.create(Some(owner));
+    for (window, x, y, w, h) in [
+        (owner, -10000, -10000, 1600, 1200),
+        (page, 0, 0, 1600, 1200),
+        (chrome, 0, 0, 1600, 1200),
+    ] {
+        // SAFETY: sizing this fixture's own off-screen windows.
+        unsafe { SetWindowPos(window, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE) }.unwrap();
+    }
+    let stage = Stage::new(owner, 8.0, |_, _| {});
+    let id = ItemId::generate();
+    let controller: ICoreWebView2Controller = Controller {
+        label: "page",
+        on_hide: Box::new(|| {}),
+    }
+    .into();
+    let mut client = RECT::default();
+    // SAFETY: the fixture's own window.
+    unsafe { GetClientRect(owner, &mut client) }.unwrap();
+    stage.state.borrow_mut().chrome = Some(chrome);
+    stage.state.borrow_mut().views.insert(
+        id,
+        HostView {
+            container: page,
+            controller,
+            serial: 1,
+            applied: Cell::new(AppliedPlacement {
+                window_visible: Some(true),
+                container_rect: Some((0, 0, client.right, client.bottom)),
+                rounded: Some((client.right, client.bottom, 0)),
+                ..AppliedPlacement::default()
+            }),
+            consecutive_failures: Cell::new(0),
+            terminal_failure_reported: Cell::new(false),
+            generation: Arc::new(AtomicBool::new(true)),
+            presentation_permit: Arc::new(AtomicBool::new(true)),
+            cut: Default::default(),
+        },
+    );
+    let scale = scale_of(owner);
+    // Whether the page window still shows the logical point.
+    let shows = |x: f64, y: f64| {
+        // SAFETY: a scratch region read back from the fixture's window.
+        unsafe {
+            let copy = CreateRectRgn(0, 0, 0, 0);
+            let kind = GetWindowRgn(page, copy);
+            let shows = kind == RGN_ERROR
+                || PtInRegion(copy, (x * scale) as i32, (y * scale) as i32).as_bool();
+            let _ = DeleteObject(copy.into());
+            shows
+        }
+    };
+    let panel = Rect::new(100.0, 100.0, 120.0, 80.0);
+    let menu = Rect::new(260.0, 100.0, 80.0, 80.0);
+
+    stage.overlay_panel(Some(panel), true);
+    assert!(!shows(160.0, 140.0), "under the panel");
+    assert!(shows(300.0, 140.0), "beside it");
+    stage.overlay_menu(Some(menu), true);
+    assert!(!shows(160.0, 140.0) && !shows(300.0, 140.0), "both at once");
+    stage.overlay_menu(None, false);
+    assert!(!shows(160.0, 140.0) && shows(300.0, 140.0), "menu closed");
+    stage.overlay_panel(None, false);
+    assert!(shows(160.0, 140.0), "panel closed");
+
+    // A solid surface leaves the page whole.
+    stage.overlay_panel(Some(panel), false);
+    assert!(shows(160.0, 140.0), "solid panel");
+    stage.overlay_panel(Some(panel), true);
+    assert!(!shows(160.0, 140.0));
+
+    // A fullscreen page is above all chrome: nothing is cut from it.
+    stage.state.borrow_mut().fullscreen = Some(id);
+    stage.overlay_panel(Some(panel), true);
+    assert!(shows(160.0, 140.0), "fullscreen");
+    stage.state.borrow_mut().fullscreen = None;
+    stage.overlay_panel(Some(panel), true);
+    assert!(!shows(160.0, 140.0));
+
+    // A page that is no longer shown is given back whole.
+    let view_applied = |visible| {
+        let state = stage.state.borrow();
+        let view = state.views.get(&id).unwrap();
+        let mut applied = view.applied.get();
+        applied.window_visible = Some(visible);
+        view.applied.set(applied);
+    };
+    view_applied(false);
+    stage.overlay_panel(Some(panel), true);
+    assert!(shows(160.0, 140.0), "hidden page");
+
+    // A region Windows refuses is not remembered as cut away or given back.
+    view_applied(true);
+    stage.overlay_panel(Some(panel), true);
+    assert!(!shows(160.0, 140.0));
+    let remembered = || stage.state.borrow().views.get(&id).unwrap().cut.get().holes;
+    let cut = remembered();
+    stage
+        .state
+        .borrow_mut()
+        .views
+        .get_mut(&id)
+        .unwrap()
+        .container = HWND(std::ptr::dangling_mut());
+    stage.overlay_panel(None, false);
+    assert_eq!(remembered(), cut, "still owed");
+    stage
+        .state
+        .borrow_mut()
+        .views
+        .get_mut(&id)
+        .unwrap()
+        .container = page;
+    stage.overlay_panel(None, false);
+    assert!(shows(160.0, 140.0), "asked for again, and given back");
 }

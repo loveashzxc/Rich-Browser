@@ -32,7 +32,7 @@
      rung sits well above the page so the sheet stays legible while most of
      what is behind it comes through. */
   --color-float: color-mix(in srgb, var(--folio-tint, transparent) var(--folio-share, 0%), #2e2e33);
-  --color-menu: color-mix(in srgb, var(--color-float) var(--wash-raised), transparent);
+  --color-menu: color-mix(in srgb, var(--color-float) var(--wash-popup), transparent);
 
   /* The menu layer. Rows here are taller than anywhere else in the product:
      a menu is a thing you point at once, not a list you scan, and the air is
@@ -55,6 +55,7 @@
      material and nothing else, and the page is solid. See global.css. */
   --wash-raised: 86%;
   --wash-launcher: 86%;
+  --wash-popup: var(--wash-raised);
 
   --color-fill: rgb(242 241 240 / 0.05);
   --color-fill-hover: rgb(242 241 240 / 0.07);
@@ -734,7 +735,7 @@
     #fffefd
   );
   --color-float: color-mix(in srgb, var(--folio-tint, transparent) var(--folio-share, 0%), #fffefd);
-  --color-menu: color-mix(in srgb, var(--color-float) var(--wash-raised), transparent);
+  --color-menu: color-mix(in srgb, var(--color-float) var(--wash-popup), transparent);
   --color-menu-separator: rgb(37 37 41 / 0.12);
 
   /* Chrome states are the dark theme's recipe with ink for light: a faint

@@ -75,7 +75,7 @@ test("the site's accounts hang under the field and take no focus", async () => {
   await wait(300);
   const box = window.element().getBoundingClientRect();
   expect([box.left, box.top, box.width].map(Math.round)).toEqual([40, 174, 360]);
-  expect(native.overlay).toHaveBeenLastCalledWith(true, 40, 174, 360, Math.round(box.height));
+  expect(native.overlay).toHaveBeenLastCalledWith("solid", 40, 174, 360, Math.round(box.height));
   expect(native.page.mock.calls).toEqual([["tab-1", { kind: "find" }]]);
   await page.screenshot({ path: "../../../../../target/look/passwords/field.png" });
 });

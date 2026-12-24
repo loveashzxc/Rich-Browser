@@ -119,7 +119,13 @@ test.each(["light", "dark"])(
       expect(box.top).toBeCloseTo(address.bottom + 8);
       await expect
         .poll(() => native.overlay.mock.calls.at(-1))
-        .toEqual([true, Math.round(box.left), Math.round(box.top), 364, Math.round(box.height)]);
+        .toEqual([
+          "see_through",
+          Math.round(box.left),
+          Math.round(box.top),
+          364,
+          Math.round(box.height),
+        ]);
       const allow = card.getByRole("button", { name: "Allow" }).element();
       const rect = allow.getBoundingClientRect();
       expect(

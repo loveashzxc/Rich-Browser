@@ -19,11 +19,11 @@ use windows::core::{BOOL, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
 use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, CombineRgn, CreateCompatibleDC, CreateDIBSection, CreateRoundRectRgn,
-    CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, FillRect, GdiFlush, GetDC, GetStockObject,
-    ReleaseDC, SelectObject, SetBkMode, SetTextColor, SetWindowRgn, AC_SRC_ALPHA, AC_SRC_OVER,
-    BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DEFAULT_GUI_FONT, DIB_RGB_COLORS,
-    DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, HDC, RGN_AND, TRANSPARENT,
+    ClientToScreen, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush, DeleteDC, DeleteObject,
+    DrawTextW, FillRect, GdiFlush, GetDC, GetStockObject, ReleaseDC, SelectObject, SetBkMode,
+    SetTextColor, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION,
+    DEFAULT_GUI_FONT, DIB_RGB_COLORS, DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE,
+    DT_VCENTER, HDC, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
@@ -51,6 +51,7 @@ use zephium_core::split::{self, Pane};
 use crate::motion_curve::EMPHASIZED;
 use std::time::{Duration, Instant};
 
+use super::page_cut::{self, PageCut};
 use crate::pane_geometry::rounded_native_size;
 
 const RADIUS: f64 = 15.0;
@@ -141,6 +142,7 @@ struct HostView {
     terminal_failure_reported: Cell<bool>,
     generation: Arc<AtomicBool>,
     presentation_permit: Arc<AtomicBool>,
+    cut: Cell<PageCut>,
 }
 
 type PlacementFailureCallback = Rc<dyn Fn(ItemId, Arc<AtomicBool>)>;
@@ -203,6 +205,10 @@ struct State {
     panel: Option<Rect>,
     /// The menu chrome has open, cut beside or over the panel it came from.
     menu: Option<Rect>,
+    /// Whether each of the two is drawn see-through, so the page under it is
+    /// cut away too.
+    panel_through: bool,
+    menu_through: bool,
     /// The card on its way in or out, and the timer that steps the cut.
     card_motion: Option<CardMotion>,
     card_tick: Option<super::ContentPolicyTimeout>,
@@ -516,6 +522,8 @@ impl Stage {
             card_clip: None,
             panel: None,
             menu: None,
+            panel_through: false,
+            menu_through: false,
             card_motion: None,
             card_tick: None,
             active: None,
@@ -760,6 +768,7 @@ impl Stage {
                 terminal_failure_reported: Cell::new(false),
                 generation,
                 presentation_permit,
+                cut: Cell::default(),
             },
         );
         state.dirty.insert(id);
@@ -851,22 +860,24 @@ impl Stage {
     /// Cuts a transient band panel over the pages beside the card, or takes
     /// its cut away. The panel's rect is where the frame drew it, in window
     /// coordinates; no pane moves for it.
-    pub fn overlay_panel(&self, panel: Option<Rect>) {
+    pub fn overlay_panel(&self, panel: Option<Rect>, see_through: bool) {
         let Ok(mut state) = self.state.try_borrow_mut() else {
             return;
         };
         state.panel = panel;
+        state.panel_through = see_through;
         drop(state);
         settle_card(&self.state);
     }
 
     /// Cuts the menu chrome has open over the pages, or takes its cut away.
     /// A panel it was opened from stays cut as it was.
-    pub fn overlay_menu(&self, menu: Option<Rect>) {
+    pub fn overlay_menu(&self, menu: Option<Rect>, see_through: bool) {
         let Ok(mut state) = self.state.try_borrow_mut() else {
             return;
         };
         state.menu = menu;
+        state.menu_through = see_through;
         drop(state);
         settle_card(&self.state);
     }
@@ -1969,7 +1980,7 @@ fn sync(state: &Rc<RefCell<State>>) {
 /// the card's shadow on the pages, for as long as the card is out; and puts
 /// it back as it was when it is not. A fullscreen page stays above all.
 fn settle_card(state: &Rc<RefCell<State>>) {
-    let (parent, card, panel, menu, chrome, clip, pages, away, moving) = {
+    let (parent, card, panel, menu, through, chrome, clip, pages, away, moving) = {
         let Ok(mut state) = state.try_borrow_mut() else {
             return;
         };
@@ -2000,6 +2011,7 @@ fn settle_card(state: &Rc<RefCell<State>>) {
             state.card.filter(|_| state.fullscreen.is_none()),
             state.panel.filter(|_| state.fullscreen.is_none()),
             state.menu.filter(|_| state.fullscreen.is_none()),
+            (state.panel_through, state.menu_through),
             state.chrome,
             state.card_clip.clone(),
             pages,
@@ -2010,6 +2022,12 @@ fn settle_card(state: &Rc<RefCell<State>>) {
     if moving {
         step_card(state);
     }
+    let surfaces = see_through_surfaces(
+        parent,
+        panel.filter(|_| through.0),
+        menu.filter(|_| through.1),
+    );
+    cut_pages(state, &surfaces, false);
     if card.is_none() && panel.is_none() && menu.is_none() {
         if clip.is_some() {
             let lowered = chrome.is_none_or(|chrome| {
@@ -2030,7 +2048,7 @@ fn settle_card(state: &Rc<RefCell<State>>) {
     if unsafe { GetClientRect(parent, &mut client) }.is_err() {
         return;
     }
-    let diameter = ((RADIUS * scale * 2.0).round() as i32).max(1);
+    let corners = |radius: f64| ((radius * scale * 2.0).round() as i32).max(1);
     let mut rects: Vec<(PhysicalRect, i32)> = Vec::new();
     let mut shadow: Option<PhysicalRect> = None;
     if let Some(card) = card {
@@ -2040,7 +2058,7 @@ fn settle_card(state: &Rc<RefCell<State>>) {
             let travel = ((card.width + CARD_AWAY) * scale * away).round() as i32;
             let rect = (placed.0 - travel, placed.1, placed.2, placed.3);
             shadow = Some(rect);
-            rects.push((rect, diameter));
+            rects.push((rect, corners(RADIUS)));
         }
     }
     if let Some(panel) = panel {
@@ -2048,7 +2066,7 @@ fn settle_card(state: &Rc<RefCell<State>>) {
             crate::card_geometry::rect_pixels(panel, (client.right, client.bottom), scale)
         {
             shadow = Some(placed);
-            rects.push((placed, diameter));
+            rects.push((placed, corners(page_cut::SURFACE_RADII[0])));
         }
     }
     if let Some(menu) = menu {
@@ -2057,7 +2075,7 @@ fn settle_card(state: &Rc<RefCell<State>>) {
         {
             // One shadow is cast: the surface the menu came from keeps it.
             shadow.get_or_insert(placed);
-            rects.push((placed, diameter));
+            rects.push((placed, corners(page_cut::SURFACE_RADII[1])));
         }
     }
     if rects.is_empty() {
@@ -2090,9 +2108,11 @@ fn settle_card(state: &Rc<RefCell<State>>) {
     };
     let shown: Vec<PhysicalRect> = pages.iter().filter_map(|(_, rect)| *rect).collect();
     let key = (rects.clone(), shown);
-    if clip.as_ref() != Some(&key)
+    let mut raised = clip.as_ref() == Some(&key);
+    if !raised
         && super::sidebar_card::clip_chrome(parent, chrome, (client.right, client.bottom), &rects)
     {
+        raised = true;
         if let Ok(mut state) = state.try_borrow_mut() {
             state.card_clip = Some(key);
         }
@@ -2111,6 +2131,96 @@ fn settle_card(state: &Rc<RefCell<State>>) {
         .collect();
     if let Some(shadow) = shadow {
         super::sidebar_card::cast(&placements, shadow, scale, dark_theme(parent));
+    }
+    if raised {
+        cut_pages(state, &surfaces, true);
+    }
+}
+
+/// Where each see-through surface stands, in the window's pixels, with the
+/// corner diameter of its hole.
+fn see_through_surfaces(
+    parent: HWND,
+    panel: Option<Rect>,
+    menu: Option<Rect>,
+) -> [Option<(PhysicalRect, i32)>; 2] {
+    let scale = scale_of(parent);
+    let mut client = RECT::default();
+    if unsafe { GetClientRect(parent, &mut client) }.is_err() {
+        return [None; 2];
+    }
+    let inset = (page_cut::HOLE_INSET * scale).round() as i32;
+    let mut surfaces = [panel, menu].into_iter().zip(page_cut::SURFACE_RADII);
+    std::array::from_fn(|_| {
+        let (surface, radius) = surfaces.next()?;
+        let placed =
+            crate::card_geometry::rect_pixels(surface?, (client.right, client.bottom), scale)?;
+        let diameter = ((radius * scale * 2.0).round() as i32 - 2 * inset).max(0);
+        Some((placed, diameter))
+    })
+}
+
+/// A page whose region is to be rebuilt: its item, window, size, corner
+/// diameter and cut.
+type Reshape = (ItemId, HWND, (i32, i32), i32, PageCut);
+
+/// Gives a page its region and remembers the cut only once Windows has taken
+/// it: a refused one is asked for again, never mistaken for done.
+fn shape_page(
+    state: &Rc<RefCell<State>>,
+    id: ItemId,
+    container: HWND,
+    size: (i32, i32),
+    radius: i32,
+    cut: PageCut,
+) -> bool {
+    let shaped = page_cut::shape(container, size, radius, cut);
+    if shaped {
+        if let Some(view) = state
+            .try_borrow()
+            .ok()
+            .as_ref()
+            .and_then(|s| s.views.get(&id))
+        {
+            view.cut.set(cut);
+        }
+    }
+    shaped
+}
+
+/// Cuts every page under the see-through surfaces. With `add` false it only
+/// gives back what a surface no longer covers, which has to happen before the
+/// chrome is cut afresh: the chrome takes whatever the pages leave bare.
+fn cut_pages(state: &Rc<RefCell<State>>, surfaces: &[Option<(PhysicalRect, i32)>; 2], add: bool) {
+    let changed: Vec<Reshape> = {
+        let Ok(state) = state.try_borrow() else {
+            return;
+        };
+        let inset = (page_cut::HOLE_INSET * scale_of(state.parent)).round() as i32;
+        state
+            .views
+            .iter()
+            .filter_map(|(id, view)| {
+                let applied = view.applied.get();
+                let (width, height, radius) = applied.rounded?;
+                let page = applied
+                    .container_rect
+                    .filter(|_| applied.window_visible == Some(true));
+                let holes = surfaces.map(|surface| {
+                    let (rect, diameter) = surface?;
+                    Some((page_cut::hole(page?, rect, inset)?, diameter))
+                });
+                let mut cut = view.cut.get();
+                if cut.holes == holes || (!add && cut.holes == [None; 2]) {
+                    return None;
+                }
+                cut.holes = if add { holes } else { [None; 2] };
+                Some((*id, view.container, (width, height), radius, cut))
+            })
+            .collect()
+    };
+    for (id, container, size, radius, cut) in changed {
+        shape_page(state, id, container, size, radius, cut);
     }
 }
 
@@ -2162,10 +2272,10 @@ fn clip_to_stage(
     stage: PhysicalRect,
     radius: i32,
 ) {
-    let Ok(state) = state.try_borrow() else {
+    let Ok(state_ref) = state.try_borrow() else {
         return;
     };
-    let Some(view) = state.views.get(&id) else {
+    let Some(view) = state_ref.views.get(&id) else {
         return;
     };
     let (x, y, width, height) = rect;
@@ -2176,37 +2286,11 @@ fn clip_to_stage(
     if right <= left || bottom <= top {
         return;
     }
-    // SAFETY: GDI regions created and consumed on this thread; the system owns
-    // the final region only when SetWindowRgn succeeds.
-    unsafe {
-        let rounded = CreateRoundRectRgn(
-            0,
-            0,
-            width.saturating_add(1),
-            height.saturating_add(1),
-            radius,
-            radius,
-        );
-        let inside = CreateRoundRectRgn(
-            left,
-            top,
-            right.saturating_add(1),
-            bottom.saturating_add(1),
-            radius,
-            radius,
-        );
-        if !rounded.0.is_null() && !inside.0.is_null() {
-            let _ = CombineRgn(Some(rounded), Some(rounded), Some(inside), RGN_AND);
-            if SetWindowRgn(view.container, Some(rounded), true) == 0 {
-                let _ = DeleteObject(rounded.into());
-            }
-        } else if !rounded.0.is_null() {
-            let _ = DeleteObject(rounded.into());
-        }
-        if !inside.0.is_null() {
-            let _ = DeleteObject(inside.into());
-        }
-    }
+    let mut cut = view.cut.get();
+    cut.inside = Some((left, top, right, bottom));
+    let container = view.container;
+    drop(state_ref);
+    shape_page(state, id, container, (width, height), radius, cut);
 }
 
 fn apply_native_placement(state: &Rc<RefCell<State>>, placement: &NativePlacement) {
@@ -2288,36 +2372,33 @@ fn apply_native_placement(state: &Rc<RefCell<State>>, placement: &NativePlacemen
             return;
         }
     }
-    if placement.delta.rounded && placement.radius == 0 {
-        // A fullscreen page is square: drop the region rather than round by zero.
-        if unsafe { SetWindowRgn(placement.container, None, true) } == 0 {
-            failed = true;
-        } else {
-            applied.rounded = Some((width, height, 0));
-        }
-        if !placement_is_current(state, placement) {
-            conceal_superseded_placement(state, placement, applied);
-            return;
-        }
-    } else if placement.delta.rounded {
-        let region = unsafe {
-            CreateRoundRectRgn(
-                0,
-                0,
-                width.saturating_add(1),
-                height.saturating_add(1),
-                placement.radius,
-                placement.radius,
-            )
-        };
-        if region.0.is_null() {
-            failed = true;
-        } else if unsafe { SetWindowRgn(placement.container, Some(region), true) } == 0 {
-            // The system owns the region only when SetWindowRgn succeeds.
-            let _ = unsafe { DeleteObject(region.into()) };
-            failed = true;
-        } else {
+    if placement.delta.rounded {
+        // The stage's edge belongs to the pass that set it; a fullscreen page
+        // is square and nothing is cut from it.
+        let cut = state
+            .try_borrow()
+            .ok()
+            .and_then(|current| {
+                let view = current.views.get(&placement.id)?;
+                let mut cut = view.cut.get();
+                cut.inside = None;
+                if placement.fullscreen {
+                    cut = PageCut::default();
+                }
+                Some(cut)
+            })
+            .unwrap_or_default();
+        if shape_page(
+            state,
+            placement.id,
+            placement.container,
+            (width, height),
+            placement.radius,
+            cut,
+        ) {
             applied.rounded = Some((width, height, placement.radius));
+        } else {
+            failed = true;
         }
         if !placement_is_current(state, placement) {
             conceal_superseded_placement(state, placement, applied);

@@ -251,12 +251,18 @@ fn a_panel_overlay_is_cut_for_the_focused_window_and_taken_away() {
     shell.handle(Command::Bootstrap);
     let window = shell.windows.focused().unwrap().id;
     let panel = Rect::new(2366.0, 61.0, 48.0, 340.0);
-    shell.handle(Command::SetPanelOverlay { rect: Some(panel) });
+    shell.handle(Command::SetPanelOverlay {
+        rect: Some(panel),
+        see_through: false,
+    });
     assert_eq!(
         engine.panel_overlays.lock().unwrap().as_slice(),
         [(window, Some(panel))]
     );
-    shell.handle(Command::SetPanelOverlay { rect: None });
+    shell.handle(Command::SetPanelOverlay {
+        rect: None,
+        see_through: false,
+    });
     assert_eq!(
         engine.panel_overlays.lock().unwrap().last().unwrap(),
         &(window, None)
@@ -306,9 +312,18 @@ fn a_menu_is_cut_beside_the_panel_it_came_from() {
     let window = shell.windows.focused().unwrap().id;
     let panel = Rect::new(900.0, 61.0, 364.0, 340.0);
     let menu = Rect::new(1000.0, 380.0, 200.0, 180.0);
-    shell.handle(Command::SetPanelOverlay { rect: Some(panel) });
-    shell.handle(Command::SetMenuOverlay { rect: Some(menu) });
-    shell.handle(Command::SetMenuOverlay { rect: None });
+    shell.handle(Command::SetPanelOverlay {
+        rect: Some(panel),
+        see_through: false,
+    });
+    shell.handle(Command::SetMenuOverlay {
+        rect: Some(menu),
+        see_through: false,
+    });
+    shell.handle(Command::SetMenuOverlay {
+        rect: None,
+        see_through: false,
+    });
     assert_eq!(
         engine.menu_overlays.lock().unwrap().as_slice(),
         [(window, Some(menu)), (window, None)]

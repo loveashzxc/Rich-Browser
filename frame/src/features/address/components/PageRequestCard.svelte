@@ -190,6 +190,7 @@
 <div
   bind:this={card}
   class="page-request"
+  data-surface
   class:download={!!download}
   class:picture={!!picture}
   onkeydown={(event) => {
@@ -357,7 +358,7 @@
     overflow-y: auto;
     padding: 14px;
     border-radius: var(--radius-aside);
-    background: var(--color-float);
+    background: var(--color-menu);
     box-shadow: var(--shadow-float);
     color: var(--color-text);
   }
@@ -369,7 +370,7 @@
   .page-request.download {
     padding: calc(8px + var(--g));
     gap: 14px;
-    background: color-mix(in srgb, var(--color-raised) var(--wash-raised), transparent);
+    background: var(--color-menu);
     backdrop-filter: blur(26px) saturate(127%);
   }
 

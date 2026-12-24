@@ -973,12 +973,22 @@ pub trait Engine {
     /// the chrome back beneath it. Only the stacking and region change; no
     /// pane geometry moves, so the page keeps its rect while the panel
     /// hangs over it. `rect` is the panel in window coordinates.
-    fn overlay_chrome(&self, _window: WindowId, _rect: Option<Rect>) -> NativeDispatch {
+    fn overlay_chrome(
+        &self,
+        _window: WindowId,
+        _rect: Option<Rect>,
+        _see_through: bool,
+    ) -> NativeDispatch {
         NativeDispatch::Unsupported
     }
     /// The same cut for the menu chrome has open, which may stand over a
     /// panel that keeps its own.
-    fn overlay_menu(&self, _window: WindowId, _rect: Option<Rect>) -> NativeDispatch {
+    fn overlay_menu(
+        &self,
+        _window: WindowId,
+        _rect: Option<Rect>,
+        _see_through: bool,
+    ) -> NativeDispatch {
         NativeDispatch::Unsupported
     }
     /// Asks the next content layout applied to `window` to move rather than

@@ -104,6 +104,7 @@
   <div
     bind:this={sheet}
     class="sheet"
+    data-surface
     role="presentation"
     style:left="{place.left}px"
     style:top="{place.top}px"
@@ -138,7 +139,7 @@
     overscroll-behavior: contain;
     scrollbar-width: thin;
     border-radius: var(--radius-suggest);
-    background: color-mix(in srgb, var(--color-raised) var(--wash-raised), transparent);
+    background: var(--color-menu);
     backdrop-filter: blur(26px) saturate(127%);
     box-shadow: var(--shadow-suggest);
     transform-origin: 50% 0;

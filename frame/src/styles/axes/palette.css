@@ -42,7 +42,7 @@
       var(--folio-tint, transparent) var(--folio-share, 0%),
       color-mix(in oklab, var(--seed-fg) calc(19.2% * var(--seed-k)), var(--seed-bg))
     );
-    --color-menu: color-mix(in srgb, var(--color-float) var(--wash-raised), transparent);
+    --color-menu: color-mix(in srgb, var(--color-float) var(--wash-popup), transparent);
     --color-menu-separator: color-mix(in srgb, var(--seed-fg) 10%, transparent);
     --color-fill: color-mix(in srgb, var(--seed-fg) 5%, transparent);
     --color-fill-hover: color-mix(in srgb, var(--seed-fg) 7%, transparent);

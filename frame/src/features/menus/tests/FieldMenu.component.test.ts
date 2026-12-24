@@ -288,5 +288,5 @@ test("it stays in the window and the page is cut to it", async () => {
   const at = menu().element().getBoundingClientRect();
   expect(at.right).toBeLessThanOrEqual(892);
   expect(at.bottom).toBeLessThanOrEqual(592);
-  expect(native.overlay.mock.lastCall?.slice(0, 3)).toEqual([true, at.left, at.top]);
+  expect(native.overlay.mock.lastCall?.slice(0, 3)).toEqual(["solid", at.left, at.top]);
 });

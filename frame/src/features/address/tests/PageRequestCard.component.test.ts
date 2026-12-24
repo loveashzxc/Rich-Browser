@@ -335,10 +335,22 @@ const show = async (request: PageRequestView) => {
 const card = () => document.querySelector<HTMLElement>("[data-zephium-page-request]")!;
 const dismissed = () => expect(pageAnswers).toHaveBeenCalledWith("a", 3, "dismiss");
 
-test("the text card is one opaque card that takes the keyboard", async () => {
+// Its readability over every material is popup-contrast's to hold; the card
+// only has to take that one recipe, and stay solid where there is no material.
+test("the text card wears the floating material and takes the keyboard", async () => {
   await show(picture);
   await expect.poll(() => document.activeElement).toBe(card());
-  expect(getComputedStyle(card()).backgroundColor).not.toMatch(/\/ 0|rgba\(/);
+  const probe = document.createElement("div");
+  probe.style.background = "var(--color-menu)";
+  document.body.append(probe);
+  for (const material of ["none", "acrylic", "mica"]) {
+    document.documentElement.dataset.material = material;
+    const fill = getComputedStyle(card()).backgroundColor;
+    expect(fill, material).toBe(getComputedStyle(probe).backgroundColor);
+    expect(/\/ 0|rgba\(/.test(fill), material).toBe(material !== "none");
+  }
+  delete document.documentElement.dataset.material;
+  probe.remove();
 });
 
 test("Escape puts the text away", async () => {

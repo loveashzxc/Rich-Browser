@@ -182,17 +182,22 @@ impl EngineHost {
     /// both stand. macOS stacks the whole chrome view, so there the panel's
     /// presence is the raise, as a peek's is.
     #[cfg(target_os = "windows")]
-    pub(crate) fn overlay_chrome(&mut self, window: WindowId, rect: Option<Rect>) {
+    pub(crate) fn overlay_chrome(
+        &mut self,
+        window: WindowId,
+        rect: Option<Rect>,
+        see_through: bool,
+    ) {
         if let Some(stage) = self.stages.get(&window) {
             #[cfg(target_os = "windows")]
-            stage.overlay_panel(rect);
+            stage.overlay_panel(rect, see_through);
         }
     }
 
-    pub(crate) fn overlay_menu(&mut self, window: WindowId, rect: Option<Rect>) {
+    pub(crate) fn overlay_menu(&mut self, window: WindowId, rect: Option<Rect>, see_through: bool) {
         if let Some(stage) = self.stages.get(&window) {
             #[cfg(target_os = "windows")]
-            stage.overlay_menu(rect);
+            stage.overlay_menu(rect, see_through);
         }
     }
 

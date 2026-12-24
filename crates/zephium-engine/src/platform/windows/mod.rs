@@ -65,6 +65,7 @@ pub(crate) use cookie_storage_diagnostic::shutdown_admission as diagnose_shutdow
 mod cookie_transfer;
 pub(crate) mod extension_navigation;
 pub(crate) mod extensions;
+mod page_cut;
 mod page_layer;
 #[cfg(feature = "agentic-browser")]
 mod semantic_action;

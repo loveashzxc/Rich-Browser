@@ -119,7 +119,8 @@ fn windows_superseded_native_placement_requeues_without_spending_failure_budget(
         (
             "if placement.delta.rounded",
             "if placement.delta.controller_size",
-            "SetWindowRgn(",
+            // The region call: it rounds the page and keeps its holes.
+            "shape_page(",
         ),
         (
             "if placement.delta.controller_size",

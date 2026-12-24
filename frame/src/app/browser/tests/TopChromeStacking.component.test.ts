@@ -28,7 +28,7 @@ const native = vi.hoisted(() => ({
   setLayout: vi.fn(async () => undefined),
   panelOverlay: vi.fn(
     async (
-      _open: boolean,
+      _cut: string,
       _x: number | null,
       _y: number | null,
       _width: number | null,
@@ -363,7 +363,7 @@ test("horizontal, dark: the site tray inside the band acts over the New Tab", as
   await expect.poll(() => native.setBlocking.mock.calls.length).toBe(1);
   // The panel was raised over the page as a native cut, at its own rect.
   await expect
-    .poll(() => native.panelOverlay.mock.calls.some(([raised]) => raised), { timeout: 5000 })
+    .poll(() => native.panelOverlay.mock.calls.some(([cut]) => cut !== "closed"), { timeout: 5000 })
     .toBe(true);
 });
 
@@ -391,7 +391,7 @@ test("a download permission card under the field is clickable over the New Tab",
   expect(native.answerPageRequest).toHaveBeenCalledWith("a", 3, "allow");
   // And the card was raised over the native page at its rect.
   await expect
-    .poll(() => native.panelOverlay.mock.calls.some(([raised]) => raised), { timeout: 5000 })
+    .poll(() => native.panelOverlay.mock.calls.some(([cut]) => cut !== "closed"), { timeout: 5000 })
     .toBe(true);
 });
 
@@ -411,5 +411,5 @@ test("horizontal, dark: the extensions button inside the band acts over the New 
     .poll(() => screen.container.querySelector('[data-page="extensions"]'), { timeout: 5000 })
     .not.toBeNull();
   // The panel was raised over the page as a native cut, at its own rect.
-  expect(native.panelOverlay.mock.calls.some(([raised]) => raised)).toBe(true);
+  expect(native.panelOverlay.mock.calls.some(([cut]) => cut !== "closed")).toBe(true);
 });

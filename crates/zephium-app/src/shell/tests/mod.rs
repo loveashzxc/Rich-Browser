@@ -925,12 +925,22 @@ impl Engine for FakeEngine {
         });
         dispatch
     }
-    fn overlay_chrome(&self, window: WindowId, rect: Option<Rect>) -> NativeDispatch {
+    fn overlay_chrome(
+        &self,
+        window: WindowId,
+        rect: Option<Rect>,
+        _see_through: bool,
+    ) -> NativeDispatch {
         self.log(format!("panel@{window} {rect:?}"));
         self.panel_overlays.lock().unwrap().push((window, rect));
         self.native_admission()
     }
-    fn overlay_menu(&self, window: WindowId, rect: Option<Rect>) -> NativeDispatch {
+    fn overlay_menu(
+        &self,
+        window: WindowId,
+        rect: Option<Rect>,
+        _see_through: bool,
+    ) -> NativeDispatch {
         self.log(format!("menu@{window} {rect:?}"));
         self.menu_overlays.lock().unwrap().push((window, rect));
         self.native_admission()

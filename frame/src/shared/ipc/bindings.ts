@@ -524,12 +524,12 @@ export const commands = {
 	 *  the engine stacks the chrome over the content there. No pane geometry
 	 *  changes for it, so the page keeps its rect behind the panel.
 	 */
-	panelOverlaySet: (open: boolean, x: number | null, y: number | null, width: number | null, height: number | null) => __TAURI_INVOKE<void>("panel_overlay_set", { open, x, y, width, height }),
+	panelOverlaySet: (cut: OverlayCut, x: number | null, y: number | null, width: number | null, height: number | null) => __TAURI_INVOKE<void>("panel_overlay_set", { cut, x, y, width, height }),
 	/**
 	 *  The same for the menu chrome has open: it may stand over a panel, which
 	 *  keeps its own cut beside the menu's.
 	 */
-	menuOverlaySet: (open: boolean, x: number | null, y: number | null, width: number | null, height: number | null) => __TAURI_INVOKE<void>("menu_overlay_set", { open, x, y, width, height }),
+	menuOverlaySet: (cut: OverlayCut, x: number | null, y: number | null, width: number | null, height: number | null) => __TAURI_INVOKE<void>("menu_overlay_set", { cut, x, y, width, height }),
 	/**
 	 *  Brings a hidden sidebar over the page while the pointer wants it, or puts
 	 *  it back beneath. The window controls show with the card, and leave the
@@ -1951,6 +1951,13 @@ export type OperationReason = "mutation_applied" | "state_unchanged" | "invalid_
  *  acknowledged, or belongs to a previous process lifetime.
  */
 export type OperationStatus = { state: "unknown" } | { state: "pending" } | { state: "processed"; disposition: OperationDisposition };
+
+/**
+ *  Whether a panel or menu is open over the page, and how chrome draws it:
+ *  under a see-through one the page is cut away too, so the window's material
+ *  shows through.
+ */
+export type OverlayCut = "closed" | "solid" | "see_through";
 
 export type PageAccount = {
 	username: string,

@@ -44,6 +44,10 @@
   --material-window-ground: color-mix(in srgb, var(--color-chrome) var(--wash-window), transparent);
   --wash-raised: 74%;
 
+  /* Floating surfaces let the material through more than the window's own
+     ground, and keep text readable: see popup-contrast.component.test.ts. */
+  --wash-popup: 68%;
+
   /* Light enough that the launcher reads as the acrylic it is, not a slab. */
   --wash-launcher: 74%;
 }
@@ -52,6 +56,7 @@
    lays in enough of its colour that the window reads black through it. */
 :root[data-material="acrylic"][data-theme="dark"] {
   --wash-window: 52%;
+  --wash-popup: 62%;
 }
 
 /* Mica is near-opaque and already dark-framed, so the wash only lays the
@@ -62,6 +67,33 @@
   --material-window-ground: color-mix(in srgb, var(--color-chrome) var(--wash-window), transparent);
   --wash-raised: 86%;
   --wash-launcher: 86%;
+  --wash-popup: 68%;
+}
+
+:root[data-material="mica"][data-theme="dark"],
+:root[data-material="mica_alt"][data-theme="dark"] {
+  --wash-popup: 76%;
+}
+
+/* A surface with only the page under it (session/overlay-cut.ts marks it)
+   lets the window's material through. Native cuts the page away there, and the
+   material does the blurring: a backdrop filter over a transparent ground is
+   drawn on top of what it filtered, which doubles the ground and hides it. */
+:root:is([data-material="acrylic"], [data-material="mica"], [data-material="mica_alt"])
+  :is([data-through][data-surface], [data-through] [data-surface], [data-through].ui-menu) {
+  backdrop-filter: none;
+}
+
+/* The default theme paints the window's ground a second time under a floating
+   surface (the .shell wash below), so its own fill only lifts it off that.
+   Gone with transparency refused, so an open panel turns solid at once. */
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+  :root:is([data-material="acrylic"], [data-material="mica"], [data-material="mica_alt"]):not(
+      [data-palette]
+    )
+    :is([data-through][data-surface], [data-through] [data-surface], [data-through].ui-menu) {
+    background: color-mix(in srgb, var(--color-float) 12%, transparent);
+  }
 }
 
 /* No material at all: every wash is opaque, which is the tier the system
@@ -69,6 +101,15 @@
 :root[data-material="none"] {
   --wash-raised: 100%;
   --wash-launcher: 100%;
+  --wash-popup: 100%;
+}
+
+/* Where the page is not cut away under them, floating surfaces stay solid:
+   see session/overlay-cut.ts. */
+@media (forced-colors: active), (prefers-reduced-transparency: reduce) {
+  :root[data-material] {
+    --wash-popup: 100% !important;
+  }
 }
 
 /* Keep the new-tab illustration inside the page in neutral mode. */
