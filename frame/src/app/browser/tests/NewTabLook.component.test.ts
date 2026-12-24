@@ -164,7 +164,11 @@ test("by default the field stands under the name in the middle of the page", asy
   const middle = field.top + field.height / 2 - pane.top;
   expect(middle / pane.height).toBeGreaterThan(0.4);
   expect(middle / pane.height).toBeLessThan(0.6);
-  expect(name.bottom).toBeLessThan(field.top);
+  // One group: the name sits close over the field, and both are the middle.
+  const bar = screen.container.querySelector(".dock .bar")!.getBoundingClientRect();
+  expect(bar.top - name.bottom).toBeGreaterThan(28);
+  expect(bar.top - name.bottom).toBeLessThan(36);
+  expect(Math.abs((name.top + bar.bottom) / 2 - (pane.top + pane.height / 2))).toBeLessThan(3);
   await capture(screen, "centred");
 });
 

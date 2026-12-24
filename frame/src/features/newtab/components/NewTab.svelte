@@ -197,7 +197,9 @@
   }
 
   /* The brand's own light behind the composition: one static radial, no
-     animation, no blur — it is already drawn when the page is painted. */
+     animation, no blur — it is already drawn when the page is painted. It
+     ends inside the page: cut at the top edge it drew a seam against the
+     colour that runs on under the tabs. */
   .newtab::before {
     content: "";
     position: absolute;
@@ -205,7 +207,7 @@
     z-index: -1;
     pointer-events: none;
     background: radial-gradient(
-      ellipse 42% 52% at 50% 49%,
+      ellipse 42% 49% at 50% 49%,
       color-mix(in srgb, var(--newtab-brand) 40%, transparent),
       transparent
     );
@@ -213,7 +215,7 @@
 
   .newtab[data-upper="false"]::before {
     background: radial-gradient(
-      ellipse 42% 48% at 50% 34%,
+      ellipse 42% 42% at 50% 42%,
       color-mix(in srgb, var(--newtab-brand) 40%, transparent),
       transparent
     );
@@ -264,8 +266,10 @@
     inline-size: var(--span);
   }
 
+  /* Centred, the mark, its name and the field are one group in the middle:
+     99px of identity, 32px of air and the field's own height. */
   .newtab[data-upper="false"] .launch {
-    inset-block-start: 52%;
+    inset-block-start: calc(50% + (99px + 32px - var(--u) - 22px) / 2);
     inline-size: min(620px, 82cqw);
   }
 
@@ -284,7 +288,8 @@
   }
 
   .newtab[data-upper="false"] .identity {
-    inset-block-start: 34%;
+    inset-block: auto calc(50% + (32px + var(--u) + 22px - 99px) / 2);
+    translate: -50% 0;
     gap: 7px;
   }
 
