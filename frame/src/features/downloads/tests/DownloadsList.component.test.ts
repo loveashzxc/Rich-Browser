@@ -8,6 +8,7 @@ import type {
   DownloadView,
 } from "$shared/ipc/bindings";
 import * as rowMenu from "$session/row-menu.svelte";
+import { applyLanguage } from "$shared/lib/locale.svelte";
 import DownloadsList from "../components/DownloadsList.svelte";
 
 const native = vi.hoisted(() => ({
@@ -797,3 +798,58 @@ test("a stopped download offers a retry only while its address is still known", 
   });
   await screen.unmount();
 });
+
+test.each(["en", "ru"] as const)(
+  "the list keeps to a panel's width, empty and with files (%s)",
+  async (language) => {
+    await applyLanguage(language);
+    for (const entries of [
+      [],
+      [
+        {
+          id: "00000000000000000000000004",
+          revision: "00000001",
+          created_at: "1",
+          filename: "a-very-long-file-name-that-has-to-be-cut-somewhere.zip",
+          file_kind: "file",
+          source: "https://example.com",
+          source_is_context: false,
+          state: "completed",
+          received: "100",
+          total: "100",
+          error: null,
+          insecure: false,
+          can_toggle_transfer: false,
+        } satisfies DownloadView,
+      ],
+    ]) {
+      native.call.mockImplementation(async (_profile: string, call: DownloadCall) =>
+        call.kind === "list"
+          ? {
+              kind: "page",
+              cleanup: { running: false, error: null },
+              entries,
+              next: null,
+              supported: true,
+            }
+          : {
+              kind: "updates",
+              cleanup: { running: false, error: null },
+              entries: [],
+              removed: [],
+            },
+      );
+      const screen = await render(DownloadsList, { profile: "00000000000000000000000001" });
+      screen.container.style.width = "332px";
+      const list = screen.container.querySelector<HTMLElement>(".downloads-list")!;
+      await expect.poll(() => list.hasAttribute("data-settling")).toBe(false);
+      expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth);
+      for (const part of list.querySelectorAll(".tools > *, .downloads-list > *"))
+        expect(part.getBoundingClientRect().right).toBeLessThanOrEqual(
+          list.getBoundingClientRect().right + 0.5,
+        );
+      await screen.unmount();
+    }
+    await applyLanguage("en");
+  },
+);
