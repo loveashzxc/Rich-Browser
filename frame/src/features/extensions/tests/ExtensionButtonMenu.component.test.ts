@@ -22,6 +22,7 @@ vi.mock("$shared/ipc/bindings", () => ({
 }));
 vi.mock("$domain/webext", () => ({
   webext: {
+    list: () => [...native.extensions.values()],
     byInstall: (install: string) => native.extensions.get(install) ?? null,
     pinnedCount: () => native.pinnedCount,
     MAX_PINNED: 3,
@@ -37,6 +38,7 @@ vi.mock("$domain/extensions", () => ({
   extensions: {
     activeActions: () => [action("install-a")],
     isInvoking: () => false,
+    actionShortcut: () => null,
     invoke: vi.fn(),
     menu: native.engineMenu,
   },
@@ -86,7 +88,7 @@ test("right-clicking a pinned extension opens the browser's own entries under it
   expect(install).toBe("install-a");
   expect([x, y]).toEqual([rect.left, rect.bottom]);
   expect(entries).toEqual([
-    { kind: "item", choice: "unpin", label: "Unpin from sidebar", enabled: true },
+    { kind: "item", choice: "unpin", label: "Unpin from toolbar", enabled: true },
     { kind: "item", choice: "options", label: "Options", enabled: true },
     { kind: "separator" },
     { kind: "item", choice: "manage", label: "Manage extensions", enabled: true },
@@ -107,7 +109,7 @@ test("an unpinned extension offers to pin while there is room, and no options it
 
   const [room, full] = native.popup.mock.calls.map((call) => call[1]);
   expect(room).toEqual([
-    { kind: "item", choice: "pin", label: "Pin to sidebar", enabled: true },
+    { kind: "item", choice: "pin", label: "Pin to toolbar", enabled: true },
     { kind: "separator" },
     { kind: "item", choice: "manage", label: "Manage extensions", enabled: true },
     { kind: "item", choice: "remove", label: "Remove…", enabled: true },

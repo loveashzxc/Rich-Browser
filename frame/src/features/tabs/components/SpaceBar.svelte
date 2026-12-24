@@ -5,15 +5,13 @@
 
   import { uiCommands as ui } from "$domain/ui-commands";
   import Icon from "$shared/ui/Icon";
-  import { untrack, type Snippet } from "svelte";
+  import { untrack } from "svelte";
   import SpaceGlyph from "./SpaceGlyph.svelte";
   import SpaceFlowBody from "./SpaceFlowBody.svelte";
   import * as requests from "../lib/space-requests.svelte";
   import { SpaceFlow } from "../lib/space-flow.svelte";
 
-  /** What the browser sets beside the plus: pinned extensions. */
-  let { extras, onOpenChange }: { extras?: Snippet; onOpenChange?: (open: boolean) => void } =
-    $props();
+  let { onOpenChange }: { onOpenChange?: (open: boolean) => void } = $props();
 
   // The switcher loads the first time the chip is approached or opened, and
   // stays, so reopening is the panel's motion alone.
@@ -100,9 +98,6 @@
     <span class="space-name">{flow.active?.name ?? ""}</span>
     <span class="space-chevron"><Icon icon={ArrowDown01Icon} size={12} strokeWidth={2} /></span>
   </button>
-  <div class="space-end">
-    {@render extras?.()}
-  </div>
   <div
     bind:this={panel}
     class="ui-menu ui-disclosure-panel ui-popover space-panel sidebar-softens"
@@ -194,13 +189,6 @@
 
   .space-chip[data-state="open"] .space-chevron {
     rotate: 180deg;
-  }
-
-  .space-end {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 2px;
   }
 
   /* Opens out of the chip it hangs from. */

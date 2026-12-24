@@ -27,7 +27,7 @@ const native = vi.hoisted(() => ({
   ),
   setHidden: vi.fn(async () => undefined),
   peek: vi.fn(async () => undefined),
-  setEnabled: vi.fn(async () => ({ status: "ok" as const, data: null })),
+  setPinned: vi.fn(async () => ({ status: "ok" as const, data: null })),
 }));
 
 vi.mock("$shared/platform", () => ({ IS_MAC: true, IS_WINDOWS: false }));
@@ -99,7 +99,7 @@ vi.mock("$shared/ipc/bindings", async () => {
           },
         ],
       }) as never,
-    webExtensionSetEnabled: native.setEnabled,
+    webExtensionSetPinned: native.setPinned,
     chromeMenuPopup: native.chromeMenu as never,
     searchShortcutDefaults: async () => [],
     settingGet: async (key: string) => (key === "ui.tab-layout" ? "horizontal" : null),
@@ -368,16 +368,20 @@ test("the strip's list button floats the open tabs, and choosing one activates i
   await expect.poll(() => folioPanel(screen), { timeout: 3000 }).toBeNull();
 });
 
-test("the profile menu's extensions row floats the installs with their switches", async () => {
+test("the profile menu's extensions row floats the installs with their pins", async () => {
   const screen = await horizontalShell();
   await screen.getByRole("button", { name: /^Tools/ }).click();
   await screen.getByRole("menuitem", { name: /Extensions/ }).click();
   await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 3000 }).toBe("extensions");
-  await expect.poll(() => folioPanel(screen)?.querySelectorAll('[role="switch"]').length).toBe(2);
-  const dark = screen.getByRole("switch", { name: "Dark Reader" });
-  await expect.element(dark).toHaveAttribute("aria-checked", "true");
-  await dark.click();
-  expect(native.setEnabled).toHaveBeenCalledWith("e1", false);
+  await expect
+    .poll(() => folioPanel(screen)?.querySelectorAll("button[data-extension-install]").length)
+    .toBe(1);
+  // A switched-off extension is managed on its page, not offered here.
+  await expect.element(screen.getByRole("button", { name: "Manage extensions" })).toBeVisible();
+  const pin = screen.getByRole("button", { name: "Pin Dark Reader" });
+  await expect.element(pin).toHaveAttribute("aria-pressed", "false");
+  await pin.click();
+  expect(native.setPinned).toHaveBeenCalledWith("e1", true);
   await page
     .elementLocator(folioPanel(screen)!)
     .screenshot({ path: "../../../../../target/look/stage4-extensions.png" });

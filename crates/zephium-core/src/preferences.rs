@@ -73,6 +73,11 @@ pub const KEYS: &[&str] = &[
     "tasks.enabled",
     "time.enabled",
     "work.favourite-models",
+    "ui.button-passwords",
+    "ui.button-extensions",
+    "ui.button-bookmarks",
+    "ui.button-downloads",
+    "ui.button-tabs",
     "zoom.default",
     "privacy.smartscreen",
     "app.background",
@@ -387,6 +392,11 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "time.enabled"
         | "work.screenshots"
         | "ui.contrast"
+        | "ui.button-passwords"
+        | "ui.button-extensions"
+        | "ui.button-bookmarks"
+        | "ui.button-downloads"
+        | "ui.button-tabs"
         | "search.history"
         | "tabs.switch-to-open"
         | "tabs.automatic-pip"
@@ -1012,6 +1022,17 @@ mod tests {
                 !value_allowed("network.proxy-address", refused),
                 "{refused:?}"
             );
+        }
+    }
+
+    #[test]
+    fn toolbar_buttons_are_only_on_or_off() {
+        for name in ["passwords", "extensions", "bookmarks", "downloads", "tabs"] {
+            let key = format!("ui.button-{name}");
+            assert!(KEYS.contains(&key.as_str()));
+            assert!(value_allowed(&key, "true"));
+            assert!(value_allowed(&key, "false"));
+            assert!(!value_allowed(&key, "hidden"));
         }
     }
 }

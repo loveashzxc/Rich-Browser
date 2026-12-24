@@ -9,6 +9,7 @@ import { tabFixture, revision } from "$shared/testing/fixtures";
 import { tabs } from "$domain/tabs";
 import { surface } from "$domain/surface";
 import { preferences } from "$domain/preferences";
+import { webext } from "$domain/webext";
 import * as tabLayout from "$session/tab-layout.svelte";
 import Shell from "../Shell.svelte";
 
@@ -36,7 +37,8 @@ const native = vi.hoisted(() => ({
   ),
   setHidden: vi.fn(async () => undefined),
   peek: vi.fn(async () => undefined),
-  setEnabled: vi.fn(async () => ({ status: "ok" as const, data: null })),
+  setPinned: vi.fn(async () => ({ status: "ok" as const, data: null })),
+  setBlocking: vi.fn(async (_enabled: boolean) => ({ accepted: true, operation_id: null })),
   answerPageRequest: vi.fn(async () => ({ accepted: true, operation_id: null })),
   runCommand: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
 }));
@@ -98,7 +100,21 @@ vi.mock("$shared/ipc/bindings", async () => {
           },
         ],
       }) as never,
-    webExtensionSetEnabled: native.setEnabled,
+    webExtensionSetPinned: native.setPinned,
+    blockerStatus: async () =>
+      ({
+        status: "ok",
+        data: {
+          projection_revision: "1".padStart(32, "0"),
+          protection: "active",
+          applied_enabled: true,
+          desired_enabled: true,
+          can_enable: true,
+          preference: "authoritative",
+          site: null,
+        },
+      }) as never,
+    blockerSetEnabled: native.setBlocking,
     searchShortcutDefaults: async () => [],
     settingGet: async (key: string) => (key === "ui.tab-layout" ? native.layout : null),
     settingSet: async () => ({ accepted: true, operation_id: "0000000000000001" }),
@@ -257,8 +273,8 @@ test("horizontal, dark: the profile menu's extensions row acts over the New Tab"
   await pollHitTargets(stack, '[role="menuitem"]');
   await screen.getByRole("menuitem", { name: /Extensions/ }).click();
   await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 5000 }).toBe("extensions");
-  await screen.getByRole("switch", { name: "Dark Reader" }).click();
-  expect(native.setEnabled).toHaveBeenCalledWith("e1", false);
+  await screen.getByRole("button", { name: "Pin Dark Reader" }).click();
+  expect(native.setPinned).toHaveBeenCalledWith("e1", true);
 });
 
 test("vertical, light and dark: the band profile menu stands inside the window over the New Tab", async () => {
@@ -339,16 +355,12 @@ test("horizontal, dark: the site tray inside the band acts over the New Tab", as
   const panel = () =>
     screen.container.querySelector<HTMLElement>(".utilities-panel[data-open='true']");
   await expect.poll(panel, { timeout: 5000 }).not.toBeNull();
-  await pollHitTargets(panel, ".utilities-panel button");
-  await expect.poll(() => panel()!.querySelector(".manage"), { timeout: 5000 }).not.toBeNull();
-  await screen.getByRole("button", { name: /Manage extensions/ }).click();
-  // Opening a browser page is a native command; the native side answers
-  // with the page (simulated here, as the shell tests do).
-  expect(native.runCommand).toHaveBeenCalledWith("browser.extensions");
-  emitNativeEvent("uiCommand", "browser.extensions");
   await expect
-    .poll(() => screen.container.querySelector('[data-page="extensions"]'), { timeout: 5000 })
+    .poll(() => panel()!.querySelector('[role="switch"]'), { timeout: 5000 })
     .not.toBeNull();
+  await pollHitTargets(panel, ".utilities-panel button");
+  await screen.getByRole("switch", { name: "Block ads and trackers" }).click();
+  await expect.poll(() => native.setBlocking.mock.calls.length).toBe(1);
   // The panel was raised over the page as a native cut, at its own rect.
   await expect
     .poll(() => native.panelOverlay.mock.calls.some(([raised]) => raised), { timeout: 5000 })
@@ -381,4 +393,23 @@ test("a download permission card under the field is clickable over the New Tab",
   await expect
     .poll(() => native.panelOverlay.mock.calls.some(([raised]) => raised), { timeout: 5000 })
     .toBe(true);
+});
+
+test("horizontal, dark: the extensions button inside the band acts over the New Tab", async () => {
+  native.layout = "horizontal";
+  document.documentElement.dataset.theme = "dark";
+  const screen = await shellOverNewTab();
+  await webext.refresh();
+  await screen.getByRole("button", { name: "Extensions", exact: true }).click();
+  await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 5000 }).toBe("extensions");
+  await screen.getByRole("button", { name: "Manage extensions" }).click();
+  // Opening a browser page is a native command; the native side answers
+  // with the page (simulated here, as the shell tests do).
+  expect(native.runCommand).toHaveBeenCalledWith("browser.extensions");
+  emitNativeEvent("uiCommand", "browser.extensions");
+  await expect
+    .poll(() => screen.container.querySelector('[data-page="extensions"]'), { timeout: 5000 })
+    .not.toBeNull();
+  // The panel was raised over the page as a native cut, at its own rect.
+  expect(native.panelOverlay.mock.calls.some(([raised]) => raised)).toBe(true);
 });

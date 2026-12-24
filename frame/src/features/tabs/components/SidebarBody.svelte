@@ -14,21 +14,18 @@
   import { remember } from "../lib/space-memory";
   import { arrive, spaceSwipe, stepSpace } from "../lib/space-swipe";
   import { openOnBackgroundMiddleClick } from "../lib/middle-click";
-  import { untrack, type Snippet } from "svelte";
+  import { untrack } from "svelte";
 
   let {
     pinned,
     today,
     splitting,
     onSelect,
-    extras,
   }: {
     pinned: SidebarEntry[];
     today: SidebarEntry[];
     splitting: boolean;
     onSelect: (id: string) => void;
-    /** Set beside the way to open a tab: pinned extensions. */
-    extras?: Snippet;
   } = $props();
 
   const selection = new TabSelection();
@@ -107,10 +104,7 @@
   the difference by having no close control.
 -->
 <!-- Opening a tab never scrolls away with the tabs it adds to. -->
-{#if spaced}<SpaceBar
-    {extras}
-    onOpenChange={(open) => (spacePanelOpen = open)}
-  />{:else}{@render extras?.()}{/if}
+{#if spaced}<SpaceBar onOpenChange={(open) => (spacePanelOpen = open)} />{/if}
 <div
   bind:this={stage}
   class="space-stage"

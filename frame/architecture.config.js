@@ -55,6 +55,7 @@ export const architecture = {
                       "bookmarks",
                       "time",
                       "assist",
+                      "extensions",
                     ],
                   },
                 },

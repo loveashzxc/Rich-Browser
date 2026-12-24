@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { PinIcon, PinOffIcon } from "@hugeicons/core-free-icons";
+  import { PinIcon } from "@hugeicons/core-free-icons";
   import { extensions } from "$domain/extensions";
   import { tabs } from "$domain/tabs";
   import { webext } from "$domain/webext";
@@ -8,111 +8,75 @@
   import ExtensionActionIcon from "./ExtensionActionIcon.svelte";
   import { holdWhilePopupOpen } from "../lib/popup-hold";
   import { openButtonMenu } from "../lib/button-menu";
+  import { popupAnchor, toolbarItems, type ToolbarItem } from "../lib/toolbar";
 
+  let { onchoose }: { onchoose?: () => void } = $props();
   let profileId = $derived(tabs.profile()?.id ?? null);
   let tabId = $derived(tabs.activeId());
-  let actions = $derived(extensions.activeActions(profileId, tabId));
-  let shortcut = $derived(extensions.actionShortcut(profileId, tabId));
-  let actionRoot = $state<HTMLDivElement>();
+  let items = $derived(toolbarItems(profileId, tabId));
 
-  // The menu holding the rows closes when one is chosen, so a popup hangs
-  // from the extension's pinned button when it has one, else from the
-  // menu's own button, which stays, rather than from a vanished row.
-  const anchor = (row: HTMLElement) =>
-    (
-      document.querySelector<HTMLElement>(
-        `[data-pinned-extension="${row.dataset.extensionInstall}"]`,
-      ) ??
-      row.closest(".ui-disclosure")?.querySelector<HTMLElement>(":scope > button") ??
-      row
-    ).getBoundingClientRect();
-
-  function invoke(event: MouseEvent, action: (typeof actions)[number]) {
+  function invoke(event: MouseEvent, { install, action }: ToolbarItem) {
     const target = event.currentTarget;
-    if (profileId === null || tabId === null || !(target instanceof HTMLButtonElement)) return;
+    if (profileId === null || tabId === null || !action || !(target instanceof HTMLElement)) return;
     if (action.presents_popup) holdWhilePopupOpen();
-    void extensions.invoke(profileId, tabId, action, anchor(target));
+    void extensions.invoke(profileId, tabId, action, popupAnchor(install, target));
+    onchoose?.();
   }
 
-  function openMenu(event: MouseEvent, action: (typeof actions)[number]) {
+  function openMenu(event: MouseEvent, { action }: ToolbarItem) {
     event.preventDefault();
     event.stopPropagation();
     const target = event.currentTarget;
-    if (profileId === null || !(target instanceof HTMLElement)) return;
+    if (profileId === null || !action || !(target instanceof HTMLElement)) return;
     openButtonMenu(profileId, action, target.getBoundingClientRect());
   }
-
-  $effect(() => {
-    const request = shortcut;
-    const root = actionRoot;
-    if (request === null || root === undefined || profileId === null || tabId === null) return;
-    const action = actions.find(
-      (candidate) =>
-        candidate.runtime.install_id === request.runtime.install_id &&
-        candidate.runtime.generation === request.runtime.generation &&
-        candidate.revision === request.action_revision,
-    );
-    if (action === undefined || !action.enabled) return;
-    const button = [
-      ...root.querySelectorAll<HTMLButtonElement>("button[data-extension-install]"),
-    ].find((candidate) => candidate.dataset.extensionInstall === request.runtime.install_id);
-    if (button === undefined || button.disabled) return;
-    if (!extensions.consumeActionShortcut(request.projection_revision)) return;
-    void extensions.invoke(profileId, tabId, action, anchor(button));
-  });
 </script>
 
 <!--
-  The extensions' own buttons, as rows of the tray: the icon and its badge,
-  the name, and whether it is pinned to the address field. Choosing one
-  closes the panel around them. At rail width they are rows of the column's
-  native menu instead.
+  The extensions as rows: the icon and its badge, the name, and whether it is
+  pinned to the toolbar. At rail width they are rows of the column's native
+  menu instead.
 -->
-<div
-  bind:this={actionRoot}
-  class="actions"
-  role="group"
-  aria-label={m.webext_page_title()}
-  data-zephium-extension-actions
->
-  {#each actions as action (action.runtime.install_id)}
-    {@const installed = webext.byInstall(action.runtime.install_id)}
-    {@const name = action.label || installed?.name || m.webext_action()}
-    {@const pinned = installed?.pinned ?? false}
+<div class="actions" role="group" aria-label={m.webext_page_title()}>
+  {#each items as item (item.install)}
+    {@const pinned = item.installed?.pinned ?? false}
     {@const full = !pinned && webext.pinnedCount() >= webext.MAX_PINNED}
     <div class="row">
       <button
         type="button"
-        data-dismiss
-        aria-haspopup={action.presents_popup ? "dialog" : undefined}
-        title={name}
-        disabled={!action.enabled || extensions.isInvoking(action.runtime.install_id)}
-        data-extension-install={action.runtime.install_id}
+        aria-haspopup={item.action?.presents_popup ? "dialog" : undefined}
+        title={item.name}
+        disabled={!item.action?.enabled || extensions.isInvoking(item.install)}
+        data-extension-install={item.install}
         class="item"
-        onclick={(event) => invoke(event, action)}
-        oncontextmenu={(event) => openMenu(event, action)}
+        onclick={(event) => invoke(event, item)}
+        oncontextmenu={(event) => openMenu(event, item)}
       >
         <span class="glyph">
-          <ExtensionActionIcon rgba={action.icon_rgba_base64} />
-          {#if action.badge.length > 0}
-            <span aria-hidden="true" class="badge" data-unread={action.unread_badge}>
-              {action.badge}
+          <ExtensionActionIcon
+            rgba={item.action?.icon_rgba_base64 ?? null}
+            src={item.installed?.icon}
+          />
+          {#if item.action && item.action.badge.length > 0}
+            <span aria-hidden="true" class="badge" data-unread={item.action.unread_badge}>
+              {item.action.badge}
             </span>
           {/if}
         </span>
-        <span class="name">{name}</span>
+        <span class="name">{item.name}</span>
       </button>
-      {#if installed}
+      {#if item.installed}
+        {@const id = item.installed.id}
         <button
           type="button"
           class="pin"
           aria-pressed={pinned}
-          aria-label={pinned ? m.webext_unpin() : m.webext_pin()}
+          aria-label={m.webext_pin_named({ name: item.name })}
           title={full ? m.webext_pin_full() : pinned ? m.webext_unpin() : m.webext_pin()}
           disabled={full}
-          onclick={() => void webext.setPinned(installed.id, !pinned)}
+          onclick={() => void webext.setPinned(id, !pinned)}
         >
-          <Icon icon={pinned ? PinOffIcon : PinIcon} size={14} />
+          <Icon icon={PinIcon} size={15} />
         </button>
       {/if}
     </div>
@@ -123,7 +87,9 @@
   .actions {
     display: flex;
     flex-direction: column;
-    padding-block-end: 2px;
+    gap: 2px;
+    min-block-size: 0;
+    overflow-y: auto;
   }
 
   .actions:empty {
@@ -132,20 +98,27 @@
 
   .row {
     display: flex;
+    flex: none;
     align-items: center;
-    padding-inline-end: calc(var(--menu-item-inset) - 4px);
+    gap: 2px;
+    padding-inline-end: 5px;
+    border-radius: var(--radius-control);
+  }
+
+  .row:has(.item:enabled:hover) {
+    background: var(--color-fill-hover);
   }
 
   .item {
     display: flex;
     flex: 1;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     min-inline-size: 0;
-    block-size: var(--menu-row);
-    padding-inline: calc(var(--menu-item-inset) - 1px) 6px;
+    block-size: calc(var(--u) + 10px);
+    padding-inline: 10px 6px;
     border: 0;
-    border-radius: var(--radius-inset);
+    border-radius: var(--radius-control);
     background: none;
     color: var(--color-text);
     font: inherit;
@@ -156,12 +129,8 @@
     transition: background-color var(--motion-instant) var(--ease-smooth);
   }
 
-  .item:hover,
   .item:focus-visible {
-    background: var(--row-hover);
-  }
-
-  .item:focus-visible {
+    background: var(--color-fill-hover);
     outline: 2px solid var(--color-ring);
     outline-offset: -2px;
   }
@@ -180,47 +149,39 @@
     text-overflow: ellipsis;
   }
 
-  /* Shown with the pointer on its row, and always once it is pinned. */
   .pin {
     display: grid;
     flex: none;
     place-items: center;
-    inline-size: 26px;
-    block-size: 26px;
+    inline-size: var(--u);
+    block-size: var(--u);
     padding: 0;
     border: 0;
-    border-radius: var(--radius-inset);
+    border-radius: var(--radius-row);
     background: none;
-    color: var(--color-faint);
+    color: var(--color-muted);
     cursor: default;
-    opacity: 0;
     outline: none;
-    transition:
-      opacity var(--motion-instant) var(--ease-smooth),
-      background-color var(--motion-instant) var(--ease-smooth);
+    transition: background-color var(--motion-instant) var(--ease-smooth);
   }
 
   .pin:focus-visible {
-    opacity: 1;
     outline: 2px solid var(--color-ring);
     outline-offset: -2px;
   }
 
-  .pin[aria-pressed="true"] {
-    opacity: 1;
+  .pin:disabled {
+    opacity: 0.35;
   }
 
   .pin:hover:not(:disabled) {
-    background: var(--row-hover);
+    background: var(--color-fill-hover);
     color: var(--color-text);
   }
 
-  .row:hover .pin {
-    opacity: 1;
-  }
-
-  .row:hover .pin:disabled {
-    opacity: 0.35;
+  .pin[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+    color: var(--color-accent-text);
   }
 
   .glyph {

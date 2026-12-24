@@ -30,7 +30,7 @@
   import { pagePasswords } from "$domain/page-passwords";
   import { UpdateNotice, updateNotices } from "$features/updates";
   import { EssentialsRail } from "$features/essentials";
-  import { chooseFromButtonMenu, ExtensionsSection, PinnedExtensions } from "$features/extensions";
+  import { chooseFromButtonMenu, PinnedExtensions } from "$features/extensions";
   import { loadWebExtensionManager } from "$features/webext";
   import { sidebarTree, TabStrip } from "$features/tabs";
   import { SidebarBody } from "$features/tabs";
@@ -53,6 +53,7 @@
   import { handleNativeSection } from "$features/settings";
   import * as m from "$shared/i18n/messages";
   import { surface as browserPage } from "$domain/surface";
+  import { webext } from "$domain/webext";
   import {
     loadExtensionsPanel,
     loadOpenTabsPanel,
@@ -84,6 +85,7 @@
     Briefcase02Icon,
     ListViewIcon,
     Bookmark02Icon,
+    PuzzleIcon,
     Download04Icon,
     ArrowLeft01Icon,
     ArrowRight01Icon,
@@ -600,6 +602,9 @@
     performance: m.section_performance,
   };
   let panelLabel = $derived(panelLabels[toolHost.activePanel() ?? ""]?.() ?? "");
+  /** A toolbar button the person has not switched off in Settings. */
+  const toolbarButton = (name: "passwords" | "extensions" | "bookmarks" | "downloads" | "tabs") =>
+    preferences.value(`ui.button-${name}`) !== "false";
 
   function closePanel(restore = false) {
     if (!floating || panelLeaving) return;
@@ -848,24 +853,25 @@
 {/snippet}
 {#snippet warningRow()}<UpdateNotice view="menu" onabout={openAbout} />{/snippet}
 {#snippet endControls()}
-  <button
-    class="band-action"
-    type="button"
-    data-panel-anchor
-    aria-label={m.open_tabs()}
-    onclick={(event) => {
-      // Work keeps its canvas tools; the strip's list button there still
-      // reaches the native tab switcher.
-      if (inWork) openSwitcher();
-      else togglePanel("openTabs", event.currentTarget);
-    }}><Icon icon={ListViewIcon} size={16} /></button
-  >
+  {#if toolbarButton("tabs")}<button
+      class="band-action"
+      type="button"
+      data-panel-anchor
+      aria-label={m.open_tabs()}
+      onclick={(event) => {
+        // Work keeps its canvas tools; the strip's list button there still
+        // reaches the native tab switcher.
+        if (inWork) openSwitcher();
+        else togglePanel("openTabs", event.currentTarget);
+      }}><Icon icon={ListViewIcon} size={16} /></button
+    >{/if}
   {#if !incognito}<ToolShelf
       compact
       roomy
       menu
       warning={profileWarning ? warningRow : undefined}
       ontabs={(anchor) => toolHost.open("openTabs", anchor)}
+      onpasswords={openPasswords}
       onPanelOpen={(panel) => {
         // One floating surface at a time: the profile stack takes the
         // top-right corner from any tool panel still hanging there.
@@ -938,7 +944,6 @@
                   <SiteHead {page} label={name}>{@render control?.()}</SiteHead>
                 {/snippet}
                 <BlockerShield {open} head={page ? siteHead : undefined} />
-                <ExtensionsSection />
                 <SiteDetails {page} {open} />
               {/snippet}
             </UtilityTray>
@@ -950,8 +955,9 @@
           data-tauri-drag-region
           aria-hidden="true"
         ></div>{/if}
-      {#if !incognito}<div class="band-actions">
-          {#if passwordTab && pagePasswords.ready(passwordTab)}<button
+      {#if !incognito}<PinnedExtensions />
+        <div class="band-actions" data-extension-anchor>
+          {#if toolbarButton("passwords") && passwordTab && pagePasswords.ready(passwordTab)}<button
               type="button"
               class="band-action"
               aria-label={m.page_password_fill()}
@@ -962,24 +968,35 @@
                 pagePasswords.toggle(passwordTab);
               }}><Icon icon={Key01Icon} size={16} /></button
             >{/if}
-          <button
-            type="button"
-            class="band-action"
-            data-panel-anchor
-            aria-label={m.tool_bookmarks()}
-            onclick={(event) => togglePanel("bookmarks", event.currentTarget)}
-            ><Icon icon={Bookmark02Icon} size={16} /></button
-          >
-          <button
-            type="button"
-            class="band-action"
-            data-panel-anchor
-            aria-label={m.menu_downloads()}
-            onclick={(event) => togglePanel("downloads", event.currentTarget)}
-            ><Icon icon={Download04Icon} size={16} />{#if transfers}{#key transfers}<DownloadPulse
-                  session={transfers}
-                />{/key}{/if}</button
-          >
+          {#if toolbarButton("extensions") && webext.isAvailable()}<button
+              type="button"
+              class="band-action"
+              data-panel-anchor
+              data-extensions-button
+              aria-label={m.section_extensions()}
+              aria-haspopup="dialog"
+              aria-expanded={toolHost.activePanel() === "extensions"}
+              onclick={(event) => togglePanel("extensions", event.currentTarget)}
+              ><Icon icon={PuzzleIcon} size={16} /></button
+            >{/if}
+          {#if toolbarButton("bookmarks")}<button
+              type="button"
+              class="band-action"
+              data-panel-anchor
+              aria-label={m.tool_bookmarks()}
+              onclick={(event) => togglePanel("bookmarks", event.currentTarget)}
+              ><Icon icon={Bookmark02Icon} size={16} /></button
+            >{/if}
+          {#if toolbarButton("downloads")}<button
+              type="button"
+              class="band-action"
+              data-panel-anchor
+              aria-label={m.menu_downloads()}
+              onclick={(event) => togglePanel("downloads", event.currentTarget)}
+              ><Icon icon={Download04Icon} size={16} />{#if transfers}{#key transfers}<DownloadPulse
+                    session={transfers}
+                  />{/key}{/if}</button
+            >{/if}
         </div>{/if}
       {#if !horizontal}{@render endControls()}{/if}
       {#if horizontal && splitting}<div class="flex shrink-0 items-center gap-1">
@@ -1046,9 +1063,7 @@
                   today={tree.today}
                   {splitting}
                   onSelect={selectTab}
-                >
-                  {#snippet extras()}<PinnedExtensions />{/snippet}
-                </SidebarBody>
+                />
                 <!-- Brief notices and downloads sit at the foot of the column, by the dock. -->
                 <SidebarNotice />
                 {#if transfers}<DownloadStatus
@@ -1367,10 +1382,7 @@
           retryLabel={m.surface_retry()}
           >{#snippet children(View)}<View
               onclose={() => closePanel(true)}
-              onsettings={() => {
-                handleNativeSection("settings.section.extensions");
-                void browserPage.open("settings");
-              }}
+              onchoose={() => closePanel()}
             />{/snippet}</LazyView
         >
       {:else if toolHost.activePanel() === "performance"}<LazyView
@@ -1552,9 +1564,10 @@
     padding-inline: 4px var(--caption-room);
   }
 
+  /* The width the address keeps before pinned extensions give their room. */
   .address-grow {
     margin-inline: 6px;
-    flex: 1;
+    flex: 1 1 360px;
     min-width: 0;
   }
 

@@ -224,32 +224,28 @@ test("the panel is as wide as the field, with two groups divided and every row o
   expect(dividers).toHaveLength(1);
 });
 
-test("with extensions, they join the blocking in its group; the label opens the manager, each extension its own", async () => {
+test("extensions have their own toolbar button; the panel keeps to the site", async () => {
   native.extensions = true;
   const screen = await shell({ zoom: 125 });
+  await expect.element(screen.getByRole("button", { name: "Extensions" })).toBeVisible();
   await screen.getByRole("button", { name: "Site information" }).click();
   const panel = screen.getByRole("group", { name: "Site information" });
-  const manage = panel.getByRole("button", { name: "Manage extensions" });
-  await expect.element(manage).toBeVisible();
   await expect.element(panel.getByRole("button", { name: "Hide elements…" })).toBeVisible();
+  await expect
+    .element(panel.getByRole("button", { name: "Manage extensions" }))
+    .not.toBeInTheDocument();
 
   const body = panel.element().querySelector<HTMLElement>("[data-tray-body]")!;
   const ruled = [...body.children].filter(
     (child) => parseFloat(getComputedStyle(child).borderTopWidth) > 0,
   );
   expect(ruled.map((child) => child.className.replace(/\s*svelte-\w+/gu, ""))).toEqual(["details"]);
-  const row = body.querySelector<HTMLElement>(".extensions .row")!;
-  expect(row.offsetHeight).toBe(34);
-  expect(row.querySelector(".ui-menu-icon")).toBeNull();
   const edge = body.getBoundingClientRect().left;
   expect(
     [...body.querySelectorAll<HTMLElement>(".ui-menu-icon")].every(
       (icon) => Math.round(icon.getBoundingClientRect().left - edge) === 8,
     ),
   ).toBe(true);
-  expect(
-    Math.round(manage.element().querySelector(".name")!.getBoundingClientRect().left - edge),
-  ).toBe(8);
 });
 
 test("an unencrypted page keeps the warning in view, and the panel says why", async () => {
@@ -280,12 +276,11 @@ test("a certificate the person continued past is not secure either", async () =>
     .toBeVisible();
 });
 
-test("a new tab has the panel too, for its extensions, with no site and no blocking to switch", async () => {
+test("a new tab has the panel too, with no site and no blocking to switch", async () => {
   native.extensions = true;
   const screen = await shell({ url: null });
   await screen.getByRole("button", { name: "Utilities" }).click();
   const panel = screen.getByRole("group", { name: "Utilities" });
-  await expect.element(panel.getByRole("button", { name: "Manage extensions" })).toBeVisible();
   await expect.element(panel.getByRole("switch")).not.toBeInTheDocument();
   await expect.element(panel.getByRole("img")).not.toBeInTheDocument();
   await expect

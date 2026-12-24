@@ -20,6 +20,14 @@
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
   import { onDestroy, onMount } from "svelte";
+  import {
+    Bookmark02Icon,
+    Download04Icon,
+    Key01Icon,
+    ListViewIcon,
+    PuzzleIcon,
+  } from "@hugeicons/core-free-icons";
+  import Icon from "$shared/ui/Icon";
   import { IS_WINDOWS } from "$shared/platform";
 
   const editor = createThemeEditor();
@@ -114,6 +122,14 @@
     restoreAccent = editor.keepAccent();
     if (editor.accent.id !== "own") editor.setAccent(editor.accent[windowMode]);
   }
+
+  const toolbarButtons = [
+    { name: "passwords", icon: Key01Icon, label: m.menu_passwords },
+    { name: "extensions", icon: PuzzleIcon, label: m.section_extensions },
+    { name: "bookmarks", icon: Bookmark02Icon, label: m.tool_bookmarks },
+    { name: "downloads", icon: Download04Icon, label: m.menu_downloads },
+    { name: "tabs", icon: ListViewIcon, label: m.open_tabs },
+  ] as const;
 
   let codeFontOptions = $derived([
     { value: "system", label: m.look_code_system() },
@@ -216,6 +232,22 @@
   </SettingsRow>
 </SettingsGroup>
 
+<SettingsGroup title={m.look_top_buttons()} description={m.look_top_buttons_desc()}>
+  {#each toolbarButtons as { name, icon, label }, at (name)}
+    <SettingsRow settingId={at === 0 ? "appearance.buttons" : undefined} title={label()}>
+      {#snippet lead()}<span class="button-glyph" aria-hidden="true"><Icon {icon} size={16} /></span
+        >{/snippet}
+      <Switch
+        label={label()}
+        labelHidden
+        checked={preferences.value(`ui.button-${name}`) !== "false"}
+        disabled={preferences.saving()}
+        onchange={(value) => void preferences.set(`ui.button-${name}`, String(value))}
+      />
+    </SettingsRow>
+  {/each}
+</SettingsGroup>
+
 <SettingsGroup title={m.look_typography()}>
   <FontPicker />
   <SettingsRow
@@ -273,6 +305,13 @@
 </SettingsGroup>
 
 <style>
+  .button-glyph {
+    display: grid;
+    flex: none;
+    margin-inline-end: -10px;
+    color: var(--color-muted);
+  }
+
   /* The list is drawn outside this page's own elements. */
   :global(.accent-sample) {
     display: block;

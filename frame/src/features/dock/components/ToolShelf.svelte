@@ -6,6 +6,7 @@
     FlashIcon,
     HelpCircleIcon,
     IncognitoIcon,
+    Key01Icon,
     Logout01Icon,
     PuzzleIcon,
     Settings02Icon,
@@ -36,6 +37,7 @@
     menu = false,
     warning,
     ontabs,
+    onpasswords,
     onPanelOpen,
     onPanelClose,
   }: {
@@ -48,6 +50,8 @@
     menu?: boolean;
     /** Opens the open-tabs panel, anchored to the profile case. */
     ontabs?: (anchor?: HTMLElement | null) => void;
+    /** Opens the saved passwords, for the wide menu's row. */
+    onpasswords?: () => void;
     /** Told while the stack hangs from a band too shallow to hold it, with
      *  the panel to cut over the page while it hangs from the band. */
     onPanelOpen?: (panel: HTMLElement | null) => void;
@@ -286,6 +290,7 @@
       {@render row(PuzzleIcon, m.section_extensions(), null, 5, (event) =>
         tools.open("extensions", caseButton(event.currentTarget as Element)),
       )}
+      {#if onpasswords}{@render row(Key01Icon, m.menu_passwords(), null, 5, onpasswords)}{/if}
       <div class="shelf-heading" role="presentation">{m.menu_more_tools()}</div>
       {#each shelf as kind, index (kind)}
         {@const view = toolPresentation(kind)}

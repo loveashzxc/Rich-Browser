@@ -5,10 +5,18 @@
     description,
     children,
     settingId,
-  }: { title: string; description?: string; children: Snippet; settingId?: string } = $props();
+    lead,
+  }: {
+    title: string;
+    description?: string;
+    children: Snippet;
+    settingId?: string;
+    lead?: Snippet;
+  } = $props();
 </script>
 
 <div class="ui-settings-row" data-setting={settingId}>
+  {@render lead?.()}
   <div class="ui-settings-copy">
     <h3>{title}</h3>
     {#if description}<p>{description}</p>{/if}
@@ -40,8 +48,10 @@
     background: var(--color-border);
   }
 
+  /* Keeps the copy beside whatever leads the row. */
   .ui-settings-copy {
     min-width: 0;
+    margin-inline-end: auto;
   }
 
   h3 {

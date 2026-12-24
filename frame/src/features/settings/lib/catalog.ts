@@ -56,6 +56,12 @@ export const fields = {
     ],
   },
 
+  "appearance.buttons": {
+    section: "appearance",
+    label: m.look_top_buttons,
+    description: m.look_top_buttons_desc,
+    initial: true,
+  },
   "appearance.theme": {
     section: "appearance",
     label: m.settings_color_scheme,
