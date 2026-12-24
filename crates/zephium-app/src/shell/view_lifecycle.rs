@@ -1128,6 +1128,7 @@ impl Shell {
     // rechecks URL, loading, visibility, idle age, and the current budget.
     pub(super) fn maintain_views(&mut self) -> bool {
         self.expire_tab_preview(std::time::Instant::now());
+        self.expire_pending_look(std::time::Instant::now());
         self.crash
             .crashes
             .retain(|id, _| self.items.tab(*id).is_some());

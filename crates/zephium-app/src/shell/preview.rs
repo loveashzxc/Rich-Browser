@@ -9,6 +9,8 @@ use zephium_core::geometry::Rect;
 const WIDTH: f64 = 0.82;
 const HEIGHT: f64 = 0.88;
 const HEADER: f64 = 44.0;
+/// A page too busy to be pictured must not hold the look back.
+const PICTURE_WAIT: std::time::Duration = std::time::Duration::from_millis(300);
 
 #[derive(Clone)]
 pub(super) struct Preview {
@@ -26,6 +28,7 @@ pub(super) struct PendingLook {
     request: u64,
     opener: ItemId,
     url: String,
+    deadline: std::time::Instant,
 }
 
 impl Shell {
@@ -46,11 +49,14 @@ impl Shell {
         };
         self.preview_requests += 1;
         let request = self.preview_requests;
+        let deadline = std::time::Instant::now() + PICTURE_WAIT;
         self.pending_look = Some(PendingLook {
             request,
             opener,
             url: url.to_owned(),
+            deadline,
         });
+        queue.schedule_dormancy(deadline);
         self.engine.capture_tab_preview(
             opener,
             shown,
@@ -72,6 +78,13 @@ impl Shell {
             )
         });
         self.show_preview(look.opener, &look.url, backdrop);
+    }
+
+    /// Opens a look whose picture did not come in time, without one.
+    pub(super) fn expire_pending_look(&mut self, now: std::time::Instant) {
+        if let Some(look) = self.pending_look.take_if(|look| look.deadline <= now) {
+            self.show_preview(look.opener, &look.url, None);
+        }
     }
 
     fn may_look_from(&self, opener: ItemId) -> bool {

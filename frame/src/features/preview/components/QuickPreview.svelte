@@ -28,15 +28,15 @@
 
 {#if look.backdrop}
   <!-- The page under the look: a picture, so nothing in it can be touched. -->
-  <img
+  <div
     class="page"
-    src={look.backdrop}
-    alt=""
     style:left="{look.page.x}px"
     style:top="{look.page.y}px"
     style:width="{look.page.width}px"
     style:height="{look.page.height}px"
-  />
+  >
+    <img src={look.backdrop} alt="" />
+  </div>
 {/if}
 <div class="backdrop" role="presentation" onclick={close}></div>
 <div
@@ -68,10 +68,20 @@
   .page {
     position: fixed;
     z-index: 29;
-    object-fit: cover;
-    object-position: top left;
+    overflow: hidden;
     border-radius: var(--radius-row);
     pointer-events: none;
+  }
+
+  /* The picture is small: blurred on purpose, and grown past the edges so they
+     do not fade. */
+  .page img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
+    filter: blur(6px);
+    transform: scale(1.04);
   }
 
   .backdrop {

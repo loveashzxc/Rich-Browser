@@ -416,3 +416,24 @@ fn a_pictures_text_does_not_push_aside_a_question() {
     shell.handle(Command::Engine(read()));
     assert_eq!(shell.items.tab(id).unwrap().page_request, asked);
 }
+
+#[test]
+fn a_look_opens_without_a_picture_when_none_comes() {
+    let (mut shell, engine, _, id, _) = menus();
+    shell.self_queue = Some(crate::actor::CommandQueue::new());
+    let link = "https://b.example/slow".to_owned();
+    choose(&mut shell, id, PageMenuAction::PreviewLink(link.clone()));
+    assert_eq!(sent_to(&engine, &link), None, "it waits for the picture");
+
+    let late = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    shell.expire_pending_look(late);
+    let tab = sent_to(&engine, &link).unwrap();
+    assert_eq!(last_shown(&engine), Some(tab));
+
+    // The answer that comes after all changes nothing.
+    shell.handle(Command::PreviewBackdrop {
+        request: 1,
+        bytes: Some(vec![1]),
+    });
+    assert!(shell.preview.as_ref().unwrap().backdrop.is_none());
+}
