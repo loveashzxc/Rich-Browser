@@ -242,6 +242,8 @@ pub struct ContentRuleCoverage {
     /// Accepted rules whose initiating-document attribution is approximated
     /// by the native policy language.
     pub platform_attribution_approximated_rules: u64,
+    /// Filter lists compiled out because the whole set passes a limit.
+    pub lists_left_out: u64,
     /// Post-`$badfilter` blocking entries represented by the native artifact.
     ///
     /// This is a structural count, not proof that exceptions leave a
@@ -906,6 +908,7 @@ mod tests {
             platform_source_kind_approximated_rules: 1,
             platform_attribution_approximated_rules: 0,
             blocking_rule_entries: 1,
+            lists_left_out: 0,
         }
         .is_consistent());
         assert!(ContentRuleCoverage {
@@ -918,6 +921,7 @@ mod tests {
             platform_source_kind_approximated_rules: 0,
             platform_attribution_approximated_rules: 0,
             blocking_rule_entries: 1,
+            lists_left_out: 0,
         }
         .is_consistent());
         assert!(!ContentRuleCoverage {
@@ -930,6 +934,7 @@ mod tests {
             platform_source_kind_approximated_rules: 0,
             platform_attribution_approximated_rules: 0,
             blocking_rule_entries: 2,
+            lists_left_out: 0,
         }
         .is_consistent());
         assert!(!ContentRuleCoverage {
@@ -942,6 +947,7 @@ mod tests {
             platform_source_kind_approximated_rules: 0,
             platform_attribution_approximated_rules: 0,
             blocking_rule_entries: 1,
+            lists_left_out: 0,
         }
         .is_consistent());
         assert!(!ContentRuleCoverage {
@@ -954,6 +960,7 @@ mod tests {
             platform_source_kind_approximated_rules: 0,
             platform_attribution_approximated_rules: 0,
             blocking_rule_entries: 1,
+            lists_left_out: 0,
         }
         .is_consistent());
         assert!(!ContentRuleCoverage {
@@ -966,6 +973,7 @@ mod tests {
             platform_source_kind_approximated_rules: 1,
             platform_attribution_approximated_rules: 0,
             blocking_rule_entries: 1,
+            lists_left_out: 0,
         }
         .is_consistent());
     }
@@ -1051,6 +1059,7 @@ mod tests {
             platform_source_kind_approximated_rules: 0,
             platform_attribution_approximated_rules: 0,
             blocking_rule_entries: 1,
+            lists_left_out: 0,
         };
         assert!(ContentRules::declarative(
             digest,

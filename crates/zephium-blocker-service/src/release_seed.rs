@@ -86,6 +86,7 @@ impl EmbeddedReleaseAsset {
 pub struct ReleaseCatalogSeed {
     pub(crate) identity: CatalogIdentity,
     pub(crate) catalog: PolicyCatalog,
+    pub(crate) assets: Arc<[EmbeddedReleaseAsset]>,
 }
 
 impl ReleaseCatalogSeed {
@@ -114,7 +115,8 @@ impl ReleaseCatalogSeed {
 
         let deferred_catalog = catalog.clone();
         let deferred_seed = seed.clone();
-        let deferred_assets: Arc<[EmbeddedReleaseAsset]> = assets.into();
+        let assets: Arc<[EmbeddedReleaseAsset]> = assets.into();
+        let deferred_assets = assets.clone();
         let policy = PolicyCatalog::deferred_reloadable(catalog_manifest_sha256, move || {
             load_catalog(&deferred_catalog, &deferred_seed, &deferred_assets)
                 .map_err(|_| BlockerCompileFailure::InvalidSource)
@@ -122,6 +124,7 @@ impl ReleaseCatalogSeed {
         Ok(Self {
             identity,
             catalog: policy,
+            assets,
         })
     }
 
@@ -194,6 +197,21 @@ impl ReleaseSeedManifest {
     }
 }
 
+/// The bundled copy of the list `id`, which the update checks again as it
+/// would a download.
+#[cfg(feature = "official-https")]
+pub(crate) fn bundled_list(assets: &[EmbeddedReleaseAsset], id: &str) -> Option<Vec<u8>> {
+    let asset = assets
+        .iter()
+        .find(|asset| asset.target.strip_suffix(".txt") == Some(id))?;
+    let mut list = Vec::new();
+    GzDecoder::new(asset.bytes)
+        .take(MAX_BUNDLED_LIST)
+        .read_to_end(&mut list)
+        .ok()?;
+    Some(list)
+}
+
 fn validate_exact_asset_set(
     catalog: &CatalogManifest,
     seed: &ReleaseSeedManifest,
@@ -251,6 +269,10 @@ fn load_catalog(
         .build_verified_catalog(&contents)
         .map_err(map_manifest_source_error)
 }
+
+/// The official update takes no list larger than this.
+#[cfg(feature = "official-https")]
+const MAX_BUNDLED_LIST: u64 = 16 * 1024 * 1024;
 
 const UNCOMMITTED_ABP_TARGET: &str = "ruadlist.txt";
 

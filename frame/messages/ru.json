@@ -308,6 +308,7 @@
   "settings_protection_enabled": "Блокировать рекламу и трекеры",
   "settings_protection_lists": "Списки фильтров",
   "settings_protection_lists_help": "EasyList, EasyPrivacy, фильтры и быстрые исправления uBlock Origin с официальных адресов по HTTPS. Обновления проверяются перед включением, есть встроенная копия на случай работы без сети.",
+  "settings_protection_list_off": "Русский список RU AdList выключен: сейчас он не помещается вместе с остальными. Они работают, а он вернётся, когда поместится.",
   "settings_protection_updating": "Обновляем…",
   "settings_protection_check_updates": "Проверить обновления",
   "settings_protection_retry": "Повторить запуск защиты",

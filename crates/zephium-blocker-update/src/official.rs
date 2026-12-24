@@ -93,10 +93,15 @@ impl Shared {
 }
 
 impl OfficialWorker {
-    pub(crate) fn start(root: PathBuf, seed: ActivatedCatalog) -> Result<Self, std::io::Error> {
+    pub(crate) fn start(
+        root: PathBuf,
+        seed: ActivatedCatalog,
+        bundled: crate::BundledList,
+    ) -> Result<Self, std::io::Error> {
         let initial_now = now();
         let mut store = OfficialStore::open(root, seed.identity.revision, initial_now)
             .map_err(std::io::Error::other)?;
+        store.bundled = Some(bundled);
         let mut next = store.record.clone();
         let newer_bundle = seed.identity.revision > next.highest_revision;
         next.highest_revision = next.highest_revision.max(seed.identity.revision);
@@ -743,7 +748,8 @@ async fn fetch_official_sources(
 
 /// Checks every list that is due (all of them when none is, as for a manual
 /// refresh, or with `force`). A list that is not due, or whose check fails,
-/// keeps its last verified copy; one with no such copy fails the refresh.
+/// keeps its last verified copy; one never downloaded takes the installer's,
+/// so a first update does not wait on it.
 async fn fetch_sources<F, Fut>(
     store: &OfficialStore,
     fetch: &mut F,
@@ -830,6 +836,19 @@ where
                 fetched
                     .sources
                     .push(old.expect("cached source descriptor").clone());
+                fetched.failed.push((index, failure));
+            }
+            Err(failure) if old.is_none() => {
+                let source = store
+                    .bundled
+                    .as_ref()
+                    .and_then(|list| list(filter))
+                    .and_then(|bytes| {
+                        let validators = Default::default();
+                        store.put_source(filter, &bytes, validators, None).ok()
+                    })
+                    .ok_or(failure)?;
+                fetched.sources.push(source);
                 fetched.failed.push((index, failure));
             }
             Err(failure) => return Err(failure),
@@ -1050,6 +1069,9 @@ mod tests {
             ),
         }
     }
+    fn no_bundle() -> crate::BundledList {
+        Arc::new(|_| None)
+    }
     fn fixture() -> (tempfile::TempDir, OfficialStore, Package) {
         let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
         let mut store = OfficialStore::open(dir.path().join("official"), 100, now()).unwrap();
@@ -1118,7 +1140,7 @@ mod tests {
         let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
         let root = dir.path().join("official");
         let seed = seed(now());
-        let worker = OfficialWorker::start(root.clone(), seed.clone()).unwrap();
+        let worker = OfficialWorker::start(root.clone(), seed.clone(), no_bundle()).unwrap();
         let due = worker.next_refresh_unix();
         assert_eq!(due, seed.identity.created_unix + FIRST_CHECK);
         assert!(matches!(worker.status().status, UpdateStatus::Ready(_)));
@@ -1129,13 +1151,43 @@ mod tests {
             worker.shutdown(Duration::from_secs(2)),
             ShutdownOutcome::Complete
         );
-        let restarted = OfficialWorker::start(root, seed).unwrap();
+        let restarted = OfficialWorker::start(root, seed, no_bundle()).unwrap();
         assert_eq!(restarted.next_refresh_unix(), due);
         assert_eq!(restarted.status().last_refresh_attempt_unix, None);
         assert_eq!(
             restarted.shutdown(Duration::from_secs(2)),
             ShutdownOutcome::Complete
         );
+    }
+
+    #[test]
+    fn a_first_update_takes_the_installed_copy_of_a_list_it_cannot_reach() {
+        let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let mut store = OfficialStore::open(dir.path().join("official"), 100, now()).unwrap();
+        let (_sender, mut cancelled) = watch::channel(false);
+        let mut fetch = |filter, _: Option<FilterValidators>| {
+            std::future::ready(if filter == OfficialFilter::RuAdList {
+                Err(FilterFetchFailure {
+                    retry_after_seconds: None,
+                })
+            } else {
+                Ok(FilterResponse::Modified {
+                    bytes: test_list(filter),
+                    validators: FilterValidators::default(),
+                })
+            })
+        };
+        // With no copy at all the refresh fails.
+        assert!(runtime()
+            .block_on(fetch_sources(&store, &mut fetch, &mut cancelled, false))
+            .is_err());
+        store.bundled = Some(Arc::new(|filter| Some(test_list(filter))));
+        let result = runtime()
+            .block_on(fetch_sources(&store, &mut fetch, &mut cancelled, false))
+            .unwrap();
+        assert_eq!(result.sources.len(), OfficialFilter::ALL.len());
+        assert_eq!(result.checked.len(), OfficialFilter::ALL.len() - 1);
+        assert_eq!(result.failed.len(), 1);
     }
 
     #[test]
@@ -1259,7 +1311,8 @@ mod tests {
         };
         let candidate = stage(&mut store, fetched).unwrap();
         drop(store);
-        let worker = OfficialWorker::start(dir.path().join("official"), seed(1)).unwrap();
+        let root = dir.path().join("official");
+        let worker = OfficialWorker::start(root, seed(1), no_bundle()).unwrap();
         let (status, initial, prepared) = worker.observe_and_take_catalogs();
         assert!(matches!(status.status, UpdateStatus::Ready(_)));
         assert_eq!(initial.unwrap().identity, original.identity);

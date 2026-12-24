@@ -447,6 +447,8 @@ pub(crate) struct OfficialStore {
     pub record: Record,
     sealed: bool,
     needs_checkpoint: bool,
+    /// The installer's copy of each list, for one a first update cannot reach.
+    pub bundled: Option<crate::BundledList>,
 }
 
 impl OfficialStore {
@@ -492,6 +494,7 @@ impl OfficialStore {
             record,
             sealed: false,
             needs_checkpoint,
+            bundled: None,
         };
         store.collect()?;
         Ok(store)

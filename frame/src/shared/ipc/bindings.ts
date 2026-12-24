@@ -766,6 +766,8 @@ export type BlockerRuleCoverage = {
 	platform_source_kind_approximated_rules: number,
 	platform_attribution_approximated_rules: number,
 	blocking_rule_entries: number,
+	/**  Lists compiled out to fit a limit; only RU AdList can be. */
+	lists_left_out: number,
 };
 
 /**

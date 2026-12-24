@@ -54,6 +54,13 @@ pub use types::{RepositoryConfig, RepositoryId};
 mod catalog_worker;
 #[cfg(any(feature = "tuf", feature = "official-https"))]
 pub use catalog_worker::CatalogUpdateWorker;
+/// The installer's copy of one official list, inflated on demand.
+#[cfg(feature = "official-https")]
+pub type BundledList = std::sync::Arc<
+    dyn Fn(zephium_update_transport::official_filters::OfficialFilter) -> Option<Vec<u8>>
+        + Send
+        + Sync,
+>;
 
 #[cfg(not(any(feature = "tuf", feature = "official-https")))]
 mod disabled_worker {

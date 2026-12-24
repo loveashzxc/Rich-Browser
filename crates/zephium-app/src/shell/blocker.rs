@@ -191,17 +191,18 @@ fn publish_store_result(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum FocusedBlockerStatus {
-    Unavailable {
-        catalog: BlockerCatalogSnapshot,
-    },
-    Found {
-        status: ProfileContentPolicyStatus,
-        preference: BlockerPreferenceAuthority,
-        applied_catalog_revision: Option<u64>,
-        source_material_retry_ready: bool,
-        catalog: BlockerCatalogSnapshot,
-    },
+struct FocusedBlockerStatus {
+    catalog: BlockerCatalogSnapshot,
+    /// `None` while the focused profile has nothing to report.
+    profile: Option<FocusedProfileStatus>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FocusedProfileStatus {
+    status: ProfileContentPolicyStatus,
+    preference: BlockerPreferenceAuthority,
+    applied_catalog_revision: Option<u64>,
+    source_material_retry_ready: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1094,25 +1095,19 @@ impl Shell {
 
     fn focused_blocker_status(&self) -> FocusedBlockerStatus {
         let catalog = self.blocker.catalog;
-        let Some(profile) = self.windows.focused().map(|window| window.profile) else {
-            return FocusedBlockerStatus::Unavailable { catalog };
-        };
-        let Some(status) = self.blocker.status(profile) else {
-            return FocusedBlockerStatus::Unavailable { catalog };
-        };
-        let Some(preference) = self.blocker.preference(profile) else {
-            return FocusedBlockerStatus::Unavailable { catalog };
-        };
-        let Some(entry) = self.blocker.profiles.get(&profile) else {
-            return FocusedBlockerStatus::Unavailable { catalog };
-        };
-        FocusedBlockerStatus::Found {
-            status,
-            preference,
-            applied_catalog_revision: entry.applied_catalog_revision,
-            source_material_retry_ready: source_material_retry_ready(entry, catalog),
-            catalog,
-        }
+        let profile = self.windows.focused().and_then(|window| {
+            let profile = window.profile;
+            let status = self.blocker.status(profile)?;
+            let preference = self.blocker.preference(profile)?;
+            let entry = self.blocker.profiles.get(&profile)?;
+            Some(FocusedProfileStatus {
+                status,
+                preference,
+                applied_catalog_revision: entry.applied_catalog_revision,
+                source_material_retry_ready: source_material_retry_ready(entry, catalog),
+            })
+        });
+        FocusedBlockerStatus { catalog, profile }
     }
 
     fn focused_runtime_policy_diagnostics(&self) -> Option<NetworkPolicyDiagnostics> {
@@ -2874,32 +2869,18 @@ fn blocker_status_view(
     projection_revision: u128,
 ) -> BlockerStatusView {
     let revision = format!("{projection_revision:032x}");
-    let (
+    let FocusedBlockerStatus { catalog, profile } = focused;
+    let Some(FocusedProfileStatus {
         status,
-        preference_authority,
+        preference: preference_authority,
         applied_catalog_revision,
         source_material_retry_ready,
-        catalog,
-    ) = match focused {
-        FocusedBlockerStatus::Unavailable { catalog } => {
-            let mut unavailable = BlockerStatusView::unavailable();
-            unavailable.projection_revision = revision;
-            apply_catalog_status(&mut unavailable, catalog);
-            return unavailable;
-        }
-        FocusedBlockerStatus::Found {
-            status,
-            preference,
-            applied_catalog_revision,
-            source_material_retry_ready,
-            catalog,
-        } => (
-            status,
-            preference,
-            applied_catalog_revision,
-            source_material_retry_ready,
-            catalog,
-        ),
+    }) = profile
+    else {
+        let mut unavailable = BlockerStatusView::unavailable();
+        unavailable.projection_revision = revision;
+        apply_catalog_status(&mut unavailable, catalog);
+        return unavailable;
     };
 
     let (phase, desired, retained, failure, retries_remaining) = match status.state {
@@ -3646,6 +3627,7 @@ fn blocker_coverage_view(coverage: ContentRuleCoverage) -> Option<BlockerRuleCov
         )
         .ok()?,
         blocking_rule_entries: u32::try_from(coverage.blocking_rule_entries).ok()?,
+        lists_left_out: u32::try_from(coverage.lists_left_out).ok()?,
     })
 }
 

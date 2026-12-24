@@ -379,7 +379,10 @@ impl ManagedBlocker {
         let compile_marker = source_cache.join(COMPILE_MARKER);
         let crashed_compile = std::fs::read_to_string(&compile_marker).ok();
         let _ = std::fs::remove_file(&compile_marker);
-        let updater = match CatalogUpdateWorker::start_official(source_cache, fallback) {
+        let assets = seed.assets.clone();
+        let bundled: zephium_blocker_update::BundledList =
+            Arc::new(move |filter| release_seed::bundled_list(&assets, filter.id()));
+        let updater = match CatalogUpdateWorker::start_official(source_cache, fallback, bundled) {
             Ok(updater) => updater,
             Err(_) => {
                 let fallback = Self::with_release_seed(seed, artifact_cache)?;
@@ -2381,6 +2384,7 @@ mod tests {
             ReleaseCatalogSeed {
                 identity: current.clone(),
                 catalog: catalog(1),
+                assets: Default::default(),
             },
             CompiledArtifactCacheConfig::new(root.path().join("compiled")).unwrap(),
         )
@@ -3557,6 +3561,7 @@ mod tests {
             ReleaseCatalogSeed {
                 identity: current.clone(),
                 catalog: catalog(1),
+                assets: Default::default(),
             },
             CompiledArtifactCacheConfig::new(root.path().join("compiled")).unwrap(),
         )
@@ -3589,6 +3594,7 @@ mod tests {
                 ReleaseCatalogSeed {
                     identity: current.clone(),
                     catalog: catalog(1),
+                    assets: Default::default(),
                 },
                 CompiledArtifactCacheConfig::new(root.path().join(cache)).unwrap(),
             )
@@ -3641,6 +3647,7 @@ mod tests {
             ReleaseCatalogSeed {
                 identity: current.clone(),
                 catalog: catalog(1),
+                assets: Default::default(),
             },
             CompiledArtifactCacheConfig::new(root.path().join("compiled")).unwrap(),
             root.path().join("official"),
@@ -3705,6 +3712,7 @@ mod tests {
                     )])
                     .unwrap(),
                 ),
+                assets: Default::default(),
             },
             CompiledArtifactCacheConfig::new(root.path().join("compiled")).unwrap(),
         )
@@ -3741,6 +3749,7 @@ mod tests {
             ReleaseCatalogSeed {
                 identity: current.clone(),
                 catalog: catalog(1),
+                assets: Default::default(),
             },
             CompiledArtifactCacheConfig::new(root.path().join("compiled")).unwrap(),
         )

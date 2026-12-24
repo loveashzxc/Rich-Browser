@@ -35,7 +35,7 @@ use crate::{
 };
 
 const CACHE_MAGIC: &[u8; 8] = b"ZPHBLK01";
-const CACHE_FORMAT_VERSION: u32 = 5;
+const CACHE_FORMAT_VERSION: u32 = 6;
 const CACHE_KEY_DOMAIN: &[u8] = b"zephium-compiled-blocker-cache-key";
 #[cfg(feature = "webkit")]
 const WEBKIT_DIGEST_DOMAIN: &[u8] = b"zephium-webkit-content-rules";
@@ -50,8 +50,8 @@ const MAX_COSMETIC_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
 /// The badware list's own runtime matcher, which judges pages and frames as
 /// they start loading.
 const MAX_NAVIGATION_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
-const COVERAGE_FIELD_COUNT: usize = 9;
-const RECORD_HEADER_BYTES: usize = 288;
+const COVERAGE_FIELD_COUNT: usize = 10;
+const RECORD_HEADER_BYTES: usize = 296;
 const RECORD_CHECKSUM_BYTES: usize = 32;
 const MAX_RECORD_BYTES: usize = RECORD_HEADER_BYTES
     + MAX_RUNTIME_PAYLOAD_BYTES
@@ -922,6 +922,7 @@ fn coverage_values(coverage: ContentRuleCoverage) -> [u64; COVERAGE_FIELD_COUNT]
         coverage.platform_source_kind_approximated_rules,
         coverage.platform_attribution_approximated_rules,
         coverage.blocking_rule_entries,
+        coverage.lists_left_out,
     ]
 }
 
@@ -936,6 +937,7 @@ fn coverage_from_values(values: [u64; COVERAGE_FIELD_COUNT]) -> Option<ContentRu
         platform_source_kind_approximated_rules: values[6],
         platform_attribution_approximated_rules: values[7],
         blocking_rule_entries: values[8],
+        lists_left_out: values[9],
     };
     (coverage.is_consistent() && coverage.has_blocking_entries()).then_some(coverage)
 }
@@ -2192,6 +2194,7 @@ mod tests {
             platform_source_kind_approximated_rules: 0,
             platform_attribution_approximated_rules: 0,
             blocking_rule_entries: 1,
+            lists_left_out: 0,
         }
     }
 
@@ -2306,6 +2309,7 @@ mod tests {
                 as u64,
             platform_attribution_approximated_rules: 0,
             blocking_rule_entries: report.native_blocking_rule_entries() as u64,
+            lists_left_out: 0,
         };
         let payload = compiled.serialize_runtime_engine().unwrap();
         (

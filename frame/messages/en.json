@@ -309,6 +309,7 @@
   "settings_protection_enabled": "Block ads and trackers",
   "settings_protection_lists": "Filter lists",
   "settings_protection_lists_help": "EasyList, EasyPrivacy, and uBlock Origin's filters and quick fixes from their official HTTPS publishers. Updates are validated before activation, with a built-in offline fallback.",
+  "settings_protection_list_off": "RU AdList, the Russian list, is off: it does not fit together with the other lists right now. They keep working, and it comes back once it fits.",
   "settings_protection_updating": "Updating…",
   "settings_protection_check_updates": "Check for updates",
   "settings_protection_retry": "Retry protection",

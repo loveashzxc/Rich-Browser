@@ -6,8 +6,8 @@ use tauri_utils::platform::Target;
 const MAIN_LABEL: &str = "main";
 const DEVELOPMENT_IDENTIFIER: &str = "app.richbrowser.dev";
 const PROTECTION_QA_PROFILE: &str = "protection-qa";
-const PACKAGE_LICENSE: &str = "MPL-2.0 AND CC-BY-SA-3.0 AND GPL-3.0-only";
-const LEGAL_RESOURCES: [(&str, &str); 4] = [
+const PACKAGE_LICENSE: &str = "MPL-2.0 AND CC-BY-SA-3.0 AND GPL-3.0-only AND CC-BY-3.0";
+const LEGAL_RESOURCES: [(&str, &str); 5] = [
     ("../LICENSE", "licenses/Zephium-MPL-2.0.txt"),
     (
         "../assets/blocker-seed/v1/LICENSE-CC-BY-SA-3.0.txt",
@@ -16,6 +16,10 @@ const LEGAL_RESOURCES: [(&str, &str); 4] = [
     (
         "../assets/blocker-seed/v1/LICENSE-GPL-3.0.txt",
         "licenses/blocker/GPL-3.0.txt",
+    ),
+    (
+        "../assets/blocker-seed/v1/LICENSE-CC-BY-3.0.txt",
+        "licenses/blocker/CC-BY-3.0.txt",
     ),
     (
         "../assets/blocker-seed/v1/NOTICE",

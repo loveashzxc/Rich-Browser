@@ -24,10 +24,16 @@ export const isNewTab = (tab: Pick<TabView, "url" | "failure" | "content">) =>
   !tab.url && !tab.failure && (tab.content ?? "web") === "web";
 
 /** What a tab is called on screen. The projected title stays the one native
- *  verifies; a new tab is named in the interface's own language. */
+ *  verifies; a new tab and the browser's own pages are named in the
+ *  interface's own language. */
 export const tabTitle = (
   tab: Pick<TabView, "title" | "url" | "failure" | "content" | "custom_title">,
-) => tab.custom_title || (isNewTab(tab) ? m.new_tab() : tab.title);
+) => tab.custom_title || (isNewTab(tab) ? m.new_tab() : (pageTitle(tab.content) ?? tab.title));
+
+function pageTitle(content: TabContentView | undefined) {
+  if (content === "settings") return m.menu_settings();
+  return content === "extensions" ? m.webext_page_title() : undefined;
+}
 
 /** What a tab wears while its site supplies no icon of its own. */
 function tabFallbackIcon(content: TabContentView | undefined) {

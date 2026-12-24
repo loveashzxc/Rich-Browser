@@ -59,7 +59,9 @@
   </SettingsRow>
   <SettingsRow
     title={m.settings_protection_lists()}
-    description={m.settings_protection_lists_help()}
+    description={status.applied_coverage?.lists_left_out
+      ? m.settings_protection_list_off()
+      : m.settings_protection_lists_help()}
   >
     <Button
       disabled={busy || !status.can_refresh_sources}

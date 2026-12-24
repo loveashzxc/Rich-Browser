@@ -1380,10 +1380,10 @@ fn compile_lists(
     catalog: &StaticPolicyCatalog,
     compiler: Compiler,
     target: CompileTarget,
-) -> Result<CompiledRules, BlockerCompileFailure> {
+) -> Result<(CompiledRules, u64), BlockerCompileFailure> {
     let compile = |sources| compiler.compile(target, with_own_rules(sources, target));
     let error = match compile(catalog.instantiate()) {
-        Ok(lists) => return Ok(lists),
+        Ok(lists) => return Ok((lists, 0)),
         Err(error) => error,
     };
     let failure = map_compile_error(&error);
@@ -1402,7 +1402,7 @@ fn compile_lists(
         kept.map_or(0, |coverage| coverage.regexes()),
         kept.map_or(0, |coverage| coverage.regex_limit()),
     );
-    Ok(lists)
+    Ok((lists, 1))
 }
 
 fn compile_policy(
@@ -1420,8 +1420,8 @@ fn compile_policy(
         .filter(|_| target == CompileTarget::Runtime);
     #[cfg(feature = "runtime")]
     let compiler = compiler.with_badware_apart(badware.is_some());
-    let lists = compile_lists(catalog, compiler, target)?;
-    let rules = adapt_rules_with(lists.clone(), badware)?;
+    let (lists, left_out) = compile_lists(catalog, compiler, target)?;
+    let rules = adapt_rules_with(lists.clone(), badware, left_out)?;
     Ok(CompiledPolicy {
         rules: with_navigation(rules, navigation.clone()),
         lists,
@@ -1540,7 +1540,7 @@ const fn native_target() -> CompileTarget {
 pub(crate) fn adapt_rules(
     rules: CompiledRules,
 ) -> Result<Arc<ContentRules>, BlockerCompileFailure> {
-    adapt_rules_with(rules, None)
+    adapt_rules_with(rules, None, 0)
 }
 
 /// `lists` as a runtime policy that leaves the badware list's blocks to `badware`.
@@ -1549,6 +1549,7 @@ pub(crate) fn adapt_split_rules(lists: CompiledRules, badware: CompiledRules) ->
     adapt_rules_with(
         lists,
         Some(&Arc::new(RuntimePolicyArtifact::Compiled(badware))),
+        0,
     )
     .unwrap()
 }
@@ -1559,6 +1560,7 @@ pub(crate) fn adapt_split_rules(lists: CompiledRules, badware: CompiledRules) ->
 fn adapt_rules_with(
     rules: CompiledRules,
     badware: Option<&Arc<RuntimePolicyArtifact>>,
+    lists_left_out: u64,
 ) -> Result<Arc<ContentRules>, BlockerCompileFailure> {
     let cosmetics = rules.cosmetics().cloned();
     let report = rules.report();
@@ -1621,6 +1623,7 @@ fn adapt_rules_with(
         .map_err(|_| BlockerCompileFailure::ResourceLimit)?,
         blocking_rule_entries: u64::try_from(report.native_blocking_rule_entries())
             .map_err(|_| BlockerCompileFailure::ResourceLimit)?,
+        lists_left_out,
     };
     let coverage = match badware
         .and_then(|badware| badware.compiled_rules())
@@ -2651,17 +2654,17 @@ mod tests {
                 .collect()
         };
         let both = ["maintained", "ruadlist"];
-        let fits = compile(rules("new", 10), rules("ru", 10)).unwrap();
-        assert_eq!(ids(fits), both);
+        let (fits, left_out) = compile(rules("new", 10), rules("ru", 10)).unwrap();
+        assert_eq!((ids(fits), left_out), (both.map(String::from).to_vec(), 0));
         // The newer lists of the others are used, not an older build.
-        let over = compile(rules("newer", 20), rules("ru", 2_000)).unwrap();
-        assert_eq!(ids(over), ["maintained"]);
+        let (over, left_out) = compile(rules("newer", 20), rules("ru", 2_000)).unwrap();
+        assert_eq!((ids(over), left_out), (vec!["maintained".to_owned()], 1));
         // The others not fitting alone leaves the previous build in place.
         assert_eq!(
             compile(rules("huge", 2_000), rules("ru", 10)).err(),
             Some(BlockerCompileFailure::ResourceLimit)
         );
-        let again = compile(rules("newer", 20), rules("ru", 10)).unwrap();
+        let (again, _) = compile(rules("newer", 20), rules("ru", 10)).unwrap();
         assert_eq!(ids(again), both);
     }
 

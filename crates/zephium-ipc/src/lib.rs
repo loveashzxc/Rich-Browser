@@ -1898,6 +1898,8 @@ pub struct BlockerRuleCoverage {
     pub platform_source_kind_approximated_rules: u32,
     pub platform_attribution_approximated_rules: u32,
     pub blocking_rule_entries: u32,
+    /// Lists compiled out to fit a limit; only RU AdList can be.
+    pub lists_left_out: u32,
 }
 
 /// Volatile, process-local health counters for the exact applied runtime

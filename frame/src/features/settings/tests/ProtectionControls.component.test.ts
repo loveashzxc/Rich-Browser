@@ -105,6 +105,16 @@ test.each([
     .toBeInTheDocument();
 });
 
+test("a filter list left out to fit a limit is said in place of the lists' help", async () => {
+  vi.mocked(blocker.status).mockReturnValueOnce({
+    ...blocker.status(),
+    applied_coverage: { lists_left_out: 1 } as never,
+  });
+  const screen = await render(ProtectionControls);
+  expect(screen.container.textContent).toContain("RU AdList, the Russian list, is off");
+  expect(screen.container.textContent).not.toContain("built-in offline fallback");
+});
+
 test.each(["pending", "unavailable"] as const)(
   "protection feedback uses catalog text for %s",
   async (state) => {

@@ -990,6 +990,7 @@ mod tests {
             platform_source_kind_approximated_rules: 0,
             platform_attribution_approximated_rules: 0,
             blocking_rule_entries: 1,
+            lists_left_out: 0,
         };
         let rules = ContentRules::declarative(
             ContentRuleDigest::from_bytes([0x5a; 32]),

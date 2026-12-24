@@ -25,8 +25,9 @@ impl CatalogUpdateWorker {
     pub fn start_official(
         storage: std::path::PathBuf,
         fallback: ActivatedCatalog,
+        bundled: crate::BundledList,
     ) -> std::io::Result<Self> {
-        crate::official::OfficialWorker::start(storage, fallback)
+        crate::official::OfficialWorker::start(storage, fallback, bundled)
             .map(|worker| Self(Worker::Official(worker)))
     }
     /// Persisted due time for official HTTPS mode; signed repositories retain
