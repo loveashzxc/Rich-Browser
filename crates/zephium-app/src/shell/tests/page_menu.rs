@@ -425,6 +425,17 @@ fn a_look_opens_without_a_picture_when_none_comes() {
     choose(&mut shell, id, PageMenuAction::PreviewLink(link.clone()));
     assert_eq!(sent_to(&engine, &link), None, "it waits for the picture");
 
+    // Another owner's early wake empties the timer; the look takes it again.
+    let queue = crate::actor::CommandQueue::new();
+    shell.self_queue = Some(queue.clone());
+    let early = std::time::Instant::now();
+    shell.expire_pending_look(early);
+    assert_eq!(sent_to(&engine, &link), None);
+    let wake = queue
+        .dormancy_deadline()
+        .expect("the deadline is set again");
+    assert!(wake <= early + std::time::Duration::from_millis(300));
+
     let late = std::time::Instant::now() + std::time::Duration::from_secs(1);
     shell.expire_pending_look(late);
     let tab = sent_to(&engine, &link).unwrap();

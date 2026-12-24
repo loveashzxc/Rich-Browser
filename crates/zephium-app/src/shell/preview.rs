@@ -84,6 +84,10 @@ impl Shell {
     pub(super) fn expire_pending_look(&mut self, now: std::time::Instant) {
         if let Some(look) = self.pending_look.take_if(|look| look.deadline <= now) {
             self.show_preview(look.opener, &look.url, None);
+        } else if let (Some(queue), Some(look)) = (&self.self_queue, &self.pending_look) {
+            // The timer holds one deadline and forgets it once it fires: an
+            // early wake for another owner must not lose this one.
+            queue.schedule_dormancy(look.deadline);
         }
     }
 
