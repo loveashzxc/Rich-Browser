@@ -152,7 +152,7 @@ stays in use and the refresh backs off from 15 minutes to a day. An app that
 last updated nine lists likewise uses the seed until its first ten-list refresh,
 and keeps its nine copies for it.
 
-The current bundled seed is **202612241019**, 7,542,522 uncompressed bytes.
+The current bundled seed is **202612241132**, 7,542,969 uncompressed bytes.
 `assets/blocker-seed/v1/` contains exact compressed/raw identities, upstream
 attribution, the license texts (`LICENSE-CC-BY-SA-3.0.txt`,
 `LICENSE-GPL-3.0.txt`, `LICENSE-CC-BY-3.0.txt`), and a deterministic quality report. The seed is dated by

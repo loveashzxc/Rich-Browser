@@ -19,22 +19,22 @@ License text: LICENSE-GPL-3.0.txt
 Upstream terms: https://github.com/uBlockOrigin/uAssets/blob/master/LICENSE
 
 RU, UA, UZ, KZ
-Attribution: The RU AdList authors, Lain_13 and dimisa (https://github.com/easylist/ruadlist)
+Attribution: The RU AdList authors: Akuma (DemonSat, project founder), denis-ovs, Radik245, Lain_13 and dimisa (https://github.com/easylist/ruadlist)
 License: Creative Commons Attribution 3.0 Unported (CC-BY-3.0)
 License text: LICENSE-CC-BY-3.0.txt
 Upstream terms: http://creativecommons.org/licenses/by/3.0/
 
 EasyList
 Source: https://easylist.to/easylist/easylist.txt
-Version: 202612241019
-Commit: ca228a5246a3f7b3266d21ef183a4b1bb13412f3
-Raw SHA-256: b5084425b086c59322c663b97fe42cdd4ef3491531a01427f2e38e8531f64fba
+Version: 202612241123
+Commit: 5da5c939bf7e5a27bd81c3ab62d419019da14bfc
+Raw SHA-256: e5d00f9b3f0254422294ce133ac5e1573bcd8c13f0db12ba87c484d5504dcdb8
 
 EasyPrivacy
 Source: https://easylist.to/easylist/easyprivacy.txt
-Version: 202612241019
-Commit: ca228a5246a3f7b3266d21ef183a4b1bb13412f3
-Raw SHA-256: 2dcad0f67e46f0238ace00883560291fb13dfad3aad3df1ca285ebe010a15f92
+Version: 202612241123
+Commit: 5da5c939bf7e5a27bd81c3ab62d419019da14bfc
+Raw SHA-256: b42cf9c3a73e802d22f474c7c632defc303461e330ad1438f939356fde33a0dd
 
 uBlock filters
 Source: https://ublockorigin.github.io/uAssets/filters/filters.min.txt
@@ -73,8 +73,8 @@ Raw SHA-256: b4cc46e2a457c9a3f47bf8a3997fb180e420913b4a4de2063d4a31ff14efdc83
 
 RU, UA, UZ, KZ
 Source: https://easylist-downloads.adblockplus.org/ruadlist.txt
-Version: 202612241012
-Raw SHA-256: 7eb8760ddab29aabcc86e402f5808f1b291a4a195b430fb1bc681f20238b3775
+Version: 202612241132
+Raw SHA-256: 70ecd80c9e9c9607ca806f34038f8d95eb8efd80c4bd87c893a693720e402ac3
 
 The upstream authors do not endorse Zephium. Release engineering must regenerate
 and verify this record with `cargo xtask update-blocker-seed` whenever a

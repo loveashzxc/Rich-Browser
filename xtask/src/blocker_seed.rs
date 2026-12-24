@@ -75,7 +75,7 @@ const CC_BY: LicenseSpec = LicenseSpec {
     sha256: "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76",
     expression: "CC-BY-3.0",
     notice: "License: Creative Commons Attribution 3.0 Unported (CC-BY-3.0)\n",
-    attribution: "The RU AdList authors, Lain_13 and dimisa (https://github.com/easylist/ruadlist)",
+    attribution: "The RU AdList authors: Akuma (DemonSat, project founder), denis-ovs, Radik245, Lain_13 and dimisa (https://github.com/easylist/ruadlist)",
     terms_header: "\u{41b}\u{438}\u{446}\u{435}\u{43d}\u{437}\u{438}\u{44f} CC-BY",
     terms_url: "http://creativecommons.org/licenses/by/3.0/",
     legal_code: [
