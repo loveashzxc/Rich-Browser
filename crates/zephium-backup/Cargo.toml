@@ -8,4 +8,5 @@ publish = false
 [dependencies]
 ring.workspace = true
 thiserror.workspace = true
+unicode-normalization = "=0.1.26"
 zeroize = "=1.9.2"

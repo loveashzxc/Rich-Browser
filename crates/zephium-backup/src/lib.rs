@@ -3,7 +3,12 @@
 //!
 //! A random 256-bit data key protects every backup. The vault header holds it
 //! twice: under a key from the password (PBKDF2-HMAC-SHA512) and under a key
-//! from the recovery code (HKDF-SHA256). All integers are little-endian.
+//! from the recovery code (HKDF-SHA256). All integers are little-endian except
+//! the chunk number inside a nonce.
+//!
+//! The password is taken as the UTF-8 of its NFC form, with case and spaces as
+//! typed. The recovery code is 27 random symbols of Crockford's base32 and one
+//! check symbol; what goes into HKDF is the 27 symbol values, one byte each.
 //!
 //! Vault header, 222 bytes:
 //! `"RICHVLT\0"`, version u16, vault id 16, passes u32, password salt 32,

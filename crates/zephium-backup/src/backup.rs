@@ -45,10 +45,11 @@ pub fn open_backup(
     expected: BackupId,
     file: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, BackupError> {
+    let body = crypt::verified(file, MAGIC)?;
+    // After the version check: a later format may well hold more.
     if file.len() > MAX_SEALED_BYTES {
         return Err(BackupError::TooLarge);
     }
-    let body = crypt::verified(file, MAGIC)?;
     if body.len() < HEADER_BYTES + TAG_BYTES {
         return Err(BackupError::Damaged);
     }

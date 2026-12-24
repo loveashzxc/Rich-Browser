@@ -4,6 +4,7 @@ use std::num::NonZeroU32;
 use std::ops::RangeInclusive;
 
 use ring::{aead, pbkdf2};
+use unicode_normalization::UnicodeNormalization;
 use zeroize::Zeroizing;
 
 use crate::code::{self, RecoveryCode};
@@ -13,7 +14,7 @@ use crate::crypt::{self, array, Fill};
 use crate::crypt::{ID_BYTES, KEY_BYTES, MAGIC_BYTES, SALT_BYTES, TAG_BYTES};
 use crate::BackupError;
 
-/// The longest password accepted, in bytes of UTF-8.
+/// The longest password accepted, in bytes of UTF-8, both as typed and in NFC.
 pub const MAX_PASSWORD_BYTES: usize = 1024;
 
 const MAGIC: &[u8; MAGIC_BYTES] = b"RICHVLT\0";
@@ -211,9 +212,7 @@ fn password_key(
     salt: &[u8],
     passes: u32,
 ) -> Result<aead::LessSafeKey, BackupError> {
-    if password.is_empty() || password.len() > MAX_PASSWORD_BYTES {
-        return Err(BackupError::UnusablePassword);
-    }
+    let password = normalized(password)?;
     let passes = NonZeroU32::new(passes).ok_or(BackupError::Damaged)?;
     let mut bytes = Zeroizing::new([0; KEY_BYTES]);
     pbkdf2::derive(
@@ -224,6 +223,21 @@ fn password_key(
         bytes.as_mut_slice(),
     );
     crypt::key_from_bytes(&bytes)
+}
+
+/// The password in NFC, so that the same letters typed on another system give
+/// the same key. Case and spaces stay as typed.
+fn normalized(password: &str) -> Result<Zeroizing<String>, BackupError> {
+    if password.is_empty() || password.len() > MAX_PASSWORD_BYTES {
+        return Err(BackupError::UnusablePassword);
+    }
+    // NFC at most triples UTF-8; sized once so that no copy is left behind.
+    let mut out = Zeroizing::new(String::with_capacity(password.len() * 3));
+    out.extend(password.nfc());
+    if out.len() > MAX_PASSWORD_BYTES {
+        return Err(BackupError::UnusablePassword);
+    }
+    Ok(out)
 }
 
 /// Magic, version, vault, passes and salt.
@@ -259,8 +273,9 @@ fn wrap_under_code(
     key: &DataKey,
     fill: Fill<'_>,
 ) -> Result<RecoveryCode, BackupError> {
-    let mut secret = Zeroizing::new([0; code::SECRET_BYTES]);
+    let mut secret = Zeroizing::new([0; code::SECRET_SYMBOLS]);
     fill(secret.as_mut_slice())?;
+    secret.iter_mut().for_each(|symbol| *symbol &= 31);
     fill(&mut header[CODE_SALT_AT..CODE_WRAP_AT])?;
     let salt = &header[CODE_SALT_AT..CODE_WRAP_AT];
     let wrapping = crypt::derived_key(secret.as_slice(), salt, CODE_PURPOSE)?;

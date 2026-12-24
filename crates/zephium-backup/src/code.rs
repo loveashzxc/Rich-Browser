@@ -1,5 +1,5 @@
-//! The recovery code: 160 random bits as 32 symbols and one check symbol,
-//! shown in groups of four.
+//! The recovery code: 27 random symbols (135 bits) and one check symbol, shown
+//! as seven groups of four.
 
 use zeroize::Zeroizing;
 
@@ -7,8 +7,8 @@ use crate::BackupError;
 
 /// Crockford's base32: no I, L, O or U.
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-pub(crate) const SECRET_BYTES: usize = 20;
-const DATA_SYMBOLS: usize = SECRET_BYTES * 8 / 5;
+/// The secret is the symbols' values themselves, one byte each, below 32.
+pub(crate) const SECRET_SYMBOLS: usize = 27;
 
 /// A recovery code as the person writes it down. Shown once, never stored by
 /// this crate.
@@ -20,19 +20,10 @@ impl RecoveryCode {
         &self.0
     }
 
-    pub(crate) fn from_secret(secret: &[u8; SECRET_BYTES]) -> Self {
-        let mut symbols = Zeroizing::new([0_u8; DATA_SYMBOLS]);
-        for (chunk, out) in secret.chunks_exact(5).zip(symbols.chunks_exact_mut(8)) {
-            let bits = chunk
-                .iter()
-                .fold(0_u64, |bits, &b| bits << 8 | u64::from(b));
-            for (i, symbol) in out.iter_mut().enumerate() {
-                *symbol = (bits >> (35 - 5 * i)) as u8 & 31;
-            }
-        }
-        let check = check_symbol(symbols.as_slice());
-        let mut text = Zeroizing::new(String::with_capacity(48));
-        for (i, &symbol) in symbols.iter().chain([&check]).enumerate() {
+    pub(crate) fn from_secret(secret: &[u8; SECRET_SYMBOLS]) -> Self {
+        let check = check_symbol(secret);
+        let mut text = Zeroizing::new(String::with_capacity(34));
+        for (i, &symbol) in secret.iter().chain([&check]).enumerate() {
             if i > 0 && i % 4 == 0 {
                 text.push('-');
             }
@@ -50,8 +41,8 @@ impl std::fmt::Debug for RecoveryCode {
 
 /// Reads what a person typed: any case, with or without spaces and hyphens,
 /// with O read as 0 and I or L as 1.
-pub(crate) fn parse(input: &str) -> Result<Zeroizing<[u8; SECRET_BYTES]>, BackupError> {
-    let mut symbols = Zeroizing::new([0_u8; DATA_SYMBOLS + 1]);
+pub(crate) fn parse(input: &str) -> Result<Zeroizing<[u8; SECRET_SYMBOLS]>, BackupError> {
+    let mut symbols = Zeroizing::new([0_u8; SECRET_SYMBOLS + 1]);
     let mut count = 0;
     for typed in input.chars() {
         if typed.is_whitespace() || typed == '-' {
@@ -69,17 +60,12 @@ pub(crate) fn parse(input: &str) -> Result<Zeroizing<[u8; SECRET_BYTES]>, Backup
         *symbols.get_mut(count).ok_or(BackupError::MistypedCode)? = value as u8;
         count += 1;
     }
-    let (data, check) = symbols.split_at(DATA_SYMBOLS);
+    let (data, check) = symbols.split_at(SECRET_SYMBOLS);
     if count != symbols.len() || check[0] != check_symbol(data) {
         return Err(BackupError::MistypedCode);
     }
-    let mut secret = Zeroizing::new([0_u8; SECRET_BYTES]);
-    for (chunk, out) in data.chunks_exact(8).zip(secret.chunks_exact_mut(5)) {
-        let bits = chunk
-            .iter()
-            .fold(0_u64, |bits, &s| bits << 5 | u64::from(s));
-        out.copy_from_slice(&bits.to_be_bytes()[3..]);
-    }
+    let mut secret = Zeroizing::new([0_u8; SECRET_SYMBOLS]);
+    secret.copy_from_slice(data);
     Ok(secret)
 }
 

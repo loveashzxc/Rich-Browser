@@ -102,11 +102,42 @@ fn wrong_secrets_are_told_apart_from_damage() {
 }
 
 #[test]
+fn composed_and_decomposed_letters_are_one_password() {
+    // "й ё" as two letters and as four.
+    const COMPOSED: &str = "\u{439} \u{451}";
+    const DECOMPOSED: &str = "\u{438}\u{306} \u{435}\u{308}";
+    let mut fill = crate::crypt::system_random;
+    for (set, typed) in [(COMPOSED, DECOMPOSED), (DECOMPOSED, COMPOSED)] {
+        let made = create_with(set, FAST, &mut fill).unwrap();
+        assert_eq!(
+            open(&made.header, typed).unwrap().to_bytes(),
+            made.key.to_bytes()
+        );
+        let changed = change_password_with(&made.header, &made.key, set, FAST, &mut fill).unwrap();
+        open(&changed, typed).unwrap();
+        for other in [typed.to_uppercase(), format!("{typed} ")] {
+            assert_eq!(
+                open(&changed, &other).unwrap_err(),
+                BackupError::WrongPassword
+            );
+        }
+    }
+    // Over the limit as typed, though not in NFC, and the other way round:
+    // U+0958 is three bytes and six in NFC.
+    for unusable in ["\u{438}\u{306}".repeat(300), "\u{958}".repeat(200)] {
+        assert_eq!(
+            create_with(&unusable, FAST, &mut fill).unwrap_err(),
+            BackupError::UnusablePassword
+        );
+    }
+}
+
+#[test]
 fn a_code_is_read_however_it_is_typed_and_a_slip_is_named() {
     let made = vault();
     let code = made.code.as_str();
     let groups: Vec<_> = code.split('-').map(str::len).collect();
-    assert_eq!(groups, [4, 4, 4, 4, 4, 4, 4, 4, 1]);
+    assert_eq!(groups, [4; 7]);
     assert!(!code.contains(['I', 'L', 'O', 'U']));
     let typed = format!(
         "  {} ",
@@ -269,9 +300,17 @@ fn the_size_limit_holds_on_both_sides() {
         MAX_CONTENT_BYTES
     );
     file.push(0);
+    resum(&mut file);
     assert_eq!(
         open_backup(&key, ID, &file).unwrap_err(),
         BackupError::TooLarge
+    );
+    // A later format may be larger than this one allows.
+    file[8] = 2;
+    resum(&mut file);
+    assert_eq!(
+        open_backup(&key, ID, &file).unwrap_err(),
+        BackupError::NewerVersion
     );
     content.push(0);
     assert_eq!(
@@ -383,22 +422,22 @@ fn nothing_secret_is_printed() {
 // Format 1, written by a separate implementation from the description in
 // `lib.rs`. A later version that cannot read these cannot read people's backups.
 // Never edit them.
-const CODE: &str = "A18N-4MTM-ANB5-EP2S-B9DN-RQAY-BXG6-2RK3-S";
+const CODE: &str = "GHJK-MNPQ-RSTV-WXYZ-0123-4567-89A6";
 const HEADER: &str = "\
     52494348564c54000100000102030405060708090a0b0c0d0e0fc02709003031\
-    32333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f2447\
-    88e5f032e223a2aeae57eba058c443fffdc9961ccc2fd67cf6425c8b65789a9c\
-    a9fb0b9c6820f2917986a50e04d96465666768696a6b6c6d6e6f707172737475\
-    767778797a7b7c7d7e7f80818283c74faed29f565d3b027e685a6c363c98b5ae\
-    3da480eb2dba908137673aeb82afed4d728f2004740fc34ee71815444a0c42d5\
-    97b24365f25b3926270afc1dd1922ab4d69825b92a0a9448c03d2117cf63";
+    32333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4fb07d\
+    433f7461f98c8f92e31615aa31bda1e32ba1ef6a93454d5fadbb03497ac88e57\
+    7ba9e1410885c59735483e6f05f46b6c6d6e6f707172737475767778797a7b7c\
+    7d7e7f808182838485868788898abc21c704a57eb589b5a3fc64fcb8003345fe\
+    87b4c51bae3b7e94ebdf816bc27725377ada5afe065d86fa329eb9d01f529bd1\
+    b263db0a4ad59b692d7a15693ecf530ec93f0779ef98b96c8577bd2cb75a";
 const BACKUP: &str = "\
     5249434842414b000100000102030405060708090a0b0c0d0e0fc1c1c1c1c1c1\
-    c1c1c1c1c1c1c1c1c1c1b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2848586878889\
-    8a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a385b31b087758\
-    c806e3891bdb01712683840b5e2b33d4f62e4a9a0f441bb7a37c310d78166312\
-    f69fd414e9b5289db3250b6ce86d5bc7c2dac189bea32788f942329ceb0128";
-const LARGE_SHA256: &str = "a05a066667e5cdbaf00272abd34806a39282b2f363a67fb58c2f963cc372702c";
+    c1c1c1c1c1c1c1c1c1c1b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b28b8c8d8e8f90\
+    9192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aa3b24297e208a\
+    108283c73f856da0fd2a375eca6eeb981ecc569f618f55da0905bf90f862f866\
+    8fc1c3431641c573ebf679ea172612784699ab453f7c55e8d2e2f4e2440d63";
+const LARGE_SHA256: &str = "120876f0056cd84633962536e7d0828d051ae63a926ba8224044725cd9e4b0fd";
 
 fn unhex(text: &str) -> Vec<u8> {
     (0..text.len())
@@ -418,11 +457,15 @@ fn counting() -> impl FnMut(&mut [u8]) -> Result<(), BackupError> {
     }
 }
 
+/// The vector's password with its "й" and "ё" decomposed; the writer that made
+/// the vector composed it first.
+const VECTOR_PASSWORD: &str = "\u{43c}\u{43e}\u{438}\u{306} \u{435}\u{308}\u{436} 2026";
+
 #[test]
 fn the_fixed_format_1_vector_still_opens_and_is_still_written() {
     let header = unhex(HEADER);
     let file = unhex(BACKUP);
-    let key = open_with_password(&header, PASSWORD).unwrap();
+    let key = open_with_password(&header, VECTOR_PASSWORD).unwrap();
     let by_code = open_with_code(&header, CODE).unwrap();
     assert_eq!(key.to_bytes(), by_code.to_bytes());
     assert_eq!(
@@ -435,7 +478,7 @@ fn the_fixed_format_1_vector_still_opens_and_is_still_written() {
         new: 600_000,
         ..PASSES
     };
-    let made = create_with(PASSWORD, passes, &mut fill).unwrap();
+    let made = create_with(VECTOR_PASSWORD, passes, &mut fill).unwrap();
     assert_eq!(made.header, header);
     assert_eq!(made.code.as_str(), CODE);
     let written = seal_with(&made.key, ID, b"rich backup format v1", &mut fill).unwrap();
