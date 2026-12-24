@@ -105,6 +105,27 @@ it("cuts a panel over the page and lowers it on close, never resizing the band",
   expect(host.panelOverlaySet).toHaveBeenLastCalledWith(false, 0, 0, 0, 0);
 });
 
+it("cuts the page under a panel only once the panel has its content", async () => {
+  const layout = await import("../tab-layout.svelte");
+  await layout.init();
+  let loading = true;
+  const panel = {
+    isConnected: true,
+    getBoundingClientRect: () => ({ left: 900, top: 61, width: 364, height: 200 }),
+    querySelector: () => (loading ? {} : null),
+  } as unknown as HTMLElement;
+  host.panelOverlaySet.mockClear();
+  const owner = {};
+  layout.showPanel(owner, panel);
+  await tick();
+  expect(host.panelOverlaySet).not.toHaveBeenCalled();
+  loading = false;
+  layout.showPanel(owner, panel);
+  await tick();
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith(true, 900, 61, 364, 200);
+  layout.hidePanel(owner);
+});
+
 it("restores a waiting request when the foreground menu closes, unless withdrawn", async () => {
   const layout = await import("../tab-layout.svelte");
   await layout.init();

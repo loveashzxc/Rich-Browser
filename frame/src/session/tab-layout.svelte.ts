@@ -37,6 +37,13 @@ let band: HTMLElement | null = null;
 let waitingRequest: { owner: object; panel: HTMLElement } | null = null;
 let panelOwner: object | null = null;
 let panelObserver: ResizeObserver | null = null;
+// A panel still loading is not drawn yet (see the shell), so the page is not
+// cut under it either: that would leave a blank hole over it.
+const UNREADY = '.load-state[role="status"], .tool-load-state, [data-settling]';
+const UNREADY_LIMIT_MS = 1500;
+let panelContent: MutationObserver | null = null;
+let panelSince = 0;
+let panelLimit: ReturnType<typeof setTimeout> | null = null;
 let panelElement: HTMLElement | null = null;
 let panelSettle: ReturnType<typeof setTimeout> | null = null;
 let overlaySent: { x: number; y: number; width: number; height: number } | null = null;
@@ -199,6 +206,8 @@ function slide(element: HTMLElement): [number, number] {
 
 function measurePanel() {
   if (panelOwner === null) return;
+  if (panelElement?.querySelector?.(UNREADY) && performance.now() - panelSince < UNREADY_LIMIT_MS)
+    return;
   const rect = panelRect();
   if (!rect) return;
   if (
@@ -248,6 +257,7 @@ export function showPanel(owner: object, panel: HTMLElement | null) {
     panelObserver =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measurePanel());
     panelObserver?.observe(panel);
+    watchContent(panel);
   }
   // onopen runs before the frame that places the panel; measure the panel the
   // person will see, not the one that was still inert when they asked. The
@@ -260,6 +270,26 @@ export function showPanel(owner: object, panel: HTMLElement | null) {
     panelSettle = null;
     if (panelOwner === owner && panelElement === panel) measurePanel();
   }, 250);
+}
+
+function watchContent(panel: HTMLElement) {
+  dropContent();
+  panelSince = performance.now();
+  panelLimit = setTimeout(() => measurePanel(), UNREADY_LIMIT_MS);
+  if (typeof MutationObserver === "undefined" || !(panel instanceof Node)) return;
+  panelContent = new MutationObserver(() => measurePanel());
+  panelContent.observe(panel, {
+    childList: true,
+    subtree: true,
+    attributeFilter: ["data-settling", "role"],
+  });
+}
+
+function dropContent() {
+  panelContent?.disconnect();
+  panelContent = null;
+  if (panelLimit !== null) clearTimeout(panelLimit);
+  panelLimit = null;
 }
 
 /** Lowers the cut again, if this owner still holds it. */
@@ -277,6 +307,7 @@ function dropPanel() {
   panelOwner = null;
   panelObserver?.disconnect();
   panelObserver = null;
+  dropContent();
   panelElement = null;
   if (panelSettle !== null) {
     clearTimeout(panelSettle);
