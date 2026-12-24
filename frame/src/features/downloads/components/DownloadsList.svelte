@@ -583,6 +583,7 @@
 <style>
   .downloads-list {
     display: grid;
+
     /* An auto column would grow to the kinds row and push past the panel. */
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
