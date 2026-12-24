@@ -28,18 +28,18 @@ const MAX_PIXELS: u64 = 40_000_000;
 /// shows. The answer arrives on the receiver; a dropped sender means none.
 pub(crate) fn read(core: &ICoreWebView2, source: &str) -> Receiver<ImageText> {
     let (done, answer) = std::sync::mpsc::channel();
-    let recognized = move |bytes: Option<Vec<u8>>| {
-        let Some(bytes) = bytes.filter(|bytes| !bytes.is_empty() && bytes.len() <= MAX_BYTES)
-        else {
-            let _ = done.send(ImageText::Unreadable);
-            return;
-        };
+    // Decoding and reading are the worker's; this thread only passes on.
+    let recognized = move |taken: Option<Taken>| {
         std::thread::spawn(move || {
-            let _ = done.send(recognize(&bytes).unwrap_or(ImageText::Unreadable));
+            let text = taken
+                .and_then(Taken::bytes)
+                .filter(|bytes| !bytes.is_empty() && bytes.len() <= MAX_BYTES)
+                .and_then(|bytes| recognize(&bytes).ok());
+            let _ = done.send(text.unwrap_or(ImageText::Unreadable));
         });
     };
-    if let Some(data) = source.strip_prefix("data:") {
-        recognized(data_bytes(data));
+    if source.starts_with("data:") {
+        recognized(Some(Taken::DataAddress(source.to_owned())));
         return answer;
     }
     let (core, source) = (core.clone(), source.to_owned());
@@ -50,25 +50,17 @@ pub(crate) fn read(core: &ICoreWebView2, source: &str) -> Receiver<ImageText> {
             let frame = tree
                 .as_ref()
                 .and_then(|tree| frame_of(&tree["frameTree"], &source));
+            // Page is this reading's alone: nothing else on the view enables
+            // it, and isolated worlds and history work without it.
             let finish = {
                 let core = core.clone();
-                move |content: Option<Value>| {
+                move |answer: Option<String>| {
                     call(&core, "Page.disable", json!({}), |_| {});
-                    recognized(content.and_then(|content| {
-                        let text = content["content"].as_str()?;
-                        if text.len() > MAX_BYTES / 3 * 4 + 4 {
-                            return None;
-                        }
-                        if content["base64Encoded"].as_bool()? {
-                            base64::engine::general_purpose::STANDARD.decode(text).ok()
-                        } else {
-                            Some(text.as_bytes().to_vec())
-                        }
-                    }));
+                    recognized(answer.map(Taken::Resource));
                 }
             };
             match frame {
-                Some(frame) => call(
+                Some(frame) => call_raw(
                     &core,
                     "Page.getResourceContent",
                     json!({ "frameId": frame, "url": source }),
@@ -90,19 +82,53 @@ pub(crate) fn poll(answer: &Receiver<ImageText>) -> Option<ImageText> {
     }
 }
 
+/// A picture as it was had, not yet decoded.
+enum Taken {
+    DataAddress(String),
+    /// The protocol's answer with a resource's content.
+    Resource(String),
+}
+
+impl Taken {
+    fn bytes(self) -> Option<Vec<u8>> {
+        match self {
+            Self::DataAddress(address) => data_bytes(address.strip_prefix("data:")?),
+            Self::Resource(answer) => {
+                let content: Value = serde_json::from_str(&answer).ok()?;
+                let text = content["content"].as_str()?;
+                if text.len() > MAX_BYTES / 3 * 4 + 4 {
+                    return None;
+                }
+                if content["base64Encoded"].as_bool()? {
+                    base64::engine::general_purpose::STANDARD.decode(text).ok()
+                } else {
+                    Some(text.as_bytes().to_vec())
+                }
+            }
+        }
+    }
+}
+
 fn call(
     core: &ICoreWebView2,
     method: &str,
     parameters: Value,
     then: impl FnOnce(Option<Value>) + 'static,
 ) {
+    call_raw(core, method, parameters, |answer| {
+        then(answer.and_then(|answer| serde_json::from_str(&answer).ok()))
+    });
+}
+
+fn call_raw(
+    core: &ICoreWebView2,
+    method: &str,
+    parameters: Value,
+    then: impl FnOnce(Option<String>) + 'static,
+) {
     let handler =
         CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, answer| {
-            then(
-                result
-                    .ok()
-                    .and_then(|()| serde_json::from_str(&answer).ok()),
-            );
+            then(result.ok().map(|()| answer));
             Ok(())
         }));
     // SAFETY: strings the call copies, and a handler it keeps.
@@ -115,11 +141,17 @@ fn call(
     };
 }
 
-/// The frame of the tree that loaded `source`.
+/// The frame of the tree that loaded `source`, unless the resource is over the
+/// limit: its content is then never asked for.
 fn frame_of(node: &Value, source: &str) -> Option<String> {
-    let has = node["resources"]
-        .as_array()
-        .is_some_and(|held| held.iter().any(|one| one["url"].as_str() == Some(source)));
+    let has = node["resources"].as_array().is_some_and(|held| {
+        held.iter().any(|one| {
+            one["url"].as_str() == Some(source)
+                && one["contentSize"]
+                    .as_f64()
+                    .is_none_or(|size| size <= MAX_BYTES as f64)
+        })
+    });
     if has {
         return node["frame"]["id"].as_str().map(str::to_owned);
     }
@@ -271,5 +303,10 @@ mod tests {
         });
         assert_eq!(frame_of(&tree, "https://a/b.png"), Some("in".into()));
         assert_eq!(frame_of(&tree, "https://a/c.png"), None);
+        let huge = serde_json::json!({
+            "frame": { "id": "top" },
+            "resources": [{ "url": "https://a/b.png", "contentSize": 30_000_000.0 }],
+        });
+        assert_eq!(frame_of(&huge, "https://a/b.png"), None);
     }
 }
