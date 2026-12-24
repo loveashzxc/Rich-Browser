@@ -25,6 +25,7 @@ const TIMED_OUT: &str = "Native extension operation timed out.";
 // (an extension's prompt, for one). Every further call would hold this UI
 // thread for the whole deadline again, so they are refused for a while.
 const CDP_PAUSE: Duration = Duration::from_secs(30);
+const ADD_BUDGET: Duration = Duration::from_secs(60);
 
 thread_local! {
     static CDP_PAUSED_UNTIL: Cell<Option<Instant>> = const { Cell::new(None) };
@@ -191,7 +192,9 @@ pub(crate) fn add(
         profile.AddBrowserExtension(&HSTRING::from(root.to_string_lossy().as_ref()), &handler)
     }
     .map_err(|e| e.to_string())?;
-    wait(rx)
+    // WebView2 unpacks and indexes the whole extension before answering; a large
+    // one (an ad blocker) takes well over the usual five seconds.
+    wait_within(rx, ADD_BUDGET)
 }
 
 pub(crate) fn cdp(core: &ICoreWebView2, method: &str, parameters: Value) -> Result<Value> {
