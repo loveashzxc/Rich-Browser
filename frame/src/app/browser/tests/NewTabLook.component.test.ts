@@ -170,6 +170,20 @@ test("by default the field stands under the name in the middle of the page", asy
   expect(bar.top - name.bottom).toBeLessThan(36);
   expect(Math.abs((name.top + bar.bottom) / 2 - (pane.top + pane.height / 2))).toBeLessThan(3);
   await capture(screen, "centred");
+
+  // The name hangs by its foot: larger text grows it upward, never onto the
+  // field, in every density.
+  const caption = screen.container.querySelector<HTMLElement>(".identity span")!;
+  caption.style.fontSize = "31.5px";
+  for (const density of ["compact", "roomy"]) {
+    document.documentElement.dataset.density = density;
+    await settled();
+    const field = screen.container.querySelector(".dock .bar")!.getBoundingClientRect();
+    const gap = field.top - parts(screen).name.bottom;
+    expect(gap).toBeGreaterThan(28);
+    expect(gap).toBeLessThan(36);
+  }
+  delete document.documentElement.dataset.density;
 });
 
 // The protocol session is Chromium's; the media features stand in for the

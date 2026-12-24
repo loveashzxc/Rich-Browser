@@ -450,13 +450,10 @@
   // through the whole window. A split keeps it inside its own half, and a
   // chosen picture has a ground of its own.
   const studio = $derived(folio.current(preferences.value("ui.folio-colors")));
-  const canvas = $derived(
-    newTabShown &&
-      !tabs.splitGroup()?.members.includes(tabs.activeId() ?? "") &&
-      !newTabImage() &&
-      studio.colors.length > 0 &&
-      studio.strength > 0,
+  const newTabAlone = $derived(
+    newTabShown && !tabs.splitGroup()?.members.includes(tabs.activeId() ?? "") && !newTabImage(),
   );
+  const canvas = $derived(newTabAlone && studio.colors.length > 0 && studio.strength > 0);
 
   $effect(() => {
     const tab = tabs.activeTab();
@@ -879,6 +876,7 @@
   class:pb-0={inWork}
   data-caption
   data-canvas={canvas || undefined}
+  data-plain-newtab={(newTabAlone && !canvas) || undefined}
   data-tab-layout={horizontal ? "top" : "sidebar"}
   data-zephium-active-tab={tabs.activeId() ?? ""}
   data-zephium-surface={browserPage.currentPage() ?? "browse"}
@@ -1434,6 +1432,18 @@
 
   .shell[data-canvas]::before {
     opacity: calc(var(--folio-amount, 0) * 0.85);
+  }
+
+  /* Without the colour the window still takes one ground beside a new tab:
+     a page sheet against the chrome, or against the window's material, shows
+     its edge as a seam. The chrome's colour keeps the current tab raised. */
+  .shell[data-plain-newtab]::before {
+    background: var(--color-chrome);
+    opacity: 1;
+  }
+
+  .shell[data-plain-newtab] :global(.newtab) {
+    background: var(--color-chrome);
   }
 
   /* Over the colour, the chrome's quiet words and marks come closer to the

@@ -62,9 +62,24 @@ test("the Studio colour is worn on the new tab alone, outside a split", async ()
   const band = shell.querySelector(".top-chrome")!;
   expect(canvas()).toBe(false);
 
+  // Without the colour the chrome and the new tab still share one ground.
+  await expect.poll(() => shell.querySelector(".newtab")).not.toBeNull();
+  const ground = () => getComputedStyle(shell, "::before");
+  await expect.poll(() => ground().opacity).toBe("1");
+  expect(ground().backgroundColor).toBe(
+    getComputedStyle(shell.querySelector(".newtab")!).backgroundColor,
+  );
+  show(page.id);
+  await expect.poll(() => shell.hasAttribute("data-plain-newtab")).toBe(false);
+  show(fresh.id, [page.id, fresh.id]);
+  await expect.poll(() => shell.querySelector(".newtab")).not.toBeNull();
+  expect(shell.hasAttribute("data-plain-newtab")).toBe(false);
+  show(fresh.id);
+
   emitNativeEvent("uiCommand", `preference.ui.folio-colors=${coloured}`);
   await expect.poll(canvas).toBe(true);
   await expect.poll(() => shell.querySelector(".newtab.canvas")).not.toBeNull();
+  expect(shell.hasAttribute("data-plain-newtab")).toBe(false);
   const newtab = shell.querySelector(".newtab")!;
   expect(getComputedStyle(newtab).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   expect(getComputedStyle(newtab, "::after").content).toBe("none");
