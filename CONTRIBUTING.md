@@ -1,6 +1,6 @@
-# Contributing to Zephium
+# Contributing to Rich Browser
 
-Zephium is a native Rust browser with a Tauri + Svelte interface. Windows and
+Rich Browser is a native Rust browser with a Tauri + Svelte interface. Windows and
 macOS are supported with equal priority. Linux is not supported; Linux CI
 runners handle platform-neutral checks, not browser builds.
 
@@ -60,7 +60,7 @@ For interface assets without launching the native browser:
 pnpm --dir frame run build
 ```
 
-Do not test against an installed Zephium application or its personal profile.
+Do not test against an installed Rich Browser application or its personal profile.
 Native tests must identify their own checkout, executable and isolated data.
 Do not change system settings, sign into accounts or trigger password prompts
 as part of routine automated checks.
