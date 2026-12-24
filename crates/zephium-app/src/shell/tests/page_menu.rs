@@ -448,3 +448,21 @@ fn a_look_opens_without_a_picture_when_none_comes() {
     });
     assert!(shell.preview.as_ref().unwrap().backdrop.is_none());
 }
+
+#[test]
+fn a_native_window_from_a_look_takes_its_place_once_it_shows() {
+    let (mut shell, engine, screen, id, _) = menus();
+    let link = "https://b.example/peek".to_owned();
+    choose(&mut shell, id, PageMenuAction::PreviewLink(link.clone()));
+    let tab = ItemId::parse(&sent_to(&engine, &link).unwrap()).unwrap();
+    let child = ItemId::generate();
+    shell.handle(Command::Engine(EngineEvent::NativeTabOpened {
+        id: tab,
+        child,
+        foreground: true,
+        adoption: zephium_core::ports::engine::NativeTabAdoption::new(|_| {}),
+    }));
+    shell.activate_presented_native_tab(child);
+    assert_eq!(active_id(&screen), child);
+    assert!(shell.items.tab(tab).is_none(), "the look gave way");
+}

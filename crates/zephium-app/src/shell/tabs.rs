@@ -1138,9 +1138,15 @@ impl Shell {
             section: SpaceSection::Today,
         };
         let siblings = self.items.roots(placement);
+        // A quick look is in no list: its tab goes beside the page under it.
+        let beside = self
+            .preview
+            .as_ref()
+            .filter(|preview| preview.tab == source)
+            .map_or(source, |preview| preview.opener);
         let next = siblings
             .iter()
-            .position(|id| *id == source)
+            .position(|id| *id == beside)
             .and_then(|index| siblings.get(index + 1))
             .copied();
         self.items.move_tab_to_root(child, placement, next);
@@ -1155,10 +1161,17 @@ impl Shell {
         let source = self.native_openers.get_mut(&child).and_then(|opener| {
             std::mem::take(&mut opener.activate_when_presentable).then_some(opener.source)
         });
-        if source.is_some_and(|source| {
+        // Opened from a quick look, the page under it is the one in front.
+        let shown = source.map(|source| {
+            self.preview
+                .as_ref()
+                .filter(|preview| preview.tab == source)
+                .map_or(source, |preview| preview.opener)
+        });
+        if shown.is_some_and(|shown| {
             self.windows
                 .focused()
-                .is_some_and(|window| window.active == Some(source))
+                .is_some_and(|window| window.active == Some(shown))
         }) {
             let effects = self.focus_tab(child);
             self.commit(effects);
