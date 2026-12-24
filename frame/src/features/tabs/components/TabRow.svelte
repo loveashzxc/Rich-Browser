@@ -223,12 +223,11 @@
     color: var(--color-text);
   }
 
-  /* The current row takes the same raised plate as the strip. */
+  /* The current row takes the same quiet plate as the strip. */
   .browse-tab[data-selected="true"] {
-    background: var(--color-page);
-    color: var(--color-text);
+    background: var(--row-current);
+    color: var(--row-current-text);
     font-weight: 500;
-    box-shadow: var(--shadow-raised);
   }
 
   .browse-tab[data-split-candidate="true"] {

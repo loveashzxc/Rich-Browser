@@ -220,10 +220,9 @@
   }
 
   .top-tab[data-selected="true"] {
-    background: var(--color-page);
-    color: var(--color-text);
+    background: var(--row-current);
+    color: var(--row-current-text);
     font-weight: 500;
-    box-shadow: var(--shadow-raised);
   }
 
   /* The current tab's soft key bar at its leading edge; a pinned current
@@ -241,9 +240,7 @@
   }
 
   .top-tab[data-selected="true"].top-tab-pinned {
-    box-shadow:
-      inset 0 -2px var(--color-key-soft),
-      var(--shadow-raised);
+    box-shadow: inset 0 -2px var(--color-key-soft);
   }
 
   .top-tab[data-split-candidate="true"] {

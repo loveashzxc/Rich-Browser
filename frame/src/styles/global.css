@@ -224,7 +224,7 @@ kbd {
   background: var(--row-hover);
 }
 .browse-tab[data-selected="true"]:focus-within {
-  background: var(--row-active);
+  background: var(--row-current);
 }
 @media (forced-colors: active) {
   .browse-tab[data-selected="true"] {

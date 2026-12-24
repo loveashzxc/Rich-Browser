@@ -89,6 +89,10 @@
      an icon button needs a heavier hover than a 34px row does. */
   --row-hover: rgb(242 241 240 / 0.07);
   --row-active: rgb(242 241 240 / 0.11);
+  /* The current tab: a veil of the theme's ink, no shadow or rim. Its text is
+     lifted a little so it stays readable on the palettes with a soft ink. */
+  --row-current: color-mix(in srgb, var(--color-text) 13%, transparent);
+  --row-current-text: color-mix(in srgb, var(--color-text) 88%, #fff);
   --row-pressed: rgb(242 241 240 / 0.11);
   --row-rim: inset 0 0 0 1px rgb(242 241 240 / 0.12);
 
@@ -762,6 +766,8 @@
   --row-rim-ink: inset 0 0 0 1px rgb(37 37 41 / 0.12);
   --row-hover: var(--row-hover-ink);
   --row-active: var(--row-active-ink);
+  --row-current: rgb(255 255 255 / 0.61);
+  --row-current-text: var(--color-text);
   --row-pressed: var(--row-pressed-ink);
   --row-rim: var(--row-rim-ink);
 

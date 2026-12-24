@@ -439,8 +439,7 @@
   }
 
   :global(.rail-item[aria-current="page"]) {
-    background: var(--color-page);
-    box-shadow: var(--shadow-raised);
+    background: var(--row-current);
   }
 
   .rail-list > li {
