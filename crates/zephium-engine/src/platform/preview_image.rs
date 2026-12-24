@@ -27,7 +27,13 @@ pub(crate) fn thumbnail(jpeg: Vec<u8>, expected: (u32, u32)) -> Option<Vec<u8>> 
     limits.max_alloc = Some(DECODE_BYTES);
     reader.limits(limits);
     let decoder = reader.into_decoder().ok()?;
-    if image::ImageDecoder::dimensions(&decoder) != expected {
+    // At a fractional screen scale the runtime rounds the picture a pixel
+    // past the view's bounds.
+    let got = image::ImageDecoder::dimensions(&decoder);
+    if got.0.abs_diff(expected.0) > 2
+        || got.1.abs_diff(expected.1) > 2
+        || !input_dimensions(got.0, got.1)
+    {
         return None;
     }
     let decoded = image::DynamicImage::from_decoder(decoder).ok()?;
@@ -57,6 +63,9 @@ mod tests {
             .encode_image(&source)
             .unwrap();
         assert!(thumbnail(jpeg.clone(), (800, 1200)).is_none());
+        // 125% and 150% screens round one side by a pixel.
+        assert!(thumbnail(jpeg.clone(), (1200, 799)).is_some());
+        assert!(thumbnail(jpeg.clone(), (1200, 797)).is_none());
         let preview = thumbnail(jpeg, (1200, 800)).unwrap();
         let decoded = image::load_from_memory(&preview).unwrap();
         assert_eq!((decoded.width(), decoded.height()), (480, 320));
