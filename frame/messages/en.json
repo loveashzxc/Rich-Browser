@@ -2785,7 +2785,6 @@
   "webext_store_installing": "Installing…",
   "webext_store_adding": "Adding…",
   "webext_store_remove": "Remove from Rich Browser",
-  "webext_store_remove_again": "Click again to remove {name} and its data",
   "tool_bookmarks": "Bookmarks",
   "tool_bookmarks_help": "Pages you keep to come back to.",
   "bookmarks_search": "Search bookmarks",

@@ -2705,7 +2705,6 @@
   "webext_store_installing": "安裝中…",
   "webext_store_adding": "新增中…",
   "webext_store_remove": "從 Rich Browser 移除",
-  "webext_store_remove_again": "再按一次即可移除 {name} 及其資料",
   "tool_bookmarks": "書籤",
   "tool_bookmarks_help": "你保存下來、以便日後再訪的網頁。",
   "bookmarks_search": "搜尋書籤",

@@ -31,7 +31,7 @@
   import { UpdateNotice, updateNotices } from "$features/updates";
   import { EssentialsRail } from "$features/essentials";
   import { chooseFromButtonMenu, ExtensionsSection, PinnedExtensions } from "$features/extensions";
-  import { loadWebExtensionManager, StoreInstallRail } from "$features/webext";
+  import { loadWebExtensionManager } from "$features/webext";
   import { sidebarTree, TabStrip } from "$features/tabs";
   import { SidebarBody } from "$features/tabs";
   import { TabList } from "$features/tabs";
@@ -999,7 +999,7 @@
     <Sidebar bandNavigation topBar={horizontal} cardOut={false}
       >{#snippet browserBody(compact)}
         {#if horizontal}{@render topCardBody()}
-        {:else}{#if compact && !inWork}<StoreInstallRail />{/if}
+        {:else}
           <!-- One column in both environments: only what it lists changes, and the
            new list settles in where the old one was. -->
           {#key inWork}<div class="sidebar-mode-body" data-arriving={modeSwitched}>

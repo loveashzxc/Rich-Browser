@@ -9,10 +9,8 @@ import AddressFieldHost from "./AddressFieldHost.svelte";
 
 const store = vi.hoisted(() => ({
   installed: null as { id: string; name: string } | null,
-  failure: null as string | null,
   prepare: vi.fn(async (_tab: string) => {}),
   uninstall: vi.fn(async (_id: string) => {}),
-  dismissError: vi.fn(),
   modal: vi.fn(async (_open: boolean) => {}),
 }));
 
@@ -24,10 +22,8 @@ vi.mock("$domain/webext", () => ({
     isRemovalAsked: () => false,
     settleRemovalAsk: () => {},
     review: () => null,
-    error: () => store.failure,
     prepare: store.prepare,
     uninstall: store.uninstall,
-    dismissError: store.dismissError,
   },
 }));
 vi.mock("$domain/surface", async (original) => ({
@@ -52,7 +48,6 @@ const stamp = () => revision((clock += 1));
 afterEach(() => {
   tabs.dispose();
   store.installed = null;
-  store.failure = null;
   vi.clearAllMocks();
 });
 
@@ -108,13 +103,4 @@ test("removal is asked in a dialog over the page", async () => {
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   expect(store.uninstall).toHaveBeenCalledExactlyOnceWith("a".repeat(32));
   await expect.poll(() => store.modal.mock.lastCall?.[0]).toBe(false);
-});
-
-test("a failure is shown in a dialog over the page and can be closed", async () => {
-  store.failure = "No connection.";
-  await field(listing);
-  await expect.element(page.getByRole("alert")).toHaveTextContent("No connection.");
-  await expect.poll(() => store.modal.mock.lastCall?.[0]).toBe(true);
-  await page.getByRole("button", { name: "Close", exact: true }).click();
-  expect(store.dismissError).toHaveBeenCalledOnce();
 });

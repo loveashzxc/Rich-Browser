@@ -2705,7 +2705,6 @@
   "webext_store_installing": "설치하는 중…",
   "webext_store_adding": "추가하는 중…",
   "webext_store_remove": "Rich Browser에서 제거",
-  "webext_store_remove_again": "{name} 및 데이터를 제거하려면 한 번 더 누르세요",
   "tool_bookmarks": "북마크",
   "tool_bookmarks_help": "다시 돌아오려고 저장한 페이지예요.",
   "bookmarks_search": "북마크 검색",

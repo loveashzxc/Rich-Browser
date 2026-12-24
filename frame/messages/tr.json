@@ -2705,7 +2705,6 @@
   "webext_store_installing": "Yükleniyor…",
   "webext_store_adding": "Ekleniyor…",
   "webext_store_remove": "Rich Browser'dan kaldır",
-  "webext_store_remove_again": "{name} ve verilerini kaldırmak için yeniden tıklayın",
   "tool_bookmarks": "Yer İşaretleri",
   "tool_bookmarks_help": "Geri dönmek için sakladığınız sayfalar.",
   "bookmarks_search": "Yer işaretlerinde ara",

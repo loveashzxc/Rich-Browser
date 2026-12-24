@@ -158,8 +158,15 @@ export async function confirm(reviewId: string): Promise<void> {
   const current = pendingReview;
   if (current === null || current.review_id !== reviewId || confirming) return;
   confirming = true;
-  const result = await commands.webExtensionConfirm(current.id, current.review_id);
-  confirming = false;
+  // Stuck as true, this would leave the sheet unable to close over a removed page.
+  let result: Awaited<ReturnType<typeof commands.webExtensionConfirm>>;
+  try {
+    result = await commands.webExtensionConfirm(current.id, current.review_id);
+  } catch (error) {
+    result = { status: "error", error: String(error) };
+  } finally {
+    confirming = false;
+  }
   if (result.status === "ok") {
     if (pendingReview?.review_id === current.review_id) {
       pendingReview = null;

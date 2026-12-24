@@ -22,14 +22,13 @@
     removing = true;
     webext.settleRemovalAsk();
   });
-  let failure = $derived(webext.review() === null ? webext.error() : null);
   let busy = $derived(webext.isInstalling());
 </script>
 
 <!--
   One line, inside the address field: the page lies right under the band, so
-  anything that hangs below the field is hidden by it. Questions and failures
-  open as dialogs, which take the page off the screen.
+  anything that hangs below the field is hidden by it. Questions open as
+  dialogs, which take the page off the screen.
 -->
 {#if installed}
   {#if narrow}
@@ -84,19 +83,6 @@
         removing = false;
         if (installed) void webext.uninstall(installed.id);
       }}>{m.webext_remove()}</Button
-    >
-  </footer>
-</ChromeDialog>
-
-<ChromeDialog
-  hold={holdChromeModal}
-  bind:open={() => failure !== null, (open) => !open && webext.dismissError()}
-  title={m.webext_store_install()}
-  width={420}
->
-  <p role="alert">{failure}</p>
-  <footer>
-    <Button variant="secondary" onclick={() => webext.dismissError()}>{m.image_text_close()}</Button
     >
   </footer>
 </ChromeDialog>

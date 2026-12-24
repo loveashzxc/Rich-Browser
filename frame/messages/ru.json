@@ -2784,7 +2784,6 @@
   "webext_store_installing": "Установка…",
   "webext_store_adding": "Добавление…",
   "webext_store_remove": "Удалить из Rich Browser",
-  "webext_store_remove_again": "Нажмите еще раз, чтобы удалить {name} и его данные",
   "tool_bookmarks": "Закладки",
   "tool_bookmarks_help": "Страницы, которые вы сохранили, чтобы вернуться к ним.",
   "bookmarks_search": "Поиск закладок",

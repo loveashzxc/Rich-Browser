@@ -2705,7 +2705,6 @@
   "webext_store_installing": "インストールしています…",
   "webext_store_adding": "追加しています…",
   "webext_store_remove": "Rich Browser から削除",
-  "webext_store_remove_again": "もう一度クリックすると {name} とそのデータを削除します",
   "tool_bookmarks": "ブックマーク",
   "tool_bookmarks_help": "あとで戻ってくるために保存したページ。",
   "bookmarks_search": "ブックマークを検索",

@@ -2705,7 +2705,6 @@
   "webext_store_installing": "正在安装…",
   "webext_store_adding": "正在添加…",
   "webext_store_remove": "从 Rich Browser 移除",
-  "webext_store_remove_again": "再次点按以移除 {name} 及其数据",
   "tool_bookmarks": "书签",
   "tool_bookmarks_help": "你保存下来、以便日后返回的页面。",
   "bookmarks_search": "搜索书签",

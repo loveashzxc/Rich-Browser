@@ -81,6 +81,18 @@ test("an earlier confirmation cannot discard a newer review when it settles", as
   expect(webext.review()?.review_id).toBe("review-b");
 });
 
+test("a confirmation that throws says why and leaves the sheet closable", async () => {
+  const webext = await import("../webext.svelte");
+  native.prepare.mockResolvedValueOnce({ status: "ok", data: review("review-a") });
+  await webext.prepare("tab");
+  native.confirm.mockRejectedValueOnce(new Error("bridge lost"));
+  await webext.confirm("review-a");
+  expect(webext.isConfirming()).toBe(false);
+  expect(webext.error()).toContain("bridge lost");
+  webext.cancel("review-a");
+  expect(webext.review()).toBeNull();
+});
+
 test("cancellation identifies the exact current review", async () => {
   const webext = await import("../webext.svelte");
   native.prepare.mockResolvedValueOnce({ status: "ok", data: review("review-a") });

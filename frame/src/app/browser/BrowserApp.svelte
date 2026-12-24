@@ -6,7 +6,11 @@
   import { loadMenus } from "$features/menus";
   import { handleNativeSection } from "$features/settings";
   import { onMount, untrack, type Component } from "svelte";
-  import { WebExtensionAccessPrompt, WebExtensionReview } from "$features/webext";
+  import {
+    WebExtensionAccessPrompt,
+    WebExtensionFailure,
+    WebExtensionReview,
+  } from "$features/webext";
   import { webext } from "$domain/webext";
   import { PagePermissionPrompt } from "$features/permissions";
   import * as sidebar from "$session/sidebar-mode.svelte";
@@ -314,5 +318,7 @@
   {#key `${pagePermissionSheet.profile_id}:${pagePermissionSheet.item_id}:${pagePermissionSheet.request_id}`}
     <PagePermissionPrompt prompt={pagePermissionSheet} />
   {/key}
+{:else if webext.error() !== null && browserPage.currentPage() !== "extensions"}
+  <WebExtensionFailure />
 {/if}
 {#if Menus}<Menus onsearchsettings={openSearchSettings} />{/if}
