@@ -246,11 +246,14 @@ fn translate_page_address(page: &str) -> Option<String> {
     if !public || !parsed.username().is_empty() || parsed.password().is_some() {
         return None;
     }
+    // What follows "#" stays on this computer: sites put sign-in keys there.
+    let mut shown = parsed.clone();
+    shown.set_fragment(None);
     let mut url = url::Url::parse("https://translate.google.com/translate").ok()?;
     url.query_pairs_mut()
         .append_pair("sl", "auto")
         .append_pair("tl", translation_language())
-        .append_pair("u", page);
+        .append_pair("u", shown.as_str());
     Some(url.into())
 }
 /// The longest selection that is still something to search for.
@@ -498,6 +501,8 @@ mod tests {
             translate_page_address("https://ja.example.org/a?b=1&c=2").as_deref(),
             Some("https://translate.google.com/translate?sl=auto&tl=en&u=https%3A%2F%2Fja.example.org%2Fa%3Fb%3D1%26c%3D2")
         );
+        let keyed = translate_page_address("https://example.org/in#access_token=abc").unwrap();
+        assert!(!keyed.contains("access_token"), "{keyed}");
         for kept in [
             "http://localhost:8080/",
             "http://192.168.0.1/",

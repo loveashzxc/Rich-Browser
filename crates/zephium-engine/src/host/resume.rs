@@ -50,6 +50,19 @@ struct Watched {
     offer: Offer,
     /// A reading is out: a page that never answers is not asked again.
     reading: bool,
+    /// Where this page was last reported. A page left as it is says nothing
+    /// more, so history cleared while it stays open does not come back.
+    sent: Option<f64>,
+}
+
+impl Watched {
+    fn moved(&mut self, offset: f64) -> bool {
+        let moved = self.sent.is_none_or(|sent| (sent - offset).abs() >= 1.0);
+        if moved {
+            self.sent = Some(offset);
+        }
+        moved
+    }
 }
 
 impl Default for Watched {
@@ -58,6 +71,7 @@ impl Default for Watched {
             page: String::new(),
             offer: Offer::Settled,
             reading: false,
+            sent: None,
         }
     }
 }
@@ -122,17 +136,14 @@ impl EngineHost {
     }
 }
 
-fn read(
-    store: Arc<dyn Store + Send + Sync>,
-    tabs: Rc<RefCell<HashMap<ItemId, Watched>>>,
-    core: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
-    profile: ProfileId,
-    tab: ItemId,
-) {
+/// The key of the page the view shows now.
+fn shown_page(
+    core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+) -> Option<String> {
     let mut source = PWSTR::null();
     // SAFETY: an out pointer the runtime fills with its own string.
     if unsafe { core.Source(&mut source) }.is_err() || source.is_null() {
-        return;
+        return None;
     }
     // SAFETY: a null-terminated string, copied before it is freed.
     let page = unsafe { source.to_string() }
@@ -140,6 +151,17 @@ fn read(
         .and_then(|url| page_key(&url));
     // SAFETY: the allocation the runtime handed over.
     unsafe { CoTaskMemFree(Some(source.0.cast())) };
+    page
+}
+
+fn read(
+    store: Arc<dyn Store + Send + Sync>,
+    tabs: Rc<RefCell<HashMap<ItemId, Watched>>>,
+    core: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    profile: ProfileId,
+    tab: ItemId,
+) {
+    let page = shown_page(&core);
     let Some(page) = page else {
         tabs.borrow_mut().remove(&tab);
         return;
@@ -162,10 +184,16 @@ fn read(
         let Some(scroll) = scroll else {
             return Ok(());
         };
+        // The answer may be a later document's: it must not be written under
+        // the address that was asked about.
+        if shown_page(&page_core).as_deref() != Some(page.as_str()) {
+            return Ok(());
+        }
         let mut tabs = tabs.borrow_mut();
         let watched = tabs.entry(tab).or_default();
         if watched.page != page {
             watched.page.clone_from(&page);
+            watched.sent = None;
             watched.offer = Offer::Asked(store.resume_offer(profile, page.clone(), tab));
         }
         if let Offer::Asked(answer) = &watched.offer {
@@ -178,7 +206,9 @@ fn read(
             }
             watched.offer = Offer::Settled;
         }
-        store.resume_note(profile, page.clone(), tab, scroll);
+        if watched.moved(scroll.offset) {
+            store.resume_note(profile, page.clone(), tab, scroll);
+        }
         Ok(())
     }));
     // SAFETY: a fixed expression that only reads the page's scroll.
@@ -218,6 +248,14 @@ fn offer_script(point: ResumePoint, label: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_left_as_it_is_is_reported_once() {
+        let mut watched = Watched::default();
+        assert!(watched.moved(4000.0));
+        assert!(!watched.moved(4000.4), "cleared history must not come back");
+        assert!(watched.moved(4100.0));
+    }
 
     #[test]
     fn the_button_carries_the_place_and_a_quoted_label() {
