@@ -861,6 +861,12 @@ pub enum Command {
         input: String,
         new_tab: bool,
     },
+    /// A new tab for an address that belongs to one profile: nothing opens
+    /// once another profile is in front.
+    OpenInProfile {
+        profile: ProfileId,
+        url: String,
+    },
     /// Opens a link somewhere other than an ordinary new tab.
     OpenLink {
         url: String,

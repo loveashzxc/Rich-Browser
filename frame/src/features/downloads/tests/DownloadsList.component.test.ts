@@ -749,3 +749,47 @@ test("search and kinds are asked of native history, and the cross only forgets",
   expect(native.call.mock.calls.map(([, call]) => call.kind)).not.toContain("delete_file");
   await screen.unmount();
 });
+
+test("a stopped download offers a retry only while its address is still known", async () => {
+  const profile = "00000000000000000000000021";
+  const entry = (id: string, can_retry: boolean): DownloadView => ({
+    id,
+    revision: "00000001",
+    created_at: "1",
+    filename: `${can_retry ? "kept" : "old"}.zip`,
+    file_kind: "file",
+    source: "https://example.com/",
+    state: "interrupted",
+    received: "1",
+    total: "10",
+    error: "network",
+    insecure: false,
+    can_retry,
+  });
+  const entries = [
+    entry("00000000000000000000000022", true),
+    entry("00000000000000000000000023", false),
+  ];
+  native.call.mockImplementation(async (_profile: string, call: DownloadCall) =>
+    call.kind === "list" || call.kind === "updates"
+      ? {
+          kind: call.kind === "list" ? "page" : "updates",
+          entries,
+          next: null,
+          removed: [],
+          supported: true,
+          cleanup: { running: false, error: null },
+        }
+      : { kind: "applied" },
+  );
+  const screen = await render(DownloadsList, { profile });
+  const retry = screen.getByRole("button", { name: "Retry", exact: true });
+  await expect.element(retry).toBeVisible();
+  expect(retry.elements()).toHaveLength(1);
+  await retry.click();
+  expect(native.call).toHaveBeenCalledWith(profile, {
+    kind: "retry",
+    id: "00000000000000000000000022",
+  });
+  await screen.unmount();
+});

@@ -1539,6 +1539,15 @@ impl Shell {
             Command::OpenUrl { input, new_tab } => {
                 let _ = self.operation_open_url(input, new_tab);
             }
+            Command::OpenInProfile { profile, url } => {
+                if self
+                    .windows
+                    .focused()
+                    .is_some_and(|window| window.profile == profile)
+                {
+                    let _ = self.operation_open_url(url, true);
+                }
+            }
             Command::OpenLink { url, place } => {
                 let _ = self.operation_open_link(url, place);
             }

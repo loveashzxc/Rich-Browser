@@ -169,6 +169,7 @@ impl DownloadRecord {
     pub fn view(&self) -> DownloadView {
         DownloadView {
             can_toggle_transfer: false,
+            can_retry: false,
             waiting: None,
             id: self.id.to_string(),
             revision: format!("{:08x}", self.revision),
@@ -201,6 +202,10 @@ pub struct DownloadView {
     /// Pause while receiving or resume while paused. Never granted by history.
     #[serde(default)]
     pub can_toggle_transfer: bool,
+    /// A stopped download whose address is still in memory. Never granted by
+    /// history.
+    #[serde(default)]
+    pub can_retry: bool,
     /// The pending phase, when the engine projects one. Never granted by
     /// history: a stored record has no live transfer to ask.
     #[serde(default)]
@@ -440,6 +445,11 @@ pub enum DownloadCall {
     Forget {
         id: String,
     },
+    /// Opens a stopped download's address again, while the browser that
+    /// started it still knows it.
+    Retry {
+        id: String,
+    },
     // Forgets every finished download; files on disk are untouched.
     Clear,
     // Forgets the finished downloads started at or after `since` (unix
@@ -475,6 +485,7 @@ impl DownloadCall {
             }
             Self::Cancel { id }
             | Self::Pause { id }
+            | Self::Retry { id }
             | Self::Resume { id }
             | Self::Keep { id }
             | Self::Discard { id }
@@ -737,6 +748,11 @@ pub fn canonical_id(id: &str) -> bool {
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DownloadResponse {
+    /// The address to open for `Retry`. Native only: it is turned into a tab
+    /// before anything answers the interface.
+    Reopen {
+        url: String,
+    },
     /// File removal succeeded but the history write did not settle.
     DeletedUnsaved,
     Updates {

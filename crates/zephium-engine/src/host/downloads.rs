@@ -273,6 +273,9 @@ pub(crate) struct Downloads {
     active: RefCell<HashMap<DownloadId, Transfer>>,
     recent: RefCell<VecDeque<(Partition, DownloadRecord)>>,
     forgotten: RefCell<VecDeque<(ProfileId, DownloadId)>>,
+    /// The addresses of this run's downloads, for `Retry`. In memory only:
+    /// never stored, logged or sent to the interface.
+    sources: RefCell<VecDeque<(ProfileId, DownloadId, String)>>,
     preferences: RefCell<HashMap<ProfileId, DownloadPreferences>>,
     calls: RefCell<HashMap<u64, UiCall>>,
     next_call: Cell<u64>,
@@ -307,6 +310,23 @@ pub(crate) struct Downloads {
 }
 
 impl Downloads {
+    fn remember_source(&self, profile: ProfileId, id: DownloadId, url: &str) {
+        if !zephium_core::navigation::is_allowed_str(url) {
+            return;
+        }
+        let mut sources = self.sources.borrow_mut();
+        sources.push_front((profile, id, url.to_owned()));
+        sources.truncate(RECENT_LIMIT);
+    }
+
+    fn source_of(&self, profile: ProfileId, id: &str) -> Option<String> {
+        self.sources
+            .borrow()
+            .iter()
+            .find(|(owner, held, _)| *owner == profile && held.to_string() == id)
+            .map(|(_, _, url)| url.clone())
+    }
+
     pub(crate) fn in_progress(&self) -> bool {
         self.active.try_borrow().map_or(true, |active| {
             active
@@ -344,6 +364,7 @@ impl Downloads {
             store,
             notify,
             active: RefCell::new(HashMap::new()),
+            sources: RefCell::default(),
             recent: RefCell::new(VecDeque::new()),
             forgotten: RefCell::new(VecDeque::new()),
             preferences: RefCell::new(HashMap::new()),

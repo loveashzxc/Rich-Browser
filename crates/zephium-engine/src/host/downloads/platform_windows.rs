@@ -666,6 +666,7 @@ impl Downloads {
                 deadline: DecisionDeadline::new(DecisionPhase::Admission, Instant::now()),
             },
         );
+        self.remember_source(partition.profile(), id, &uri);
         self.changed(partition.profile());
         self.ensure_recovery(partition);
         let cached = self.preferences.borrow().get(&partition.profile()).cloned();

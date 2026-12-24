@@ -5597,6 +5597,7 @@ async fn download_call(
     let (send, receive) = tokio::sync::oneshot::channel();
     let interactive = matches!(call, zephium_core::downloads::DownloadCall::ChooseDirectory);
     let shell = app.state::<Handle>().inner().clone();
+    let reopen = shell.clone();
     if !shell.dispatch(Command::DownloadCall {
         expected_profile: profile,
         call: Box::new(call),
@@ -5613,6 +5614,14 @@ async fn download_call(
     )
     .await
     {
+        // An ordinary tab: the download passes every check again.
+        Ok(Ok(DownloadResponse::Reopen { url })) => {
+            if reopen.dispatch(Command::OpenInProfile { profile, url }) {
+                DownloadResponse::Applied
+            } else {
+                failed(DownloadError::Unavailable)
+            }
+        }
         Ok(Ok(response)) => response,
         _ => failed(DownloadError::Unavailable),
     }

@@ -10,6 +10,7 @@
     MoreHorizontalIcon,
     PauseIcon,
     PlayIcon,
+    RefreshIcon,
   } from "@hugeicons/core-free-icons";
   import type { IconSvgElement } from "@hugeicons/svelte";
   import * as notices from "$session/notice.svelte";
@@ -172,12 +173,20 @@
   /** What can be done with a row, for its button's list and its right click:
    *  first what acts on the file, then what takes it away. */
   function actionsFor(entry: DownloadView): [RowAction[], RowAction[]] {
-    const perform = (kind: "open" | "reveal" | "pause" | "resume" | "cancel" | "forget") => () => {
-      closeMenu();
-      void session.perform({ kind, id: entry.id });
-    };
+    const perform =
+      (kind: "open" | "reveal" | "pause" | "resume" | "cancel" | "forget" | "retry") => () => {
+        closeMenu();
+        void session.perform({ kind, id: entry.id });
+      };
     const file: RowAction[] = [];
     const away: RowAction[] = [];
+    if (entry.can_retry)
+      file.push({
+        id: "retry",
+        label: m.download_retry(),
+        icon: RefreshIcon,
+        run: perform("retry"),
+      });
     if (entry.state === "completed")
       file.push(
         { id: "open", label: m.download_open_file(), icon: FolderOpenIcon, run: perform("open") },
@@ -408,7 +417,7 @@
                     title={entry.error
                       ? downloadDetail(entry.error, entry.state === "paused")
                       : undefined}>{line(entry)}</span
-                  >{#if entry.state === "failed" || entry.state === "interrupted"}<span
+                  >{#if !entry.can_retry && (entry.state === "failed" || entry.state === "interrupted")}<span
                       >{` · ${m.download_restart_on_site()}`}</span
                     >{/if}</span
                 >
@@ -456,6 +465,13 @@
                 disabled={session.busy}
                 onclick={() => void session.perform({ kind: "resume", id: entry.id })}
                 >{entry.error ? m.download_resume() : m.download_resume_paused()}</Button
+              >{/if}
+            {#if entry.can_retry}<Button
+                size="compact"
+                variant="secondary"
+                disabled={session.busy}
+                onclick={() => void session.perform({ kind: "retry", id: entry.id })}
+                >{m.download_retry()}</Button
               >{/if}
             <div class="quick">
               {#if entry.state === "receiving" && entry.can_toggle_transfer}<IconButton
@@ -756,10 +772,14 @@
     color: var(--color-muted);
   }
 
-  @container (width < 168px) {
-    .complete {
-      display: none;
-    }
+  /* For a screen reader; the size and the site already say it on screen. */
+  .complete {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    inline-size: 1px;
+    block-size: 1px;
+    white-space: nowrap;
   }
 
   li:is([data-state="failed"], [data-state="interrupted"]) .line {

@@ -1171,7 +1171,12 @@ export type DownloadCall = { kind: "updates" } | { kind: "retry_cleanup" } | { k
  *  `Deleted`. Distinct from `Forget`, which only drops the history
  *  entry and never touches the file.
  */
-{ kind: "delete_file"; id: string } | { kind: "forget"; id: string } | { kind: "clear" } | { kind: "preferences" } | { kind: "choose_directory" } | { kind: "set_ask_destination"; enabled: boolean } | { kind: "set_warn_dangerous_types"; enabled: boolean } | { kind: "set_sort_into_folders"; enabled: boolean };
+{ kind: "delete_file"; id: string } | { kind: "forget"; id: string } |
+/**
+ *  Opens a stopped download's address again, while the browser that
+ *  started it still knows it.
+ */
+{ kind: "retry"; id: string } | { kind: "clear" } | { kind: "preferences" } | { kind: "choose_directory" } | { kind: "set_ask_destination"; enabled: boolean } | { kind: "set_warn_dangerous_types"; enabled: boolean } | { kind: "set_sort_into_folders"; enabled: boolean };
 
 export type DownloadCleanup = {
 	running: boolean,
@@ -1221,6 +1226,11 @@ export type DownloadPreferences = {
 };
 
 export type DownloadResponse =
+/**
+ *  The address to open for `Retry`. Native only: it is turned into a tab
+ *  before anything answers the interface.
+ */
+{ kind: "reopen"; url: string } |
 /**  File removal succeeded but the history write did not settle. */
 { kind: "deleted_unsaved" } | { kind: "updates"; entries: DownloadView[]; removed: string[]; cleanup: DownloadCleanup } | { kind: "page"; entries: DownloadView[]; next: string | null; supported: boolean; cleanup: DownloadCleanup } | { kind: "preferences"; preferences: DownloadPreferences; supported: boolean; site_downloads_require_confirmation: boolean } | { kind: "accepted" } | { kind: "applied" } |
 /**  The verified published path, for an explicit copy-to-clipboard. */
@@ -1236,6 +1246,11 @@ export type DownloadState = "pending" | "receiving" | "paused" | "held" | "cance
 export type DownloadView = {
 	/**  Pause while receiving or resume while paused. Never granted by history. */
 	can_toggle_transfer?: boolean,
+	/**
+	 *  A stopped download whose address is still in memory. Never granted by
+	 *  history.
+	 */
+	can_retry?: boolean,
 	/**
 	 *  The pending phase, when the engine projects one. Never granted by
 	 *  history: a stored record has no live transfer to ask.

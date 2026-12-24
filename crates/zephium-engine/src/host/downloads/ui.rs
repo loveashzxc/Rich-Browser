@@ -43,6 +43,10 @@ fn already_gone(path: &std::path::Path) -> bool {
 impl Downloads {
     fn project_actions(&self, entries: &mut [DownloadView], partition: Partition) {
         for entry in entries {
+            entry.can_retry = matches!(
+                entry.state,
+                DownloadState::Failed | DownloadState::Interrupted | DownloadState::Cancelled
+            ) && self.source_of(partition.profile(), &entry.id).is_some();
             if matches!(
                 entry.state,
                 DownloadState::Receiving | DownloadState::Paused
@@ -121,6 +125,15 @@ impl Downloads {
                 entries: records,
                 removed,
                 cleanup: self.cleanup_status(partition.profile()),
+            });
+            return;
+        }
+        if let DownloadCall::Retry { id } = &call {
+            done.finish(match self.source_of(partition.profile(), id) {
+                Some(url) => DownloadResponse::Reopen { url },
+                None => DownloadResponse::Error {
+                    error: DownloadError::Unavailable,
+                },
             });
             return;
         }
@@ -362,6 +375,7 @@ impl Downloads {
             | DownloadCall::Resume { .. }
             | DownloadCall::Keep { .. }
             | DownloadCall::Discard { .. }
+            | DownloadCall::Retry { .. }
             | DownloadCall::Updates
             | DownloadCall::RetryCleanup => {
                 unreachable!()
@@ -586,6 +600,9 @@ impl Downloads {
                 self.recent.borrow_mut().retain(|(owner, record)| {
                     owner.profile() != partition.profile() || record.id.to_string() != id
                 });
+                self.sources.borrow_mut().retain(|(owner, held, _)| {
+                    *owner != partition.profile() || held.to_string() != id
+                });
                 if let Some(id) = DownloadId::parse(&id) {
                     let mut forgotten = self.forgotten.borrow_mut();
                     forgotten.push_front((partition.profile(), id));
@@ -613,6 +630,12 @@ impl Downloads {
                         cleared.push(record.id);
                     }
                     keep
+                });
+                // A cleared row the store alone held is gone too.
+                self.sources.borrow_mut().retain(|(owner, held, _)| {
+                    *owner != partition.profile()
+                        || (since != i64::MIN && !cleared.contains(held))
+                        || self.active.borrow().contains_key(held)
                 });
                 let mut forgotten = self.forgotten.borrow_mut();
                 for id in cleared {

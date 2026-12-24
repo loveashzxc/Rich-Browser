@@ -12,6 +12,9 @@ impl Downloads {
     ) {
         if let Some(profile) = profile {
             self.retired.borrow_mut().insert(profile);
+            self.sources
+                .borrow_mut()
+                .retain(|(owner, _, _)| *owner != profile);
         } else {
             self.stopping.set(true);
         }
