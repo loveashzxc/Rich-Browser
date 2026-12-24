@@ -1,10 +1,13 @@
 <script lang="ts">
+  import ColorWindow from "./ColorWindow.svelte";
   let {
     label,
     hexLabel,
     value,
     invalidLabel,
     onchange,
+    swatches,
+    capture,
   }: {
     label: string;
     hexLabel: string;
@@ -12,9 +15,24 @@
     value: string;
     /** Said when typed text is not a colour. */
     invalidLabel: string;
-    /** Every change, including each step of a drag in the system picker. */
+    /** Every change, including each step of a drag in the colour window. */
     onchange: (value: string) => void;
+    swatches?: readonly { label: string; value: string }[];
+    /** Takes what there is now and answers how to put it back. */
+    capture?: () => () => void;
   } = $props();
+  let swatch = $state<HTMLButtonElement>();
+  let restore = $state<(() => void) | null>(null);
+  function open() {
+    if (restore) {
+      restore = null;
+      return;
+    }
+    typed = null;
+    invalid = false;
+    const before = value;
+    restore = capture?.() ?? (() => onchange(before));
+  }
   const uid = $props.id();
   let typed = $state<string | null>(null);
   let invalid = $state(false);
@@ -47,21 +65,19 @@
   }
 </script>
 
-<!-- The system's own picker opens from the swatch; the hex beside it takes
-     typing and pasting. -->
+<!-- The colour window opens from the swatch; the hex beside it takes typing
+     and pasting. -->
 <div class="well" data-invalid={invalid} style:--well={value}>
-  <span class="swatch">
-    <input
-      type="color"
-      {value}
-      aria-label={label}
-      oninput={(event) => {
-        typed = null;
-        invalid = false;
-        onchange(event.currentTarget.value);
-      }}
-    />
-  </span>
+  <button
+    bind:this={swatch}
+    type="button"
+    class="swatch"
+    aria-label={label}
+    aria-haspopup="dialog"
+    aria-expanded={restore !== null}
+    onpointerdown={(event) => event.stopPropagation()}
+    onclick={open}
+  ></button>
   <span class="hash" aria-hidden="true">#</span>
   <input
     class="hex"
@@ -90,6 +106,17 @@
   {#if invalid}<span id={`${uid}-error`} class="sr-only" role="alert">{invalidLabel}</span>{/if}
 </div>
 
+{#if restore && swatch}
+  <ColorWindow
+    anchor={swatch}
+    {value}
+    {swatches}
+    change={onchange}
+    {restore}
+    close={() => (restore = null)}
+  />
+{/if}
+
 <style>
   .well {
     display: inline-flex;
@@ -112,10 +139,11 @@
   }
 
   .swatch {
-    position: relative;
     flex: none;
     width: 22px;
     height: 22px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
     background: var(--well);
     box-shadow:
@@ -128,23 +156,9 @@
     scale: 0.92;
   }
 
-  .swatch:has(:focus-visible) {
+  .swatch:focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;
-  }
-
-  /* The native control stays the click target and the picker it opens; only
-     its own drawing is hidden. */
-  .swatch input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    opacity: 0;
-    cursor: default;
   }
 
   .hash {

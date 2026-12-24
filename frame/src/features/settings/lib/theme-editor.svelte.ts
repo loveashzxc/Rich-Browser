@@ -94,6 +94,14 @@ export function createThemeEditor() {
     write.want({ "ui.theme": id });
   }
 
+  function wear(value: string) {
+    draftAccent = value;
+    failed = false;
+    theme.customize("ui.folio-accent", value);
+    if (accentTimer !== null) clearTimeout(accentTimer);
+    accentTimer = setTimeout(flushAccent, EDIT_SETTLE_MS);
+  }
+
   return {
     get current() {
       return current;
@@ -120,15 +128,17 @@ export function createThemeEditor() {
     /** `auto`, a ready colour or `#rrggbb`, shown at once and written once a
      *  drag through the picker rests. */
     setAccent(value: string) {
-      draftAccent = value;
-      failed = false;
-      theme.customize("ui.folio-accent", value);
+      wear(value);
       if (value === "auto") {
         const plain = palette.withoutKeptAccent(current);
         if (plain !== current) show(plain);
       }
-      if (accentTimer !== null) clearTimeout(accentTimer);
-      accentTimer = setTimeout(flushAccent, EDIT_SETTLE_MS);
+    },
+    /** Takes the accent as it is chosen now and answers how to put it back,
+     *  an accent kept in the theme's own colours included. */
+    keepAccent() {
+      const before = storedAccent;
+      return () => wear(before);
     },
     /** The theme with the accent it is worn with, as it is shared. */
     get worn() {

@@ -309,7 +309,7 @@
     </div>
     <small>{m.folio_hint()}</small>
     {#if editing && c.colors[selected]}
-      {#await import("./ColorPicker.svelte") then loaded}
+      {#await import("$shared/ui/ColorWell/ColorPicker.svelte") then loaded}
         <loaded.default
           value={c.colors[selected]!}
           {close}

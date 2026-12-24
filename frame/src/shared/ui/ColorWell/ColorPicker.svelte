@@ -111,6 +111,7 @@
     backdrop-filter: blur(20px);
     padding: 13px;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     box-shadow: var(--shadow-menu);
     z-index: 3;

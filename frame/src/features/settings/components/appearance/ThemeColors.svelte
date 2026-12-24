@@ -13,10 +13,20 @@
   let {
     editor,
     mode = $bindable(),
+    swatches,
   }: {
     editor: ThemeEditor;
     mode: Mode;
+    swatches: readonly { label: string; value: string }[];
   } = $props();
+
+  // A ready theme is put back by choosing it again, not by editing a copy.
+  function capture(field: "bg" | "fg") {
+    const id = editor.selected;
+    const at = mode;
+    const before = editor.current[at][field];
+    return () => (id === palette.CUSTOM_THEME ? editor.edit(at, field, before) : editor.choose(id));
+  }
 
   let importing = $state(false);
   let pasted = $state("");
@@ -75,6 +85,8 @@
       value={editor.current[mode][field.id]}
       invalidLabel={m.look_hex_invalid()}
       onchange={(hex) => editor.edit(mode, field.id, hex)}
+      {swatches}
+      capture={() => capture(field.id)}
     />
   </SettingsRow>
 {/each}

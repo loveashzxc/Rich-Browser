@@ -1,7 +1,7 @@
 import "$styles/global.css";
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { preferences } from "$domain/preferences";
 import AppearanceStage from "./AppearanceStage.svelte";
 
@@ -86,18 +86,64 @@ for (const mode of ["dark", "light"] as const) {
     const token = (name: string) => getComputedStyle(root).getPropertyValue(name).trim();
     await screen.getByRole("button", { name: "Accent", exact: true }).click();
     await page.getByRole("option", { name: "Your own", exact: true }).click();
-    const hex = screen.getByRole("textbox", { name: "Accent hex code", exact: true });
-    await hex.fill("0000ff");
-    hex.element().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    // The code is typed in the colour window, behind the dot.
+    const dot = page.getByRole("button", { name: /^Hue / });
+    await dot.click();
+    const hex = page.getByRole("textbox", { name: "HEX", exact: true });
+    await hex.fill("#0000ff");
     await expect.poll(() => native.settings["ui.folio-accent"]).toBe("#0000ff");
-    await expect.element(hex).toHaveValue("0000FF");
     if (mode === "light") expect(token("--color-accent")).toBe("#0000ff");
     else expect(token("--color-accent")).not.toBe("#0000ff");
     expect(token("--color-key-soft")).toBe(token("--color-accent"));
-    expect(screen.container.querySelectorAll('input[type="color"]')).toHaveLength(3);
-    hex.element().scrollIntoView({ block: "center" });
+    expect(screen.container.querySelectorAll('input[type="color"]')).toHaveLength(0);
     await settle();
     await page.screenshot({ path: `${shots}/own-accent-${mode}.png` });
+  });
+}
+
+for (const mode of ["dark", "light"] as const) {
+  test(`The accent's colour window in ${mode} shows the colour at once and can put it back`, async () => {
+    await page.viewport(670, 640);
+    native.settings = { appearance: mode, "ui.folio-accent": "lavender" };
+    document.documentElement.dataset.theme = mode;
+    await preferences.init();
+    const screen = await render(AppearanceStage);
+    const trigger = screen.getByRole("button", { name: "Accent", exact: true });
+    trigger.element().scrollIntoView({ block: "center" });
+    await trigger.click();
+    await settle();
+    await page.screenshot({ path: `${shots}/accent-list-${mode}.png` });
+    await page.getByRole("option", { name: "Your own", exact: true }).click();
+    const window_ = page.getByRole("dialog", { name: "Custom color" });
+    await expect.element(window_).toBeVisible();
+    await settle();
+    const box = window_.element().getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(8);
+    expect(box.right).toBeLessThanOrEqual(innerWidth - 8);
+    expect(box.top).toBeGreaterThanOrEqual(8);
+    expect(box.bottom).toBeLessThanOrEqual(innerHeight - 8);
+    await page.screenshot({ path: `${shots}/accent-window-670-${mode}.png` });
+    await window_.getByRole("button", { name: "Teal", exact: true }).click();
+    await expect.poll(() => native.settings["ui.folio-accent"]).toMatch(/^#/);
+    const dot = window_.getByRole("button", { name: /^Hue / });
+    await dot.click();
+    await expect.element(page.getByRole("textbox", { name: "HEX", exact: true })).toBeVisible();
+    await settle();
+    await page.screenshot({ path: `${shots}/accent-exact-${mode}.png` });
+    await userEvent.keyboard("{Escape}");
+    await expect.element(window_).toBeVisible();
+    await window_.getByRole("button", { name: /Reset/ }).click();
+    await expect.poll(() => native.settings["ui.folio-accent"]).toBe("lavender");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(window_).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveFocus();
+    // Already one's own: choosing it again opens the window again.
+    await trigger.click();
+    await page.getByRole("option", { name: "Your own", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await trigger.click();
+    await page.getByRole("option", { name: "Your own", exact: true }).click();
+    await expect.element(window_).toBeVisible();
   });
 }
 

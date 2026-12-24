@@ -14,7 +14,8 @@
   import Select from "$shared/ui/Select";
   import Switch from "$shared/ui/Switch";
   import Slider from "$shared/ui/Slider";
-  import ColorWell from "$shared/ui/ColorWell";
+  import ColorWindow from "$shared/ui/ColorWell/ColorWindow.svelte";
+  import { palette } from "$domain/appearance";
   import SegmentedControl from "$shared/ui/SegmentedControl";
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
@@ -83,6 +84,37 @@
   }
   onDestroy(writeTint);
 
+  // The ready colours, in the order and names the list gives them.
+  let accentOptions = $derived(
+    fields["appearance.accent"].options.map(({ value, label }) =>
+      value === "own"
+        ? { value, label: m.look_accent_pick(), short: label(), apart: true }
+        : { value, label: label() },
+    ),
+  );
+  const ready = fields["appearance.accent"].options.filter(
+    ({ value }) => value !== "auto" && value !== "own",
+  );
+  let swatches = $derived(
+    ready.map(({ value, label }) => ({
+      label: label(),
+      value: palette.chosenAccent(editor.current, value)[windowMode],
+    })),
+  );
+  /** The colour an option stands for; none for one's own not yet chosen. */
+  function accentOf(value: string): string | null {
+    if (value === "own") return editor.accent.id === "own" ? editor.accent[windowMode] : null;
+    if (value === "auto") return palette.withoutKeptAccent(editor.current)[windowMode].accent;
+    return palette.chosenAccent(editor.current, value)[windowMode];
+  }
+
+  let accentAnchor = $state<HTMLElement>();
+  let restoreAccent = $state<(() => void) | null>(null);
+  function ownAccent() {
+    restoreAccent = editor.keepAccent();
+    if (editor.accent.id !== "own") editor.setAccent(editor.accent[windowMode]);
+  }
+
   let codeFontOptions = $derived([
     { value: "system", label: m.look_code_system() },
     ...codeFonts
@@ -103,32 +135,39 @@
     title={m.look_accent()}
     description={m.look_accent_desc()}
   >
-    <div class="accent-choice">
-      {#if editor.accent.id === "own"}
-        <ColorWell
-          label={m.look_accent()}
-          hexLabel={m.look_hex({ name: m.look_accent() })}
-          value={editor.accent[windowMode]}
-          invalidLabel={m.look_hex_invalid()}
-          onchange={(hex) => editor.setAccent(hex)}
-        />
-      {:else}
-        <span class="sample" aria-hidden="true" style:background={editor.accent[windowMode]}></span>
-      {/if}
+    <div bind:this={accentAnchor}>
       <Select
         label={m.look_accent()}
         labelHidden
         value={editor.accent.id}
         disabled={preferences.saving()}
-        options={fields["appearance.accent"].options.map(({ value, label }) => ({
-          value,
-          label: label(),
-        }))}
-        onchange={(value) => editor.setAccent(value === "own" ? editor.accent[windowMode] : value)}
-      />
+        options={accentOptions}
+        onchange={(value) => (value === "own" ? ownAccent() : editor.setAccent(value))}
+        onreselect={(value) => {
+          if (value === "own") ownAccent();
+        }}
+      >
+        {#snippet lead(value)}
+          <span
+            class="accent-sample"
+            data-own={accentOf(value) === null || undefined}
+            style:background-color={accentOf(value)}
+          ></span>
+        {/snippet}
+      </Select>
+      {#if restoreAccent}
+        <ColorWindow
+          anchor={accentAnchor!.querySelector("button")!}
+          value={editor.accent[windowMode]}
+          {swatches}
+          change={(hex) => editor.setAccent(hex)}
+          restore={restoreAccent}
+          close={() => (restoreAccent = null)}
+        />
+      {/if}
     </div>
   </SettingsRow>
-  <ThemeColors {editor} bind:mode />
+  <ThemeColors {editor} bind:mode {swatches} />
 </SettingsGroup>
 
 <SettingsGroup title={m.look_window()}>
@@ -234,20 +273,18 @@
 </SettingsGroup>
 
 <style>
-  .accent-choice {
-    display: flex;
-    align-items: center;
-    gap: 9px;
+  /* The list is drawn outside this page's own elements. */
+  :global(.accent-sample) {
+    display: block;
+    inline-size: 13px;
+    block-size: 13px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px var(--color-border);
   }
 
-  .sample {
-    inline-size: 15px;
-    block-size: 15px;
-    border-radius: 50%;
-    box-shadow: 0 0 0 3px var(--color-accent-soft);
-    transition:
-      background-color var(--motion-fast) var(--ease-out),
-      box-shadow var(--motion-fast) var(--ease-out);
+  :global(.accent-sample[data-own]) {
+    /* stylelint-disable-next-line declaration-property-value-disallowed-list -- any colour at all, literal by job. */
+    background: conic-gradient(#f0656a, #e8c04a, #55c58a, #45bfd0, #5b7fe8, #a96ae0, #f0656a);
   }
 
   .slider {

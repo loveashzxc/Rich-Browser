@@ -15,12 +15,23 @@
     disabled = false,
     onchange,
     lead,
+    onreselect,
   }: {
+    /** Choosing the option already chosen; without it that only closes. */
+    onreselect?: (value: string) => void;
     /** Drawn before an option's label, in the list and on the trigger. */
     lead?: Snippet<[string]>;
     label: string;
     labelHidden?: boolean;
-    options: ReadonlyArray<{ value: string; label: string; disabled?: boolean }>;
+    /** `short` is what the closed control says instead of `label`; `apart`
+     *  draws a line above the option. */
+    options: ReadonlyArray<{
+      value: string;
+      label: string;
+      short?: string;
+      apart?: boolean;
+      disabled?: boolean;
+    }>;
     value?: string;
     disabled?: boolean;
     onchange?: (value: string) => void;
@@ -29,7 +40,10 @@
   let triggerElement = $state<HTMLButtonElement | null>(null);
   let material = $state<"opaque" | undefined>();
   let contentElement = $state<HTMLElement | null>(null);
-  let current = $derived(options.find((option) => option.value === value)?.label ?? "");
+  let current = $derived.by(() => {
+    const chosen = options.find((option) => option.value === value);
+    return chosen?.short ?? chosen?.label ?? "";
+  });
 
   // A pop-up, the way the platform draws one: the chosen row opens over the
   // trigger with its label on the trigger's, and the list grows around it.
@@ -83,10 +97,20 @@
       if (open) material = menuMaterialFor(triggerElement);
     }}
     type="single"
-    bind:value
+    bind:value={
+      () => value,
+      (next) => {
+        // Bits empties the value when the chosen option is chosen again.
+        if (next === "" && onreselect) onreselect(value);
+        else {
+          value = next;
+          onchange?.(next);
+        }
+      }
+    }
+    allowDeselect={onreselect !== undefined}
     {disabled}
     items={[...options]}
-    onValueChange={(next) => onchange?.(next)}
   >
     <Select.Trigger
       bind:ref={triggerElement}
@@ -127,6 +151,7 @@
       >
         <Select.Viewport class="ui-menu-viewport">
           {#each options as option (option.value)}
+            {#if option.apart}<div class="ui-menu-separator" role="presentation"></div>{/if}
             <Select.Item
               class="ui-menu-item"
               value={option.value}
