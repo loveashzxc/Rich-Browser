@@ -229,6 +229,33 @@ test("a tool floats at the top-right over the page, and Esc or an outside press 
   await expect.poll(() => folioPanel(screen), { timeout: 3000 }).toBeNull();
 });
 
+test("bookmarks stand at the window's edge, a short panel under its button", async () => {
+  const screen = await horizontalShell();
+  const open = async (label: string) => {
+    const button = screen.getByRole("button", { name: label, exact: true }).element();
+    (button as HTMLElement).click();
+    await expect.poll(() => folioPanel(screen), { timeout: 3000 }).not.toBeNull();
+    return button.getBoundingClientRect();
+  };
+  const right = () =>
+    Math.round(window.innerWidth - folioPanel(screen)!.getBoundingClientRect().right);
+
+  await open("Bookmarks");
+  await expect.poll(right).toBe(9);
+  // The second press closes with its motion; a third during it brings it back.
+  const bookmarks = screen.getByRole("button", { name: "Bookmarks", exact: true }).element();
+  (bookmarks as HTMLElement).click();
+  await expect.poll(() => folioPanel(screen)?.classList.contains("leaving")).toBe(true);
+  (bookmarks as HTMLElement).click();
+  await new Promise((done) => setTimeout(done, 200));
+  expect(folioPanel(screen)?.classList.contains("leaving")).toBe(false);
+  (bookmarks as HTMLElement).click();
+  await expect.poll(() => folioPanel(screen), { timeout: 3000 }).toBeNull();
+
+  const button = await open("Downloads");
+  await expect.poll(right).toBe(Math.round(Math.max(9, window.innerWidth - button.right)));
+});
+
 test("settings grows on a large display and fits the smaller stage", async () => {
   const screen = await horizontalShell();
   emitNativeEvent("uiCommand", "browser.settings");
@@ -412,8 +439,13 @@ test("the site panel replaces the tool panel, and Escape closes it alone", async
   await expect
     .poll(() => native.panelOverlay.mock.calls.length, { timeout: 3000 })
     .toBeGreaterThan(0);
-  const [raised, px, py, pw, ph] = native.panelOverlay.mock.calls.at(-1)!;
+  // The cut is where the panel comes to rest, even if taken while it slid in.
+  await Promise.all(panel.getAnimations().map((motion) => motion.finished));
   const rect = panel.getBoundingClientRect();
+  await expect
+    .poll(() => native.panelOverlay.mock.calls.at(-1)?.[4], { timeout: 3000 })
+    .toBe(Math.round(rect.height));
+  const [raised, px, py, pw, ph] = native.panelOverlay.mock.calls.at(-1)!;
   expect(raised).toBe(true);
   expect(px).toBeCloseTo(rect.left, 0);
   expect(py).toBeCloseTo(rect.top, 0);

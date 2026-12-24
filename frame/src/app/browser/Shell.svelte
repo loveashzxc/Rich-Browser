@@ -615,7 +615,19 @@
       return;
     }
     panelLeaving = true;
-    setTimeout(finish, 105);
+    leaveTimer = setTimeout(finish, 105);
+  }
+  let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // A control's second press puts its panel away as any other close does, and
+  // a press during that motion brings it back; a late finish never takes the
+  // panel asked for since.
+  function togglePanel(kind: toolHost.PanelKind, anchor: HTMLElement) {
+    const shown = floating && toolHost.activePanel() === kind;
+    if (shown && !panelLeaving) return closePanel();
+    clearTimeout(leaveTimer);
+    panelLeaving = false;
+    if (!shown) toolHost.open(kind, anchor);
   }
 
   $effect(() => {
@@ -630,13 +642,12 @@
           ? toolHost.panelAnchor()
           : document.querySelector<HTMLElement>(".shelf .case");
       const width = element.offsetWidth || 364;
+      // The drawer stands at the window's edge; a short panel hangs under its
+      // button, kept inside the window.
       let right = 9;
-      if (anchor) {
+      if (anchor && kind !== "bookmarks") {
         const box = anchor.getBoundingClientRect();
-        right = Math.max(
-          9,
-          Math.min(window.innerWidth - box.right, window.innerWidth - width - 9, 230),
-        );
+        right = Math.max(9, Math.min(window.innerWidth - box.right, window.innerWidth - width - 9));
       }
       panelPos = { right: Math.round(right), top };
     };
@@ -844,7 +855,7 @@
       // Work keeps its canvas tools; the strip's list button there still
       // reaches the native tab switcher.
       if (inWork) openSwitcher();
-      else toolHost.open("openTabs", event.currentTarget);
+      else togglePanel("openTabs", event.currentTarget);
     }}><Icon icon={ListViewIcon} size={16} /></button
   >
   {#if !incognito}<ToolShelf
@@ -953,7 +964,7 @@
             class="band-action"
             data-panel-anchor
             aria-label={m.tool_bookmarks()}
-            onclick={(event) => toolHost.open("bookmarks", event.currentTarget)}
+            onclick={(event) => togglePanel("bookmarks", event.currentTarget)}
             ><Icon icon={Bookmark02Icon} size={16} /></button
           >
           <button
@@ -961,7 +972,7 @@
             class="band-action"
             data-panel-anchor
             aria-label={m.menu_downloads()}
-            onclick={(event) => toolHost.open("downloads", event.currentTarget)}
+            onclick={(event) => togglePanel("downloads", event.currentTarget)}
             ><Icon icon={Download04Icon} size={16} />{#if transfers}{#key transfers}<DownloadPulse
                   session={transfers}
                 />{/key}{/if}</button
@@ -1673,7 +1684,6 @@
     background: color-mix(in srgb, var(--color-raised) var(--wash-raised), transparent);
     backdrop-filter: blur(26px) saturate(127%);
     box-shadow: var(--shadow-float);
-    transform-origin: top right;
     animation: folio-panel-in 160ms ease-out backwards;
   }
 
@@ -1718,7 +1728,6 @@
     from {
       opacity: 0;
       translate: 0 -6px;
-      scale: 0.98;
     }
   }
 

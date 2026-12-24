@@ -463,10 +463,19 @@
     top: calc(100% + 8px);
     bottom: auto;
     inset-inline: auto 0;
-    transform-origin: top right;
+    scale: none;
     width: min(310px, calc(100vw - 18px));
     padding: calc(4px + var(--g));
     border-radius: var(--radius-aside);
+  }
+
+  /* One short motion for the whole panel, as every panel on the band has. */
+  .shelf[data-menu="true"] :global(.shelf-stack[data-open="true"]) {
+    scale: none;
+    transition:
+      opacity var(--motion-fast) var(--ease-out),
+      translate var(--motion-fast) var(--ease-out),
+      visibility 0s;
   }
 
   /* The approved profile panel's heading and person rows. */
@@ -711,6 +720,10 @@
   .shelf :global(.shelf-stack[data-open="true"] :is(.shelf-item, .shelf-head)) {
     animation: shelf-item-in var(--motion-page) var(--ease-smooth) both;
     animation-delay: calc(var(--step) * var(--shelf-stagger));
+  }
+
+  .shelf[data-menu="true"] :global(.shelf-stack[data-open="true"] :is(.shelf-item, .shelf-head)) {
+    animation: none;
   }
 
   /* stylelint-disable-next-line keyframes-name-pattern -- Svelte's global prefix. */

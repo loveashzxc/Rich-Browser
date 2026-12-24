@@ -171,19 +171,30 @@ function settleReady() {
   resolving?.();
 }
 
-/** The panel as it is drawn, in window coordinates: where native must cut
- *  the chrome over the page for the panel to stand on it. */
+/** Where the panel comes to rest, in window coordinates: where native must
+ *  cut the chrome over the page for the panel to stand on it. */
 function panelRect(): { x: number; y: number; width: number; height: number } | null {
   if (!panelElement?.isConnected) return null;
   const rect = panelElement.getBoundingClientRect();
   if (![rect.left, rect.top, rect.width, rect.height].every(Number.isFinite)) return null;
   if (rect.width <= 0 || rect.height <= 0) return null;
+  // A panel still sliding in is cut where it will stand, not where it is this
+  // frame: a cut taken mid-motion clips its edge until the next measurement.
+  const [dx, dy] = slide(panelElement);
   return {
-    x: Math.round(rect.left),
-    y: Math.round(rect.top),
+    x: Math.round(rect.left - dx),
+    y: Math.round(rect.top - dy),
     width: Math.round(rect.width),
     height: Math.round(rect.height),
   };
+}
+
+/** The offset an entrance still holds, from the `translate` property. */
+function slide(element: HTMLElement): [number, number] {
+  if (typeof Element === "undefined" || !(element instanceof Element)) return [0, 0];
+  const [x = "", y = ""] = getComputedStyle(element).translate.split(" ");
+  const px = (value: string) => (value.endsWith("px") ? Number.parseFloat(value) : 0);
+  return [px(x), px(y)];
 }
 
 function measurePanel() {
