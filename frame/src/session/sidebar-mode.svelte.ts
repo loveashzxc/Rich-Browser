@@ -2,8 +2,8 @@ import { commands } from "$shared/ipc/bindings";
 import { settle } from "$domain/operations";
 import { observe } from "$shared/lib/observe";
 
-/** Compact is the rail that Work, Tasks and tools put the column into; the
- *  shape a person picks is expanded or hidden. */
+/** Compact is the rail of marks: Work, Tasks and tools put the column into
+ *  it, and a person picks it by dragging the column narrow. */
 export type SidebarMode = "default" | "compact" | "hidden";
 
 /** What the toggle puts the column into. */
@@ -32,11 +32,11 @@ function defaultExpandedWidth(): number {
 }
 
 /**
- * Dragging the handle below this snaps to the rail, and dragging back out of
- * the rail snaps to the minimum expanded width. Nothing settles in the gap,
- * so the sidebar is always in one of its two designed shapes.
+ * A drag narrower than the narrowest full column lands on the rail, and only
+ * one pulled almost to the window's edge puts the column away. Nothing settles
+ * between the shapes.
  */
-export const SNAP_THRESHOLD = 140;
+export const SNAP_THRESHOLD = 24;
 
 const MODE_SETTING = "sidebar.mode";
 const WIDTH_SETTING = "sidebar.width";
@@ -58,7 +58,16 @@ export const sidebarResizeActive = () => drag !== null;
 export const sidebarResizeSettlement = () => resizeSettlement;
 
 export const sidebarMode = () => mode;
-export const isCompact = () => mode === "compact";
+/** The top bar layout has no rail, and neither do Settings' sections, which
+ *  are words: both take the full column whatever was chosen. */
+export const isCompact = () => mode === "compact" && !layoutHoldsAway && !railBarred;
+
+let railBarred = $state.raw(false);
+export function barRail(value: boolean) {
+  if (value === railBarred) return;
+  railBarred = value;
+  if (mode === "compact") publish(true);
+}
 export const isHidden = () => layoutHoldsAway || (mode === "hidden" && !held && !fullColumnShown());
 
 /** The top-bar tab layout puts the column away for good while it stands: the
@@ -93,7 +102,7 @@ export const effectiveWidth = () =>
     ? expandedWidth
     : panelExtent > 0
       ? compactWidth() + PANEL_GAP + panelExtent
-      : mode === "compact"
+      : isCompact()
         ? compactWidth()
         : // Hidden keeps its width: it comes back over the page at that width.
           expandedWidth;
@@ -147,6 +156,7 @@ export function resolveDragWidth(value: number): { mode: SidebarMode; expanded: 
   if (!Number.isFinite(value) || value < SNAP_THRESHOLD) {
     return { mode: PUT_AWAY, expanded: expandedWidth };
   }
+  if (value < MIN_EXPANDED_WIDTH) return { mode: "compact", expanded: expandedWidth };
   return { mode: "default", expanded: clampExpanded(value) };
 }
 
@@ -244,7 +254,7 @@ export function adoptResizeWidth(value: number, revision = resizeRevision) {
     return;
   }
   // A fast drag overshoots the bounds; it lands on the nearest one.
-  const next = resolveDragWidth(Math.max(compactWidth(), Math.min(MAX_EXPANDED_WIDTH, value)));
+  const next = resolveDragWidth(Math.max(0, Math.min(MAX_EXPANDED_WIDTH, value)));
   if (next.mode === "hidden") {
     expandedWidth = next.expanded;
     resizeSettlement++;
@@ -303,12 +313,8 @@ function save(next: SidebarMode) {
   void commands.settingSet(MODE_SETTING, next);
 }
 
-/** The rail was once a shape a person picked; it is the hidden one now. */
-const chosen = (stored: SidebarMode): SidebarMode => (stored === "compact" ? PUT_AWAY : stored);
-
 /** A stored preference reached this column: from here, or from elsewhere. */
-export function adoptMode(stored: SidebarMode) {
-  const next = chosen(stored);
+export function adoptMode(next: SidebarMode) {
   if (saving) {
     if (next === saving.mode) {
       clearTimeout(saving.timer);
@@ -360,9 +366,15 @@ export function expandBriefly({ fullColumn = false }: { fullColumn?: boolean } =
   };
 }
 
+/** The shape the toggle brings a put-away column back to. */
+let shownShape: SidebarMode = "default";
 export function toggleMode() {
   cancelSidebarResize();
-  desiredMode = desiredMode === "default" ? PUT_AWAY : "default";
+  if (desiredMode === PUT_AWAY) desiredMode = shownShape;
+  else {
+    shownShape = desiredMode;
+    desiredMode = PUT_AWAY;
+  }
   setMode(desiredMode);
 }
 
@@ -389,7 +401,7 @@ export async function init(): Promise<void> {
       persistedWidth = restored;
     }
     if (stored === "compact" || stored === "hidden") {
-      mode = chosen(stored);
+      mode = stored;
       desiredMode = mode;
     }
   } catch {

@@ -2,6 +2,7 @@
   import {
     applyDragWidth,
     isHidden,
+    isCompact,
     claimSidebarResizeOwner,
     sidebarResizeRevision,
     beginSidebarResize,
@@ -101,23 +102,30 @@
     updateGuide(width);
   }
   function updateGuide(value: number) {
+    let shown: number | null;
     if (isHidden()) {
-      pending = Math.max(MIN_EXPANDED_WIDTH, Math.min(MAX_EXPANDED_WIDTH, value));
+      pending = shown = Math.max(MIN_EXPANDED_WIDTH, Math.min(MAX_EXPANDED_WIDTH, value));
       // On Windows the card keeps its width while the guide moves; release
       // resizes it once, as the column does, and never snaps it to the rail.
     } else {
-      pending = Math.max(compactWidth(), Math.min(MAX_EXPANDED_WIDTH, value));
-      // Preview where release lands, including the snap to the rail.
-      const landing = resolveDragWidth(pending);
-      pending = landing.mode === "hidden" ? compactWidth() : landing.expanded;
+      // Preview where release lands: a width, the rail, or no line at all for
+      // a column about to be put away.
+      const landing = resolveDragWidth(Math.min(MAX_EXPANDED_WIDTH, value));
+      pending =
+        landing.mode === "hidden"
+          ? 0
+          : landing.mode === "compact"
+            ? compactWidth()
+            : landing.expanded;
+      shown = landing.mode === "hidden" ? null : pending;
     }
-    guide = pending;
+    guide = shown;
     if (frame !== 0) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
       if (!resizing || !sidebarResizeActive()) return;
       guideRequested = true;
-      void commands.sidebarResizeGuide(pending).then(
+      void commands.sidebarResizeGuide(guide).then(
         (drawn) => {
           if (resizing) nativeGuide = drawn;
         },
@@ -157,10 +165,11 @@
     const delta = event.shiftKey ? 24 : 8;
     if (event.key === "ArrowLeft") {
       event.preventDefault();
-      applyDragWidth(width - delta);
+      // The rail steps on to hidden, and back out to the narrowest column.
+      applyDragWidth(isCompact() ? 0 : width - delta);
     } else if (event.key === "ArrowRight") {
       event.preventDefault();
-      applyDragWidth(width + delta);
+      applyDragWidth(isCompact() ? MIN_EXPANDED_WIDTH : width + delta);
     } else if (event.key === "Home") {
       event.preventDefault();
       applyDragWidth(MIN_EXPANDED_WIDTH);

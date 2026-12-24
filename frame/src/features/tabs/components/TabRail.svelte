@@ -251,6 +251,7 @@
                 class="rail-item"
                 data-folder-color={entry.folderColor}
                 data-selected={active}
+                data-asleep={tab.availability?.state === "sleeping" || undefined}
                 data-plate
                 title={treeEntries !== undefined && tabs.canSplitByClick(tab.id)
                   ? [
@@ -444,6 +445,11 @@
 
   .rail-list > li {
     position: relative;
+  }
+
+  /* A sleeping page keeps its place, its mark stood back. */
+  .rail-item[data-asleep] > :global(:first-child) {
+    opacity: 0.45;
   }
 
   .rail-capture {

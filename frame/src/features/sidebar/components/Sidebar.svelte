@@ -10,6 +10,7 @@
   import { tick, untrack } from "svelte";
   import {
     compactWidth,
+    barRail,
     effectiveWidth,
     fullColumnShown,
     holdShown,
@@ -77,6 +78,10 @@
   // while the column is put away comes out on the card instead.
   $effect(() => {
     holdShown(navigating || inWork);
+  });
+  $effect(() => {
+    const words = navigating;
+    untrack(() => barRail(words));
   });
 
   // Hidden, the column waits off to the side, beneath the page, and comes

@@ -85,13 +85,19 @@ describe("temporary full browser column", () => {
 
 describe("resolveDragWidth", () => {
   it("puts the column away below the threshold", () => {
-    for (const value of [0, 1, compactWidth(), SNAP_THRESHOLD - 1]) {
+    for (const value of [0, 1, SNAP_THRESHOLD - 1]) {
       expect(resolveDragWidth(value).mode).toBe("hidden");
     }
   });
 
-  it("expands at and above the threshold", () => {
-    expect(resolveDragWidth(SNAP_THRESHOLD).mode).toBe("default");
+  it("lands on the rail between putting away and the narrowest column", () => {
+    for (const value of [SNAP_THRESHOLD, compactWidth(), MIN_EXPANDED_WIDTH - 1]) {
+      expect(resolveDragWidth(value).mode).toBe("compact");
+    }
+  });
+
+  it("expands from the narrowest column up", () => {
+    expect(resolveDragWidth(MIN_EXPANDED_WIDTH).mode).toBe("default");
     expect(resolveDragWidth(300).mode).toBe("default");
   });
 
@@ -138,7 +144,7 @@ describe("which width changes the page travels with", () => {
     applyDragWidth(SNAP_THRESHOLD - 1);
     expect(last()).toEqual([310, true]);
     expect(hidden()).toBe(true);
-    applyDragWidth(SNAP_THRESHOLD + 40);
+    applyDragWidth(MIN_EXPANDED_WIDTH);
     expect(last()).toEqual([MIN_EXPANDED_WIDTH, false]);
     expect(hidden()).toBe(true);
     toggleMode();
@@ -155,12 +161,19 @@ describe("which width changes the page travels with", () => {
     toggleMode();
   });
 
-  it("reads a rail chosen before hiding existed as hidden", () => {
-    // The store reports the last toggle's save first, as it would.
-    adoptMode("default");
-    adoptMode("compact");
+  it("keeps a chosen rail, and the toggle brings the column back to it", () => {
+    const width = expanded();
+    applyDragWidth(MIN_EXPANDED_WIDTH - 1);
+    expect(sidebarMode()).toBe("compact");
+    expect(effectiveWidth()).toBe(compactWidth());
+    // The width the column had waits for it.
+    expect(expanded()).toBe(width);
+    toggleMode();
     expect(sidebarMode()).toBe("hidden");
-    adoptMode("default");
+    toggleMode();
+    expect(sidebarMode()).toBe("compact");
+    applyDragWidth(MIN_EXPANDED_WIDTH);
+    expect(sidebarMode()).toBe("default");
   });
 
   it("slides when a tool opens beside the rail and when it closes", () => {

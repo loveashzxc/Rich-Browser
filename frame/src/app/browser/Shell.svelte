@@ -89,7 +89,7 @@
     ArrowRight01Icon,
   } from "@hugeicons/core-free-icons";
   import Key01Icon from "@hugeicons/core-free-icons/Key01Icon";
-  import { isHidden, toggleMode } from "$session/sidebar-mode.svelte";
+  import { isCompact, isHidden, toggleMode } from "$session/sidebar-mode.svelte";
   import { installChromeMenu } from "$shared/lib/chrome-menu";
   import { tabs } from "$domain/tabs";
   import { preferences } from "$domain/preferences";
@@ -1113,7 +1113,10 @@
       {#if browserPage.navigationFailed()}<div class="navigation-error" role="alert">
           {m.browser_nav_failed()}
         </div>{/if}
-      {#if horizontal}<div class="stage-notices"><SidebarNotice /><HidingBar /></div>{/if}
+      <!-- Where the column has no room for them, notices come to the stage. -->
+      {#if horizontal || (isCompact() && !inWork)}<div class="stage-notices">
+          <SidebarNotice /><HidingBar />
+        </div>{/if}
       {#if focus.cover() !== null && browserPage.currentPage() === null}
         <!-- Focus shuts the site this tab shows; native has taken the page off
          the stage, so this stands where it was. -->

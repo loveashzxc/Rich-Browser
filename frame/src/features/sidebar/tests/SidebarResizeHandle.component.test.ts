@@ -58,10 +58,19 @@ async function domDrag() {
   return { handle, send, width };
 }
 
+test("released narrower than a column, the drag lands on the rail", async () => {
+  const { send, width } = await domDrag();
+  send("pointermove", sidebar.MIN_EXPANDED_WIDTH - 40);
+  await expect.poll(() => native.guide.mock.calls.at(-1)).toEqual([sidebar.compactWidth()]);
+  send("pointerup", sidebar.MIN_EXPANDED_WIDTH - 40);
+  expect(sidebar.sidebarMode()).toBe("compact");
+  expect(sidebar.expanded()).toBe(width);
+});
+
 test("the DOM resize guide hides below the threshold without replacing the expanded width", async () => {
   const { send, width } = await domDrag();
   send("pointermove", sidebar.SNAP_THRESHOLD - 1);
-  await expect.poll(() => native.guide.mock.calls.at(-1)).toEqual([sidebar.compactWidth()]);
+  await expect.poll(() => native.guide.mock.calls.at(-1)).toEqual([null]);
   expect(sidebar.sidebarMode()).toBe("default");
   expect(sidebar.expanded()).toBe(width);
   expect(native.set).not.toHaveBeenCalled();
