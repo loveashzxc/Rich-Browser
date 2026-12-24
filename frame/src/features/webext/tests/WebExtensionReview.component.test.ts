@@ -27,6 +27,7 @@ const actions = vi.hoisted(() => ({
   cancel: vi.fn(),
   answerAccess: vi.fn(async () => {}),
   accessError: vi.fn<() => string | null>(() => null),
+  modal: vi.fn(async (_open: boolean) => {}),
 }));
 
 vi.mock("$domain/webext", () => ({
@@ -38,12 +39,10 @@ vi.mock("$domain/webext", () => ({
     named: () => null,
   },
 }));
-vi.mock("$session/sidebar-mode.svelte", () => ({
-  compactWidth: () => 48,
-  effectiveWidth: () => 320,
-  expandBriefly: () => () => {},
-  hasPanel: () => false,
-}));
+vi.mock("$shared/ipc/bindings", async () => {
+  const { mockBindings } = await import("$shared/testing/bindings");
+  return mockBindings({ chromeModal: actions.modal });
+});
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -148,4 +147,20 @@ test("access prompt copy and accessible actions come from the catalog", async ()
       .element(page.getByRole("button", { name: `localized webext_access_prompt_${action}` }))
       .toBeEnabled();
   }
+});
+
+// With the tabs across the top there is no column to stand in: a prompt
+// anywhere the page reaches is under it, while everything else is inert.
+test("the question stands in the middle of the window with the page out of the way", async () => {
+  await page.viewport(1024, 700);
+  const screen = await render(WebExtensionReview, { review });
+  await expect.poll(() => actions.modal.mock.lastCall?.[0]).toBe(true);
+  const sheet = page.getByRole("alertdialog").element();
+  await Promise.all(sheet.getAnimations().map((animation) => animation.finished));
+  const rect = sheet.getBoundingClientRect();
+  expect(Math.abs(rect.left + rect.width / 2 - window.innerWidth / 2)).toBeLessThan(2);
+  expect(Math.abs(rect.top + rect.height / 2 - window.innerHeight / 2)).toBeLessThan(2);
+  await expect.element(page.getByRole("button", { name: "Cancel", exact: true })).toHaveFocus();
+  await screen.unmount();
+  await expect.poll(() => actions.modal.mock.lastCall?.[0]).toBe(false);
 });

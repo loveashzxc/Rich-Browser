@@ -1,12 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { onDestroy } from "svelte";
-  import {
-    compactWidth,
-    effectiveWidth,
-    expandBriefly,
-    hasPanel,
-  } from "$session/sidebar-mode.svelte";
+  import { onMount } from "svelte";
+  import { holdChromeModal } from "$domain/surface";
 
   let {
     labelledby,
@@ -14,47 +9,37 @@
     children,
   }: { labelledby: string; describedby: string; children: Snippet } = $props();
 
-  const INSET = 8;
-
-  // The page is a native view drawn over the window, so a prompt in the
-  // middle of it would sit underneath. It belongs to the sidebar instead: at
-  // rail width the full column opens for it and folds away after, and beside
-  // an open tool it covers the tool's panel.
-  const beside = hasPanel();
-  const restore = beside ? () => {} : expandBriefly();
-  onDestroy(restore);
-
-  const left = beside ? compactWidth() + INSET : INSET;
+  // The page is a native view drawn over the window: it leaves the screen
+  // while the question stands, or it would cover it in any layout.
+  onMount(() => holdChromeModal());
 </script>
 
-<div
-  role="alertdialog"
-  aria-modal="true"
-  aria-labelledby={labelledby}
-  aria-describedby={describedby}
-  class="sheet prompt-sheet"
-  style:left={`${left}px`}
-  style:width={`${Math.max(effectiveWidth() - left - INSET, 220)}px`}
->
-  {@render children()}
+<div class="veil">
+  <div
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby={labelledby}
+    aria-describedby={describedby}
+    class="sheet"
+  >
+    {@render children()}
+  </div>
 </div>
 
 <style>
-  /* As under the column's own menus, what the prompt lies over steps back
-     and holds still; a veil would stop at the column's edge, short of the
-     page and the window's frame. */
-  :global(body:has(.prompt-sheet) .sidebar-browser-column > *) {
-    opacity: 0.18;
-    pointer-events: none;
-    transition: opacity var(--motion-base) var(--ease-out);
+  .veil {
+    position: fixed;
+    inset: 0;
+    z-index: 51;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: color-mix(in srgb, var(--color-canvas) 80%, transparent);
   }
 
   .sheet {
-    position: fixed;
-    top: 50%;
-    translate: 0 -50%;
-    z-index: 51;
     box-sizing: border-box;
+    inline-size: min(360px, 100%);
     max-height: calc(100vh - 56px);
     overflow-y: auto;
     padding: 16px;
