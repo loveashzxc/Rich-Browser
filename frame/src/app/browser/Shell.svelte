@@ -1567,7 +1567,7 @@
   /* The width the address keeps before pinned extensions give their room. */
   .address-grow {
     margin-inline: 6px;
-    flex: 1 1 360px;
+    flex: 1 1 280px;
     min-width: 0;
   }
 
