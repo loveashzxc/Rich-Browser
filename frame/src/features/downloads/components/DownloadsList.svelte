@@ -315,6 +315,7 @@
   class="downloads-list"
   aria-label={m.browser_downloads_title()}
   aria-busy={session.loading}
+  data-settling={!ready || undefined}
 >
   <div class="tools">
     <div class="find">

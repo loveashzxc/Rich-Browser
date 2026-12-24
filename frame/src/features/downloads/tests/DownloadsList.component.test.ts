@@ -247,7 +247,11 @@ test("a folder the system refused says so once and offers another folder", async
     return { kind: "applied" };
   });
   const screen = await render(DownloadsList, { profile });
+  const list = () => screen.container.querySelector(".downloads-list")!;
+  // The panel around it stays unseen until the first read has answered.
+  expect(list().hasAttribute("data-settling")).toBe(true);
   await expect.element(page.getByText("No access to this folder", { exact: true })).toBeVisible();
+  await expect.poll(() => list().hasAttribute("data-settling")).toBe(false);
   await page.getByRole("button", { name: "Change Folder", exact: true }).click();
   expect(native.call).toHaveBeenCalledWith(profile, { kind: "choose_directory" });
   await page.getByRole("button", { name: "Clear finished downloads", exact: true }).click();
