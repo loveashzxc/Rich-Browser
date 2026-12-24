@@ -466,3 +466,17 @@ fn a_native_window_from_a_look_takes_its_place_once_it_shows() {
     assert_eq!(active_id(&screen), child);
     assert!(shell.items.tab(tab).is_none(), "the look gave way");
 }
+
+#[test]
+fn full_screen_in_a_look_makes_it_a_tab_first() {
+    let (mut shell, engine, screen, id, _) = menus();
+    let link = "https://b.example/film".to_owned();
+    choose(&mut shell, id, PageMenuAction::PreviewLink(link.clone()));
+    let tab = ItemId::parse(&sent_to(&engine, &link).unwrap()).unwrap();
+    shell.handle(Command::Engine(EngineEvent::FullscreenChanged {
+        id: tab,
+        active: true,
+    }));
+    assert_eq!(active_id(&screen), tab);
+    assert!(shell.preview.is_none());
+}

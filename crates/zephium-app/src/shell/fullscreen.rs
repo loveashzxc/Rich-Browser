@@ -14,6 +14,10 @@ pub(super) struct ContentFullscreen {
 impl Shell {
     pub(super) fn on_fullscreen_changed(&mut self, id: ItemId, active: bool) {
         if active {
+            // Full screen ends a quick look: its page becomes a tab first.
+            if self.is_preview(id) {
+                let _ = self.operation_activate(id);
+            }
             let window = self.windows.focused().map(|window| window.id);
             let Some(window) = window.filter(|_| self.content_fullscreen_admits(id)) else {
                 // A page behind the browser's own surfaces, in another tab,
