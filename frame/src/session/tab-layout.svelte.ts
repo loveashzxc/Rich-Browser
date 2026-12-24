@@ -47,6 +47,10 @@ let panelLimit: ReturnType<typeof setTimeout> | null = null;
 let panelElement: HTMLElement | null = null;
 let panelSettle: ReturnType<typeof setTimeout> | null = null;
 let overlaySent: { x: number; y: number; width: number; height: number } | null = null;
+// The cut shows the chrome, so one taken before the panel is painted is an
+// empty box over the page: a panel's first cut waits for a frame with it.
+let paintedPanel: HTMLElement | null = null;
+let painting: number | null = null;
 
 let ready: (() => void) | null = null;
 let readyPromise: Promise<void> | null = null;
@@ -208,6 +212,18 @@ function measurePanel() {
   if (panelOwner === null) return;
   if (panelElement?.querySelector?.(UNREADY) && performance.now() - panelSince < UNREADY_LIMIT_MS)
     return;
+  if (paintedPanel !== panelElement && typeof requestAnimationFrame === "function") {
+    const waiting = panelElement;
+    painting ??= requestAnimationFrame(() => {
+      painting = requestAnimationFrame(() => {
+        painting = null;
+        // Another panel may have taken over since: it waits its own frames.
+        if (panelElement === waiting) paintedPanel = waiting;
+        measurePanel();
+      });
+    });
+    return;
+  }
   const rect = panelRect();
   if (!rect) return;
   if (
@@ -309,6 +325,9 @@ function dropPanel() {
   panelObserver = null;
   dropContent();
   panelElement = null;
+  paintedPanel = null;
+  if (painting !== null) cancelAnimationFrame(painting);
+  painting = null;
   if (panelSettle !== null) {
     clearTimeout(panelSettle);
     panelSettle = null;

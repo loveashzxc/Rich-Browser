@@ -1734,7 +1734,6 @@
 
   @keyframes folio-drawer-in {
     from {
-      opacity: 0;
       translate: 24px 0;
     }
   }
@@ -1755,9 +1754,10 @@
     min-height: 0;
   }
 
+  /* The entrances only move: the page is cut away under a panel, so one that
+     faded in would show an empty box there first. */
   @keyframes folio-panel-in {
     from {
-      opacity: 0;
       translate: 0 -6px;
     }
   }

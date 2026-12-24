@@ -126,6 +126,49 @@ it("cuts the page under a panel only once the panel has its content", async () =
   layout.hidePanel(owner);
 });
 
+it("cuts the page for a panel only after a frame has painted it", async () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (step: FrameRequestCallback) => frames.push(step));
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  const layout = await import("../tab-layout.svelte");
+  await layout.init();
+  const panel = {
+    isConnected: true,
+    getBoundingClientRect: () => ({ left: 900, top: 61, width: 364, height: 200 }),
+  } as unknown as HTMLElement;
+  host.panelOverlaySet.mockClear();
+  const owner = {};
+  layout.showPanel(owner, panel);
+  await tick();
+  frames.shift()?.(0);
+  expect(host.panelOverlaySet).not.toHaveBeenCalled();
+  frames.shift()?.(16);
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith(true, 900, 61, 364, 200);
+  layout.hidePanel(owner);
+
+  // A panel that takes over between the two frames waits for its own.
+  const rect = (width: number) =>
+    ({
+      isConnected: true,
+      getBoundingClientRect: () => ({ left: 8, top: 61, width, height: 200 }),
+    }) as unknown as HTMLElement;
+  host.panelOverlaySet.mockClear();
+  frames.length = 0;
+  layout.showPanel(owner, rect(300));
+  await tick();
+  frames.shift()?.(32);
+  const other = {};
+  layout.showPanel(other, rect(310));
+  await tick();
+  frames.shift()?.(48);
+  expect(host.panelOverlaySet).not.toHaveBeenCalled();
+  frames.shift()?.(64);
+  frames.shift()?.(80);
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith(true, 8, 61, 310, 200);
+  layout.hidePanel(other);
+  vi.unstubAllGlobals();
+});
+
 it("restores a waiting request when the foreground menu closes, unless withdrawn", async () => {
   const layout = await import("../tab-layout.svelte");
   await layout.init();
