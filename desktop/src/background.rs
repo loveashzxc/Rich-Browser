@@ -261,6 +261,14 @@ pub(crate) fn stay_hidden(window: &tauri::WebviewWindow) -> bool {
     {
         return false;
     }
+    // Nothing is open to close or capturing yet; the shell only has to know
+    // that the window is away, so that pages may sleep.
+    if let Some(shell) = app.try_state::<Handle>() {
+        shell.dispatch(Command::EnterBackground {
+            keep_capture: true,
+            reply: zephium_app::BackgroundReply::new(|_| {}),
+        });
+    }
     rest(window);
     true
 }
@@ -334,6 +342,17 @@ pub(crate) fn shown(window: &tauri::WebviewWindow) {
 #[cfg(test)]
 mod tests {
     use super::{hides, off_screen};
+
+    #[test]
+    fn a_quiet_launch_enters_the_background_too() {
+        let source = include_str!("background.rs").replace("\r\n", "\n");
+        let quiet = source
+            .split("fn stay_hidden(")
+            .nth(1)
+            .and_then(|tail| tail.split("\nfn rest(").next())
+            .unwrap();
+        assert!(quiet.contains("Command::EnterBackground"));
+    }
 
     #[test]
     fn the_window_hides_only_with_the_setting_an_icon_and_no_shutdown() {

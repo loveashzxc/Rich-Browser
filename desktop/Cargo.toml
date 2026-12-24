@@ -89,10 +89,12 @@ zbus = { version = "=5.17.0", default-features = false, features = ["async-io"] 
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 # Exercise native parent paint without creating a WebView or user profile.
-tauri = { workspace = true, features = ["unstable", "tray-icon"] }
+tauri = { workspace = true, features = ["unstable"] }
 windows = { version = "0.61", features = ["Win32_Graphics_Gdi"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+# The icon by the clock; only Windows keeps running there.
+tauri = { workspace = true, features = ["tray-icon"] }
 zephium-credentials.workspace = true
 zephium-work-composition = { workspace = true, optional = true }
 zephium-blocker = { workspace = true, features = ["runtime", "runtime-exact"] }
