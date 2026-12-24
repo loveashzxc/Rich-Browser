@@ -154,6 +154,10 @@ fn shown_page(
     page
 }
 
+fn still_shown(asked: &str, now: Option<&str>) -> bool {
+    now == Some(asked)
+}
+
 fn read(
     store: Arc<dyn Store + Send + Sync>,
     tabs: Rc<RefCell<HashMap<ItemId, Watched>>>,
@@ -186,7 +190,7 @@ fn read(
         };
         // The answer may be a later document's: it must not be written under
         // the address that was asked about.
-        if shown_page(&page_core).as_deref() != Some(page.as_str()) {
+        if !still_shown(&page, shown_page(&page_core).as_deref()) {
             return Ok(());
         }
         let mut tabs = tabs.borrow_mut();
@@ -248,6 +252,19 @@ fn offer_script(point: ResumePoint, label: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answer_counts_only_for_the_page_still_shown() {
+        assert!(still_shown(
+            "https://a.example/1",
+            Some("https://a.example/1")
+        ));
+        assert!(!still_shown(
+            "https://a.example/1",
+            Some("https://a.example/2")
+        ));
+        assert!(!still_shown("https://a.example/1", None));
+    }
 
     #[test]
     fn a_page_left_as_it_is_is_reported_once() {
