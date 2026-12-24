@@ -422,6 +422,13 @@ impl Shell {
         }
         let profile = self.profile_of_item(id);
         if let Some(tab) = self.items.tab(id) {
+            self.engine.set_escape_card(
+                id,
+                matches!(
+                    tab.page_request.as_deref(),
+                    Some(zephium_core::item::PageRequest::ImageText(_))
+                ),
+            );
             let projection = self.generic_tab_view(id, tab, profile);
             self.record_tab_projection_revision(id, &projection.projection_revision);
             self.publish_icons();

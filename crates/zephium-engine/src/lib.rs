@@ -3079,6 +3079,18 @@ impl Engine for WebviewEngine {
         let _ = id;
     }
 
+    fn set_escape_card(&self, id: ItemId, shown: bool) {
+        #[cfg(target_os = "windows")]
+        if let Ok(mut cards) = platform::imp::ESCAPE_CARDS.lock() {
+            cards.retain(|card| *card != id);
+            if shown {
+                cards.push(id);
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        let _ = (id, shown);
+    }
+
     fn set_shortcuts(&self, shortcuts: Vec<Shortcut>) {
         if lock_retirement_gate(&self.retirement).retire_all_profiles {
             return;

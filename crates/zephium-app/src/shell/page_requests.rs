@@ -108,6 +108,19 @@ impl Shell {
         }
     }
 
+    /// Escape in the page of a tab that shows text read from a picture.
+    pub(super) fn close_image_text(&mut self, id: ItemId) {
+        let shown = matches!(
+            self.items
+                .tab(id)
+                .and_then(|tab| tab.page_request.as_deref()),
+            Some(PageRequest::ImageText(_))
+        );
+        if shown && self.items.take_page_request(id).is_some() {
+            self.project_tab(id);
+        }
+    }
+
     /// AutoFill on a page that is not encrypted waits for the person, on the
     /// tab in front only.
     pub(super) fn on_insecure_autofill_requested(&mut self, id: ItemId) {

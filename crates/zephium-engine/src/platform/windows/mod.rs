@@ -2226,6 +2226,10 @@ pub fn bridge_caption_keys(controller: &ICoreWebView2Controller) -> windows_core
     unsafe { controller.add_AcceleratorKeyPressed(&handler, &mut token) }
 }
 
+/// Views with a card over their page that Escape puts away.
+pub static ESCAPE_CARDS: std::sync::Mutex<Vec<zephium_core::ids::ItemId>> =
+    std::sync::Mutex::new(Vec::new());
+
 /// The quick look's view, where Escape closes it.
 pub static PREVIEW_VIEW: std::sync::Mutex<Option<zephium_core::ids::ItemId>> =
     std::sync::Mutex::new(None);
@@ -2265,6 +2269,21 @@ pub fn install_accelerators(
                 .and_then(|controller| unsafe { controller.CoreWebView2() }.ok())
                 .is_some_and(|core| fullscreen::exit_core(&core))
         {
+            return Ok(());
+        }
+        if key == u32::from(VK_ESCAPE.0)
+            && !ctrl
+            && !shift
+            && !alt
+            && ESCAPE_CARDS
+                .lock()
+                .is_ok_and(|cards| cards.contains(&item()))
+        {
+            unsafe { args.SetHandled(true)? };
+            sink(EngineEvent::ShortcutPressed {
+                item: item(),
+                command: "card.close".into(),
+            });
             return Ok(());
         }
         if key == u32::from(VK_ESCAPE.0)

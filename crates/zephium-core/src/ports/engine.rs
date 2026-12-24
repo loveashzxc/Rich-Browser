@@ -1109,6 +1109,9 @@ pub trait Engine {
     fn set_shortcuts(&self, shortcuts: Vec<Shortcut>);
     /// The view in which Escape asks to close the quick look.
     fn set_preview_view(&self, _id: Option<ItemId>) {}
+    /// While a card that Escape puts away is shown for `id`, Escape in its
+    /// page asks to close the card instead of reaching the page.
+    fn set_escape_card(&self, _id: ItemId, _shown: bool) {}
     /// The proxy views created from now on go through, or none for the
     /// system's. Views already open keep what they were made with.
     fn set_proxy(&self, _proxy: Option<crate::proxy::ProxyServer>) {}

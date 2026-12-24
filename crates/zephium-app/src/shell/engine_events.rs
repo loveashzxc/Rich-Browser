@@ -695,6 +695,8 @@ impl Shell {
             EngineEvent::ShortcutPressed { item, command } => {
                 if command == "preview.close" {
                     self.close_preview(item);
+                } else if command == "card.close" {
+                    self.close_image_text(item);
                 }
             }
             EngineEvent::ExtensionActionMenuSelected { .. } => {}

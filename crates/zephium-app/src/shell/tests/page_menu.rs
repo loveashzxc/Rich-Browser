@@ -418,6 +418,35 @@ fn a_pictures_text_does_not_push_aside_a_question() {
 }
 
 #[test]
+fn escape_in_the_page_closes_a_pictures_text_and_nothing_else() {
+    use zephium_core::image_text::ImageText;
+    let (mut shell, _, _, id, _) = menus();
+    let escape = || {
+        Command::Engine(EngineEvent::ShortcutPressed {
+            item: id,
+            command: "card.close".into(),
+        })
+    };
+    shell.handle(Command::Engine(EngineEvent::ExternalAppRequested {
+        id,
+        url: "mailto:a@b.example".into(),
+        app: Some("Mail".into()),
+        user_gesture: true,
+        initiator: zephium_core::navigation::AppLinkSource::Page,
+    }));
+    shell.handle(escape());
+    assert!(shell.items.tab(id).unwrap().page_request.is_some());
+    shell.items.take_page_request(id);
+    shell.handle(Command::Engine(EngineEvent::ImageText {
+        id,
+        result: ImageText::Empty,
+    }));
+    assert!(shell.items.tab(id).unwrap().page_request.is_some());
+    shell.handle(escape());
+    assert!(shell.items.tab(id).unwrap().page_request.is_none());
+}
+
+#[test]
 fn a_look_opens_without_a_picture_when_none_comes() {
     let (mut shell, engine, _, id, _) = menus();
     shell.self_queue = Some(crate::actor::CommandQueue::new());

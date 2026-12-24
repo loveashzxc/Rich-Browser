@@ -19,9 +19,7 @@ use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::MapWindowPoints;
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetFocus, GetLastInputInfo, SetFocus, LASTINPUTINFO,
-};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetCursorPos, IsChild, WindowFromPoint, GA_ROOT,
 };
@@ -187,9 +185,6 @@ impl NativeMenu for WebViewMenu {
 const MAX_IMAGE_ADDRESS: usize = 28 * 1024 * 1024;
 const IMAGE_READING_STEP: std::time::Duration = std::time::Duration::from_millis(100);
 const IMAGE_READING_STEPS: u32 = 300;
-/// A key is let go of just after its row is chosen. Input later than this
-/// many steps is the person at work again.
-const IMAGE_CHOICE_STEPS: u32 = 3;
 
 /// What opening one menu leaves to undo.
 struct Opened {
@@ -377,13 +372,7 @@ impl PageMenuBroker {
                     // SAFETY: a plain query of this view's controller.
                     if let Ok(core) = unsafe { opened.controller.CoreWebView2() } {
                         let answer = crate::platform::imp::image_text::read(&core, source);
-                        self.await_image_text(
-                            activity,
-                            answer,
-                            opened.root,
-                            IMAGE_READING_STEPS,
-                            None,
-                        );
+                        self.await_image_text(activity, answer, IMAGE_READING_STEPS);
                     }
                     return;
                 }
@@ -426,23 +415,12 @@ impl PageMenuBroker {
         self: &Rc<Self>,
         activity: NavigationActivity,
         answer: std::sync::mpsc::Receiver<ImageText>,
-        root: HWND,
         steps: u32,
-        settled: Option<u32>,
     ) {
         let text = crate::platform::imp::image_text::poll(&answer)
             .or_else(|| (steps == 0).then_some(ImageText::Unreadable));
         if let Some(result) = text {
             if self.current(activity) {
-                // The person asked for this card, so Esc is theirs to close
-                // it with: chrome takes the keyboard from the page, unless
-                // they have moved to another window or gone on typing or
-                // clicking while the picture was read.
-                let undisturbed = settled.is_none_or(|at| last_input() == Some(at));
-                // SAFETY: plain query and move of this thread's focus.
-                if undisturbed && within(root, unsafe { GetFocus() }) {
-                    let _ = unsafe { SetFocus(Some(root)) };
-                }
                 self.permit.emit(
                     &self.sink,
                     EngineEvent::ImageText {
@@ -456,12 +434,7 @@ impl PageMenuBroker {
         let broker = Rc::downgrade(self);
         let next = schedule_browser_timeout(IMAGE_READING_STEP, move || {
             if let Some(broker) = broker.upgrade() {
-                let settled = settled.or_else(|| {
-                    (steps + IMAGE_CHOICE_STEPS <= IMAGE_READING_STEPS)
-                        .then(last_input)
-                        .flatten()
-                });
-                broker.await_image_text(activity, answer, root, steps - 1, settled);
+                broker.await_image_text(activity, answer, steps - 1);
             }
         });
         self.reading.replace(next);
@@ -549,18 +522,6 @@ impl Opened {
             };
         }
     }
-}
-
-/// When a key or the mouse was last used, in system ticks.
-fn last_input() -> Option<u32> {
-    let mut info = LASTINPUTINFO {
-        cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
-        dwTime: 0,
-    };
-    // SAFETY: the struct carries its own size and is filled in place.
-    unsafe { GetLastInputInfo(&mut info) }
-        .as_bool()
-        .then_some(info.dwTime)
 }
 
 fn within(container: HWND, window: HWND) -> bool {
