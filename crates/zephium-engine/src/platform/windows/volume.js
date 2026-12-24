@@ -61,6 +61,8 @@ function (level) {
       const set = volume.get.call(target);
       if (Math.abs(set - own.get(target) * current) <= 0.005) return;
       own.set(target, current > 0 ? Math.min(1, set / current) : set);
+      // Capped, the element would stay louder than what a later play gives it.
+      apply(target);
     },
     true,
   );
