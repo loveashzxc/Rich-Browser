@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/readme/hero.png" alt="Rich Browser, спокойный браузер для Windows. Окно браузера в пяти тёмных палитрах" width="100%" />
+<img src="docs/images/readme-1.4/hero.png" alt="Rich Browser, спокойный браузер для Windows. Окно браузера в пяти тёмных палитрах" width="100%" />
 
 <b>Браузер, который не лезет в глаза.</b><br />
 Без рекламы, без аккаунта, с вкладками сверху или сбоку и просмотром ссылки по <kbd>Alt</kbd> + клик.<br />
@@ -8,10 +8,10 @@
 
 <table>
 <tr>
-<td align="center" width="25%"><h3>0,76 с</h3>от запуска<br />до окна на экране<br /><br /><sub>середина 10 запусков<br />на одном ПК</sub></td>
-<td align="center" width="25%"><h3>17 МБ</h3>весит<br />установщик<br /><br /><sub>один файл</sub></td>
-<td align="center" width="25%"><h3>13</h3>языков<br />интерфейса<br /><br /><sub>и 13 готовых тем</sub></td>
-<td align="center" width="25%"><h3>0</h3>аккаунтов<br />нужно для работы<br /><br /><sub>пароли и история у вас</sub></td>
+<td align="center" valign="top" width="225"><h3>0,76 с</h3>от запуска<br />до окна<br /><sub>медиана 10 запусков</sub></td>
+<td align="center" valign="top" width="225"><h3>17 МБ</h3>весит<br />установщик<br /><sub>один файл</sub></td>
+<td align="center" valign="top" width="225"><h3>13</h3>языков<br />интерфейса<br /><sub>и 13 готовых тем</sub></td>
+<td align="center" valign="top" width="225"><h3>0</h3>аккаунтов<br />нужно для работы<br /><sub>всё хранится у вас</sub></td>
 </tr>
 </table>
 
@@ -33,6 +33,8 @@
 > **У установщика пока нет цифровой подписи**, поэтому Windows может показать
 > предупреждение. Нажмите **Подробнее** → **Выполнить в любом случае**. Скачивайте
 > файл только со страницы [Releases](https://github.com/loveashzxc/Rich-Browser/releases/latest): там же указана его сумма SHA-256.
+>
+> Скорость запуска измерена на одном компьютере с Windows 11, при повторных запусках.
 
 <table>
 <tr>
@@ -139,7 +141,7 @@
 
 ### 🗂️ Вкладки
 
-<img src="docs/images/readme/tabs.png" alt="Два окна: вкладки сбоку в светлой теме и сверху в тёмной" width="100%" />
+<img src="docs/images/readme-1.4/tabs.png" alt="Два окна: вкладки сбоку в светлой теме и сверху в тёмной" width="100%" />
 
 - Сверху или сбоку, как удобнее.
 - Папки, закреплённые вкладки, пространства и отдельные профили.
@@ -148,9 +150,9 @@
 
 ### 🎨 Внешний вид
 
-<img src="docs/images/readme/look.png" alt="Темы и выбор своего цвета" width="100%" />
+<img src="docs/images/readme-1.4/look.png" alt="Темы и выбор своего цвета" width="100%" />
 
-<img src="docs/images/readme/palettes.png" alt="Пять палитр Rich Browser в светлой и тёмной теме" width="100%" />
+<img src="docs/images/readme-1.4/palettes.png" alt="Пять палитр Rich Browser в светлой и тёмной теме" width="100%" />
 
 - Светлая и тёмная темы, палитры, свои обои и свой цвет.
 - 13 готовых наборов цветов, среди них Nord, Dracula и Tokyo Night.
@@ -177,9 +179,9 @@
 
 ### 🔎 Поиск и порядок
 
-<img src="docs/images/readme/search.png" alt="Строка поиска с подсказками" width="100%" />
+<img src="docs/images/readme-1.4/search.png" alt="Строка поиска с подсказками" width="100%" />
 
-<img src="docs/images/readme/files.png" alt="Список загрузок и папки закладок" width="100%" />
+<img src="docs/images/readme-1.4/files.png" alt="Список загрузок и папки закладок" width="100%" />
 
 - Подсказки из поиска и истории в одной строке.
 - Загрузки по видам файлов, поиск по загрузкам и истории.
