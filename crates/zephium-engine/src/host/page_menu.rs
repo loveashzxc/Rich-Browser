@@ -372,7 +372,7 @@ impl PageMenuBroker {
                     // SAFETY: a plain query of this view's controller.
                     if let Ok(core) = unsafe { opened.controller.CoreWebView2() } {
                         let answer = crate::platform::imp::image_text::read(&core, source);
-                        self.await_image_text(activity, answer, IMAGE_READING_STEPS);
+                        self.await_image_text(activity, answer, opened.root, IMAGE_READING_STEPS);
                     }
                     return;
                 }
@@ -415,12 +415,20 @@ impl PageMenuBroker {
         self: &Rc<Self>,
         activity: NavigationActivity,
         answer: std::sync::mpsc::Receiver<ImageText>,
+        root: HWND,
         steps: u32,
     ) {
         let text = crate::platform::imp::image_text::poll(&answer)
             .or_else(|| (steps == 0).then_some(ImageText::Unreadable));
         if let Some(result) = text {
             if self.current(activity) {
+                // The person asked for this card, so Esc is theirs to close
+                // it with: chrome takes the keyboard from the page, unless
+                // they have moved to another window.
+                // SAFETY: plain query and move of this thread's focus.
+                if within(root, unsafe { GetFocus() }) {
+                    let _ = unsafe { SetFocus(Some(root)) };
+                }
                 self.permit.emit(
                     &self.sink,
                     EngineEvent::ImageText {
@@ -434,7 +442,7 @@ impl PageMenuBroker {
         let broker = Rc::downgrade(self);
         let next = schedule_browser_timeout(IMAGE_READING_STEP, move || {
             if let Some(broker) = broker.upgrade() {
-                broker.await_image_text(activity, answer, steps - 1);
+                broker.await_image_text(activity, answer, root, steps - 1);
             }
         });
         self.reading.replace(next);

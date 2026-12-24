@@ -2,6 +2,7 @@
   import {
     Alert02Icon,
     Download01Icon,
+    Image01Icon,
     LinkSquare02Icon,
     LockIcon,
   } from "@hugeicons/core-free-icons";
@@ -13,6 +14,8 @@
   } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
   import { settle } from "$domain/operations";
+  import { uiCommands as ui } from "$domain/ui-commands";
+  import { untrack } from "svelte";
   import Icon from "$shared/ui/Icon";
   import Button from "$shared/ui/Button";
   import Field from "$shared/ui/Field";
@@ -77,6 +80,29 @@
       failed = true;
     }
   }
+  // The text is the person's own request, not a question: Esc and a press
+  // anywhere else put it away, on the page as in the chrome.
+  let card = $state<HTMLDivElement>();
+  $effect(() => {
+    if (!picture) return;
+    card?.focus({ preventScroll: true });
+    const press = (event: PointerEvent) => {
+      if (event.target instanceof Node && !card?.contains(event.target))
+        untrack(() => void answer("dismiss"));
+    };
+    window.addEventListener("pointerdown", press, true);
+    return () => window.removeEventListener("pointerdown", press, true);
+  });
+  let seenCommand = untrack(() => ui.uiCommand().seq);
+  $effect(() => {
+    const command = ui.uiCommand();
+    if (command.seq === seenCommand) return;
+    seenCommand = command.seq;
+    if (command.id === "tab.selection.pageClick")
+      untrack(() => {
+        if (picture) void answer("dismiss");
+      });
+  });
   let navigationRefused = $derived(request.kind === "navigation_refused" ? request : null);
   // A site that wants to save a file: asked once per site, or for a download
   // nobody clicked even where the site is allowed.
@@ -162,10 +188,12 @@
 </script>
 
 <div
+  bind:this={card}
   class="page-request"
   class:download={!!download}
+  class:picture={!!picture}
   onkeydown={(event) => {
-    if (download && event.key === "Escape" && !event.isComposing) {
+    if ((download || picture) && event.key === "Escape" && !event.isComposing) {
       event.stopPropagation();
       event.preventDefault();
       void answer("dismiss");
@@ -178,8 +206,16 @@
 >
   <div class="head">
     <Icon
-      icon={auth ? LockIcon : app ? LinkSquare02Icon : download ? Download01Icon : Alert02Icon}
-      size={download ? 18 : 14}
+      icon={picture
+        ? Image01Icon
+        : auth
+          ? LockIcon
+          : app
+            ? LinkSquare02Icon
+            : download
+              ? Download01Icon
+              : Alert02Icon}
+      size={download || picture ? 18 : 14}
     />
     <div class="words">
       <p class="title">{title}</p>
@@ -316,24 +352,25 @@
 <style>
   .page-request {
     display: grid;
-    gap: 8px;
-    margin-block-start: 8px;
-    padding: 10px;
-    border-radius: var(--radius-row);
-    background: var(--color-fill);
+    gap: 12px;
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
+    padding: 14px;
+    border-radius: var(--radius-aside);
+    background: var(--color-float);
+    box-shadow: var(--shadow-float);
     color: var(--color-text);
   }
 
+  .page-request:focus {
+    outline: none;
+  }
+
   .page-request.download {
-    margin: 0;
-    max-height: calc(100dvh - 120px);
-    overflow-y: auto;
     padding: calc(8px + var(--g));
     gap: 14px;
     background: color-mix(in srgb, var(--color-raised) var(--wash-raised), transparent);
     backdrop-filter: blur(26px) saturate(127%);
-    border-radius: var(--radius-aside);
-    box-shadow: var(--shadow-float);
   }
 
   .download .head > :global(svg) {
@@ -356,16 +393,21 @@
     overflow-wrap: anywhere;
   }
 
+  .picture .title,
   .read {
-    max-height: min(240px, 40dvh);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .read {
+    max-height: min(320px, 45dvh);
     margin: 0;
     overflow: auto;
-    font: inherit;
-    font-size: 12px;
-    line-height: 16px;
+    font-family: inherit;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: text;
+    cursor: text;
   }
 
   .actions {

@@ -424,7 +424,7 @@
 <form
   bind:this={form}
   class="shrink-0"
-  class:download-anchor={suggesting || pageRequest?.kind === "download"}
+  class:float-anchor={suggesting || (!!pageRequest && !compact)}
   class:pb-2={!compact && bottomGap}
   onsubmit={submit}
   role="search"
@@ -610,7 +610,11 @@
       <Icon icon={Alert02Icon} size={14} />
     </p>
   {:else if pageRequest && RequestCard}
-    <div bind:this={requestPanel} class:download-panel={pageRequest.kind === "download"}>
+    <div
+      bind:this={requestPanel}
+      class="request-panel"
+      class:download={pageRequest.kind === "download"}
+    >
       {#key `${tabs.activeId()}:${pageRequestSerial}:${JSON.stringify(pageRequest)}`}
         <RequestCard tab={tabs.activeId()!} serial={pageRequestSerial} request={pageRequest} />
       {/key}
@@ -622,17 +626,23 @@
   /* The field at the density unit's height plus its 2px, in the sheet's own
      12px corner. Editing lifts it onto the panel with the soft outer ring;
      the shape never moves, so the page below it never jumps. */
-  .download-anchor {
+  .float-anchor {
     position: relative;
   }
 
-  .download-panel {
+  /* A page's question floats under the field, on its own, over nothing of
+     the chrome. */
+  .request-panel {
     position: absolute;
     top: calc(100% + 8px);
     left: 50%;
     transform: translateX(-50%);
-    width: min(364px, calc(100vw - 24px));
+    width: min(420px, calc(100vw - 24px));
     z-index: 1;
+  }
+
+  .request-panel.download {
+    width: min(364px, calc(100vw - 24px));
   }
 
   .address-field {
