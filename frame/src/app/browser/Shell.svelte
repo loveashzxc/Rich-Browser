@@ -1522,8 +1522,10 @@
     z-index: 1;
   }
 
+  /* 64px of drag room, down to 24px only when the row cannot hold it. */
   .window-grip {
-    flex: 0 0 64px;
+    flex: 0 100 64px;
+    min-width: 24px;
     align-self: stretch;
   }
 

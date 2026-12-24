@@ -192,3 +192,16 @@ test("a switch of layout gives native the other row's centre", async () => {
   await expect.poll(() => native.layout.mock.calls.at(-1)?.[2]).toBe(22);
   expect(native.layout.mock.calls.at(-1)?.[0]).toBe(true);
 });
+
+test("the drag room gives way only when the row cannot hold it", async () => {
+  await page.viewport(1366, 768);
+  const container = await shell("vertical");
+  const grip = container.querySelector(".window-grip")!;
+  const width = () => grip.getBoundingClientRect().width;
+  await expect.poll(width).toBe(64);
+  await page.viewport(670, 600);
+  await expect.poll(width).toBeLessThan(64);
+  const room = grip.getBoundingClientRect();
+  expect(room.width).toBeGreaterThanOrEqual(24);
+  expect(document.elementFromPoint(room.left + 12, room.top + room.height / 2)).toBe(grip);
+});
