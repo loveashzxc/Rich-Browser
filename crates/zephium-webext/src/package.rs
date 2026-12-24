@@ -27,8 +27,13 @@ pub fn is_long_publication(name: &str) -> bool {
 /// Hash a bounded regular-file tree, including unambiguous relative names.
 /// Publication only accepts trees produced by the safe archive boundary.
 pub fn tree_digest(root: &Path) -> io::Result<String> {
+    digest_except(root, None)
+}
+
+fn digest_except(root: &Path, except: Option<&Path>) -> io::Result<String> {
     fn visit(
         root: &Path,
+        except: Option<&Path>,
         directory: &Path,
         hash: &mut Sha256,
         entries: &mut usize,
@@ -54,11 +59,21 @@ pub fn tree_digest(root: &Path) -> io::Result<String> {
                 .to_str()
                 .ok_or_else(|| io::Error::other("invalid package filename"))?;
             let kind = entry.file_type()?;
+            // A link or a junction is not a directory here, so it is never
+            // skipped: it fails below as a nonregular entry.
+            if kind.is_dir()
+                && except.is_some_and(|except| {
+                    relative == except
+                        || (except.parent() == Some(relative) && holds_only(&path, except))
+                })
+            {
+                continue;
+            }
             hash.update((name.len() as u64).to_le_bytes());
             hash.update(name.as_bytes());
             if kind.is_dir() {
                 hash.update([0]);
-                visit(root, &path, hash, entries, bytes)?;
+                visit(root, except, &path, hash, entries, bytes)?;
             } else if kind.is_file() {
                 hash.update([1]);
                 let mut file = std::fs::File::open(&path)?;
@@ -82,8 +97,33 @@ pub fn tree_digest(root: &Path) -> io::Result<String> {
         Ok(())
     }
     let mut hash = Sha256::new();
-    visit(root, root, &mut hash, &mut 0, &mut 0)?;
+    visit(root, except, root, &mut hash, &mut 0, &mut 0)?;
     Ok(format!("{:x}", hash.finalize()))
+}
+
+/// Whether `directory` holds the real directory `only` names and nothing else.
+fn holds_only(directory: &Path, only: &Path) -> bool {
+    let Ok(mut entries) = std::fs::read_dir(directory) else {
+        return false;
+    };
+    let first = entries.next();
+    entries.next().is_none()
+        && first.is_some_and(|entry| {
+            entry.is_ok_and(|entry| {
+                Some(entry.file_name().as_os_str()) == only.file_name()
+                    && entry.file_type().is_ok_and(|kind| kind.is_dir())
+            })
+        })
+}
+
+/// Whether the published tree is the prepared one. The engine writes its rule
+/// indexes into a loaded package and rebuilds them on every add, so that one
+/// directory is left out unless the package itself carries it. Nothing in the
+/// published tree is touched: another profile may be running it.
+fn is_published(staged: &Path, target: &Path, digest: &str) -> io::Result<bool> {
+    let cache = Path::new("_metadata").join("generated_indexed_rulesets");
+    let except = (!staged.join(&cache).exists()).then_some(cache.as_path());
+    Ok(target.is_dir() && digest_except(target, except)? == digest)
 }
 
 struct DigestWriter<'a>(&'a mut Sha256);
@@ -102,7 +142,7 @@ impl std::io::Write for DigestWriter<'_> {
 pub fn publish_directory(staged: &Path, target: &Path) -> io::Result<()> {
     let digest = tree_digest(staged)?;
     if target.exists() {
-        if target.is_dir() && tree_digest(target)? == digest {
+        if is_published(staged, target, &digest)? {
             return std::fs::remove_dir_all(staged);
         }
         return Err(io::Error::new(
@@ -112,7 +152,7 @@ pub fn publish_directory(staged: &Path, target: &Path) -> io::Result<()> {
     }
     match std::fs::rename(staged, target) {
         Ok(()) => Ok(()),
-        Err(_) if target.is_dir() && tree_digest(target)? == digest => {
+        Err(_) if is_published(staged, target, &digest)? => {
             std::fs::remove_dir_all(staged)?;
             Ok(())
         }
@@ -123,6 +163,95 @@ pub fn publish_directory(staged: &Path, target: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A published package and a way to stage the same bytes again.
+    fn published(
+        files: &'static [(&'static str, &'static str)],
+    ) -> (
+        tempfile::TempDir,
+        std::path::PathBuf,
+        impl Fn(&str) -> std::path::PathBuf,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let target = root.join("target");
+        let staged = move |name: &str| {
+            let path = root.join(name);
+            for (file, body) in files {
+                let file = path.join(file);
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::fs::write(file, body).unwrap();
+            }
+            path
+        };
+        publish_directory(&staged("first"), &target).unwrap();
+        (dir, target, staged)
+    }
+
+    fn index(target: &Path) -> std::path::PathBuf {
+        target.join("_metadata").join("generated_indexed_rulesets")
+    }
+
+    #[test]
+    fn republication_leaves_out_only_the_engines_rule_index() {
+        let (_dir, target, staged) = published(&[("script.js", "trusted")]);
+        std::fs::create_dir_all(index(&target)).unwrap();
+        std::fs::write(index(&target).join("_ruleset1"), b"index").unwrap();
+        publish_directory(&staged("again"), &target).unwrap();
+        assert_eq!(
+            std::fs::read(index(&target).join("_ruleset1")).unwrap(),
+            b"index",
+            "a profile may be running it"
+        );
+
+        std::fs::write(target.join("_metadata/other"), b"x").unwrap();
+        assert!(publish_directory(&staged("beside"), &target).is_err());
+        std::fs::remove_file(target.join("_metadata/other")).unwrap();
+        std::fs::write(target.join("script.js"), b"replaced").unwrap();
+        assert!(publish_directory(&staged("changed"), &target).is_err());
+    }
+
+    #[test]
+    fn a_file_named_as_the_rule_index_is_not_left_out() {
+        let (_dir, target, staged) = published(&[("script.js", "trusted")]);
+        std::fs::create_dir_all(target.join("_metadata")).unwrap();
+        std::fs::write(index(&target), b"x").unwrap();
+        assert!(publish_directory(&staged("again"), &target).is_err());
+    }
+
+    #[test]
+    fn a_rule_index_the_package_carries_is_compared() {
+        let (_dir, target, staged) = published(&[
+            ("script.js", "trusted"),
+            ("_metadata/generated_indexed_rulesets/_ruleset1", "shipped"),
+        ]);
+        publish_directory(&staged("same"), &target).unwrap();
+        std::fs::write(index(&target).join("_ruleset1"), b"replaced").unwrap();
+        assert!(publish_directory(&staged("again"), &target).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_junction_as_the_rule_index_is_refused_and_not_followed() {
+        let (dir, target, staged) = published(&[("script.js", "trusted")]);
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("keep"), b"keep").unwrap();
+        for link in [index(&target), target.join("_metadata")] {
+            let _ = std::fs::remove_dir_all(target.join("_metadata"));
+            std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+            assert!(std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .args([&link, &outside])
+                .output()
+                .unwrap()
+                .status
+                .success());
+            assert!(publish_directory(&staged("again"), &target).is_err());
+            std::fs::remove_dir(&link).unwrap();
+        }
+        assert_eq!(std::fs::read(outside.join("keep")).unwrap(), b"keep");
+    }
 
     #[test]
     fn publication_names_are_short_and_bind_every_input() {
