@@ -14,6 +14,7 @@
     search,
     oncustomize,
     canvas = false,
+    byWindow = false,
   }: {
     /** The search portal, hung from the page's top edge or centred. */
     search: Snippet;
@@ -23,6 +24,8 @@
     ontime?: () => void;
     /** The window already wears the Studio colour behind this page. */
     canvas?: boolean;
+    /** Centre the group in the window rather than in this page. */
+    byWindow?: boolean;
   } = $props();
 
   let width = $state(0);
@@ -59,6 +62,23 @@
     return () => observer.disconnect();
   });
 
+  // How far the group moves off the page's own centre. It never comes nearer
+  // than 24px to the page's edge, so a narrow window moves it less.
+  let windowWidth = $state(0);
+  let launch = $state<HTMLElement>();
+  let shift = $state(0);
+  $effect(() => {
+    void upper;
+    if (!byWindow || !page || !launch || width <= 0 || windowWidth <= 0) {
+      shift = 0;
+      return;
+    }
+    const box = page.getBoundingClientRect();
+    const room = Math.max(0, (box.width - launch.offsetWidth) / 2 - 24);
+    const wanted = windowWidth / 2 - (box.left + box.width / 2);
+    shift = Math.round(Math.min(room, Math.max(-room, wanted)));
+  });
+
   const colors = $derived(folio.current(preferences.value("ui.folio-colors")));
   const tint = $derived(tintBrand({ light, upper, ...colors }));
 
@@ -75,7 +95,7 @@
     if (!selected || !loading || !page || !mark || !caption || width <= 0 || height <= 0) return;
     const dim = preferences.value("ui.newtab-dim") === "true";
     // Read again when the theme, the field's place or the colours move.
-    void [light, upper];
+    void [light, upper, shift];
     const wash = { ...colors, alpha: (colors.strength / 100) * 0.85 };
     if (inked !== selected.key) {
       inked = selected.key;
@@ -112,6 +132,8 @@
   });
 </script>
 
+<svelte:window bind:innerWidth={windowWidth} />
+
 <!--
   The minimal page: the monogram and its name at the composition's centre,
   the search portal hung from the top edge, nothing else moving. The ground
@@ -137,6 +159,7 @@
   style:--newtab-control={tint.control}
   style:--newtab-wash={tint.wash}
   style:--newtab-amount={tint.amount}
+  style:--newtab-shift="{shift}px"
 >
   {#if picture && width > 0 && height > 0}
     <div class="wallpaper">
@@ -162,7 +185,7 @@
       ></div>{/if}
   {/if}
 
-  <div class="launch">{@render search()}</div>
+  <div class="launch" bind:this={launch}>{@render search()}</div>
 
   <div class="identity" aria-hidden="true">
     <svg bind:this={mark} class="letter" viewBox="0 0 124 108" aria-label="R"
@@ -207,7 +230,7 @@
     z-index: -1;
     pointer-events: none;
     background: radial-gradient(
-      ellipse 42% 49% at 50% 49%,
+      ellipse 42% 49% at calc(50% + var(--newtab-shift)) 49%,
       color-mix(in srgb, var(--newtab-brand) 40%, transparent),
       transparent
     );
@@ -215,7 +238,7 @@
 
   .newtab[data-upper="false"]::before {
     background: radial-gradient(
-      ellipse 42% 42% at 50% 42%,
+      ellipse 42% 42% at calc(50% + var(--newtab-shift)) 42%,
       color-mix(in srgb, var(--newtab-brand) 40%, transparent),
       transparent
     );
@@ -262,7 +285,7 @@
     z-index: 4;
     inset-block-start: 0;
     inset-inline-start: 50%;
-    translate: -50% 0;
+    translate: calc(-50% + var(--newtab-shift)) 0;
     inline-size: var(--span);
   }
 
@@ -278,7 +301,7 @@
     z-index: 1;
     inset-block-start: 49%;
     inset-inline-start: 50%;
-    translate: -50% -50%;
+    translate: calc(-50% + var(--newtab-shift)) -50%;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -289,7 +312,7 @@
 
   .newtab[data-upper="false"] .identity {
     inset-block: auto calc(50% + (32px + var(--u) + 22px - 99px) / 2);
-    translate: -50% 0;
+    translate: calc(-50% + var(--newtab-shift)) 0;
     gap: 7px;
   }
 
@@ -390,6 +413,7 @@
     font-size: var(--text-label);
     line-height: 1.5;
     text-align: center;
+    translate: var(--newtab-shift) 0;
   }
 
   @container (inline-size <= 900px) {

@@ -454,6 +454,11 @@
     newTabShown && !tabs.splitGroup()?.members.includes(tabs.activeId() ?? "") && !newTabImage(),
   );
   const canvas = $derived(newTabAlone && studio.colors.length > 0 && studio.strength > 0);
+  // Beside a column of tabs the new tab's group stands at the window's centre,
+  // not the page's. A half of a split keeps it in its half.
+  const newTabByWindow = $derived(
+    !tabLayout.isHorizontal() && !tabs.splitGroup()?.members.includes(tabs.activeId() ?? ""),
+  );
 
   $effect(() => {
     const tab = tabs.activeTab();
@@ -1184,6 +1189,7 @@
               retryLabel={m.surface_retry()}
               >{#snippet children(NewTab)}<NewTab
                   {canvas}
+                  byWindow={newTabByWindow}
                   oncustomize={openSettings}
                   ontasks={() => void browserPage.open("tasks")}
                   ontime={() => void browserPage.open("time")}

@@ -274,6 +274,25 @@ test("the field's mark opens the engines and shortcuts", async () => {
   }
 });
 
+test("beside a column of tabs the group stands at the window's centre", async () => {
+  const screen = await setup();
+  await screen.rerender({ byWindow: true });
+  const off = (box: DOMRect) => Math.abs(box.left + box.width / 2 - window.innerWidth / 2);
+  const bar = () => screen.container.querySelector(".dock .bar")!.getBoundingClientRect();
+  await expect.poll(() => off(bar())).toBeLessThanOrEqual(1);
+  expect(off(parts(screen).name)).toBeLessThanOrEqual(1);
+
+  // Too narrow to reach it: the field stops short of the page's edge.
+  screen.container.style.inlineSize = "660px";
+  await expect.poll(() => off(bar())).toBeGreaterThan(1);
+  await expect
+    .poll(() => {
+      const { pane } = parts(screen);
+      return bar().left - pane.left;
+    })
+    .toBeGreaterThanOrEqual(24);
+});
+
 test("a narrow pane keeps the field inside the page", async () => {
   const screen = await setup();
   screen.container.style.inlineSize = "660px";
