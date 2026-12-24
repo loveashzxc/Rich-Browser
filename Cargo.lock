@@ -7347,6 +7347,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "zephium-backup"
+version = "0.1.0"
+dependencies = [
+ "ring",
+ "thiserror 2.0.18",
+ "zeroize",
+]
+
+[[package]]
 name = "zephium-blocker"
 version = "0.1.0"
 dependencies = [
