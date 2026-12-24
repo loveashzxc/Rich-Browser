@@ -312,3 +312,19 @@ describe("the stored preference catching up with a toggle", () => {
     vi.useRealTimers();
   });
 });
+
+it("comes back after a restart in the shape that was put away", async () => {
+  vi.resetModules();
+  vi.stubGlobal("window", new EventTarget());
+  const { commands } = await import("$shared/ipc/bindings");
+  const stored: Record<string, string> = { "sidebar.mode": "hidden", "sidebar.shown": "compact" };
+  vi.mocked(commands.settingGet).mockImplementation(async (key) => stored[key] ?? null);
+  const restarted = await import("../sidebar-mode.svelte");
+  await restarted.init();
+  expect(restarted.sidebarMode()).toBe("hidden");
+  restarted.toggleMode();
+  expect(restarted.sidebarMode()).toBe("compact");
+  restarted.toggleMode();
+  expect(commands.settingSet).toHaveBeenCalledWith("sidebar.shown", "compact");
+  vi.unstubAllGlobals();
+});

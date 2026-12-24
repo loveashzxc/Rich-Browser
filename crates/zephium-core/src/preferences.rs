@@ -6,6 +6,7 @@ pub const KEYS: &[&str] = &[
     "search.custom-url",
     "search.suggestions",
     "sidebar.mode",
+    "sidebar.shown",
     "sidebar.width",
     "ui.accent",
     "ui.folio-accent",
@@ -232,6 +233,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "search.engine" => crate::search::SearchEngine::from_id(value).is_some(),
         "appearance" => matches!(value, "system" | "light" | "dark"),
         "sidebar.mode" => matches!(value, "default" | "compact" | "hidden"),
+        "sidebar.shown" => matches!(value, "default" | "compact"),
         "sidebar.width" => value
             .parse::<u16>()
             .is_ok_and(|width| (180..=460).contains(&width) && value == width.to_string()),

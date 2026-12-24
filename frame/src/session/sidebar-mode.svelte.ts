@@ -40,6 +40,8 @@ export const SNAP_THRESHOLD = 24;
 
 const MODE_SETTING = "sidebar.mode";
 const WIDTH_SETTING = "sidebar.width";
+/** The shape a put-away column comes back to, kept for the next start. */
+const SHOWN_SETTING = "sidebar.shown";
 
 let mode = $state.raw<SidebarMode>("default");
 let desiredMode: SidebarMode = "default";
@@ -374,6 +376,7 @@ export function toggleMode() {
   else {
     shownShape = desiredMode;
     desiredMode = PUT_AWAY;
+    void commands.settingSet(SHOWN_SETTING, shownShape);
   }
   setMode(desiredMode);
 }
@@ -386,10 +389,12 @@ export function toggleMode() {
 export async function init(): Promise<void> {
   installResizeListener();
   try {
-    const [stored, width] = await Promise.all([
+    const [stored, width, shown] = await Promise.all([
       commands.settingGet(MODE_SETTING).catch(() => null),
       commands.settingGet(WIDTH_SETTING).catch(() => null),
+      commands.settingGet(SHOWN_SETTING).catch(() => null),
     ]);
+    if (shown === "compact") shownShape = shown;
     const restored = Number(width);
     if (
       Number.isInteger(restored) &&
