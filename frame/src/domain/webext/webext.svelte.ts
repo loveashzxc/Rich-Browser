@@ -31,7 +31,6 @@ let removalRequested = $state<string | null>(null);
 export const isAvailable = () => available === true;
 export const list = () => installed;
 export const review = () => pendingReview;
-export const isPreparing = () => preparing;
 export const isConfirming = () => confirming;
 export const isInstalling = () => preparing || confirming || settling !== null;
 export const error = () => failure;
@@ -126,12 +125,21 @@ async function reviewing(request: () => Promise<Reviewed>): Promise<void> {
   if (preparing) return;
   preparing = true;
   failure = null;
-  const result = await request();
-  preparing = false;
-  if (result.status === "ok") {
-    pendingReview = result.data;
-    failure = null;
-  } else failure = result.error;
+  try {
+    const result = await request();
+    if (result.status === "ok") {
+      pendingReview = result.data;
+      failure = null;
+    } else failure = result.error;
+  } catch (error) {
+    failure = String(error);
+  } finally {
+    preparing = false;
+  }
+}
+
+export function dismissError(): void {
+  failure = null;
 }
 
 export const prepare = (tabId: string) => reviewing(() => commands.webExtensionPrepare(tabId));

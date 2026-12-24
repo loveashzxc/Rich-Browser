@@ -166,3 +166,13 @@ test("access approval can be retried after a failed save", async () => {
   expect(webext.accessRequest()).toBeNull();
   expect(webext.accessError()).toBeNull();
 });
+
+test("a request that throws frees the next one and says why", async () => {
+  const webext = await import("../webext.svelte");
+  native.prepare.mockRejectedValueOnce(new Error("no connection"));
+  await webext.prepare("tab");
+  expect(webext.isInstalling()).toBe(false);
+  expect(webext.error()).toContain("no connection");
+  webext.dismissError();
+  expect(webext.error()).toBeNull();
+});
