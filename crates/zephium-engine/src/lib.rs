@@ -801,6 +801,7 @@ impl RetirementGate {
             | event @ EngineEvent::ContentProtectionChanged { id, .. }
             | event @ EngineEvent::MediaCaptureChanged { id, .. }
             | event @ EngineEvent::AudioChanged { id, .. }
+            | event @ EngineEvent::VolumeReach { id, .. }
             | event @ EngineEvent::MediaChanged { id, .. }
             | event @ EngineEvent::PageResponsiveness { id, .. }
             | event @ EngineEvent::FullscreenChanged { id, .. }

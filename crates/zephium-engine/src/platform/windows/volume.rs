@@ -2,19 +2,18 @@
 //! documents and frames. The system mixer is not touched, and a page that makes
 //! sound without such an element is not reached.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2Frame2, ICoreWebView2_4,
+    ICoreWebView2, ICoreWebView2Frame, ICoreWebView2Frame2, ICoreWebView2Frame7, ICoreWebView2_4,
 };
 use webview2_com::{
     AddScriptToExecuteOnDocumentCreatedCompletedHandler, ExecuteScriptCompletedHandler,
-    FrameCreatedEventHandler, FrameDestroyedEventHandler,
+    FrameChildFrameCreatedEventHandler, FrameCreatedEventHandler, FrameDestroyedEventHandler,
 };
 use windows_core::{Interface, HSTRING};
 use wry::WebViewExtWindows;
-use zephium_core::ids::DownloadId;
 
 const SCRIPT: &str = include_str!("volume.js");
 
@@ -26,19 +25,21 @@ struct State {
     registered: Option<HSTRING>,
     generation: u64,
     changed: bool,
+    /// The runtime would not show a frame's own frames: nothing can be said
+    /// about what there is to turn down.
+    blind: bool,
 }
 
 pub struct PageVolume {
     core: ICoreWebView2,
-    name: String,
-    token: String,
     state: Rc<RefCell<State>>,
+    reached: Rc<dyn Fn(bool)>,
 }
 
 impl PageVolume {
     /// Sets the factor, from 0 to 100, for this and later documents.
     pub fn set(&self, percent: u8) {
-        let call = call(&self.name, &self.token, percent);
+        let call = call(percent);
         let generation = {
             let mut state = self.state.borrow_mut();
             // A tab never turned down has no script in it at all.
@@ -76,19 +77,33 @@ impl PageVolume {
                     .AddScriptToExecuteOnDocumentCreated(&HSTRING::from(call.as_str()), &handler)
             };
         }
-        // The documents already open.
+        // The documents already open. Once all have answered, say whether any
+        // had something to turn down.
         let script = HSTRING::from(call);
-        let done = || ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(())));
+        let frames: Vec<_> = self
+            .state
+            .borrow()
+            .frames
+            .iter()
+            .map(|(_, frame)| frame.clone())
+            .collect();
+        let left = Rc::new(Cell::new(frames.len() + 1));
+        let found = Rc::new(Cell::new(false));
+        let done = || {
+            let (left, found, state) = (left.clone(), found.clone(), self.state.clone());
+            let reached = self.reached.clone();
+            ExecuteScriptCompletedHandler::create(Box::new(move |result, count| {
+                found.set(found.get() || result.is_err() || count != "0");
+                left.set(left.get() - 1);
+                if left.get() == 0 && percent < 100 && !state.borrow().blind {
+                    reached(found.get());
+                }
+                Ok(())
+            }))
+        };
         // SAFETY: a script of ours on this view's own core and frames.
         unsafe {
             let _ = self.core.ExecuteScript(&script, &done());
-            let frames: Vec<_> = self
-                .state
-                .borrow()
-                .frames
-                .iter()
-                .map(|(_, frame)| frame.clone())
-                .collect();
             for frame in frames {
                 let _ = frame.ExecuteScript(&script, &done());
             }
@@ -96,48 +111,72 @@ impl PageVolume {
     }
 }
 
-fn call(name: &str, token: &str, percent: u8) -> String {
+/// The same text for every tab: nothing in it tells one from another.
+fn call(percent: u8) -> String {
     let level = f64::from(percent.min(100)) / 100.0;
-    format!("({SCRIPT})(\"{name}\",\"{token}\",{level})")
+    format!("({SCRIPT})({level})")
+}
+
+/// Keeps the frame, and every frame inside it, until it is destroyed.
+fn keep(state: &Rc<RefCell<State>>, frame: ICoreWebView2Frame) {
+    let Ok(frame) = frame.cast::<ICoreWebView2Frame2>() else {
+        state.borrow_mut().blind = true;
+        return;
+    };
+    let number = {
+        let mut state = state.borrow_mut();
+        state.next += 1;
+        let number = state.next;
+        state.frames.push((number, frame.clone()));
+        number
+    };
+    let gone = Rc::downgrade(state);
+    let destroyed = FrameDestroyedEventHandler::create(Box::new(move |_, _| {
+        if let Some(state) = gone.upgrade() {
+            state
+                .borrow_mut()
+                .frames
+                .retain(|(held, _)| *held != number);
+        }
+        Ok(())
+    }));
+    let mut token = 0i64;
+    // SAFETY: the frame's own event, for as long as the frame lives.
+    let _ = unsafe { frame.add_Destroyed(&destroyed, &mut token) };
+    let Ok(nested) = frame.cast::<ICoreWebView2Frame7>() else {
+        state.borrow_mut().blind = true;
+        return;
+    };
+    let held = Rc::downgrade(state);
+    let created = FrameChildFrameCreatedEventHandler::create(Box::new(move |_, args| {
+        // SAFETY: the arguments of the event being handled.
+        let frame = args.and_then(|args| unsafe { args.Frame() }.ok());
+        if let (Some(state), Some(frame)) = (held.upgrade(), frame) {
+            keep(&state, frame);
+        }
+        Ok(())
+    }));
+    // SAFETY: as above.
+    if unsafe { nested.add_FrameCreated(&created, &mut token) }.is_err() {
+        state.borrow_mut().blind = true;
+    }
 }
 
 /// Keeps track of the view's frames from its start. `None` when the runtime
 /// cannot reach them.
-pub fn install_page_volume(view: &wry::WebView) -> Option<PageVolume> {
+pub fn install_page_volume(
+    view: &wry::WebView,
+    reached: impl Fn(bool) + 'static,
+) -> Option<PageVolume> {
     let core = view.webview();
     let frames = core.cast::<ICoreWebView2_4>().ok()?;
     let state: Rc<RefCell<State>> = Rc::default();
     let held = state.clone();
     let created = FrameCreatedEventHandler::create(Box::new(move |_, args| {
-        let Some(args) = args else {
-            return Ok(());
-        };
         // SAFETY: the arguments of the event being handled.
-        let Ok(frame) =
-            unsafe { args.Frame() }.and_then(|frame| frame.cast::<ICoreWebView2Frame2>())
-        else {
-            return Ok(());
-        };
-        let number = {
-            let mut state = held.borrow_mut();
-            state.next += 1;
-            let number = state.next;
-            state.frames.push((number, frame.clone()));
-            number
-        };
-        let gone = Rc::downgrade(&held);
-        let destroyed = FrameDestroyedEventHandler::create(Box::new(move |_, _| {
-            if let Some(state) = gone.upgrade() {
-                state
-                    .borrow_mut()
-                    .frames
-                    .retain(|(held, _)| *held != number);
-            }
-            Ok(())
-        }));
-        let mut token = 0i64;
-        // SAFETY: the frame's own event, for as long as the frame lives.
-        let _ = unsafe { frame.add_Destroyed(&destroyed, &mut token) };
+        if let Some(frame) = args.and_then(|args| unsafe { args.Frame() }.ok()) {
+            keep(&held, frame);
+        }
         Ok(())
     }));
     let mut token = 0i64;
@@ -145,18 +184,17 @@ pub fn install_page_volume(view: &wry::WebView) -> Option<PageVolume> {
     unsafe { frames.add_FrameCreated(&created, &mut token) }.ok()?;
     Some(PageVolume {
         core,
-        name: format!("__rb{}", DownloadId::generate()),
-        token: DownloadId::generate().to_string(),
         state,
+        reached: Rc::new(reached),
     })
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn the_level_travels_as_a_bounded_factor() {
-        let script = super::call("__rbA", "B", 35);
-        assert!(script.ends_with(")(\"__rbA\",\"B\",0.35)"));
-        assert!(super::call("a", "b", 250).ends_with(",1)"));
+    fn the_script_carries_the_level_and_nothing_of_the_tab() {
+        assert_eq!(super::call(35), super::call(35));
+        assert!(super::call(35).ends_with(")(0.35)"));
+        assert!(super::call(250).ends_with("(1)"));
     }
 }

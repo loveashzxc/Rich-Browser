@@ -56,7 +56,9 @@ test("a quiet tab shows no speaker", async () => {
 });
 
 test("the speaker mutes its own tab without selecting it", async () => {
-  const tab = tabFixture({ audio: { muted: false, can_mute: true, volume: 100 } });
+  const tab = tabFixture({
+    audio: { muted: false, can_mute: true, volume: 100, volume_refused: false },
+  });
   const onSelect = vi.fn();
   const screen = await row(tab, onSelect);
   await screen.getByRole("button", { name: "Mute tab" }).click();
@@ -66,7 +68,9 @@ test("the speaker mutes its own tab without selecting it", async () => {
 
 test("the wheel over the speaker turns that tab down in steps of five", async () => {
   native.volume.mockResolvedValue({ accepted: true, operation_id: "volume" });
-  const tab = tabFixture({ audio: { muted: false, can_mute: true, volume: 100 } });
+  const tab = tabFixture({
+    audio: { muted: false, can_mute: true, volume: 100, volume_refused: false },
+  });
   const screen = await row(tab);
   const speaker = screen.getByRole("button", { name: "Mute tab" }).element();
   const wheel = (deltaY: number) =>
@@ -88,7 +92,7 @@ test("the wheel over the speaker turns that tab down in steps of five", async ()
 // A row's own width decides how its sound is told.
 async function playing(width: number, onSelect = vi.fn()) {
   const screen = await row(
-    tabFixture({ audio: { muted: false, can_mute: true, volume: 100 } }),
+    tabFixture({ audio: { muted: false, can_mute: true, volume: 100, volume_refused: false } }),
     onSelect,
   );
   screen.container.style.width = `${width}px`;
@@ -143,7 +147,9 @@ test("hovering the corner mark of a playing tab turns it into the speaker", asyn
 });
 
 test("a muted tab keeps its speaker and unmutes", async () => {
-  const tab = tabFixture({ audio: { muted: true, can_mute: true, volume: 100 } });
+  const tab = tabFixture({
+    audio: { muted: true, can_mute: true, volume: 100, volume_refused: false },
+  });
   const screen = await row(tab);
   await screen.getByRole("button", { name: "Unmute tab" }).click();
   await expect.poll(() => native.mute.mock.calls).toEqual([[tab.id, false]]);

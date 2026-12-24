@@ -18,6 +18,8 @@ pub struct TabAudio {
     /// How far the person turned this tab down, in percent; 0 is full volume.
     /// Kept like mute.
     lowered: u8,
+    /// Turned down, yet the page had nothing that could be.
+    refused: bool,
     audible: bool,
     quiet_since: Option<Instant>,
 }
@@ -30,6 +32,19 @@ impl TabAudio {
 
     pub fn set_volume(&mut self, percent: u8) {
         self.lowered = 100 - percent.min(100);
+        self.refused = false;
+    }
+
+    /// Whether the tab sounds as loud as before although it was turned down.
+    pub fn volume_refused(&self) -> bool {
+        self.refused
+    }
+
+    /// The engine's answer to a lowered volume. Only a tab heard now can be
+    /// said to refuse: a silent one may simply have no player yet.
+    pub fn observe_reach(&mut self, reached: bool) -> bool {
+        let refused = !reached && self.audible && self.lowered > 0;
+        std::mem::replace(&mut self.refused, refused) != refused
     }
 
     /// Whether the tab shows that it is playing sound.
@@ -52,6 +67,7 @@ impl TabAudio {
         } else if self.audible {
             self.audible = false;
             self.quiet_since = Some(now);
+            self.refused = false;
         }
         self.shown() != was
     }
@@ -71,6 +87,7 @@ impl TabAudio {
         let was = self.shown();
         self.audible = false;
         self.quiet_since = None;
+        self.refused = false;
         was
     }
 }
@@ -78,6 +95,17 @@ impl TabAudio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_heard_turned_down_tab_can_refuse() {
+        let mut audio = TabAudio::default();
+        audio.set_volume(40);
+        assert!(!audio.observe_reach(false), "silent");
+        audio.observe(true, Instant::now());
+        assert!(audio.observe_reach(false) && audio.volume_refused());
+        audio.set_volume(100);
+        assert!(!audio.volume_refused());
+    }
 
     #[test]
     fn sound_shows_at_once_and_quiet_waits_for_the_hold() {

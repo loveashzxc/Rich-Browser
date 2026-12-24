@@ -3553,6 +3553,7 @@
   "tab_menu_pin": "Fijar",
   "tab_menu_unpin": "Dejar de fijar",
   "tab_menu_volume": "Volumen",
+  "tab_volume_refused": "Este sitio no permite cambiar su volumen",
   "tab_menu_mute": "Silenciar",
   "tab_menu_unmute": "Activar sonido",
   "tab_menu_folder": "Carpeta",

@@ -3553,6 +3553,7 @@
   "tab_menu_pin": "Sabitle",
   "tab_menu_unpin": "Sabitlemeyi kaldır",
   "tab_menu_volume": "Ses düzeyi",
+  "tab_volume_refused": "Bu site ses düzeyinin değiştirilmesine izin vermiyor",
   "tab_menu_mute": "Sesi kapat",
   "tab_menu_unmute": "Sesi aç",
   "tab_menu_folder": "Klasör",

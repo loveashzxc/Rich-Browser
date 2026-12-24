@@ -2219,7 +2219,22 @@ impl EngineHost {
         };
         // Before the first document, so none of its frames is missed.
         #[cfg(target_os = "windows")]
-        let volume = crate::platform::imp::install_page_volume(&view);
+        let volume = {
+            let volume_id = id.clone();
+            let volume_permit = event_permit.clone();
+            let volume_sink = self.sink.clone();
+            crate::platform::imp::install_page_volume(&view, move |reached| {
+                if volume_permit.active_token().is_some() {
+                    volume_permit.emit(
+                        &volume_sink,
+                        EngineEvent::VolumeReach {
+                            id: volume_id.get(),
+                            reached,
+                        },
+                    );
+                }
+            })
+        };
         // Whether the page makes sound, from the engine's own notification.
         #[cfg(target_os = "windows")]
         let audio_observer = {

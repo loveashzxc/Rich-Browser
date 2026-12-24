@@ -3553,6 +3553,7 @@
   "tab_menu_pin": "Fissa",
   "tab_menu_unpin": "Sblocca",
   "tab_menu_volume": "Volume",
+  "tab_volume_refused": "Questo sito non permette di cambiare il volume",
   "tab_menu_mute": "Silenzia",
   "tab_menu_unmute": "Riattiva audio",
   "tab_menu_folder": "Cartella",

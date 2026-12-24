@@ -41,6 +41,7 @@ fn sound_shows_the_speaker_at_once_and_quiet_hides_it_after_the_hold() {
         muted: false,
         can_mute: true,
         volume: 100,
+        volume_refused: false,
     });
     assert_eq!(audio(&screen, item), playing);
     let quiet = std::time::Instant::now();
@@ -85,6 +86,7 @@ fn mute_holds_across_navigation_and_returns_with_a_new_view() {
             muted: true,
             can_mute: true,
             volume: 100,
+            volume_refused: false,
         })
     );
     assert_eq!(
@@ -154,6 +156,7 @@ fn an_engine_that_cannot_mute_only_shows_the_speaker() {
             muted: false,
             can_mute: false,
             volume: 100,
+            volume_refused: false,
         })
     );
 }

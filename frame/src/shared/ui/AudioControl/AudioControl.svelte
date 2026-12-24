@@ -2,7 +2,12 @@
   import { VolumeHighIcon, VolumeOffIcon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import Icon from "$shared/ui/Icon";
-  type AudioDisplayState = { muted: boolean; can_mute: boolean; volume?: number };
+  type AudioDisplayState = {
+    muted: boolean;
+    can_mute: boolean;
+    volume?: number;
+    volume_refused?: boolean;
+  };
 
   let {
     audio,
@@ -45,6 +50,31 @@
     return () => node.removeEventListener("wheel", turn);
   }
 
+  // Said for a moment each time the page turns out to have nothing to turn.
+  let refused = $derived(audio.volume_refused === true);
+  let saying = $state(false);
+  $effect(() => {
+    if (!refused) return;
+    saying = true;
+    const done = setTimeout(() => (saying = false), 3000);
+    return () => {
+      clearTimeout(done);
+      saying = false;
+    };
+  });
+  let level = $derived(saying ? m.tab_volume_refused() : asked === null ? null : `${asked}%`);
+
+  // In the top layer, so that no row or strip cuts it off.
+  function float(node: HTMLElement) {
+    const under = node.parentElement!.getBoundingClientRect();
+    node.showPopover();
+    const { offsetWidth: width, offsetHeight: height } = node;
+    const x = under.x + (under.width - width) / 2;
+    const y = under.bottom + height > innerHeight ? under.top - height : under.bottom;
+    node.style.left = `${Math.max(4, Math.min(x, innerWidth - width - 4))}px`;
+    node.style.top = `${y}px`;
+  }
+
   let status = $derived(audio.muted ? m.tab_audio_muted() : m.tab_audio_playing());
   let icon = $derived(audio.muted ? VolumeOffIcon : VolumeHighIcon);
 </script>
@@ -55,6 +85,16 @@
   and the whole mark becomes the speaker while the pointer is on it. The host
   carries `data-audio-host` so the favicon can step aside (styles/favicon.css).
 -->
+{#snippet pill()}
+  {#if level !== null}
+    {#key level}
+      <span class="audio-level" role="status" popover="manual" {@attach float}>
+        {level}
+      </span>
+    {/key}
+  {/if}
+{/snippet}
+
 {#if place === "inline"}
   <button
     type="button"
@@ -76,7 +116,7 @@
     {@attach wheel}
   >
     <Icon {icon} size={16} />
-    {#if asked !== null}<span class="audio-level" role="status">{asked}%</span>{/if}
+    {@render pill()}
   </button>
 {:else if audio.can_mute}
   <button
@@ -102,7 +142,7 @@
   >
     <span class="audio-glyph"><Icon {icon} size={Math.round(size * 0.9)} /></span>
     <span class="audio-badge"><Icon {icon} size={10} strokeWidth={2.2} /></span>
-    {#if asked !== null}<span class="audio-level" role="status">{asked}%</span>{/if}
+    {@render pill()}
   </button>
 {:else}
   <span
@@ -122,14 +162,13 @@
 
 <style>
   .audio-level {
-    position: absolute;
-    inset-block-start: 100%;
-    inset-inline-start: 50%;
-    translate: -50% 0;
-    z-index: 5;
+    position: fixed;
+    inset: auto;
+    max-inline-size: 180px;
+    margin: 0;
     padding: 1px 6px;
     border: 1px solid var(--color-border);
-    border-radius: 999px;
+    border-radius: var(--radius-control);
     background: var(--color-raised);
     color: var(--color-text);
     font-size: 11px;

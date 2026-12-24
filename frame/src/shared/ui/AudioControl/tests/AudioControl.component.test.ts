@@ -61,3 +61,17 @@ test("without engine mute the badge only informs and never takes the pointer", a
   expect(getComputedStyle(mark.element()).pointerEvents).toBe("none");
   expect(screen.container.querySelector("button")).toBeNull();
 });
+
+test("a page with nothing to turn down says so instead of a level", async () => {
+  const screen = await render(AudioControl, {
+    audio: { muted: false, can_mute: true, volume: 35, volume_refused: true },
+    size: 16,
+    onToggle: () => {},
+    onVolume: () => {},
+  });
+  const note = screen.getByRole("status");
+  await expect.element(note).toHaveTextContent("This site doesn't let its volume be changed");
+  const box = note.element().getBoundingClientRect();
+  expect(box.left).toBeGreaterThanOrEqual(4);
+  expect(box.right).toBeLessThanOrEqual(innerWidth);
+});

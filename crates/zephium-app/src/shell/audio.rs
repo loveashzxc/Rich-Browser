@@ -24,6 +24,12 @@ impl Shell {
         }
     }
 
+    pub(super) fn on_volume_reach(&mut self, id: ItemId, reached: bool) {
+        if self.items.observe_volume_reach(id, reached) {
+            self.project_tab(id);
+        }
+    }
+
     pub(super) fn audio_wake(&mut self) {
         self.settle_audio(std::time::Instant::now());
     }

@@ -522,6 +522,7 @@ impl Shell {
                 zephium_ipc::TabAudioView {
                     muted: tab.audio.muted,
                     volume: tab.audio.volume(),
+                    volume_refused: tab.audio.volume_refused(),
                     can_mute: self.engine.can_mute(),
                 }
             });

@@ -3553,6 +3553,7 @@
   "tab_menu_pin": "Épingler",
   "tab_menu_unpin": "Désépingler",
   "tab_menu_volume": "Volume",
+  "tab_volume_refused": "Ce site ne permet pas de changer son volume",
   "tab_menu_mute": "Couper le son",
   "tab_menu_unmute": "Rétablir le son",
   "tab_menu_folder": "Dossier",

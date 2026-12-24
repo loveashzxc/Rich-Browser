@@ -1834,6 +1834,12 @@ pub enum EngineEvent {
         id: ItemId,
         audible: bool,
     },
+    /// After a tab was turned down: whether its documents had anything that
+    /// can be. A page making its sound another way has nothing.
+    VolumeReach {
+        id: ItemId,
+        reached: bool,
+    },
     /// What the page's media is doing, as page script reports it; `None`
     /// once the document has none it can control, or is gone.
     MediaChanged {

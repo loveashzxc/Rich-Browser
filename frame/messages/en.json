@@ -3687,6 +3687,7 @@
   "tab_menu_pin": "Pin",
   "tab_menu_unpin": "Unpin",
   "tab_menu_volume": "Volume",
+  "tab_volume_refused": "This site doesn't let its volume be changed",
   "tab_menu_mute": "Mute",
   "tab_menu_unmute": "Unmute",
   "tab_menu_folder": "Folder",

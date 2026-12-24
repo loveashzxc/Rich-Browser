@@ -2815,6 +2815,8 @@ export type TabAudioView = {
 	muted: boolean,
 	/**  The tab's own volume, 0 to 100. */
 	volume: number,
+	/**  Turned down, but the page had nothing that could be. */
+	volume_refused: boolean,
 	/**  The engine can mute this tab; without it the speaker only informs. */
 	can_mute: boolean,
 };

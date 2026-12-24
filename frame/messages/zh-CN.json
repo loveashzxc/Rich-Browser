@@ -3553,6 +3553,7 @@
   "tab_menu_pin": "固定",
   "tab_menu_unpin": "取消固定",
   "tab_menu_volume": "音量",
+  "tab_volume_refused": "此网站不允许更改音量",
   "tab_menu_mute": "静音",
   "tab_menu_unmute": "取消静音",
   "tab_menu_folder": "文件夹",

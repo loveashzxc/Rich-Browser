@@ -143,7 +143,7 @@ impl Items {
         self.tab_mut(id).is_some_and(|tab| tab.audio.silence())
     }
 
-    /// Records the person's mute for a web tab; true when it changed.
+    /// Records the tab's own volume for a web tab; true when it changed.
     pub fn set_volume(&mut self, id: ItemId, percent: u8) -> bool {
         let Some(tab) = self
             .tab_mut(id)
@@ -156,6 +156,13 @@ impl Items {
         changed
     }
 
+    /// The engine's answer to a lowered volume; true when what is shown changed.
+    pub fn observe_volume_reach(&mut self, id: ItemId, reached: bool) -> bool {
+        self.tab_mut(id)
+            .is_some_and(|tab| tab.audio.observe_reach(reached))
+    }
+
+    /// Records the person's mute for a web tab; true when it changed.
     pub fn set_muted(&mut self, id: ItemId, muted: bool) -> bool {
         let Some(tab) = self
             .tab_mut(id)

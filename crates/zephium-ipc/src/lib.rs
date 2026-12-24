@@ -113,6 +113,8 @@ pub struct TabAudioView {
     pub muted: bool,
     /// The tab's own volume, 0 to 100.
     pub volume: u8,
+    /// Turned down, but the page had nothing that could be.
+    pub volume_refused: bool,
     /// The engine can mute this tab; without it the speaker only informs.
     pub can_mute: bool,
 }
