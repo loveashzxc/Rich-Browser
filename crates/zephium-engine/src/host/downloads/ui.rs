@@ -386,11 +386,17 @@ impl Downloads {
     fn ui_store(&self, token: u64, partition: Partition, call: DownloadStoreCall) {
         self.work.set(self.work.get() + 1);
         let sender = self.sender.clone();
+        #[cfg(target_os = "windows")]
+        let wake = self.wake.borrow().clone();
         if !self.store.download_call(
             partition.profile(),
             call,
             Box::new(move |reply| {
                 let _ = sender.send(Message::Ui(token, reply));
+                #[cfg(target_os = "windows")]
+                if let Some(wake) = wake {
+                    wake();
+                }
             }),
         ) {
             let _ = self.sender.send(Message::Ui(

@@ -1526,6 +1526,7 @@ impl WebviewEngine {
     ) -> bool {
         #[cfg(target_os = "windows")]
         {
+            let dispatch = self.dispatch.clone();
             self.run(move || {
                 host::try_with(move |host| {
                     if host.resume.is_none() {
@@ -1533,8 +1534,18 @@ impl WebviewEngine {
                         host.schedule_resume_tick();
                     }
                     if host.downloads.is_none() {
-                        host.downloads =
-                            Some(host::downloads::Downloads::new(store, Arc::new(notify)));
+                        let downloads = host::downloads::Downloads::new(store, Arc::new(notify));
+                        // The panel's reads answer at once, not on a tick.
+                        downloads.wake_with(Arc::new(move || {
+                            dispatch(Box::new(|| {
+                                host::try_with(|host| {
+                                    if let Some(downloads) = &host.downloads {
+                                        downloads.tick();
+                                    }
+                                });
+                            }));
+                        }));
+                        host.downloads = Some(downloads);
                     }
                 });
             })

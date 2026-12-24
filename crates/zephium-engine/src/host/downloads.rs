@@ -32,6 +32,8 @@ use crate::navigation_epoch::{NavigationActivity, NavigationEpochTracker};
 
 type SharedStore = Arc<dyn Store + Send + Sync>;
 type Notify = Arc<dyn Fn(ProfileId) + Send + Sync>;
+#[cfg(target_os = "windows")]
+type Wake = Arc<dyn Fn() + Send + Sync>;
 type Watch = Box<dyn Fn(ProfileId)>;
 /// The sorting folders' names in the interface language, in the order of
 /// `DownloadFolder`.
@@ -295,6 +297,10 @@ pub(crate) struct Downloads {
     recovery: RefCell<recovery::Recovery>,
     work: Cell<usize>,
     directory_panels: RefCell<HashMap<u64, (DirectoryPanel, DialogLease)>>,
+    /// Asks this thread to read the store's replies now; without it they
+    /// wait for the next progress tick.
+    #[cfg(target_os = "windows")]
+    wake: RefCell<Option<Wake>>,
     #[cfg(target_os = "windows")]
     retained_views: RefCell<Vec<super::ObservedView>>,
     /// Hears every change the shell hears, on this thread.
@@ -383,6 +389,8 @@ impl Downloads {
             persistence_failed: Cell::new(false),
             recovery: RefCell::default(),
             work: Cell::new(0),
+            #[cfg(target_os = "windows")]
+            wake: RefCell::default(),
             directory_panels: RefCell::new(HashMap::new()),
             #[cfg(target_os = "windows")]
             retained_views: RefCell::new(Vec::new()),
@@ -798,7 +806,12 @@ impl Downloads {
         }
     }
 
-    fn tick(self: &Rc<Self>) {
+    #[cfg(target_os = "windows")]
+    pub(crate) fn wake_with(&self, wake: Wake) {
+        self.wake.replace(Some(wake));
+    }
+
+    pub(crate) fn tick(self: &Rc<Self>) {
         for _ in 0..64 {
             let message = self.receiver.borrow().try_recv().ok();
             let Some(message) = message else { break };
