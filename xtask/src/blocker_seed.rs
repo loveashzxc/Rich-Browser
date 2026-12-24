@@ -1172,7 +1172,7 @@ fn parse_source_header(raw: &[u8], spec: &SourceSpec) -> Result<SourceHeader, St
             (
                 version.to_owned(),
                 None,
-                None,
+                Some(field("Last modified")?.to_owned()),
                 expires.clamp(4 * HOUR, 7 * DAY),
             )
         }

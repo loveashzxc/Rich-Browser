@@ -252,6 +252,8 @@ fn load_catalog(
         .map_err(map_manifest_source_error)
 }
 
+const UNCOMMITTED_ABP_TARGET: &str = "ruadlist.txt";
+
 fn validate_source_header(
     source: &str,
     descriptor: &ReleaseSeedAssetManifest,
@@ -273,7 +275,14 @@ fn validate_source_header(
         commit = commit.or_else(|| line.strip_prefix("! Commit: "));
         modified = modified.or_else(|| line.strip_prefix("! Last modified: "));
     }
-    let provenance = if adblock {
+    // RU AdList alone has an ABP header that names no commit: its version and
+    // its own "Last modified" line, recorded in the seed, stand for it.
+    let versioned = adblock && descriptor.target == UNCOMMITTED_ABP_TARGET;
+    let provenance = if versioned {
+        version
+            .filter(|_| modified.is_some() && modified == descriptor.upstream_modified.as_deref())
+            .map(|version| (version.to_owned(), None))
+    } else if adblock {
         version
             .zip(commit)
             .map(|(version, commit)| (version.to_owned(), Some(commit)))
@@ -597,6 +606,51 @@ mod tests {
             Some("202802292245")
         );
         assert_eq!(dated_version("Mon, 31 Nov 2026 12:27:09 +0000"), None);
+    }
+
+    #[test]
+    fn only_ru_adlist_may_omit_the_commit_and_then_its_date_must_match() {
+        let ruadlist = ReleaseSeedAssetManifest {
+            target: "ruadlist.txt".into(),
+            compression: ReleaseSeedCompression::Gzip,
+            compressed_length: 1,
+            compressed_sha256: "0".repeat(64),
+            upstream_title: "RU, UA, UZ, KZ".into(),
+            upstream_version: "202612241132".into(),
+            upstream_commit: None,
+            upstream_modified: Some("24 Dec 2026 11:32 UTC".into()),
+        };
+        let source = "[Adblock Plus 2.0]\n! Version: 202612241132\n! Title: RU, UA, UZ, KZ\n! Last modified: 24 Dec 2026 11:32 UTC\n||ads.invalid^\n";
+        assert_eq!(validate_source_header(source, &ruadlist), Ok(()));
+        let refused = |source: &str, descriptor: &ReleaseSeedAssetManifest| {
+            assert_eq!(
+                validate_source_header(source, descriptor),
+                Err(ReleaseSeedError::Provenance),
+                "{source} {descriptor:?}"
+            );
+        };
+        let undated = source.replace("! Last modified: 24 Dec 2026 11:32 UTC\n", "");
+        refused(&undated, &ruadlist);
+        refused(
+            &undated,
+            &ReleaseSeedAssetManifest {
+                upstream_modified: None,
+                ..ruadlist.clone()
+            },
+        );
+        refused(&source.replace("11:32 UTC", "11:33 UTC"), &ruadlist);
+        refused(
+            &source.replace("Version: 202612241132", "Version: 202612241133"),
+            &ruadlist,
+        );
+        // EasyList without its commit is refused as before.
+        refused(
+            source,
+            &ReleaseSeedAssetManifest {
+                target: "easylist.txt".into(),
+                ..ruadlist.clone()
+            },
+        );
     }
 
     #[test]

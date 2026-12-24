@@ -130,15 +130,15 @@ mod tests {
     fn exact_production_release_seed_is_admitted_by_the_runtime_loader() {
         let seed = bundled_release_seed().unwrap();
         let identity = seed.identity();
-        assert_eq!(identity.revision, 202_611_172_316);
-        assert_eq!(identity.source_count, 9);
-        assert_eq!(identity.source_bytes, 6_236_712);
+        assert_eq!(identity.revision, 202_612_241_132);
+        assert_eq!(identity.source_count, 10);
+        assert_eq!(identity.source_bytes, 7_542_969);
         assert_eq!(
             identity.manifest_sha256,
             [
-                0x8f, 0xe2, 0x05, 0x7e, 0x62, 0xb8, 0x58, 0xa1, 0x7d, 0xfd, 0x91, 0x59, 0x1b, 0x42,
-                0xcf, 0xb6, 0xad, 0x3d, 0xc9, 0xc7, 0xff, 0x2f, 0xd5, 0x94, 0x21, 0x14, 0x80, 0xd7,
-                0x85, 0x34, 0x74, 0xe4
+                0x9c, 0x11, 0x86, 0x7a, 0x57, 0xe4, 0x3f, 0xc3, 0x57, 0x3d, 0xea, 0x99, 0x0a, 0x9c,
+                0x3e, 0x9b, 0x7f, 0x91, 0x7c, 0xf8, 0x3b, 0xfb, 0x59, 0x56, 0x6c, 0xd1, 0xbd, 0x79,
+                0xfa, 0x72, 0xc4, 0x65
             ]
         );
     }
@@ -166,7 +166,7 @@ mod tests {
 
         assert_eq!(snapshot.phase, BlockerCatalogPhase::Fresh);
         assert_eq!(snapshot.package_stale, Some(false));
-        assert_eq!(snapshot.package_revision, Some(202_611_172_316));
+        assert_eq!(snapshot.package_revision, Some(202_612_241_132));
         assert_eq!(
             snapshot.package_provenance,
             Some(BlockerCatalogProvenance::ReleaseBundle)
@@ -217,12 +217,13 @@ mod tests {
         // take.
         let own = 8;
         let marker = 1;
-        let accepted = if cfg!(target_os = "windows") {
-            117_028
+        // RU AdList is compiled on Windows only.
+        let (candidates, accepted) = if cfg!(target_os = "windows") {
+            (203_767, 139_428)
         } else {
-            117_060
+            (176_509, 124_795)
         };
-        assert_eq!(rules.coverage().source_rules, 168_731 + own + marker);
+        assert_eq!(rules.coverage().source_rules, candidates + own + marker);
         assert_eq!(rules.coverage().accepted_rules, accepted + own);
         // The quick fixes keep their trust: the marker and the edits it is
         // keyed on both reach the page.
@@ -230,7 +231,7 @@ mod tests {
             .cosmetics()
             .and_then(|cosmetics| cosmetics.scriptlet_program())
             .expect("the bundled lists have scriptlets");
-        assert!(program.contains("zephiumPlayerMarker(\"oaeb channel yahi inline\""));
+        assert!(program.contains("zephiumPlayerMarker(\"oaeb channel\""));
         assert!(program.contains("zephiumTrustedEditInboundObject(\"JSON.stringify\""));
         assert_eq!(
             service.shutdown_until(Instant::now() + Duration::from_secs(10)),
