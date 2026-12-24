@@ -70,7 +70,21 @@ const GPL_3: LicenseSpec = LicenseSpec {
     legal_code: ["GNU GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007"],
 };
 
-const LICENSES: [&LicenseSpec; 2] = [&CC_BY_SA, &GPL_3];
+const CC_BY: LicenseSpec = LicenseSpec {
+    file: "LICENSE-CC-BY-3.0.txt",
+    sha256: "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76",
+    expression: "CC-BY-3.0",
+    notice: "License: Creative Commons Attribution 3.0 Unported (CC-BY-3.0)\n",
+    attribution: "The RU AdList authors, Lain_13 and dimisa (https://github.com/easylist/ruadlist)",
+    terms_header: "\u{41b}\u{438}\u{446}\u{435}\u{43d}\u{437}\u{438}\u{44f} CC-BY",
+    terms_url: "http://creativecommons.org/licenses/by/3.0/",
+    legal_code: [
+        "Attribution 3.0 Unported",
+        "CREATIVE COMMONS CORPORATION IS NOT A LAW FIRM",
+    ],
+};
+
+const LICENSES: [&LicenseSpec; 3] = [&CC_BY_SA, &GPL_3, &CC_BY];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum HeaderFormat {
@@ -78,6 +92,8 @@ enum HeaderFormat {
     Adblock,
     /// Versioned by `Last modified`, with no commit.
     Dated,
+    /// `[Adblock Plus]` first line and numeric `Version`, with no commit.
+    Versioned,
 }
 
 /// One bundled list, with the same header rules and bounds the app applies to
@@ -100,7 +116,7 @@ struct SourceSpec {
     dates_seed: bool,
 }
 
-const SOURCES: [SourceSpec; 9] = [
+const SOURCES: [SourceSpec; 10] = [
     SourceSpec {
         id: "easylist",
         target: "easylist.txt",
@@ -217,6 +233,20 @@ const SOURCES: [SourceSpec; 9] = [
         min_rules: 1000,
         follows_expires: false,
         dates_seed: true,
+    },
+    SourceSpec {
+        id: "ruadlist",
+        target: "ruadlist.txt",
+        title: "RU, UA, UZ, KZ",
+        source_url: "https://easylist-downloads.adblockplus.org/ruadlist.txt",
+        homepage: Some("https://forums.lanik.us/viewforum.php?f=102"),
+        license: &CC_BY,
+        header: HeaderFormat::Versioned,
+        min_bytes: 256 * 1024,
+        min_rules: 5000,
+        follows_expires: false,
+        // It expires in a day, too soon to share a window with the others.
+        dates_seed: false,
     },
 ];
 
@@ -1060,7 +1090,9 @@ fn validate_catalog_source(source: &CatalogSource, spec: &SourceSpec) -> Result<
 
 fn parse_source_header(raw: &[u8], spec: &SourceSpec) -> Result<SourceHeader, String> {
     let expected_title = spec.title;
-    if raw.is_empty() || raw.last() != Some(&b'\n') || raw.contains(&0) || raw.contains(&b'\r') {
+    // RU AdList is published without a final newline; its bytes stay as published.
+    let complete = raw.last() == Some(&b'\n') || spec.header == HeaderFormat::Versioned;
+    if raw.is_empty() || !complete || raw.contains(&0) || raw.contains(&b'\r') {
         return Err(format!(
             "{expected_title} must be nonempty NUL-free UTF-8 with canonical LF endings"
         ));
@@ -1081,7 +1113,7 @@ fn parse_source_header(raw: &[u8], spec: &SourceSpec) -> Result<SourceHeader, St
     let adblock = lines
         .next_if(|line| matches!(*line, "[Adblock Plus 1.1]" | "[Adblock Plus 2.0]"))
         .is_some();
-    if adblock != (spec.header == HeaderFormat::Adblock) {
+    if adblock != (spec.header != HeaderFormat::Dated) {
         return Err(format!("{expected_title} has an unexpected ABP header"));
     }
     let mut fields = BTreeMap::new();
@@ -1130,6 +1162,20 @@ fn parse_source_header(raw: &[u8], spec: &SourceSpec) -> Result<SourceHeader, St
             }
             (version.to_owned(), Some(commit.to_owned()), None, 4 * DAY)
         }
+        HeaderFormat::Versioned => {
+            let version = field("Version")?;
+            let expires = expires_seconds(field("Expires")?)
+                .ok_or_else(|| format!("{expected_title} has an invalid Expires header"))?;
+            if version.len() != 12 || !version.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err(format!("{expected_title} header provenance is invalid"));
+            }
+            (
+                version.to_owned(),
+                None,
+                None,
+                expires.clamp(4 * HOUR, 7 * DAY),
+            )
+        }
         HeaderFormat::Dated => {
             let modified = field("Last modified")?;
             let version = dated_version(modified)
@@ -1146,7 +1192,7 @@ fn parse_source_header(raw: &[u8], spec: &SourceSpec) -> Result<SourceHeader, St
         }
     };
     let (modified_unix, formatted) = timestamp_from_version(&version)?;
-    if spec.header == HeaderFormat::Adblock && field("Last modified")? != formatted {
+    if spec.header != HeaderFormat::Dated && field("Last modified")? != formatted {
         return Err(format!(
             "{expected_title} version and Last modified headers disagree"
         ));

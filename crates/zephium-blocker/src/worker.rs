@@ -1373,6 +1373,38 @@ struct CompiledPolicy {
     navigation: Option<Arc<RuntimePolicyArtifact>>,
 }
 
+/// The lists past a limit are compiled once more without the unbudgeted one,
+/// so the rest stay current. Nothing remembers this: the next lists are tried
+/// whole again.
+fn compile_lists(
+    catalog: &StaticPolicyCatalog,
+    compiler: Compiler,
+    target: CompileTarget,
+) -> Result<CompiledRules, BlockerCompileFailure> {
+    let compile = |sources| compiler.compile(target, with_own_rules(sources, target));
+    let error = match compile(catalog.instantiate()) {
+        Ok(lists) => return Ok(lists),
+        Err(error) => error,
+    };
+    let failure = map_compile_error(&error);
+    let mut rest = catalog.instantiate();
+    let all = rest.len();
+    rest.retain(|source| source.id().as_str() != crate::compiler::UNBUDGETED_SOURCE);
+    if failure != BlockerCompileFailure::ResourceLimit || rest.len() == all {
+        return Err(failure);
+    }
+    let lists = compile(rest).map_err(|error| map_compile_error(&error))?;
+    let kept = lists.report().runtime();
+    eprintln!(
+        "content blocker: limit passed ({error}); {} is off until its lists fit, \
+         the others use {} of {} regexes",
+        crate::compiler::UNBUDGETED_SOURCE,
+        kept.map_or(0, |coverage| coverage.regexes()),
+        kept.map_or(0, |coverage| coverage.regex_limit()),
+    );
+    Ok(lists)
+}
+
 fn compile_policy(
     catalog: &StaticPolicyCatalog,
     compiler: Compiler,
@@ -1388,9 +1420,7 @@ fn compile_policy(
         .filter(|_| target == CompileTarget::Runtime);
     #[cfg(feature = "runtime")]
     let compiler = compiler.with_badware_apart(badware.is_some());
-    let lists = compiler
-        .compile(target, with_own_rules(catalog.instantiate(), target))
-        .map_err(|error| map_compile_error(&error))?;
+    let lists = compile_lists(catalog, compiler, target)?;
     let rules = adapt_rules_with(lists.clone(), badware)?;
     Ok(CompiledPolicy {
         rules: with_navigation(rules, navigation.clone()),
@@ -2577,6 +2607,62 @@ mod tests {
             ContentRuleDigest::from_bytes(*whole.digest().as_bytes()),
             digest("||scam.example^")
         );
+    }
+
+    #[cfg(feature = "runtime")]
+    #[test]
+    fn past_a_limit_only_the_unbudgeted_list_is_left_out() {
+        use crate::{CompileLimitValues, CompileLimits};
+        let rules = |name: &str, count: usize| -> String {
+            (0..count)
+                .map(|n| format!("||{name}-{n}.invalid^\n"))
+                .collect()
+        };
+        let compiler = Compiler::new(
+            CompileLimits::new(CompileLimitValues {
+                max_rules: 1_000,
+                ..CompileLimitValues::default()
+            })
+            .unwrap(),
+        );
+        let compile = |maintained: String, ruadlist: String| {
+            let catalog = StaticPolicyCatalog::new(vec![
+                PolicySource::new(
+                    SourceId::new("maintained").unwrap(),
+                    SourceFormat::Standard,
+                    Arc::from(maintained),
+                ),
+                PolicySource::new(
+                    SourceId::new("ruadlist").unwrap(),
+                    SourceFormat::Standard,
+                    Arc::from(ruadlist),
+                ),
+            ])
+            .unwrap();
+            compile_lists(&catalog, compiler, CompileTarget::Runtime)
+        };
+        let ids = |lists: CompiledRules| -> Vec<String> {
+            lists
+                .report()
+                .sources()
+                .iter()
+                .map(|source| source.id().as_str().to_owned())
+                .filter(|id| id == "maintained" || id == "ruadlist")
+                .collect()
+        };
+        let both = ["maintained", "ruadlist"];
+        let fits = compile(rules("new", 10), rules("ru", 10)).unwrap();
+        assert_eq!(ids(fits), both);
+        // The newer lists of the others are used, not an older build.
+        let over = compile(rules("newer", 20), rules("ru", 2_000)).unwrap();
+        assert_eq!(ids(over), ["maintained"]);
+        // The others not fitting alone leaves the previous build in place.
+        assert_eq!(
+            compile(rules("huge", 2_000), rules("ru", 10)).err(),
+            Some(BlockerCompileFailure::ResourceLimit)
+        );
+        let again = compile(rules("newer", 20), rules("ru", 10)).unwrap();
+        assert_eq!(ids(again), both);
     }
 
     #[cfg(feature = "runtime")]

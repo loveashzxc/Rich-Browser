@@ -242,6 +242,28 @@ proptest! {
     }
 }
 
+#[cfg(feature = "webkit")]
+#[test]
+fn webkit_compiles_without_the_list_that_does_not_fit() {
+    let other = || source("easylist", "||ads.example.invalid^\n".to_owned());
+    let without = Compiler::default()
+        .compile(CompileTarget::WebKit, vec![other()])
+        .expect("one rule compiles");
+    let with = Compiler::default()
+        .compile(
+            CompileTarget::WebKit,
+            vec![
+                other(),
+                source("ruadlist", "||more.example.invalid^\n".to_owned()),
+            ],
+        )
+        .expect("the excluded list does not fail the rest");
+    assert_eq!(
+        without.webkit().expect("WebKit JSON").json(),
+        with.webkit().expect("WebKit JSON").json(),
+    );
+}
+
 #[test]
 fn synthetic_quality_inputs_are_reserved_and_self_authored() {
     for index in 0..256 {

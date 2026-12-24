@@ -82,10 +82,11 @@ Desktop builds use these fixed publisher endpoints, in catalog order:
 | uBlock filters – Resource abuse | `https://ublockorigin.github.io/uAssets/filters/resource-abuse.txt` | GPL-3.0-only |
 | uBlock filters – Unbreak | `https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt` | GPL-3.0-only |
 | uBlock filters – Badware risks | `https://ublockorigin.github.io/uAssets/filters/badware.min.txt` | GPL-3.0-only |
+| RU AdList | `https://easylist-downloads.adblockplus.org/ruadlist.txt` | CC-BY-3.0 |
 
 HTTPS authenticates the server/transport; these downloads do not have an
 independent publisher signature. The app trusts the official publishers' sites.
-The signed application also embeds the same nine lists as a licensed offline
+The signed application also embeds the same ten lists as a licensed offline
 seed. EasyList lists carry a numeric `Version` and upstream `Commit`; the uBlock
 Origin lists have neither and are versioned by the UTC minute of their
 `Last modified` header; the seed also records that header in full, so a copy
@@ -94,6 +95,18 @@ changed within the same minute is accepted only when it was modified later.
 includes (the general filters and one file per year); the `.min` lists carry no
 `Homepage` header. No other `!#include` line is followed, and the mobile
 filters are not used.
+RU AdList covers advertising on Russian-language sites; the authors'
+`advblock.txt` address redirects to the endpoint above, and it is versioned by
+its `Version` header. It is compiled on Windows only: beside it the WebKit rule
+list passes the 32 MiB limit, so the WebKit compiler leaves this one list out,
+whole, instead of raising the limit or dropping rules from the other nine.
+
+On Windows the ten lists use 3,914 of the runtime matcher's 4,096 regexes, 1,478
+of them RU AdList's. When a build passes a compiler limit, from the bundled seed
+or from an update, it is compiled once more without RU AdList, so the other nine
+stay current; the log says so, with the regex count. Nothing remembers it: the
+next lists are tried whole again. If the nine do not fit alone, the previous
+build stays. The interface does not say that a list is off.
 Optional TUF support remains independently tested, but no TUF publication
 infrastructure or signing keys are required by this release design.
 
@@ -106,7 +119,7 @@ Manual refresh coalesces and is rate-limited. Existing application maintenance
 triggers due work; the blocker adds no idle polling timer.
 
 Headers, titles, URLs, lengths, hashes, rule counts and suspicious shrinkage are
-validated. The nine lists form one candidate. The worker prepares the policy,
+validated. The ten lists form one candidate. The worker prepares the policy,
 then macOS preflights the native network artifact before durable
 activation. Static cosmetic syntax and budgets are validated by the compiler. Windows prepares its frozen matcher before publication. Failed
 candidates leave the working policy installed. A runtime candidate must still
@@ -128,21 +141,26 @@ in it is withheld, including those that compiled fine. Each recovers when its
 publisher next changes it (quick fixes within about 8 hours, the others daily).
 
 An app that last updated the four lists of earlier releases has no package
-that holds all nine, so after upgrading it uses the bundled seed until its
+that holds all ten, so after upgrading it uses the bundled seed until its
 first refresh commits, even where its own copies were newer. Every list is due
 at once, from six hours after the new seed was built, so the first maintenance
 pass after the upgrade refreshes. It reuses the EasyList, EasyPrivacy and
 quick-fixes copies it kept while their bytes verify. The five new lists and
 uBlock filters, whose `filters.txt` copy lacked its includes, have no copy and
-must all download in one refresh; until they do, as when offline, the seed
-stays in use and the refresh backs off from 15 minutes to a day.
+must all download in one refresh, RU AdList with them; until they do, as when offline, the seed
+stays in use and the refresh backs off from 15 minutes to a day. An app that
+last updated nine lists likewise uses the seed until its first ten-list refresh,
+and keeps its nine copies for it.
 
-The current bundled seed is **202611172316**, 6,236,712 uncompressed bytes.
+The current bundled seed is **202612241019**, 7,542,522 uncompressed bytes.
 `assets/blocker-seed/v1/` contains exact compressed/raw identities, upstream
-attribution, both license texts (`LICENSE-CC-BY-SA-3.0.txt`,
-`LICENSE-GPL-3.0.txt`), and a deterministic quality report. The seed is dated by
+attribution, the license texts (`LICENSE-CC-BY-SA-3.0.txt`,
+`LICENSE-GPL-3.0.txt`, `LICENSE-CC-BY-3.0.txt`), and a deterministic quality report. The seed is dated by
 its oldest list, which the release gate allows to be at most 30 days old;
-resource abuse, which changes every few months, does not date it.
+resource abuse, which changes every few months, does not date it, nor does RU
+AdList, which expires too soon to share a window with the others.
+An app that last updated nine lists keeps the copies it has and uses the
+bundled seed, which holds all ten, until its first refresh commits.
 Release tooling and SBOM checks bind those artifacts to the shipping graph
 (`release-bundle` plus `official-https`), rather than claiming downloaded bytes
 are release-signed. Refresh the seed with:
@@ -150,7 +168,8 @@ are release-signed. Refresh the seed with:
 ```sh
 cargo xtask update-blocker-seed --sources DIR \
   --license assets/blocker-seed/v1/LICENSE-CC-BY-SA-3.0.txt \
-  --gpl-license assets/blocker-seed/v1/LICENSE-GPL-3.0.txt
+  --gpl-license assets/blocker-seed/v1/LICENSE-GPL-3.0.txt \
+  --cc-by-license assets/blocker-seed/v1/LICENSE-CC-BY-3.0.txt
 ```
 
 `DIR` holds each list under its seed name: `easylist.txt`, `easyprivacy.txt`,

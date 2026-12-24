@@ -65,7 +65,8 @@ existing install on its current version.
    cd -
    cargo xtask update-blocker-seed --sources /tmp/blocker-seed \
      --license assets/blocker-seed/v1/LICENSE-CC-BY-SA-3.0.txt \
-     --gpl-license assets/blocker-seed/v1/LICENSE-GPL-3.0.txt
+     --gpl-license assets/blocker-seed/v1/LICENSE-GPL-3.0.txt \
+     --cc-by-license assets/blocker-seed/v1/LICENSE-CC-BY-3.0.txt
    ```
 
    Then copy the new WebKit digest into the native seed probe and its policy

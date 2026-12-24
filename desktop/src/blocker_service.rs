@@ -9,7 +9,7 @@ use zephium_blocker_service::{
 };
 
 const COMPILED_CACHE_DIRECTORY: &str = "blocker-compiled-v1";
-const RELEASE_SEED_LICENSES: [&str; 2] = ["CC-BY-SA-3.0", "GPL-3.0-only"];
+const RELEASE_SEED_LICENSES: [&str; 3] = ["CC-BY-SA-3.0", "GPL-3.0-only", "CC-BY-3.0"];
 const RELEASE_SEED_MAX_MANIFEST_BYTES: usize = 16 * 1024;
 const RELEASE_SEED_MAX_SOURCE_BYTES: u64 = 4 * 1024 * 1024;
 const RELEASE_SEED_MAX_TOTAL_SOURCE_BYTES: u64 = 8 * 1024 * 1024;
@@ -34,6 +34,7 @@ const RELEASE_SEED_UBLOCK_UNBREAK: &[u8] =
     include_bytes!("../../assets/blocker-seed/v1/ublock-unbreak.txt.gz");
 const RELEASE_SEED_UBLOCK_BADWARE: &[u8] =
     include_bytes!("../../assets/blocker-seed/v1/ublock-badware.txt.gz");
+const RELEASE_SEED_RUADLIST: &[u8] = include_bytes!("../../assets/blocker-seed/v1/ruadlist.txt.gz");
 
 pub(crate) fn start_with_updates(
     data_dir: &Path,
@@ -80,7 +81,7 @@ fn release_seed_from_embedded(
 ) -> std::io::Result<ReleaseCatalogSeed> {
     let limits = UpdateLimits {
         max_manifest_bytes: RELEASE_SEED_MAX_MANIFEST_BYTES,
-        max_sources: 9,
+        max_sources: 10,
         max_source_bytes: RELEASE_SEED_MAX_SOURCE_BYTES,
         max_total_source_bytes: RELEASE_SEED_MAX_TOTAL_SOURCE_BYTES,
         ..UpdateLimits::default()
@@ -108,6 +109,7 @@ fn embedded_release_assets() -> Vec<EmbeddedReleaseAsset> {
         ),
         EmbeddedReleaseAsset::new("ublock-unbreak.txt", RELEASE_SEED_UBLOCK_UNBREAK),
         EmbeddedReleaseAsset::new("ublock-badware.txt", RELEASE_SEED_UBLOCK_BADWARE),
+        EmbeddedReleaseAsset::new("ruadlist.txt", RELEASE_SEED_RUADLIST),
     ]
 }
 

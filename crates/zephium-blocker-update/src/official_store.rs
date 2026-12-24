@@ -17,7 +17,7 @@ const MAX_STATE: u64 = 64 * 1024;
 const MAX_OBJECTS: usize = 32;
 const DAY: u64 = 24 * 60 * 60;
 const HOUR: u64 = 60 * 60;
-const SCHEMA: u32 = 3;
+const SCHEMA: u32 = 4;
 
 /// What a valid copy of one official list looks like, and how often to check it.
 struct Spec {
@@ -101,6 +101,16 @@ fn spec(filter: OfficialFilter) -> Spec {
             32 * 1024,
             1000,
         ),
+        OfficialFilter::RuAdList => Spec {
+            title: "! Title: RU, UA, UZ, KZ",
+            homepage: Some("! Homepage: https://forums.lanik.us/viewforum.php?f=102"),
+            adblock_header: true,
+            min_bytes: 256 * 1024,
+            min_rules: 5000,
+            dated: false,
+            halving_guard: true,
+            follows_expires: false,
+        },
     }
 }
 
@@ -356,19 +366,25 @@ const SCHEMA_2_LISTS: [OfficialFilter; 4] = [
     OfficialFilter::UblockQuickFixes,
 ];
 
-/// A schema-2 record, from before uBlock Origin's other lists: every list it
-/// downloaded that still verifies is kept for reuse, and every list is due now.
-/// Its packages lack five of the lists, so none is current and the bundled
-/// seed stays in use until a refresh commits. Its uBlock filters came from
-/// `filters.txt` without its includes, a smaller list than `filters.min.txt`,
-/// so that copy is never reused. A list's rejected copy stays rejected until
-/// that list is checked past it.
+/// A record from before the newest lists: every list it downloaded that still
+/// verifies is kept for reuse, and every list is due now. Its packages lack a
+/// list, so none is current and the bundled seed stays in use until a refresh
+/// commits. Schema 2's uBlock filters came from `filters.txt` without its
+/// includes, a smaller list than `filters.min.txt`, so that copy is never
+/// reused. A list's rejected copy stays rejected until that list is checked
+/// past it.
 fn migrate_lists(old: Record, now: u64, intact: impl Fn(&Source) -> bool) -> Record {
+    // Schema 3 held every list but the last, RU AdList.
+    let (held, stale): (&[OfficialFilter], _) = if old.schema == 2 {
+        (&SCHEMA_2_LISTS, Some(OfficialFilter::UblockFilters))
+    } else {
+        (&OfficialFilter::ALL[..9], None)
+    };
     let mut record = Record::fresh(old.highest_revision, now);
     record.jitter = old.jitter;
     record.attempted = old.attempted;
     record.verification = old.verification;
-    for (filter, schedule) in SCHEMA_2_LISTS.iter().zip(&old.schedule) {
+    for (filter, schedule) in held.iter().zip(&old.schedule) {
         if let Some(index) = OfficialFilter::ALL.iter().position(|known| known == filter) {
             record.schedule[index].rejected = schedule.rejected;
         }
@@ -379,7 +395,7 @@ fn migrate_lists(old: Record, now: u64, intact: impl Fn(&Source) -> bool) -> Rec
         .flat_map(|package| package.sources)
         .chain(old.retained)
     {
-        if filter_for(&source.id).is_some_and(|filter| filter != OfficialFilter::UblockFilters)
+        if filter_for(&source.id).is_some_and(|filter| Some(filter) != stale)
             && !record.retained.iter().any(|kept| kept.id == source.id)
             && intact(&source)
         {
@@ -441,7 +457,7 @@ impl OfficialStore {
         let decode = |path: &Path| -> Result<(Record, bool), StoreError> {
             let bytes = read_bounded_regular(path, MAX_STATE)?;
             let (record, migrated) = match serde_json::from_slice::<Record>(&bytes) {
-                Ok(record) if record.schema == 2 => (
+                Ok(record) if matches!(record.schema, 2 | 3) => (
                     migrate_lists(record, now, |source| source_intact(&root, source)),
                     true,
                 ),
@@ -1257,6 +1273,69 @@ mod tests {
         for source in &store.record.retained {
             assert!(store.cached_bytes(source).is_ok(), "{}", source.id);
         }
+    }
+
+    #[test]
+    fn a_record_of_nine_lists_keeps_all_of_them_when_a_tenth_arrives() {
+        let directory = root();
+        let path = directory.path().join("official");
+        create_private_directory(&path).unwrap();
+        let mut sources = Vec::new();
+        for filter in &OfficialFilter::ALL[..9] {
+            let bytes = test_list(*filter);
+            atomic_write(&path.join(object_name(&Sha256::digest(&bytes))), &bytes).unwrap();
+            sources.push(serde_json::json!({
+                "id": filter.id(),
+                "sha256": Sha256::digest(&bytes),
+                "bytes": bytes.len(),
+                "rules": 12000,
+                "version": "202612160001",
+                "etag": null,
+                "last_modified": null,
+                "interval": DAY,
+            }));
+        }
+        let state = serde_json::json!({
+            "schema": 3,
+            "highest_revision": 102,
+            "jitter": 60,
+            "due": 5000,
+            "attempted": 950,
+            "checked": 950,
+            "failure_streak": 0,
+            "verification": 3,
+            "current": {
+                "identity": {
+                    "revision": 102,
+                    "manifest_sha256": vec![7u8; 32],
+                    "created_unix": 900,
+                    "expires_unix": 900 + 7 * DAY,
+                    "source_count": 9,
+                    "source_bytes": 1,
+                },
+                "sources": sources,
+            },
+            "previous": null,
+            "candidate": null,
+            "schedule": vec![serde_json::json!({ "due": 5000, "failure_streak": 0 }); 9],
+            "retained": [],
+        });
+        atomic_write(
+            &path.join("state.json"),
+            &serde_json::to_vec(&state).unwrap(),
+        )
+        .unwrap();
+        let store = OfficialStore::open(path, 100, 1000).unwrap();
+        assert_eq!(store.record.schema, SCHEMA);
+        // Nine lists are no longer a complete package, so the bundled seed of
+        // ten is used until a refresh commits; nothing downloaded is lost.
+        assert!(store.record.current.is_none());
+        assert_eq!(store.record.retained.len(), 9);
+        for source in &store.record.retained {
+            assert!(store.cached_bytes(source).is_ok(), "{}", source.id);
+        }
+        assert!(store.record.prior(OfficialFilter::RuAdList).is_none());
+        assert!(store.record.schedule.iter().all(|s| s.due == 1000));
     }
 
     #[test]

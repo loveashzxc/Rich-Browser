@@ -174,6 +174,10 @@ impl SourceFormat {
     }
 }
 
+/// The official list the others are kept without when the limits are passed:
+/// it does not fit WebKit's beside them, and it is near the runtime's.
+pub(crate) const UNBUDGETED_SOURCE: &str = "ruadlist";
+
 /// Whether an official list may run `trusted-*` scriptlets: only uBlock
 /// Origin's own lists, which are written for them. User filters and every
 /// other list never may.
@@ -328,6 +332,12 @@ impl Compiler {
             || (matches!(target, CompileTarget::WebKit) && !cfg!(feature = "webkit"))
         {
             return Err(CompileError::TargetUnavailable);
+        }
+        // With RU AdList the other nine lists' rule list passes WebKit's size
+        // limit, so WebKit is compiled without it rather than dropping rules
+        // from the rest.
+        if matches!(target, CompileTarget::WebKit) {
+            sources.retain(|source| source.id.as_str() != UNBUDGETED_SOURCE);
         }
         if sources.is_empty() {
             return Err(CompileError::NoSources);

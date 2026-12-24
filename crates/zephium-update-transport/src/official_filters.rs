@@ -33,10 +33,12 @@ pub enum OfficialFilter {
     UblockUnbreak,
     /// uBlock Origin's list of scam and malware sites.
     UblockBadware,
+    /// RU AdList, advertising on Russian-language sites.
+    RuAdList,
 }
 impl OfficialFilter {
     /// Every source, in catalog order.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::EasyList,
         Self::EasyPrivacy,
         Self::UblockFilters,
@@ -46,6 +48,7 @@ impl OfficialFilter {
         Self::UblockResourceAbuse,
         Self::UblockUnbreak,
         Self::UblockBadware,
+        Self::RuAdList,
     ];
 
     /// Fixed canonical HTTPS URL. No caller-controlled URL is accepted.
@@ -68,6 +71,8 @@ impl OfficialFilter {
             }
             Self::UblockUnbreak => "https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt",
             Self::UblockBadware => "https://ublockorigin.github.io/uAssets/filters/badware.min.txt",
+            // The authors publish advblock.txt, which only redirects here.
+            Self::RuAdList => "https://easylist-downloads.adblockplus.org/ruadlist.txt",
         }
     }
 
@@ -83,6 +88,7 @@ impl OfficialFilter {
             Self::UblockResourceAbuse => "ublock-resource-abuse",
             Self::UblockUnbreak => "ublock-unbreak",
             Self::UblockBadware => "ublock-badware",
+            Self::RuAdList => "ruadlist",
         }
     }
 }
