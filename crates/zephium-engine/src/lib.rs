@@ -2751,6 +2751,18 @@ impl Engine for WebviewEngine {
         }
     }
 
+    fn set_volume(&self, id: ItemId, percent: u8) -> NativeDispatch {
+        #[cfg(target_os = "windows")]
+        {
+            self.run_for_active_item(id, move |h| h.set_volume(id, percent))
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (id, percent);
+            NativeDispatch::Unsupported
+        }
+    }
+
     fn can_mute(&self) -> bool {
         page_mute_supported()
     }

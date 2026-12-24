@@ -15,11 +15,23 @@ pub const AUDIO_HOLD: Duration = Duration::from_secs(2);
 pub struct TabAudio {
     /// The person muted this tab. Runtime only, never persisted.
     pub muted: bool,
+    /// How far the person turned this tab down, in percent; 0 is full volume.
+    /// Kept like mute.
+    lowered: u8,
     audible: bool,
     quiet_since: Option<Instant>,
 }
 
 impl TabAudio {
+    /// The tab's own volume, 0 to 100.
+    pub fn volume(&self) -> u8 {
+        100 - self.lowered.min(100)
+    }
+
+    pub fn set_volume(&mut self, percent: u8) {
+        self.lowered = 100 - percent.min(100);
+    }
+
     /// Whether the tab shows that it is playing sound.
     pub fn shown(&self) -> bool {
         self.audible || self.quiet_since.is_some()

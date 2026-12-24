@@ -995,6 +995,11 @@ pub trait Engine {
     /// Mutes or unmutes the current native view. The view keeps it across
     /// navigations; a new view starts unmuted, so the shell sends it again.
     fn set_muted(&self, id: ItemId, muted: bool) -> NativeDispatch;
+    /// Turns the current view's sound to `percent` of the page's own. Kept and
+    /// sent again like mute; works where mute does on Windows.
+    fn set_volume(&self, _id: ItemId, _percent: u8) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
     /// Whether [`Engine::set_muted`] works here, so chrome can offer it.
     fn can_mute(&self) -> bool {
         false

@@ -144,6 +144,18 @@ impl Items {
     }
 
     /// Records the person's mute for a web tab; true when it changed.
+    pub fn set_volume(&mut self, id: ItemId, percent: u8) -> bool {
+        let Some(tab) = self
+            .tab_mut(id)
+            .filter(|tab| tab.content == TabContent::Web)
+        else {
+            return false;
+        };
+        let changed = tab.audio.volume() != percent.min(100);
+        tab.audio.set_volume(percent);
+        changed
+    }
+
     pub fn set_muted(&mut self, id: ItemId, muted: bool) -> bool {
         let Some(tab) = self
             .tab_mut(id)

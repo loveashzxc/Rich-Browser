@@ -111,6 +111,8 @@ pub enum MediaPlayerAction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct TabAudioView {
     pub muted: bool,
+    /// The tab's own volume, 0 to 100.
+    pub volume: u8,
     /// The engine can mute this tab; without it the speaker only informs.
     pub can_mute: bool,
 }

@@ -95,10 +95,43 @@ impl Shell {
         operation_result(OperationOutcome::Applied, OperationReason::MutationApplied)
     }
 
-    /// A new native view starts unmuted.
+    pub(super) fn operation_set_tab_volume(
+        &mut self,
+        id: ItemId,
+        percent: u8,
+    ) -> OperationDisposition {
+        if percent > 100 {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        }
+        if !self.item_in_focused_scope(id) && self.media_player_tab() != Some(id) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+        }
+        if !self.engine.can_mute() {
+            return operation_result(
+                OperationOutcome::Rejected,
+                OperationReason::UnsupportedCommand,
+            );
+        }
+        if !self.items.set_volume(id, percent) {
+            return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
+        }
+        if self.items.tab(id).is_some_and(TabState::has_view) {
+            let _ = self.engine.set_volume(id, percent);
+        }
+        self.project_tab(id);
+        operation_result(OperationOutcome::Applied, OperationReason::MutationApplied)
+    }
+
+    /// A new native view starts unmuted and at full volume.
     pub(super) fn restore_tab_mute(&self, id: ItemId) {
-        if self.items.tab(id).is_some_and(|tab| tab.audio.muted) {
+        let Some(tab) = self.items.tab(id) else {
+            return;
+        };
+        if tab.audio.muted {
             let _ = self.engine.set_muted(id, true);
+        }
+        if tab.audio.volume() < 100 {
+            let _ = self.engine.set_volume(id, tab.audio.volume());
         }
     }
 }

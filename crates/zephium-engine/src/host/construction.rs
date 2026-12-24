@@ -2217,6 +2217,9 @@ impl EngineHost {
                 }
             })
         };
+        // Before the first document, so none of its frames is missed.
+        #[cfg(target_os = "windows")]
+        let volume = crate::platform::imp::install_page_volume(&view);
         // Whether the page makes sound, from the engine's own notification.
         #[cfg(target_os = "windows")]
         let audio_observer = {
@@ -2328,6 +2331,8 @@ impl EngineHost {
 
             #[cfg(target_os = "windows")]
             audio_observer,
+            #[cfg(target_os = "windows")]
+            volume,
             #[cfg(target_os = "windows")]
             _fullscreen_observer: fullscreen_observer,
             replay_safety,

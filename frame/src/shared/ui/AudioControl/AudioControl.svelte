@@ -2,7 +2,7 @@
   import { VolumeHighIcon, VolumeOffIcon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import Icon from "$shared/ui/Icon";
-  type AudioDisplayState = { muted: boolean; can_mute: boolean };
+  type AudioDisplayState = { muted: boolean; can_mute: boolean; volume?: number };
 
   let {
     audio,
@@ -10,6 +10,7 @@
     offset,
     place = "corner",
     onToggle,
+    onVolume,
   }: {
     audio: AudioDisplayState;
     /** The favicon this rides on, in pixels. */
@@ -21,7 +22,28 @@
     place?: "corner" | "inline" | "narrow";
     /** Asks for the opposite of the mute shown; native state answers. */
     onToggle: (muted: boolean) => void;
+    /** Asks for the tab's own volume, in percent. */
+    onVolume?: (percent: number) => void;
   } = $props();
+
+  // The level just asked for, shown for a moment in the speaker's title.
+  let asked = $state<number | null>(null);
+  let hide: ReturnType<typeof setTimeout> | undefined;
+  function turn(event: WheelEvent) {
+    if (!onVolume || !audio.can_mute || event.deltaY === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const from = asked ?? audio.volume ?? 100;
+    const next = Math.min(100, Math.max(0, from + (event.deltaY < 0 ? 5 : -5)));
+    asked = next;
+    clearTimeout(hide);
+    hide = setTimeout(() => (asked = null), 1000);
+    onVolume(next);
+  }
+  function wheel(node: HTMLElement) {
+    node.addEventListener("wheel", turn, { passive: false });
+    return () => node.removeEventListener("wheel", turn);
+  }
 
   let status = $derived(audio.muted ? m.tab_audio_muted() : m.tab_audio_playing());
   let icon = $derived(audio.muted ? VolumeOffIcon : VolumeHighIcon);
@@ -51,8 +73,10 @@
     onpointerdown={(event) => event.stopPropagation()}
     oncontextmenu={(event) => event.stopPropagation()}
     data-zephium-audio-control
+    {@attach wheel}
   >
     <Icon {icon} size={16} />
+    {#if asked !== null}<span class="audio-level" role="status">{asked}%</span>{/if}
   </button>
 {:else if audio.can_mute}
   <button
@@ -74,9 +98,11 @@
     onpointerdown={(event) => event.stopPropagation()}
     oncontextmenu={(event) => event.stopPropagation()}
     data-zephium-audio-control
+    {@attach wheel}
   >
     <span class="audio-glyph"><Icon {icon} size={Math.round(size * 0.9)} /></span>
     <span class="audio-badge"><Icon {icon} size={10} strokeWidth={2.2} /></span>
+    {#if asked !== null}<span class="audio-level" role="status">{asked}%</span>{/if}
   </button>
 {:else}
   <span
@@ -95,6 +121,22 @@
 {/if}
 
 <style>
+  .audio-level {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-start: 50%;
+    translate: -50% 0;
+    z-index: 5;
+    padding: 1px 6px;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: var(--color-raised);
+    color: var(--color-text);
+    font-size: 11px;
+    line-height: 16px;
+    pointer-events: none;
+  }
+
   .audio-mark {
     --audio-pad: 3px;
 

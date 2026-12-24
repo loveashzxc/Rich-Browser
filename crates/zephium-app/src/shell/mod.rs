@@ -1095,6 +1095,9 @@ impl Shell {
             Command::SetTabMuted { id, muted } => {
                 let _ = self.operation_set_tab_muted(id, muted);
             }
+            Command::SetTabVolume { id, percent } => {
+                let _ = self.operation_set_tab_volume(id, percent);
+            }
             Command::MediaPlayer { id, action } => {
                 let _ = self.operation_media_player(id, action);
             }

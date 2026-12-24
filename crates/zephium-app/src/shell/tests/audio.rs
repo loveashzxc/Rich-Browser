@@ -40,6 +40,7 @@ fn sound_shows_the_speaker_at_once_and_quiet_hides_it_after_the_hold() {
     let playing = Some(zephium_ipc::TabAudioView {
         muted: false,
         can_mute: true,
+        volume: 100,
     });
     assert_eq!(audio(&screen, item), playing);
     let quiet = std::time::Instant::now();
@@ -83,6 +84,7 @@ fn mute_holds_across_navigation_and_returns_with_a_new_view() {
         Some(zephium_ipc::TabAudioView {
             muted: true,
             can_mute: true,
+            volume: 100,
         })
     );
     assert_eq!(
@@ -151,6 +153,7 @@ fn an_engine_that_cannot_mute_only_shows_the_speaker() {
         Some(zephium_ipc::TabAudioView {
             muted: false,
             can_mute: false,
+            volume: 100,
         })
     );
 }
@@ -162,4 +165,16 @@ fn sound_from_a_tab_without_a_view_is_ignored() {
     let _ = shell.apply(effects);
     sound(&mut shell, item, true);
     assert_eq!(audio(&screen, item), None);
+}
+
+#[test]
+fn a_tabs_volume_is_bounded_and_shown_while_it_is_turned_down() {
+    let (mut shell, _engine, screen, item) = ready();
+    let volume = |screen: &Screen| audio(screen, item).map(|view| view.volume);
+    let _ = shell.operation_set_tab_volume(item, 101);
+    assert_eq!(volume(&screen), None);
+    let _ = shell.operation_set_tab_volume(item, 35);
+    assert_eq!(volume(&screen), Some(35), "a silent tab keeps its speaker");
+    let _ = shell.operation_set_tab_volume(item, 100);
+    assert_eq!(volume(&screen), None);
 }

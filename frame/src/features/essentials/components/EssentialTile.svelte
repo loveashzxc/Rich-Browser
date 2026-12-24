@@ -103,6 +103,7 @@
       audio={tab.audio}
       size={18}
       onToggle={(muted) => void tabs.setMuted(tab.id, muted)}
+      onVolume={(percent) => void tabs.setVolume(tab.id, percent)}
     />
   {/if}
   {#if tab.capture}

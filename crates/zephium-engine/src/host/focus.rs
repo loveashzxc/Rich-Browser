@@ -44,6 +44,13 @@ impl EngineHost {
         }
     }
 
+    #[cfg(target_os = "windows")]
+    pub(crate) fn set_volume(&self, id: ItemId, percent: u8) {
+        if let Some(volume) = self.views.get(&id).and_then(|view| view.volume.as_ref()) {
+            volume.set(percent);
+        }
+    }
+
     /// The person's mute for this view; it holds across its navigations.
     #[cfg(target_os = "windows")]
     pub(crate) fn set_muted(&self, id: ItemId, muted: bool) {

@@ -329,6 +329,7 @@ export const commands = {
 	 */
 	chromeModal: (open: boolean) => __TAURI_INVOKE<void>("chrome_modal", { open }),
 	tabSetMuted: (id: string, muted: boolean) => __TAURI_INVOKE<OperationAdmission>("tab_set_muted", { id, muted }),
+	tabSetVolume: (id: string, percent: number) => __TAURI_INVOKE<OperationAdmission>("tab_set_volume", { id, percent }),
 	mediaPlayer: (id: string, action: MediaPlayerAction) => __TAURI_INVOKE<OperationAdmission>("media_player", { id, action }),
 	/**
 	 *  The focused profile's saved site decisions, of `origin` only when given.
@@ -2812,6 +2813,8 @@ export type SwipeScroll = {
 
 export type TabAudioView = {
 	muted: boolean,
+	/**  The tab's own volume, 0 to 100. */
+	volume: number,
 	/**  The engine can mute this tab; without it the speaker only informs. */
 	can_mute: boolean,
 };
@@ -2907,6 +2910,8 @@ export type TabMenuContext = {
 	horizontal: boolean,
 	/**  The person muted this tab. */
 	muted: boolean,
+	/**  The tab's own volume, when it shows a speaker or was turned down. */
+	volume?: number | null,
 	/**  The document whose camera or microphone is in use. */
 	capture: string | null,
 	/**

@@ -300,6 +300,7 @@
                   audio={tab.audio}
                   size={16}
                   onToggle={(muted) => void tabs.setMuted(tab.id, muted)}
+                  onVolume={(percent) => void tabs.setVolume(tab.id, percent)}
                 />{/if}
               <!-- A rail has no row to put a close control in, so it rides the
              mark's corner, the way a notification's does. -->

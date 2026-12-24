@@ -646,6 +646,11 @@ pub enum Command {
         id: ItemId,
         muted: bool,
     },
+    /// Turns one tab's own sound down for as long as it is open.
+    SetTabVolume {
+        id: ItemId,
+        percent: u8,
+    },
     /// Acts on the media of the tab the sidebar's player shows.
     MediaPlayer {
         id: ItemId,

@@ -42,6 +42,8 @@ pub(crate) use http_auth::BasicAuthResponder;
 mod audio;
 pub(crate) mod audio_sessions;
 pub use audio::{install_audio_observer, AudioObserver};
+mod volume;
+pub use volume::{install_page_volume, PageVolume};
 mod automatic_pip;
 mod favicon;
 pub use favicon::{install_favicon_observer, FaviconObserver};

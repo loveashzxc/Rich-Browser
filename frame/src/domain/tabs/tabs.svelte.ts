@@ -165,6 +165,8 @@ export const changeFolder = (request: TabFolderRequest) => settle(commands.tabsF
 export const renameTab = (id: string, title: string | null) =>
   settle(commands.tabRename(id, title));
 export const setMuted = (id: string, muted: boolean) => settle(commands.tabSetMuted(id, muted));
+export const setVolume = (id: string, percent: number) =>
+  settle(commands.tabSetVolume(id, percent));
 export const reloadActive = onActive((id) => void commands.tabsReload(id));
 export const backActive = onActive((id) => void commands.tabsBack(id));
 export const forwardActive = onActive((id) => void commands.tabsForward(id));
@@ -285,6 +287,7 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
     can_sleep: page && !pinned && !tab?.availability && state.active !== id && !inSplit(id),
     horizontal: preferences.value("ui.tab-layout") !== "vertical",
     muted: tab?.audio?.muted ?? false,
+    volume: tab?.audio?.volume ?? null,
     capture: tab?.capture?.navigation_id ?? null,
     media_only: mediaOnly,
   };

@@ -164,6 +164,8 @@ struct ObservedView {
 
     #[cfg(target_os = "windows")]
     audio_observer: Option<crate::platform::imp::AudioObserver>,
+    #[cfg(target_os = "windows")]
+    volume: Option<crate::platform::imp::PageVolume>,
 
     #[cfg(target_os = "windows")]
     _fullscreen_observer: crate::platform::imp::FullscreenObserver,

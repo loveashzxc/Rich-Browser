@@ -9,10 +9,19 @@ const style = document.createElement("style");
 style.textContent = favicon;
 document.head.append(style);
 
-const native = vi.hoisted(() => ({ mute: vi.fn(), menu: vi.fn(), settle: vi.fn() }));
+const native = vi.hoisted(() => ({
+  mute: vi.fn(),
+  volume: vi.fn(),
+  menu: vi.fn(),
+  settle: vi.fn(),
+}));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
-  return mockBindings({ tabSetMuted: native.mute, tabMenuPopup: native.menu });
+  return mockBindings({
+    tabSetMuted: native.mute,
+    tabSetVolume: native.volume,
+    tabMenuPopup: native.menu,
+  });
 });
 vi.mock("$domain/operations", async (original) => ({
   ...(await original<typeof import("$domain/operations")>()),
@@ -47,7 +56,7 @@ test("a quiet tab shows no speaker", async () => {
 });
 
 test("the speaker mutes its own tab without selecting it", async () => {
-  const tab = tabFixture({ audio: { muted: false, can_mute: true } });
+  const tab = tabFixture({ audio: { muted: false, can_mute: true, volume: 100 } });
   const onSelect = vi.fn();
   const screen = await row(tab, onSelect);
   await screen.getByRole("button", { name: "Mute tab" }).click();
@@ -55,9 +64,33 @@ test("the speaker mutes its own tab without selecting it", async () => {
   expect(onSelect).not.toHaveBeenCalled();
 });
 
+test("the wheel over the speaker turns that tab down in steps of five", async () => {
+  native.volume.mockResolvedValue({ accepted: true, operation_id: "volume" });
+  const tab = tabFixture({ audio: { muted: false, can_mute: true, volume: 100 } });
+  const screen = await row(tab);
+  const speaker = screen.getByRole("button", { name: "Mute tab" }).element();
+  const wheel = (deltaY: number) =>
+    speaker.dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true }));
+  wheel(100);
+  wheel(100);
+  wheel(-100);
+  await expect
+    .poll(() => native.volume.mock.calls)
+    .toEqual([
+      [tab.id, 95],
+      [tab.id, 90],
+      [tab.id, 95],
+    ]);
+  await expect.element(screen.getByRole("status")).toHaveTextContent("95%");
+  expect(native.mute).not.toHaveBeenCalled();
+});
+
 // A row's own width decides how its sound is told.
 async function playing(width: number, onSelect = vi.fn()) {
-  const screen = await row(tabFixture({ audio: { muted: false, can_mute: true } }), onSelect);
+  const screen = await row(
+    tabFixture({ audio: { muted: false, can_mute: true, volume: 100 } }),
+    onSelect,
+  );
   screen.container.style.width = `${width}px`;
   const find = (selector: string) => screen.container.querySelector<HTMLElement>(selector)!;
   return { screen, find, onSelect };
@@ -110,7 +143,7 @@ test("hovering the corner mark of a playing tab turns it into the speaker", asyn
 });
 
 test("a muted tab keeps its speaker and unmutes", async () => {
-  const tab = tabFixture({ audio: { muted: true, can_mute: true } });
+  const tab = tabFixture({ audio: { muted: true, can_mute: true, volume: 100 } });
   const screen = await row(tab);
   await screen.getByRole("button", { name: "Unmute tab" }).click();
   await expect.poll(() => native.mute.mock.calls).toEqual([[tab.id, false]]);

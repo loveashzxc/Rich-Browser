@@ -2055,6 +2055,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             clipboard::clipboard_text,
             chrome_modal,
             tab_set_muted,
+            tab_set_volume,
             media_player,
             site_permissions,
             site_permission_set,
@@ -3535,6 +3536,22 @@ fn tab_set_muted(
 
 #[tauri::command]
 #[specta::specta]
+fn tab_set_volume(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    id: String,
+    percent: u8,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "tab_set_volume") || percent > 100 {
+        return rejected_operation();
+    }
+    dispatch_with_id(caller.app_handle(), &shell, &id, |id| {
+        Command::SetTabVolume { id, percent }
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
 fn media_player(
     caller: WebviewWindow,
     shell: State<'_, Handle>,
@@ -4764,6 +4781,14 @@ fn execute_tab_menu_action(
                 muted: action == "mute",
             },
         ),
+        volume if volume.starts_with(TAB_MENU_VOLUME) => {
+            match volume[TAB_MENU_VOLUME.len()..].parse::<u8>() {
+                Ok(percent) if percent <= 100 => {
+                    dispatch_operation(app, &shell, Command::SetTabVolume { id, percent })
+                }
+                _ => rejected_operation(),
+            }
+        }
         "unkeep" => dispatch_operation(app, &shell, keep(false)),
         "unsplit" => dispatch_operation(app, &shell, Command::UnsplitFrom(id)),
         "split" => dispatch_operation(
@@ -7487,6 +7512,8 @@ const TAB_MENU_CLEAR_SITE_DATA: usize = 13;
 const TAB_MENU_NEW_FOLDER: usize = 16;
 const TAB_MENU_REMOVE_FROM_FOLDER: usize = 17;
 const TAB_MENU_FOLDER_MOVE: &str = "folder=";
+const TAB_MENU_VOLUME: &str = "volume=";
+const TAB_MENU_VOLUME_STEPS: [u8; 6] = [100, 80, 60, 40, 20, 0];
 const TAB_SELECTION_MOVE: &str = "selectionSpace=";
 const TAB_SELECTION_BATCH_IDS: [&str; 12] = [
     "tabmenu.selectionSplit",
@@ -7552,6 +7579,9 @@ struct TabMenuContext {
     horizontal: bool,
     /// The person muted this tab.
     muted: bool,
+    /// The tab's own volume, when it shows a speaker or was turned down.
+    #[serde(default)]
+    volume: Option<u8>,
     /// The document whose camera or microphone is in use.
     capture: Option<String>,
     /// Only what acts on the page's camera, microphone and sound, for the
@@ -7997,6 +8027,38 @@ fn build_tab_menu(
     let first = PredefinedMenuItem::separator(handle)?;
     let mut items: Vec<&dyn IsMenuItem<tauri::Wry>> = vec![&reload, &duplicate, &copy_link];
     items.extend(mute.iter().map(|item| item as &dyn IsMenuItem<tauri::Wry>));
+    let volume = (zephium_engine::page_mute_supported() && context.page)
+        .then(|| {
+            use tauri::menu::CheckMenuItemBuilder;
+            let now = context.volume.unwrap_or(100);
+            let steps = TAB_MENU_VOLUME_STEPS
+                .into_iter()
+                .map(|step| {
+                    CheckMenuItemBuilder::with_id(
+                        format!("tabmenu.{TAB_MENU_VOLUME}{step}"),
+                        format!("{step}%"),
+                    )
+                    .checked(step == now)
+                    .build(handle)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let steps: Vec<&dyn IsMenuItem<tauri::Wry>> = steps
+                .iter()
+                .map(|item| item as &dyn IsMenuItem<tauri::Wry>)
+                .collect();
+            Submenu::with_items(
+                handle,
+                menu_text::message("tab_menu_volume", "Volume"),
+                true,
+                &steps,
+            )
+        })
+        .transpose()?;
+    items.extend(
+        volume
+            .iter()
+            .map(|menu| menu as &dyn IsMenuItem<tauri::Wry>),
+    );
     items.extend(
         stop_capture
             .iter()

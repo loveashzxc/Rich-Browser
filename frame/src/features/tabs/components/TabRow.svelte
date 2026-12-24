@@ -114,6 +114,7 @@
       offset={indent}
       place="inline"
       onToggle={(muted) => void tabs.setMuted(tab.id, muted)}
+      onVolume={(percent) => void tabs.setVolume(tab.id, percent)}
     />
   {/if}
   <button
@@ -157,6 +158,7 @@
       offset={indent}
       place={tab.audio.can_mute ? "narrow" : "corner"}
       onToggle={(muted) => void tabs.setMuted(tab.id, muted)}
+      onVolume={(percent) => void tabs.setVolume(tab.id, percent)}
     />
   {/if}
   {#if tab.capture}
