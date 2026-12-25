@@ -70,7 +70,7 @@ impl Hub {
                     .authorize_removal(profile.bytes())
                     .map_err(|_| invalid_data("protected vault removal admission failed"))?;
             }
-            self.commit_prepared_session(prepared, Some(profile))?;
+            self.commit_prepared_session(prepared, Some(profile), &[])?;
             Ok(ProfileDeletionAuthorizeOutcome::Authorized)
         } else if already_authorized {
             // A crash/retry may reach this path after the atomic transaction
@@ -81,7 +81,7 @@ impl Hub {
                 return Ok(ProfileDeletionAuthorizeOutcome::SessionConflict);
             }
             self.validate_session_transition(&prepared.registry)?;
-            self.commit_prepared_session(prepared, None)?;
+            self.commit_prepared_session(prepared, None, &[])?;
             Ok(ProfileDeletionAuthorizeOutcome::AlreadyAuthorized)
         } else {
             Ok(ProfileDeletionAuthorizeOutcome::NotRegistered)

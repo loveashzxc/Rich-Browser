@@ -675,11 +675,22 @@ pub(super) fn backup_tasks(
         .prepare("SELECT id FROM user_resources WHERE kind='task' ORDER BY created_at,id")?
         .query_map([], |row| row.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut tasks = Vec::with_capacity(ids.len());
+    let mut tasks: Vec<ResourceRecord> = Vec::with_capacity(ids.len());
     for id in ids {
         tasks.extend(get(conn, &id)?);
     }
+    // A task's tie to Work stays on this computer: nothing of Work travels.
+    for task in &mut tasks {
+        untie(&mut task.draft);
+    }
     Ok((task_lists::lists(conn)?, tasks))
+}
+
+#[cfg(all(windows, feature = "work-execution"))]
+fn untie(draft: &mut ResourceDraft) {
+    if let ResourceContent::Task { work, .. } = &mut draft.content {
+        *work = None;
+    }
 }
 
 /// Adds the lists and tasks this profile does not have, under their own ids.
@@ -716,6 +727,7 @@ pub(super) fn restore_tasks(
     let mut added = 0;
     for task in tasks {
         let mut draft = task.draft.clone();
+        untie(&mut draft);
         if draft.kind() != ResourceKind::Task
             || !draft.validate()
             || ResourceId::parse(&task.id).is_none()

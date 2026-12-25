@@ -16,8 +16,17 @@ use zephium_credentials::passwords::{BackupPermit, BackupRecord};
 
 use super::*;
 
-/// Which profile here each profile of a backup goes into.
-pub type BackupProfiles = HashMap<ProfileId, ProfileId>;
+/// Which profile here each profile of a backup goes into. Only registering
+/// them makes one, so nothing is put back before there is somewhere for it.
+#[derive(Clone, Debug)]
+pub struct BackupProfiles(HashMap<ProfileId, ProfileId>);
+
+impl BackupProfiles {
+    /// The profile here for the backup's profile `theirs`.
+    pub fn get(&self, theirs: ProfileId) -> Option<ProfileId> {
+        self.0.get(&theirs).copied()
+    }
+}
 
 /// What a restore put back.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -110,33 +119,67 @@ impl Hub {
     /// Matches the backup's profiles to this computer's and registers those it
     /// lacks, so that there is somewhere to put their data. Nothing that was
     /// here changes.
+    ///
+    /// The shell must be holding its session, which also writes it. Once this
+    /// succeeds the stored session belongs to the restore: the shell's saves
+    /// are ignored until the browser starts again, whether the restore then
+    /// succeeds or not. A running shell does not know the new profiles.
     pub(crate) fn backup_profiles(&mut self, content: &Content) -> Option<BackupProfiles> {
         let local = zephium_core::session::canonicalize(self.load().ok()??);
         let theirs = named(content);
         let matched = tabs::match_profiles(&local.profiles, &theirs);
         let grown = tabs::with_profiles(&local, &theirs, &matched);
         if grown.profiles.len() > local.profiles.len() {
-            self.save(&grown).ok()?;
+            self.commit_session(&grown).ok()?;
         }
-        Some(matched)
+        self.session_restoring = true;
+        Some(BackupProfiles(matched))
     }
 
-    /// Puts the chosen rows back. Additions come first and only add; settings
-    /// are written in one transaction, and the tabs, the one thing that
-    /// replaces what was here, last. A failure on the way leaves this
-    /// computer's tabs and settings as they were.
+    /// Puts the chosen rows back. Additions come first and only add, so doing
+    /// it again doubles nothing; settings and tabs, the things that replace
+    /// what was here, come last in one transaction. A failure on the way
+    /// leaves this computer's tabs and settings as they were.
     pub(crate) fn backup_restore(
         &mut self,
         content: Content,
         chosen: Categories,
         matched: &BackupProfiles,
     ) -> Option<BackupRestored> {
-        let mut done = BackupRestored::default();
-        for profile in content.profiles {
-            let here = *matched.get(&profile.id)?;
-            if !self.knows(here) {
-                return None;
+        if self.recovery_required.is_some() {
+            return None;
+        }
+        // What can be refused is refused before the first write.
+        let here = content
+            .profiles
+            .iter()
+            .map(|profile| matched.get(profile.id).filter(|id| self.knows(*id)))
+            .collect::<Option<Vec<_>>>()?;
+        let pairs: Vec<_> = content
+            .settings
+            .into_iter()
+            .filter(|(key, value)| chosen.settings && setting_allowed(key, value))
+            .collect();
+        let session = match content.session.filter(|_| chosen.tabs) {
+            Some(theirs) => {
+                let local = zephium_core::session::canonicalize(self.load().ok()??);
+                let state = tabs::restored(&local, &theirs, &matched.0);
+                let prepared = self.prepare_session(&state).ok()?;
+                if self
+                    .registry
+                    .difference(&prepared.registry)
+                    .next()
+                    .is_some()
+                {
+                    return None;
+                }
+                self.validate_session_transition(&prepared.registry).ok()?;
+                Some(prepared)
             }
+            None => None,
+        };
+        let mut done = BackupRestored::default();
+        for (profile, here) in content.profiles.into_iter().zip(here) {
             if chosen.passwords && !profile.passwords.is_empty() {
                 let records: Vec<_> = profile
                     .passwords
@@ -180,28 +223,23 @@ impl Hub {
                 done.visits += self.import_history(here, &visits)?;
             }
         }
-        if chosen.settings {
-            let pairs: Vec<_> = content
-                .settings
-                .into_iter()
-                .filter(|(key, value)| setting_allowed(key, value))
-                .collect();
-            if !self.set_app_settings_atomic(&pairs).ok()? {
-                return None;
+        done.settings = pairs.len() as u32;
+        match session {
+            Some(prepared) => {
+                done.tabs = prepared
+                    .state
+                    .items
+                    .iter()
+                    .filter(|item| {
+                        matches!(item.kind, zephium_core::session::PersistedKind::Tab { .. })
+                    })
+                    .count() as u32;
+                self.commit_prepared_session(prepared, None, &pairs).ok()?;
             }
-            done.settings = pairs.len() as u32;
-        }
-        if let Some(theirs) = content.session.filter(|_| chosen.tabs) {
-            let local = zephium_core::session::canonicalize(self.load().ok()??);
-            let state = tabs::restored(&local, &theirs, matched);
-            done.tabs = state
-                .items
-                .iter()
-                .filter(|item| {
-                    matches!(item.kind, zephium_core::session::PersistedKind::Tab { .. })
-                })
-                .count() as u32;
-            self.save(&state).ok()?;
+            None if !pairs.is_empty() => {
+                self.set_app_settings_atomic(&pairs).ok()?.then_some(())?;
+            }
+            None => {}
         }
         Some(done)
     }
@@ -414,8 +452,8 @@ mod tests {
         bookmark(&mut second, here, "Read", "https://own.example/");
 
         let matched = second.backup_profiles(&content).unwrap();
-        assert_eq!(matched[&personal], here);
-        let added = matched[&study];
+        assert_eq!(matched.get(personal).unwrap(), here);
+        let added = matched.get(study).unwrap();
         assert_ne!(added, study);
         let registered = second.load().unwrap().unwrap();
         assert_eq!(registered.profiles.len(), 2);
@@ -495,5 +533,101 @@ mod tests {
             tab_urls(&second.load().unwrap().unwrap()),
             ["https://before.example/"]
         );
+    }
+
+    /// The running shell does not know the profiles a restore registers.
+    #[test]
+    fn after_registering_profiles_the_shells_saves_are_left_out() {
+        let (old, new) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut first = Hub::open(old.path().to_path_buf()).unwrap();
+        first
+            .save(&session(&[
+                ("Personal", "https://atlas.example/"),
+                ("Study", "https://folio.example/"),
+            ]))
+            .unwrap();
+        let content = first.backup_collect(everything(), None).unwrap();
+
+        let mut second = Hub::open(new.path().to_path_buf()).unwrap();
+        let local = session(&[("Personal", "https://before.example/")]);
+        second.save(&local).unwrap();
+        second.backup_profiles(&content).unwrap();
+        let registered = second.load().unwrap().unwrap();
+        // Without the guard this is refused as a profile removal, every time.
+        second.save(&local).unwrap();
+        assert_eq!(second.load().unwrap().unwrap(), registered);
+        assert_eq!(registered.profiles.len(), 2);
+    }
+
+    #[test]
+    fn tabs_that_cannot_be_written_leave_the_settings_as_they_were() {
+        let (old, new) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut first = Hub::open(old.path().to_path_buf()).unwrap();
+        first
+            .save(&session(&[("Personal", "https://atlas.example/")]))
+            .unwrap();
+        assert!(first.set_app_setting("ui.density", "compact").unwrap());
+        let content = first.backup_collect(everything(), None).unwrap();
+
+        let mut second = Hub::open(new.path().to_path_buf()).unwrap();
+        let local = session(&[("Personal", "https://before.example/")]);
+        second.save(&local).unwrap();
+        let matched = second.backup_profiles(&content).unwrap();
+        second
+            .meta
+            .execute_batch(
+                "CREATE TEMP TRIGGER no_tabs BEFORE UPDATE ON main.session_snapshot
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            )
+            .unwrap();
+        assert!(second
+            .backup_restore(content, everything(), &matched)
+            .is_none());
+        assert_eq!(second.app_setting("ui.density"), None);
+        assert_eq!(
+            tab_urls(&second.load().unwrap().unwrap()),
+            ["https://before.example/"]
+        );
+    }
+
+    #[test]
+    fn a_task_leaves_its_tie_to_work_behind() {
+        let (old, new) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut first = Hub::open(old.path().to_path_buf()).unwrap();
+        let theirs = session(&[("Personal", "https://atlas.example/")]);
+        first.save(&theirs).unwrap();
+        let personal = theirs.profiles[0].id;
+        task(&mut first, personal, "tied");
+        let tie = |draft: &mut ResourceDraft| {
+            let ResourceContent::Task { work, .. } = &mut draft.content else {
+                panic!("not a task");
+            };
+            *work = Some(ItemId::generate().to_string());
+        };
+        let conn = first.profile_conn(personal).unwrap();
+        conn.execute(
+            "UPDATE user_resources SET work=?1, body=json_set(body,'$.content.work',?1)",
+            [ItemId::generate().to_string()],
+        )
+        .unwrap();
+        let mut content = first.backup_collect(everything(), None).unwrap();
+        let work = |draft: &ResourceDraft| match &draft.content {
+            ResourceContent::Task { work, .. } => work.clone(),
+            _ => panic!("not a task"),
+        };
+        assert_eq!(work(&content.profiles[0].tasks[0].draft), None);
+
+        // Nor is one taken from a copy that says so.
+        tie(&mut content.profiles[0].tasks[0].draft);
+        let mut second = Hub::open(new.path().to_path_buf()).unwrap();
+        let local = session(&[("Personal", "https://before.example/")]);
+        second.save(&local).unwrap();
+        let matched = second.backup_profiles(&content).unwrap();
+        second
+            .backup_restore(content, everything(), &matched)
+            .unwrap();
+        let conn = second.profile_conn(local.profiles[0].id).unwrap();
+        let (_, tasks) = resources::backup_tasks(conn).unwrap();
+        assert_eq!(work(&tasks[0].draft), None);
     }
 }

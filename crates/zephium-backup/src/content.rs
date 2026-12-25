@@ -1,7 +1,8 @@
 //! What a backup holds: the browser data of every ordinary profile, bounded and
 //! versioned apart from the sealed file around it. Nothing here names a cookie,
-//! a site's storage, a permission, a certificate exception, a download, a path
-//! on the computer or anything of Work.
+//! a site's storage, a permission, a certificate exception, a download, a full
+//! path on the computer or anything of Work. A note keeps its place inside the
+//! notes folder.
 
 use std::collections::BTreeMap;
 
@@ -195,7 +196,8 @@ pub struct Bookmark {
 pub struct Note {
     /// The note's id.
     pub id: String,
-    /// Folder-relative, so its folders come back.
+    /// Its place inside the notes folder, so its folders come back; never a
+    /// full path.
     #[serde(default)]
     pub path: String,
     /// The file's Markdown.

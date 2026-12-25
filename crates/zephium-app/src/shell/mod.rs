@@ -1683,9 +1683,13 @@ impl Shell {
             Command::StoreRead(result) => self.on_store_read(result),
             Command::Persist => self.persist(),
             Command::HoldSession(saved) => {
-                self.persist();
-                self.persistence.held = true;
-                let _ = saved.try_send(());
+                // Before the session is loaded there is nothing to write, and
+                // the sender is dropped unanswered.
+                if self.bootstrapped {
+                    self.persist();
+                    self.persistence.held = true;
+                    let _ = saved.try_send(());
+                }
             }
             Command::ResumeSession => {
                 self.persistence.held = false;

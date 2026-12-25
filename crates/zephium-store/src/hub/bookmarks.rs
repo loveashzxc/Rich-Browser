@@ -617,9 +617,6 @@ fn numbered(mut entries: Vec<BookmarkEntry>) -> Vec<BookmarkEntry> {
     entries
 }
 
-/// Merges an imported tree in one transaction, counting against what the
-/// profile may still hold. Depth is tracked as it descends, so each row costs
-/// one insert rather than a walk of its ancestors.
 /// One row on its way into a backup: id, address, title, when added.
 #[cfg(all(windows, feature = "work-execution"))]
 type Kept = (i64, Option<String>, String, i64);
@@ -659,10 +656,10 @@ pub(super) fn backup_bookmarks(conn: &Connection) -> rusqlite::Result<Vec<Bookma
     Ok(list)
 }
 
-#[cfg(all(windows, feature = "work-execution"))]
 /// Adds what this profile does not have: a folder of the same name is used as
 /// it is, an address already in its folder is left alone. Says how many links
 /// were added.
+#[cfg(all(windows, feature = "work-execution"))]
 pub(super) fn restore_bookmarks(conn: &mut Connection, list: &[Bookmark]) -> rusqlite::Result<u32> {
     let tx = conn.transaction()?;
     // Where each folder of the list is here; a link has no place of its own.
@@ -719,6 +716,9 @@ pub(super) fn restore_bookmarks(conn: &mut Connection, list: &[Bookmark]) -> rus
     Ok(added)
 }
 
+/// Merges an imported tree in one transaction, counting against what the
+/// profile may still hold. Depth is tracked as it descends, so each row costs
+/// one insert rather than a walk of its ancestors.
 struct Import<'a> {
     tx: &'a rusqlite::Transaction<'a>,
     known_as: &'a HashMap<String, Vec<String>>,

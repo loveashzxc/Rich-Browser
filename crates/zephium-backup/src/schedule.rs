@@ -1,8 +1,9 @@
 //! When to make a copy, and which copies to keep. Times are Unix seconds.
 
-/// A copy waits for this long without a change.
+/// A copy waits for this long without a change,
 pub const QUIET: u64 = 10 * 60;
-/// And comes no sooner than this after the one before.
+/// but no longer than this after the first change it lacks; and it comes no
+/// sooner than this after the one before.
 pub const APART: u64 = 60 * 60;
 
 const DAY: u64 = 24 * 60 * 60;
@@ -11,14 +12,16 @@ const KEPT: u64 = 30 * DAY;
 /// What a copy waits for.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Cadence {
-    changed: Option<u64>,
+    /// The first and the latest change no copy holds yet.
+    changed: Option<(u64, u64)>,
     copied: Option<u64>,
 }
 
 impl Cadence {
     /// Something a backup holds changed.
     pub fn change(&mut self, now: u64) {
-        self.changed = Some(now);
+        let first = self.changed.map_or(now, |(first, _)| first);
+        self.changed = Some((first, now));
     }
 
     /// Whether anything waits to be copied, as asked when the browser closes.
@@ -29,16 +32,20 @@ impl Cadence {
     /// When the next copy is due, if one is.
     pub fn due(&self) -> Option<u64> {
         let apart = self.copied.map_or(0, |at| at.saturating_add(APART));
-        self.changed.map(|at| at.saturating_add(QUIET).max(apart))
+        self.changed.map(|(first, last)| {
+            let quiet = last.saturating_add(QUIET);
+            quiet.min(first.saturating_add(APART)).max(apart)
+        })
     }
 
     /// A copy of the state at `taken` is safe on the other side. A change made
-    /// after that still waits.
+    /// in that second or after still waits: the copy may not hold it.
     pub fn copied(&mut self, taken: u64) {
         self.copied = Some(taken);
-        if self.changed.is_some_and(|at| at <= taken) {
-            self.changed = None;
-        }
+        self.changed = self
+            .changed
+            .filter(|(_, last)| *last >= taken)
+            .map(|(first, last)| (first.max(taken), last));
     }
 }
 
@@ -74,10 +81,25 @@ mod tests {
         assert!(!cadence.pending());
         cadence.change(1_800);
         assert_eq!(cadence.due(), Some(1_700 + APART));
-        // A change made while the copy was on its way still waits.
+        // A change made while the copy was on its way still waits, and so
+        // does one of the same second.
         cadence.change(9_000);
         cadence.copied(8_900);
         assert_eq!(cadence.due(), Some(8_900 + APART));
+        cadence.copied(9_000);
+        assert!(cadence.pending());
+        cadence.copied(9_001);
+        assert!(!cadence.pending());
+    }
+
+    #[test]
+    fn work_without_a_pause_is_copied_within_the_hour() {
+        let mut cadence = Cadence::default();
+        for now in (10_000..10_000 + APART).step_by(60) {
+            cadence.change(now);
+            assert!(cadence.due().unwrap() >= now.min(10_000 + APART - 1));
+        }
+        assert_eq!(cadence.due(), Some(10_000 + APART));
     }
 
     #[test]

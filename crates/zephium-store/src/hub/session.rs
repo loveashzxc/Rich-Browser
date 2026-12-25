@@ -5,7 +5,7 @@ use super::*;
 const MAX_SESSION_URL_BYTES: usize = zephium_core::navigation::MAX_URL_BYTES;
 
 pub(super) struct PreparedSession {
-    state: SessionState,
+    pub(super) state: SessionState,
     snapshot: String,
     pub(super) registry: HashSet<ProfileId>,
 }
@@ -2167,6 +2167,14 @@ mod space_look_wire_tests {
 
 impl Hub {
     pub(crate) fn save(&mut self, s: &SessionState) -> rusqlite::Result<()> {
+        // A restore owns the stored session until the next start.
+        if self.session_restoring {
+            return Ok(());
+        }
+        self.commit_session(s)
+    }
+
+    pub(super) fn commit_session(&mut self, s: &SessionState) -> rusqlite::Result<()> {
         if self.session_backup_checkpoint_pending {
             checkpoint_session_backup(&self.meta)?;
             self.session_backup_checkpoint_pending = false;
@@ -2192,7 +2200,7 @@ impl Hub {
             return Ok(());
         }
         self.validate_session_transition(&prepared.registry)?;
-        self.commit_prepared_session(prepared, None)
+        self.commit_prepared_session(prepared, None, &[])
     }
 
     pub(super) fn prepare_session(&self, s: &SessionState) -> rusqlite::Result<PreparedSession> {
@@ -2269,6 +2277,7 @@ impl Hub {
         &mut self,
         prepared: PreparedSession,
         authorize_deletion: Option<ProfileId>,
+        settings: &[(String, String)],
     ) -> rusqlite::Result<()> {
         let PreparedSession {
             state,
@@ -2358,6 +2367,9 @@ impl Hub {
              ON CONFLICT(id) DO UPDATE SET schema_version = ?1, data = ?2",
             params![SESSION_SCHEMA_VERSION, snapshot],
         )?;
+        if !super::settings::write_settings(&tx, settings)? {
+            return Err(invalid_data("settings cannot be kept"));
+        }
         tx.commit()?;
         self.pending_session_backup = None;
         if inserted_backup {

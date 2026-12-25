@@ -6,6 +6,50 @@ pub(crate) const MAX_SETTING_KEY_BYTES: usize = 256;
 pub(crate) const MAX_SETTING_VALUE_BYTES: usize = 64 * 1024;
 pub(crate) const MAX_APP_SETTINGS: i64 = 128;
 
+/// Writes `pairs` inside the caller's transaction; `false` refuses them all,
+/// and the transaction is then to be dropped.
+pub(super) fn write_settings(
+    tx: &Connection,
+    pairs: &[(String, String)],
+) -> rusqlite::Result<bool> {
+    for (key, value) in pairs {
+        if key.is_empty()
+            || key.len() > MAX_SETTING_KEY_BYTES
+            || value.len() > MAX_SETTING_VALUE_BYTES
+        {
+            return Ok(false);
+        }
+    }
+    let existing = tx.query_row("SELECT count(*) FROM settings", [], |row| {
+        row.get::<_, i64>(0)
+    })?;
+    let mut seen = std::collections::HashSet::new();
+    let mut new_count = 0usize;
+    for (key, _) in pairs {
+        if seen.insert(key.as_str()) {
+            let exists = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM settings WHERE key = ?1)",
+                [key],
+                |row| row.get::<_, bool>(0),
+            )?;
+            if !exists {
+                new_count += 1;
+                if existing + new_count as i64 > MAX_APP_SETTINGS {
+                    return Ok(false);
+                }
+            }
+        }
+    }
+    for (key, value) in pairs {
+        tx.execute(
+            "INSERT INTO settings(key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = ?2",
+            params![key, value],
+        )?;
+    }
+    Ok(true)
+}
+
 impl Hub {
     pub(crate) fn app_setting(&mut self, key: &str) -> Option<String> {
         match self.app_setting_readback(key) {
@@ -116,41 +160,9 @@ impl Hub {
         if self.recovery_required.is_some() {
             return Err(invalid_data("session recovery mode is read-only"));
         }
-        for (key, value) in pairs {
-            if key.is_empty()
-                || key.len() > MAX_SETTING_KEY_BYTES
-                || value.len() > MAX_SETTING_VALUE_BYTES
-            {
-                return Ok(false);
-            }
-        }
         let tx = self.meta.transaction()?;
-        let existing = tx.query_row("SELECT count(*) FROM settings", [], |row| {
-            row.get::<_, i64>(0)
-        })?;
-        let mut seen = std::collections::HashSet::new();
-        let mut new_count = 0usize;
-        for (key, _) in pairs {
-            if seen.insert(key.as_str()) {
-                let exists = tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM settings WHERE key = ?1)",
-                    [key],
-                    |row| row.get::<_, bool>(0),
-                )?;
-                if !exists {
-                    new_count += 1;
-                    if existing + new_count as i64 > MAX_APP_SETTINGS {
-                        return Ok(false);
-                    }
-                }
-            }
-        }
-        for (key, value) in pairs {
-            tx.execute(
-                "INSERT INTO settings(key, value) VALUES (?1, ?2)
-                 ON CONFLICT(key) DO UPDATE SET value = ?2",
-                params![key, value],
-            )?;
+        if !write_settings(&tx, pairs)? {
+            return Ok(false);
         }
         tx.commit()?;
         Ok(true)

@@ -83,6 +83,9 @@ pub fn valid_path(path: &str) -> bool {
                 && component.len() <= MAX_COMPONENT_BYTES
                 && (trash || !component.starts_with('.'))
                 && !component.contains(['\\', '\0'])
+                // On Windows `C:` in a path leaves the folder, and `a:b` is a
+                // stream of `a`.
+                && (cfg!(not(windows)) || !component.contains(':'))
                 && !component.chars().any(char::is_control)
         })
 }

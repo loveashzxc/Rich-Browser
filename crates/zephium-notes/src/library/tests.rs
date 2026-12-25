@@ -535,3 +535,26 @@ fn notes_go_into_a_backup_and_come_back_beside_what_is_there() {
         (1, gone.id.as_str())
     );
 }
+
+/// A path out of a backup is from outside: none of these may leave the folder.
+#[cfg(windows)]
+#[test]
+fn a_backup_path_that_would_leave_the_folder_is_not_used() {
+    let (dir, mut library) = library();
+    for (index, path) in ["C:/x.md", "a:b.md", "../x.md"].into_iter().enumerate() {
+        let note = StoredNote {
+            id: format!("01J0000000000000000000000{index}"),
+            path: path.into(),
+            markdown: format!("# Number {index}\n"),
+            pinned: false,
+            trashed: false,
+            modified: 1,
+        };
+        library.import(&note, 2).unwrap();
+    }
+    let (notes, _) = library.export(3).unwrap();
+    let mut paths: Vec<_> = notes.into_iter().map(|note| note.path).collect();
+    paths.sort();
+    assert_eq!(paths, ["Number 0.md", "Number 1.md", "Number 2.md"]);
+    assert!(!dir.path().join("x.md").exists());
+}

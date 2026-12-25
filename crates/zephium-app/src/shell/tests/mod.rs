@@ -2788,7 +2788,12 @@ mod webext_windows;
 fn a_session_held_for_a_restore_is_not_written_over() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, _, _) = setup_with(store.clone());
+    // Not before the session is loaded: nothing would have been written.
+    let (early, waiting) = std::sync::mpsc::sync_channel(1);
+    shell.handle(Command::HoldSession(early));
+    assert!(waiting.try_recv().is_err());
     shell.handle(Command::Bootstrap);
+    // The store starts empty; holding writes the first session.
     let (held, holding) = std::sync::mpsc::sync_channel(1);
     shell.handle(Command::HoldSession(held));
     assert!(holding.try_recv().is_ok());
