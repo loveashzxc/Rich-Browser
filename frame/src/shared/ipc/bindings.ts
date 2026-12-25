@@ -560,6 +560,25 @@ export const commands = {
 	sidebarResize: (width: number | null, enabled: boolean, revision: number | null) => __TAURI_INVOKE<boolean>("sidebar_resize", { width, enabled, revision }),
 	sidebarResizeGuide: (width: number | null) => __TAURI_INVOKE<boolean>("sidebar_resize_guide", { width }),
 	tabDragOver: (x: number | null, y: number | null) => __TAURI_INVOKE<void>("tab_drag_over", { x, y }),
+	/**
+	 *  Starts carrying `id` out of the caller's window. None where a tab cannot
+	 *  leave its window, so the caller drags it as before; otherwise whether the
+	 *  tab is all that window holds, which a `kept` site never is.
+	 */
+	tabDragStart: (id: string, kept: boolean, card: DragCard) => __TAURI_INVOKE<boolean | null>("tab_drag_start", { id, kept, card }),
+	/**
+	 *  The cursor moved. `own`: it is over the caller's own tab lists, which show
+	 *  the drag themselves.
+	 */
+	tabDragMove: (own: boolean) => __TAURI_INVOKE<void>("tab_drag_move", { own }),
+	/**  The caller's window says where the carried tab would land in its list. */
+	tabDragSpot: (drag: number, onList: boolean, before: string | null) => __TAURI_INVOKE<void>("tab_drag_spot", { drag, onList, before }),
+	/**
+	 *  Lets the tab go. `own`: over the caller's own lists, where the caller
+	 *  places it itself.
+	 */
+	tabDragRelease: (own: boolean) => __TAURI_INVOKE<void>("tab_drag_release", { own }),
+	tabDragCancel: () => __TAURI_INVOKE<void>("tab_drag_cancel"),
 	resourceCall: (expectedProfile: string, call: ResourceCall_Deserialize) => __TAURI_INVOKE<ResourceReply_Serialize>("resource_call", { expectedProfile, call }),
 	noteCall: (expectedProfile: string, call: NoteCall) => __TAURI_INVOKE<NoteReply>("note_call", { expectedProfile, call }),
 	historyCall: (expectedProfile: string, call: HistoryCall) => __TAURI_INVOKE<HistoryResponse>("history_call", { expectedProfile, call }),
@@ -1393,6 +1412,26 @@ export type DownloadWaiting = "site_permission" | "destination";
 
 export type DownloadsChanged = {
 	profile: string,
+};
+
+/**  The card as the source window looks: its words and its colours. */
+export type DragCard = {
+	/**  Empty for a tab with nothing open, which the card names itself. */
+	title: string,
+	/**  How many tabs a folder carries, already worded. */
+	count: string | null,
+	icon: DragIcon | null,
+	panel: [number, number, number],
+	page: [number, number, number],
+	text: [number, number, number],
+	muted: [number, number, number],
+	line: [number, number, number],
+};
+
+/**  Straight RGBA rows. */
+export type DragIcon = {
+	side: number,
+	rgba: number[],
 };
 
 export type ExportKindView = "bookmarks" | "history";

@@ -54,7 +54,8 @@ fn targets(listed: &[WindowEntry], from: Option<WindowId>) -> (bool, Vec<(Window
 /// A title as a menu row can carry it.
 fn short(title: &str) -> String {
     let title = title.trim();
-    let title = if title.is_empty() {
+    // A blank tab's title is the engine's own word for it.
+    let title = if title.is_empty() || title == "New Tab" {
         crate::menu_text::label("New Tab")
     } else {
         title.to_owned()
@@ -134,8 +135,8 @@ pub(crate) fn broadcast<T: Serialize>(app: &AppHandle, event: &str, payload: &T)
 
 #[cfg(target_os = "windows")]
 pub(crate) use native::{
-    adopt, allowed, close, close_requested, install, move_targets, open, others_open, ready,
-    reload, remember,
+    adopt, allowed, close, close_requested, install, move_targets, open, open_next_at, others_open,
+    ready, reload, remember, takers,
 };
 
 #[cfg(target_os = "windows")]
@@ -167,6 +168,8 @@ mod native {
         unsaved: Mutex<BTreeSet<WindowId>>,
         /// Opened from a maximized window, so maximized when first shown.
         fill: Mutex<BTreeSet<WindowId>>,
+        /// Where a tab was just let go, for the window asked for there.
+        next: Mutex<Option<(std::time::Instant, (i32, i32))>>,
         listed: Mutex<Vec<WindowEntry>>,
     }
 
@@ -188,6 +191,7 @@ mod native {
             reloads: Mutex::default(),
             unsaved: Mutex::default(),
             fill: Mutex::default(),
+            next: Mutex::default(),
             listed: Mutex::default(),
         });
     }
@@ -206,6 +210,77 @@ mod native {
             .map(|windows| held(&windows.listed).clone())
             .unwrap_or_default();
         super::targets(&listed, window_id(from))
+    }
+
+    /// Whether the window labelled `from` holds one tab, and the other windows
+    /// that may take one of its tabs; None for a window whose tabs cannot
+    /// leave it.
+    pub(crate) fn takers(app: &AppHandle, from: &str) -> Option<(bool, Vec<String>)> {
+        let listed = held(&app.try_state::<Windows>()?.listed).clone();
+        let own = window_id(from)?;
+        listed
+            .iter()
+            .any(|window| window.id == own && !window.private)
+            .then(|| {
+                let (alone, others) = super::targets(&listed, Some(own));
+                let others = others.into_iter().map(|(id, _)| label(id)).collect();
+                (alone, others)
+            })
+    }
+
+    /// The next window opens at this point of the desktop.
+    pub(crate) fn open_next_at(app: &AppHandle, point: (i32, i32)) {
+        if let Some(windows) = app.try_state::<Windows>() {
+            *held(&windows.next) = Some((std::time::Instant::now(), point));
+        }
+    }
+
+    /// Puts a window made for a dropped tab under the cursor, its tab strip
+    /// near it, on that screen and inside it.
+    fn place(
+        window: &WebviewWindow,
+        (x, y): (i32, i32),
+        size: Option<(f64, f64)>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let monitor = window
+            .monitor_from_point(f64::from(x), f64::from(y))?
+            .ok_or("no screen holds the point")?;
+        let work = monitor.work_area();
+        let room = (
+            work.position.x,
+            work.position.y,
+            work.size.width,
+            work.size.height,
+        );
+        let (left, top, width, height) = placement((x, y), room, monitor.scale_factor(), size);
+        // Moved first: the size is in the pixels of the screen it lands on.
+        window.set_position(tauri::PhysicalPosition::new(left, top))?;
+        window.set_size(tauri::PhysicalSize::new(width, height))?;
+        Ok(())
+    }
+
+    /// Where a window for a tab let go at `at` goes on the screen whose free
+    /// area is `room`: its tab strip near the cursor, all of it on that screen.
+    /// `size` is the source window's, in logical pixels.
+    fn placement(
+        at: (i32, i32),
+        room: (i32, i32, u32, u32),
+        scale: f64,
+        size: Option<(f64, f64)>,
+    ) -> (i32, i32, u32, u32) {
+        let (room_x, room_y) = (f64::from(room.0), f64::from(room.1));
+        let (room_w, room_h) = (f64::from(room.2), f64::from(room.3));
+        // A maximized window's tab opens a window most of the screen wide.
+        let (width, height) = size.map_or((room_w * 0.75, room_h * 0.8), |(w, h)| {
+            ((w * scale).min(room_w), (h * scale).min(room_h))
+        });
+        let left = (f64::from(at.0) - 70.0 * scale)
+            .min(room_x + room_w - width)
+            .max(room_x);
+        let top = (f64::from(at.1) - 20.0 * scale)
+            .min(room_y + room_h - height)
+            .max(room_y);
+        (left as i32, top as i32, width as u32, height as u32)
     }
 
     /// Whether a window besides the first is on screen.
@@ -294,8 +369,21 @@ mod native {
                     crate::chrome_menu::reset(window.app_handle());
                 }
             });
+        // A tab let go a moment ago says where; a stale point says nothing.
+        let dropped = held(&windows.next)
+            .take()
+            .filter(|(at, _)| at.elapsed() < std::time::Duration::from_secs(5))
+            .map(|(_, point)| point);
+        let mut size_there = None;
         // Beside the window it came from, a step down and across.
         let builder = match super::front(app) {
+            Some(front) if dropped.is_some() => {
+                if !front.is_maximized()? {
+                    let size = front.inner_size()?.to_logical::<f64>(front.scale_factor()?);
+                    size_there = Some((size.width, size.height));
+                }
+                builder
+            }
             Some(front) => {
                 let scale = front.scale_factor()?;
                 let at = front.outer_position()?.to_logical::<f64>(scale);
@@ -311,6 +399,9 @@ mod native {
             None => builder,
         };
         let window = builder.build()?;
+        if let Some(point) = dropped {
+            place(&window, point, size_there)?;
+        }
         platform::imp::init_secondary(&window, &windows.data_directory)?;
         let RawWindowHandle::Win32(handle) = window.window_handle()?.as_raw() else {
             return Err("the window has no native parent".into());
@@ -459,6 +550,7 @@ mod native {
         }
         let name = label(id);
         resource_close::forget(&name);
+        crate::tab_drag::window_gone(app, &name);
         let Some(windows) = app.try_state::<Windows>() else {
             return;
         };
@@ -512,6 +604,40 @@ mod native {
                 destroy(&gone, other);
             });
         });
+    }
+
+    #[cfg(test)]
+    mod placement_tests {
+        use super::placement;
+
+        #[test]
+        fn a_dropped_window_opens_under_the_cursor_and_wholly_on_its_screen() {
+            for (scale, room) in [
+                (1.0, (0, 0, 1920, 1040)),
+                (1.25, (2560, -152, 1920, 1030)),
+                (1.5, (-2880, -300, 2880, 1540)),
+            ] {
+                let (x, y, w, h) = room;
+                let corners = [
+                    (x, y),
+                    (x + w as i32 - 1, y + h as i32 - 1),
+                    (x + w as i32 / 2, y + 100),
+                ];
+                for at in corners {
+                    for size in [None, Some((900.0, 600.0)), Some((4000.0, 3000.0))] {
+                        let (left, top, width, height) = placement(at, room, scale, size);
+                        assert!(left >= x && top >= y, "{scale} {at:?} {size:?}");
+                        assert!(left + width as i32 <= x + w as i32);
+                        assert!(top + height as i32 <= y + h as i32);
+                    }
+                }
+                // With room around it, the cursor is just inside its top left.
+                let (left, top, ..) =
+                    placement((x + 400, y + 100), room, scale, Some((600.0, 400.0)));
+                assert_eq!(left, (f64::from(x + 400) - 70.0 * scale) as i32);
+                assert_eq!(top, (f64::from(y + 100) - 20.0 * scale) as i32);
+            }
+        }
     }
 }
 

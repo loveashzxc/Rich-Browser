@@ -2,6 +2,10 @@ import { tabs } from "$domain/tabs";
 import * as tabDrag from "./tab-drag.svelte";
 import { haptic } from "$shared/lib/haptic";
 import { Reorder, type ReorderAxis } from "./reorder";
+import type { Away } from "./tab-away";
+
+/** Where a drag is this window's own to handle: its lists of tabs. */
+export const OWN_LISTS = ".browser-sidebar, .tab-strip, [data-essentials-drop], [data-tabs-drop]";
 
 /** The hit-tested pointer during a tab drag. */
 export type RowDropPoint = {
@@ -43,7 +47,7 @@ type Options = {
 /** The tab a drop goes before: the one under the pointer, or the one after it
  *  when the pointer is past its middle, so the end of a row or a list can be
  *  chosen by dropping on the last tab's far half. */
-function placeBefore(
+export function placeBefore(
   over: Element | null,
   x: number,
   y: number,
@@ -101,6 +105,9 @@ export class RowDrag {
   #native = false;
   #slot = -1;
   #page = false;
+  // The drag as the other windows see it, once native has taken it up.
+  #away: Away | null = null;
+  #gesture = 0;
 
   constructor(options: Options) {
     this.#options = options;
@@ -112,6 +119,13 @@ export class RowDrag {
 
   #onLostCapture = (event: PointerEvent) => {
     if (this.isForeignPointer(event.pointerId)) return;
+    this.abandon();
+  };
+
+  // A row that leaves the page takes its capture with it, and says so only
+  // to the document: a tab closed while it was carried.
+  #onCaptureGone = (event: PointerEvent) => {
+    if (event.target !== document || this.isForeignPointer(event.pointerId)) return;
     this.abandon();
   };
 
@@ -139,6 +153,7 @@ export class RowDrag {
   #attachWindowListeners() {
     if (this.#listening || typeof window === "undefined") return;
     this.#listening = true;
+    document.addEventListener("lostpointercapture", this.#onCaptureGone);
     window.addEventListener("blur", this.#onWindowBlur);
     window.addEventListener("pointerup", this.#onWindowPointerEnd);
     window.addEventListener("pointercancel", this.#onWindowPointerEnd);
@@ -149,6 +164,7 @@ export class RowDrag {
   #detachWindowListeners() {
     if (!this.#listening || typeof window === "undefined") return;
     this.#listening = false;
+    document.removeEventListener("lostpointercapture", this.#onCaptureGone);
     window.removeEventListener("blur", this.#onWindowBlur);
     window.removeEventListener("pointerup", this.#onWindowPointerEnd);
     window.removeEventListener("pointercancel", this.#onWindowPointerEnd);
@@ -211,6 +227,17 @@ export class RowDrag {
             this.#axis,
           )
         : null;
+      const gesture = ++this.#gesture;
+      const id = this.#id;
+      const kept = this.#essential;
+      void import("./tab-away")
+        .then(({ carry }) => carry(id, kept))
+        .then((away) => {
+          if (gesture === this.#gesture && this.#dragging) this.#away = away;
+          else away?.cancel();
+        })
+        // Without native the drag stays in its own window.
+        .catch(() => {});
     }
     if (!this.#dragging) return;
 
@@ -221,7 +248,10 @@ export class RowDrag {
       const { x, y } = this.#pointer;
       const inPlace = this.#reorder?.update(x, y) ?? false;
       this.#feel(inPlace, x);
-      this.ghost = { id: this.#id, x, y };
+      // Past its own lists the card is native's, drawn over every window.
+      const own = inPlace || !!document.elementFromPoint(x, y)?.closest(OWN_LISTS);
+      const mine = this.#away?.move(own) ?? true;
+      this.ghost = mine ? { id: this.#id, x, y } : null;
       tabDrag.hover(x, y);
       if (this.#options.dropTarget) {
         this.#showDropTarget(
@@ -234,7 +264,8 @@ export class RowDrag {
           }),
         );
       }
-      if (this.#onPage(x, y)) {
+      // Carried, native previews the split in whichever window is under it.
+      if (!this.#away && this.#onPage(x, y)) {
         this.#native = true;
         tabs.dragOver(x, y);
       } else if (this.#native) {
@@ -253,10 +284,18 @@ export class RowDrag {
     const reorder = this.#reorder;
     const essential = this.#essential;
     if (reorder && this.#frame !== 0) reorder.update(event.clientX, event.clientY);
+    const own = !!over?.closest(OWN_LISTS);
+    const away = this.#away;
+    this.#away = null;
+    const mine = away?.release(own || !!reorder?.target()?.changed) ?? true;
     this.#release(event);
     this.#reset();
     if (!dragged) return;
     this.#swallow = true;
+    if (!mine) {
+      reorder?.release();
+      return;
+    }
 
     const drop: RowDrop = {
       id,
@@ -265,7 +304,8 @@ export class RowDrag {
       over,
       before,
       originalRow: reorder?.originalRowAt(event.clientX, event.clientY) ?? null,
-      page: this.#onPage(event.clientX, event.clientY),
+      // Its own lists are never the page, whatever covers what.
+      page: !own && this.#onPage(event.clientX, event.clientY),
     };
     if (this.#options.specialDrop?.(drop)) {
       reorder?.release();
@@ -386,6 +426,8 @@ export class RowDrag {
     this.#dragging = false;
     this.#reorder = null;
     this.ghost = null;
+    this.#away?.cancel();
+    this.#away = null;
     if (wasDragging) {
       document.body.style.cursor = "";
       tabDrag.end();

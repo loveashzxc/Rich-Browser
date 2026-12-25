@@ -2116,6 +2116,8 @@ pub enum Projection {
     OpenWindow(zephium_core::ids::WindowId),
     /// Every open window, said when the list changes.
     Windows(Vec<WindowEntry>),
+    /// Whether a tab let go where it is dragged over a page would split it.
+    DragAim(bool),
     /// Retire this window's page stage and its native window.
     CloseWindow(zephium_core::ids::WindowId),
     /// The first window takes this one's place on screen, and this one closes.

@@ -50,6 +50,20 @@ impl Shell {
         }
     }
 
+    /// Whether the point is where the current window shows its page.
+    pub(super) fn over_page(&self, x: f64, y: f64) -> bool {
+        self.windows.current().is_some_and(|win| {
+            layout::compute(win.size, win.mode, win.metrics, true)
+                .content
+                .is_some_and(|region| {
+                    x >= region.x
+                        && x < region.x + region.width
+                        && y >= region.y
+                        && y < region.y + region.height
+                })
+        })
+    }
+
     pub(super) fn resolve_drop(&self, x: f64, y: f64) -> Option<split::Drop> {
         if self.active_browser_page().is_some() {
             return None;

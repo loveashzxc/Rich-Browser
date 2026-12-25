@@ -1405,7 +1405,7 @@ fn a_prompt_is_refused_when_its_tab_changes_windows() {
         command: Box::new(Command::MoveToWindow {
             item,
             window,
-            before: None,
+            place: None,
         }),
     });
     assert!(!shell.page_permissions.has_pending());

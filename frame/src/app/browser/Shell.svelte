@@ -138,6 +138,15 @@
     handleNativeSection("settings.section.about");
     void browserPage.open("settings");
   }
+  // A tab of another window carried over this one marks its place in the list.
+  onMount(() => {
+    const carried = (event: Event) => {
+      const { detail } = event as CustomEvent<{ x: number; y: number; drag: number } | null>;
+      void import("$session/tab-away").then(({ hovered }) => hovered(detail));
+    };
+    window.addEventListener("zephium:tab-drag", carried);
+    return () => window.removeEventListener("zephium:tab-drag", carried);
+  });
   // The room around the tabs, in the sidebar or the top band, has a menu of
   // its own where the engine would offer Reload.
   onMount(() =>

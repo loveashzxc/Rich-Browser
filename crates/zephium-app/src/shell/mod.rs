@@ -990,12 +990,17 @@ impl Shell {
             Command::MoveToWindow {
                 item,
                 window,
-                before,
+                place,
             } => {
-                let _ = self.operation_move_to_window(item, window, before);
+                let _ = self.operation_move_to_window(item, window, place);
             }
-            Command::DropInto { item, x, y } => {
-                let _ = self.operation_drop_into(item, x, y);
+            Command::DropInto {
+                item,
+                x,
+                y,
+                unheard,
+            } => {
+                let _ = self.operation_drop_into(item, x, y, unheard);
             }
             Command::MoveToNewWindow(id) => {
                 let _ = self.operation_new_window(Some(id));
@@ -1588,6 +1593,10 @@ impl Shell {
                             zone: drop.zone,
                             shift: drop.shift,
                         });
+                    // A cleared drag says nothing about the page under it.
+                    if point.is_some() {
+                        self.emit(Projection::DragAim(preview.is_some()));
+                    }
                     let _ = self.engine.set_drop_indicator(win, preview);
                 }
             }

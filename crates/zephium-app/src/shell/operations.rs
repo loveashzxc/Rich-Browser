@@ -19,9 +19,14 @@ impl Shell {
             Command::MoveToWindow {
                 item,
                 window,
-                before,
-            } => self.operation_move_to_window(item, window, before),
-            Command::DropInto { item, x, y } => self.operation_drop_into(item, x, y),
+                place,
+            } => self.operation_move_to_window(item, window, place),
+            Command::DropInto {
+                item,
+                x,
+                y,
+                unheard,
+            } => self.operation_drop_into(item, x, y, unheard),
             Command::Activate(id) => self.operation_activate(id),
             Command::Close(id) => self.operation_close(id),
             Command::SetTabEssential {

@@ -320,7 +320,7 @@ impl Shell {
         &mut self,
         item: ItemId,
         to: WindowId,
-        before: Option<ItemId>,
+        place: Option<Option<ItemId>>,
     ) -> OperationDisposition {
         let rejected = operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         let Some(source) = self.movable_from(item) else {
@@ -344,16 +344,17 @@ impl Shell {
         let moved = self
             .move_between(item, source, to, true)
             .unwrap_or(rejected);
-        // Its place in the list it was let go over, if that still holds.
+        // Its place in the list it was let go over, if one was aimed at.
         let today = Placement::Space {
             space,
             section: SpaceSection::Today,
         };
-        if before.is_some()
-            && self.today_root(item) == Some(item)
-            && self.items.move_tab_to_root(item, today, before)
-        {
-            let _ = self.commit(Vec::new());
+        if let Some(before) = place {
+            if self.today_root(item) == Some(item)
+                && self.items.move_tab_to_root(item, today, before)
+            {
+                let _ = self.commit(Vec::new());
+            }
         }
         moved
     }
@@ -365,15 +366,19 @@ impl Shell {
         item: ItemId,
         x: f64,
         y: f64,
+        unheard: bool,
     ) -> OperationDisposition {
         let Some(window) = self.windows.current().map(|window| window.id) else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         let _ = self.engine.set_drop_indicator(window, None);
+        let elsewhere = self.holder(item) != Some(window);
         let Some(drop) = self.resolve_drop(x, y) else {
+            if unheard && elsewhere && !self.over_page(x, y) {
+                return self.operation_move_to_window(item, window, Some(None));
+            }
             return self.operation_new_window(Some(item));
         };
-        let elsewhere = self.holder(item) != Some(window);
         if elsewhere {
             let moved = self.operation_move_to_window(item, window, None);
             if moved.outcome == OperationOutcome::Rejected || self.items.tab(item).is_none() {

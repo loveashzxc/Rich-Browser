@@ -92,6 +92,7 @@ mod startup_recovery;
 mod startup_styles;
 mod swipe;
 mod system_time;
+mod tab_drag;
 mod tab_previews;
 mod tab_switcher;
 #[cfg(all(target_os = "windows", feature = "work-product"))]
@@ -2141,6 +2142,11 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             sidebar_resize,
             sidebar_resize_guide,
             tab_drag_over,
+            tab_drag::tab_drag_start,
+            tab_drag::tab_drag_move,
+            tab_drag::tab_drag_spot,
+            tab_drag::tab_drag_release,
+            tab_drag::tab_drag_cancel,
             resource_call,
             notes::note_call,
             history_call,
@@ -4943,7 +4949,7 @@ fn execute_tab_menu_action(
                     let command = Command::MoveToWindow {
                         item: id,
                         window,
-                        before: None,
+                        place: None,
                     };
                     dispatch_operation(app, &shell, command)
                 }
@@ -9039,6 +9045,7 @@ fn finish_browser_setup(
     let operation_ledger = OperationLedger::default();
     app.manage(operation_ledger.clone());
     app.manage(TabMenuTarget::default());
+    app.manage(tab_drag::TabDrag::default());
     app.manage(history_menu::HistoryMenuTarget::default());
     chrome_menu::install(&handle);
 
@@ -9261,6 +9268,7 @@ fn finish_browser_setup(
                 content_fullscreen::follow(&emit_handle, label, active)
             }
             Projection::Windows(list) => secondary_windows::remember(&emit_handle, list),
+            Projection::DragAim(aimed) => tab_drag::aimed(&emit_handle, aimed),
             Projection::RaiseWindow => {
                 let app = emit_handle.clone();
                 let label = label.to_owned();
