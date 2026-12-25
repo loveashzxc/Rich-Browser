@@ -924,6 +924,7 @@
           sidebarVisible={true}
           bottomGap={false}
           loadSuggestions={loadAddressSuggestions}
+          onsuggest={() => closePanel()}
         >
           {#snippet trailing(page)}
             <UtilityTray

@@ -8,6 +8,7 @@ import { surface } from "$domain/surface";
 import { tabs } from "$domain/tabs";
 import { chromeMenu } from "$domain/chrome-menu";
 import { loadMenus } from "$features/menus";
+import * as toolHost from "$session/tools.svelte";
 import * as tabLayout from "$session/tab-layout.svelte";
 import type { SearchContext, SearchResult, TabView } from "$shared/ipc/bindings";
 import { revision, tabFixture } from "$shared/testing/fixtures";
@@ -244,6 +245,18 @@ test.each([SITE, ""])("typing over %j lists what was typed and the rest", async 
   await expect.element(field).toHaveAttribute("aria-expanded", "true");
   await expect.element(field).toHaveAttribute("aria-controls", "address-suggestions");
   expect(address().hasAttribute("aria-activedescendant")).toBe(false);
+});
+
+test("the list puts a floating tool panel away and leaves the typing where it is", async () => {
+  await shell();
+  toolHost.open("history", address());
+  await expect.poll(() => document.querySelector(".folio-panel"), { timeout: 3000 }).not.toBeNull();
+  await open("fig");
+  await expect.poll(() => document.querySelector(".folio-panel"), { timeout: 3000 }).toBeNull();
+  expect(toolHost.activePanel()).toBeNull();
+  expect(document.activeElement).toBe(address());
+  expect(address().value).toBe("fig");
+  expect(list()).not.toBeNull();
 });
 
 test("the arrows aim, the screen reader is told, and Enter opens that row", async () => {

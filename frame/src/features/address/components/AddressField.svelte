@@ -40,6 +40,7 @@
     sidebarVisible = true,
     bottomGap = true,
     loadSuggestions,
+    onsuggest,
     trailing,
   }: {
     compact?: boolean;
@@ -49,6 +50,8 @@
     bottomGap?: boolean;
     /** The list of suggestions, fetched the first time something is typed. */
     loadSuggestions?: SuggestionsLoader;
+    /** The list has just appeared under the field. */
+    onsuggest?: () => void;
     /** Controls that act on the page, at the far end of the field. Told which
      *  page it is, or null where there is no site to describe. */
     trailing?: Snippet<[SitePage | null]>;
@@ -315,6 +318,10 @@
   });
   $effect(() => {
     if (!suggesting) listed = { shown: false, active: undefined };
+  });
+  const offering = $derived(listed.shown);
+  $effect(() => {
+    if (offering) untrack(() => onsuggest?.());
   });
 
   function beginEditing() {
