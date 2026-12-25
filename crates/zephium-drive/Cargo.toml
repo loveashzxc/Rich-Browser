@@ -1,0 +1,27 @@
+[package]
+name = "zephium-drive"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# A Google stand-in on 127.0.0.1 and the one way to point the client at it.
+# Never part of a release.
+fake-server = []
+
+[dependencies]
+base64.workspace = true
+reqwest = { version = "=0.13.4", default-features = false, features = ["rustls", "system-proxy"] }
+ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "net", "time"] }
+url.workspace = true
+zephium-backup.workspace = true
+zeroize = "=1.9.2"
+
+[[example]]
+name = "fake_google"
+required-features = ["fake-server"]

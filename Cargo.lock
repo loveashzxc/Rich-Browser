@@ -7515,6 +7515,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "zephium-drive"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "url",
+ "zephium-backup",
+ "zeroize",
+]
+
+[[package]]
 name = "zephium-engine"
 version = "0.1.0"
 dependencies = [
