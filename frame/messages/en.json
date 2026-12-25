@@ -3857,6 +3857,7 @@
   "account_open_copy": "Open the copy",
   "account_failed_title": "That did not work",
   "account_failed": "Something went wrong. Try again.",
+  "account_cancelled": "Sign-in was cancelled. You can try again.",
   "account_offline": "No internet. Check the connection and try again.",
   "account_no_access": "Access to the hidden Drive folder was not allowed. Sign in again and leave the box ticked.",
   "account_busy": "Google asks to wait. Try again in a few minutes.",

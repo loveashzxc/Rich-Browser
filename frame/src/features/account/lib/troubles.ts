@@ -12,6 +12,8 @@ export function say(trouble: AccountTrouble): string {
       return m.account_full_text_first();
     case "busy":
       return m.account_busy();
+    case "cancelled":
+      return m.account_cancelled();
     case "wrong_password":
       return m.account_wrong_password();
     case "wrong_code":

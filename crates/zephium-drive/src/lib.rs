@@ -60,6 +60,9 @@ pub enum DriveError {
     /// The person did not finish signing in, or said no.
     #[error("sign-in was not finished")]
     Cancelled,
+    /// This computer could not wait for the answer.
+    #[error("sign-in could not be started")]
+    Local,
     /// Any other answer.
     #[error("Google refused the request ({0})")]
     Refused(u16),

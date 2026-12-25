@@ -219,6 +219,24 @@ async fn a_sign_in_that_was_not_given_gives_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn any_other_answer_is_not_a_cancelled_sign_in() {
+    let fake = Fake::start(0).await.unwrap();
+    let sign_in = SignIn::start(Endpoints::loopback(fake.port()), app())
+        .await
+        .unwrap();
+    let asked = url::Url::parse(sign_in.url()).unwrap();
+    let asked: std::collections::HashMap<_, _> = asked.query_pairs().into_owned().collect();
+    let back = format!(
+        "{}/?error=server_error&state={}",
+        asked["redirect_uri"], asked["state"]
+    );
+    let google = tokio::spawn(reqwest::get(back));
+    let ended = sign_in.finish("<p>done</p>").await;
+    assert_eq!(ended.err(), Some(DriveError::Refused(400)));
+    assert!(google.await.unwrap().is_ok());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn signing_out_ends_the_sign_in_and_no_network_is_said_so() {
     let fake = Fake::start(0).await.unwrap();
     let session = sign_in(&fake).await.unwrap();

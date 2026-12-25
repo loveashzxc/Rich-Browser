@@ -30,7 +30,7 @@ fn random() -> Result<Zeroizing<String>, DriveError> {
     let mut bytes = Zeroizing::new([0; 32]);
     ring::rand::SystemRandom::new()
         .fill(bytes.as_mut())
-        .map_err(|_| DriveError::Cancelled)?;
+        .map_err(|_| DriveError::Local)?;
     Ok(Zeroizing::new(base64url(bytes.as_ref())))
 }
 
@@ -50,11 +50,8 @@ impl SignIn {
     pub async fn start(ends: Endpoints, app: App) -> Result<Self, DriveError> {
         let listener = TcpListener::bind(("127.0.0.1", 0))
             .await
-            .map_err(|_| DriveError::Cancelled)?;
-        let port = listener
-            .local_addr()
-            .map_err(|_| DriveError::Cancelled)?
-            .port();
+            .map_err(|_| DriveError::Local)?;
+        let port = listener.local_addr().map_err(|_| DriveError::Local)?.port();
         let verifier = random()?;
         let state = random()?.to_string();
         let challenge =
@@ -72,7 +69,7 @@ impl SignIn {
                 ("state", &state),
             ],
         )
-        .map_err(|_| DriveError::Cancelled)?
+        .map_err(|_| DriveError::Local)?
         .into();
         Ok(Self {
             listener,
@@ -136,7 +133,7 @@ impl SignIn {
     async fn answer(&self, page: &str) -> Result<Zeroizing<String>, DriveError> {
         loop {
             let Ok((mut stream, _)) = self.listener.accept().await else {
-                return Err(DriveError::Cancelled);
+                return Err(DriveError::Local);
             };
             let Ok(Some(path)) = tokio::time::timeout(IDLE, request_path(&mut stream)).await else {
                 continue;
@@ -151,10 +148,17 @@ impl SignIn {
                 continue;
             }
             respond(&mut stream, "200 OK", page).await;
-            return query
-                .get("code")
-                .map(|code| Zeroizing::new(code.clone()))
-                .ok_or(DriveError::Cancelled);
+            return match query.get("code") {
+                Some(code) => Ok(Zeroizing::new(code.clone())),
+                // Only the person saying no is a cancelled sign-in.
+                None if query
+                    .get("error")
+                    .is_some_and(|said| said == "access_denied") =>
+                {
+                    Err(DriveError::Cancelled)
+                }
+                None => Err(DriveError::Refused(400)),
+            };
         }
     }
 }

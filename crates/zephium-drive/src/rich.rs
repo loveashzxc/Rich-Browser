@@ -87,6 +87,7 @@ impl From<DriveError> for Trouble {
             DriveError::Missing
             | DriveError::Unverified
             | DriveError::TooLarge
+            | DriveError::Local
             | DriveError::Refused(_) => Self::Failed,
         }
     }
