@@ -1019,6 +1019,10 @@ pub enum Command {
     /// Hands the shell the port anonymous readers learn the app's proxy
     /// setting from, once, after startup.
     AttachAppProxy(AppProxyAttachment),
+    /// Where a Rich account sign-in waits for Google's answer. That address
+    /// carries a one-time code: the tab that arrives there is closed, and the
+    /// address is kept nowhere.
+    SignInAnswer(String),
     /// Icons for origins shown outside a tab: cached or stored rasters are
     /// delivered to chrome, the rest are queued for the origin probe.
     ProbeFavicons {

@@ -31,17 +31,15 @@ it("finds the agent destinations without exposing unimplemented controls", async
   );
 });
 
-it("no longer offers an Account section, in sections or search", async () => {
+it("offers the Rich account first, in sections and search", async () => {
   const { sections, searchSettings } = await import("../lib/settings-model");
-  expect(sections.some((section) => String(section.id) === "account")).toBe(false);
-  expect(searchSettings("account").some((result) => String(result.section) === "account")).toBe(
-    false,
-  );
+  expect(sections[0]?.id).toBe("account");
+  expect(searchSettings("account").some((result) => result.section === "account")).toBe(true);
 });
 
-it("stands every page in exactly one of the eight categories", async () => {
+it("stands every page in exactly one of the nine categories", async () => {
   const { categories, sections } = await import("../lib/settings-model");
-  expect(categories).toHaveLength(8);
+  expect(categories).toHaveLength(9);
   const stood = categories.flatMap(({ id, parts, pages }) => [id, ...parts, ...pages]);
   expect(stood.toSorted()).toEqual(sections.map((section) => section.id).toSorted());
 });

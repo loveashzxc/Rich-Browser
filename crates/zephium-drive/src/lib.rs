@@ -26,7 +26,7 @@ const _: () = assert!(
 mod tests;
 
 pub use account::{Cloud, CopyEntry, Vault};
-pub use client::{App, Endpoints, Session};
+pub use client::{set_proxy, App, Endpoints, Session};
 pub use files::{Account, Entry};
 pub use oauth::{SignIn, SIGN_IN_TIME};
 

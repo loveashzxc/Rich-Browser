@@ -36,6 +36,8 @@
     roomy = false,
     menu = false,
     warning,
+    account,
+    mark,
     ontabs,
     onpasswords,
     onPanelOpen,
@@ -44,6 +46,10 @@
     compact?: boolean;
     roomy?: boolean;
     warning?: Snippet;
+    /** The Rich account, under the wide menu's head. */
+    account?: Snippet<[close: (event: MouseEvent) => void]>;
+    /** Drawn over the profile circle. */
+    mark?: Snippet;
     /** The wide named menu the top band opens over the page, instead of the
      *  rail's glyph stack: profile, the kept places, the extra tools, then
      *  help, settings and quit. The column and rail keep the stack. */
@@ -212,7 +218,7 @@
           icon={UserIcon}
           size={compact ? 16 : 17}
           strokeWidth={1.7}
-        />{/if}{#if warning}<span class="warning-dot" aria-hidden="true"
+        />{/if}{@render mark?.()}{#if warning}<span class="warning-dot" aria-hidden="true"
         ></span>{/if}{#if compact}<NoticePip />{/if}{/snippet}
     {#if menu}<div class="shelf-panel-head">
         <span class="shelf-panel-icon"><Icon icon={UserCircleIcon} size={20} /></span><b
@@ -272,6 +278,7 @@
         </div>{/if}
     </div>
     {#if menu}
+      {@render account?.(closeStack)}
       {@render warning?.()}
       {@render row(SidebarLeftIcon, m.open_tabs(), null, 9, (event) =>
         ontabs?.(caseButton(event.currentTarget as Element)),

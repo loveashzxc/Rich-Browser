@@ -748,6 +748,14 @@ impl Shell {
             }
             EngineEvent::UrlChanged { id, url } => {
                 self.cancel_discard_probe(id);
+                if self
+                    .sign_in_answer
+                    .as_deref()
+                    .is_some_and(|answer| url.starts_with(answer))
+                {
+                    let _ = self.close_with_history(id, false);
+                    return;
+                }
                 let Ok(committed_url) = url::Url::parse(&url) else {
                     crate::diagnostic!("engine: rejected invalid or unknown committed URL event");
                     return;

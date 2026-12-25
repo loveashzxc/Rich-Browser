@@ -34,8 +34,8 @@ test("local navigation has no account requirement", async () => {
   settings.select("general");
   const screen = await render(SettingsNavigation);
   expect(screen.getByRole("button", { name: /^Sign in/u }).query()).toBeNull();
-  // Eight categories, without group headings.
-  expect(screen.container.querySelectorAll(".settings-nav-item")).toHaveLength(8);
+  // Nine categories, the account first, without group headings.
+  expect(screen.container.querySelectorAll(".settings-nav-item")).toHaveLength(9);
   expect(screen.container.textContent).not.toContain("Plugins");
 
   expect(screen.container.querySelectorAll('[aria-current="page"]')).toHaveLength(1);

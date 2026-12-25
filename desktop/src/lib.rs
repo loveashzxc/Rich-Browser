@@ -23,6 +23,7 @@ compile_error!("file workflows QA requires a Windows debug build");
 compile_error!("resource UI QA is macOS debug-only");
 
 mod about;
+mod account;
 mod background;
 #[cfg(feature = "adblock-qa")]
 mod blocker_bench;
@@ -2069,6 +2070,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             profiles_delete,
             profiles::profiles_get,
             profiles::old_passwords,
+            account::account_call,
             passwords::password_settings,
             passwords::page::page_passwords,
             profiles::profiles_create,
@@ -2184,6 +2186,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             WorkHumanChanged,
             WorkDecisionPreferenceChanged,
             work_models::WorkModelsChanged,
+            account::AccountChanged,
             passwords::page::PagePasswordsChanged,
             passwords::page::PagePasswordField,
             voice::VoiceChanged,
@@ -8366,7 +8369,13 @@ fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
         let owner = coordinator.inner().clone();
         let exit_app = app.clone();
         let handle = shell.inner().clone();
-        resource_close::request(app.clone(), move || owner.request(exit_app, handle));
+        let quit = move || owner.request(exit_app, handle);
+        #[cfg(all(windows, feature = "work-product"))]
+        let quit = {
+            let app = app.clone();
+            move || account::before_quit(&app, quit)
+        };
+        resource_close::request(app.clone(), quit);
     } else {
         write_diagnostic(format_args!("shutdown: exit requested before shell setup"));
         let engine_owner = app
@@ -9147,7 +9156,11 @@ fn finish_browser_setup(
             zephium_agentic::public_asset::RouteSource::new(tauri::async_runtime::handle().inner());
         let reported = routes.clone();
         if !shell.dispatch(Command::AttachAppProxy(zephium_app::AppProxyAttachment(
-            Arc::new(move |proxy| reported.set_app_proxy(proxy)),
+            Arc::new(move |proxy: Option<zephium_core::proxy::ProxyServer>| {
+                #[cfg(windows)]
+                zephium_drive::set_proxy(proxy.as_ref().map(|proxy| proxy.request_url()));
+                reported.set_app_proxy(proxy);
+            }),
         ))) {
             write_diagnostic(format_args!(
                 "public route: the shell refused its proxy port"
@@ -9176,6 +9189,8 @@ fn finish_browser_setup(
         return Err(error.into());
     }
     notes::install(app, &data_dir, store.clone(), &shell);
+    #[cfg(all(windows, feature = "work-product"))]
+    account::install(app, &data_dir);
     external_links::adopt(app);
     #[cfg(feature = "work-product")]
     favicon_probe::install(&shell, public_routes);

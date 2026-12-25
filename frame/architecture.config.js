@@ -65,7 +65,14 @@ export const architecture = {
           // Settings edits the sites focus shuts with the same control as Time.
           {
             from: { element: { type: "features", captured: { module: "settings" } } },
-            allow: { to: { element: { type: "features", captured: { module: "time" } } } },
+            allow: {
+              to: { element: { type: "features", captured: { module: ["time", "account"] } } },
+            },
+          },
+          // The first run offers to bring the browser back.
+          {
+            from: { element: { type: "features", captured: { module: "onboarding" } } },
+            allow: { to: { element: { type: "features", captured: { module: "account" } } } },
           },
           {
             from: { element: { type: "features", captured: { module: "library" } } },

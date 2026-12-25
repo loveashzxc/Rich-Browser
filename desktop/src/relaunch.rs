@@ -13,6 +13,11 @@ pub(crate) fn app_relaunch(caller: WebviewWindow, app: tauri::AppHandle) -> bool
     if !authorize(&caller, CallerPolicy::Main, "app_relaunch") {
         return false;
     }
+    restart(app)
+}
+
+/// Saves, quits and starts again, unless the browser is already going.
+pub(crate) fn restart(app: tauri::AppHandle) -> bool {
     if shutdown_started(&app) || resource_close::is_closing() {
         return false;
     }

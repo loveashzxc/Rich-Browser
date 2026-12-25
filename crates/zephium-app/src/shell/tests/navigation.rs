@@ -1405,3 +1405,34 @@ fn embedded_url_refusal_is_dismiss_only_and_preserves_top_level_https_authority(
         "child refusal did not revoke the independent top-level upgrade attempt"
     );
 }
+
+#[test]
+fn the_answer_to_a_sign_in_is_kept_nowhere() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "a.example");
+    shell.handle(Command::SignInAnswer("http://127.0.0.1:5000/?".into()));
+    shell.handle(Command::OpenUrl {
+        input: "https://consent.example/".into(),
+        new_tab: true,
+    });
+    let consent = active_id(&screen);
+
+    shell.handle(Command::Engine(EngineEvent::UrlChanged {
+        id: consent,
+        url: "http://127.0.0.1:5000/?state=s&code=one-time".into(),
+    }));
+
+    let view = last(&screen);
+    assert_eq!(view.tabs.len(), 1);
+    assert_eq!(view.tabs[0].id, first.to_string());
+    assert!(shell.recently_closed.is_empty());
+    assert!(!store
+        .visits
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|url| url.contains("code=")));
+}

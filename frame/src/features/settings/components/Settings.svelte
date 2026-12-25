@@ -11,6 +11,7 @@
     type SettingsSection,
   } from "../lib/settings-model";
   import * as state from "../lib/settings-state.svelte";
+  import { loadAccountPage } from "$features/account";
   import NewTabPage from "./sections/NewTabPage.svelte";
   import Icon from "$shared/ui/Icon";
   import { ArrowLeft02Icon, ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons";
@@ -19,6 +20,7 @@
   import type { Snippet } from "svelte";
   let { vault }: { vault?: Snippet<[profile: string]> } = $props();
   const loaders = {
+    account: loadAccountPage,
     appearance: () => import("./sections/AppearancePage.svelte"),
     general: () => import("./sections/GeneralPage.svelte"),
     tabs: () => import("./sections/TabsPage.svelte"),
@@ -39,15 +41,15 @@
     performance: () => import("./sections/PerformancePage.svelte"),
     about: () => import("./sections/AboutPage.svelte"),
   };
-  // A section this build does not offer opens the first one instead; one
-  // that left with Work and AI opens the Work page, where they come back.
+  // A section this build does not offer opens General instead; one that left
+  // with Work and AI opens the Work page, where they come back.
   let offered = $derived(shownSections());
   let current = $derived.by(() => {
     const wanted = sections.find((section) => section.id === state.section());
     return (
       offered.find((section) => section === wanted) ??
       offered.find((section) => wanted && section.id === categoryOf(wanted.id).id) ??
-      offered[0]!
+      offered.find((section) => section.id === "general")!
     );
   });
   let category = $derived(categoryOf(current.id));

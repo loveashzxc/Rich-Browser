@@ -572,17 +572,22 @@ impl SqliteStore {
         self.tx.try_send(Cmd::Vault(Box::new(job))).is_ok()
     }
 
-    /// What a backup takes from the stores; `None` when any of it cannot be
-    /// read. Passwords need the permit.
+    /// What a backup takes from the stores; all of it or a reason. Passwords
+    /// need the permit.
     #[cfg(all(windows, feature = "work-execution"))]
     pub fn backup_collect(
         &self,
         categories: zephium_backup::content::Categories,
         permit: Option<zephium_credentials::passwords::BackupPermit>,
-        done: impl FnOnce(Option<zephium_backup::content::Content>) + Send + 'static,
+        done: impl FnOnce(Result<zephium_backup::content::Content, crate::BackupRefusal>)
+            + Send
+            + 'static,
     ) -> bool {
         self.on_hub(move |hub| {
-            done(hub.and_then(|hub| hub.backup_collect(categories, permit.as_ref())));
+            done(match hub {
+                Some(hub) => hub.backup_collect(categories, permit.as_ref()),
+                None => Err(crate::BackupRefusal::Unreadable),
+            });
         })
     }
 

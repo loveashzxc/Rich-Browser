@@ -51,6 +51,7 @@
   import Button from "$shared/ui/Button";
   import { events } from "$shared/ipc/native-events";
   import { handleNativeSection } from "$features/settings";
+  import { loadAccountDot, loadAccountMenu } from "$features/account";
   import * as m from "$shared/i18n/messages";
   import { surface as browserPage } from "$domain/surface";
   import { webext } from "$domain/webext";
@@ -109,6 +110,20 @@
   // Settings opened from a page lands on the section that page asked for.
   function openSettings() {
     handleNativeSection("settings.section.newtab");
+    void browserPage.open("settings");
+  }
+  // The account's dot and menu row come after the first frames: they are no
+  // part of starting up.
+  let AccountDot = $state.raw<Component | null>(null);
+  let AccountMenu = $state.raw<Component<{ onopen: (event: MouseEvent) => void }> | null>(null);
+  onMount(() => {
+    void Promise.all([loadAccountDot(), loadAccountMenu()]).then(([dot, menu]) => {
+      AccountDot = dot.default;
+      AccountMenu = menu.default;
+    });
+  });
+  function openAccount() {
+    handleNativeSection("settings.section.account");
     void browserPage.open("settings");
   }
   function openPasswords() {
@@ -852,6 +867,15 @@
     >{/if}
 {/snippet}
 {#snippet warningRow()}<UpdateNotice view="menu" onabout={openAbout} />{/snippet}
+{#snippet accountRow(close: (event: MouseEvent) => void)}
+  {#if AccountMenu}<AccountMenu
+      onopen={(event) => {
+        close(event);
+        openAccount();
+      }}
+    />{/if}
+{/snippet}
+{#snippet accountMark()}{#if AccountDot}<AccountDot />{/if}{/snippet}
 {#snippet endControls()}
   {#if toolbarButton("tabs")}<button
       class="band-action"
@@ -870,6 +894,8 @@
       roomy
       menu
       warning={profileWarning ? warningRow : undefined}
+      account={accountRow}
+      mark={accountMark}
       ontabs={(anchor) => toolHost.open("openTabs", anchor)}
       onpasswords={openPasswords}
       onPanelOpen={(panel) => {

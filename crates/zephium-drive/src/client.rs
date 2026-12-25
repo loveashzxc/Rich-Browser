@@ -2,6 +2,7 @@
 //! and what an answer means. Redirects are never followed, every body is
 //! bounded, and the addresses are fixed.
 
+use std::sync::{Mutex as Plain, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use reqwest::{header, RequestBuilder, Response, StatusCode};
@@ -30,6 +31,19 @@ impl App {
             client_secret: option_env!("RICH_GOOGLE_CLIENT_SECRET").map(str::to_owned),
         })
     }
+}
+
+/// The proxy the person set in the browser, or none for the system's.
+static PROXY: RwLock<Option<String>> = RwLock::new(None);
+
+/// Sends everything from now on through `proxy`, an `http://` or `socks5h://`
+/// address, as the person's pages are.
+pub fn set_proxy(proxy: Option<String>) {
+    *PROXY.write().unwrap_or_else(PoisonError::into_inner) = proxy;
+}
+
+fn proxy() -> Option<String> {
+    PROXY.read().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
 /// The addresses used. A release build has one set.
@@ -81,15 +95,25 @@ impl Endpoints {
         self
     }
 
-    fn builder(&self) -> reqwest::ClientBuilder {
-        reqwest::Client::builder()
+    fn builder(&self, proxy: Option<&str>) -> Result<reqwest::ClientBuilder, DriveError> {
+        let builder = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .https_only(self.secure)
-            .connect_timeout(Duration::from_secs(15))
+            .connect_timeout(Duration::from_secs(15));
+        let Some(proxy) = proxy else {
+            return Ok(builder);
+        };
+        // A proxy that cannot be used stops the request: it never goes around.
+        let through = reqwest::Proxy::all(proxy).map_err(|_| DriveError::Offline)?;
+        Ok(builder.proxy(through.no_proxy(reqwest::NoProxy::from_string("127.0.0.1,localhost"))))
     }
 
     pub(crate) fn http(&self) -> Result<reqwest::Client, DriveError> {
-        self.builder()
+        self.quiet_client(proxy().as_deref())
+    }
+
+    fn quiet_client(&self, proxy: Option<&str>) -> Result<reqwest::Client, DriveError> {
+        self.builder(proxy)?
             .read_timeout(self.quiet)
             .timeout(Duration::from_secs(15 * 60))
             .build()
@@ -98,11 +122,29 @@ impl Endpoints {
 
     /// For sending a body: `read_timeout` counts from the start of a request
     /// until its answer, so it would cut off a large one on a slow line.
-    fn sending(&self) -> Result<reqwest::Client, DriveError> {
-        self.builder()
+    fn sending(&self, proxy: Option<&str>) -> Result<reqwest::Client, DriveError> {
+        self.builder(proxy)?
             .timeout(UPLOAD)
             .build()
             .map_err(|_| DriveError::Offline)
+    }
+}
+
+/// The two clients of a session, for the proxy they were built for.
+#[derive(Clone)]
+struct Clients {
+    proxy: Option<String>,
+    http: reqwest::Client,
+    upload: reqwest::Client,
+}
+
+impl Clients {
+    fn build(ends: &Endpoints, proxy: Option<String>) -> Result<Self, DriveError> {
+        Ok(Self {
+            http: ends.quiet_client(proxy.as_deref())?,
+            upload: ends.sending(proxy.as_deref())?,
+            proxy,
+        })
     }
 }
 
@@ -223,8 +265,7 @@ pub(crate) async fn token_request(
 
 /// A signed-in connection to the person's Drive.
 pub struct Session {
-    pub(crate) http: reqwest::Client,
-    pub(crate) upload: reqwest::Client,
+    clients: Plain<Clients>,
     pub(crate) ends: Endpoints,
     app: App,
     refresh: Zeroizing<String>,
@@ -240,14 +281,23 @@ impl Session {
         refresh: Zeroizing<String>,
     ) -> Result<Self, DriveError> {
         Ok(Self {
-            http: ends.http()?,
-            upload: ends.sending()?,
+            clients: Plain::new(Clients::build(&ends, proxy())?),
             ends,
             app,
             refresh,
             access: Mutex::new(None),
             pause: Duration::from_secs(1),
         })
+    }
+
+    /// The clients for the proxy in force now.
+    fn clients(&self) -> Result<Clients, DriveError> {
+        let proxy = proxy();
+        let mut kept = self.clients.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept.proxy != proxy {
+            *kept = Clients::build(&self.ends, proxy)?;
+        }
+        Ok(kept.clone())
     }
 
     /// The sign-in to keep, sealed, for the next start.
@@ -276,6 +326,7 @@ impl Session {
                 .finish(),
         );
         let response = self
+            .clients()?
             .http
             .post(&self.ends.revoke)
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
@@ -298,7 +349,7 @@ impl Session {
             }
         }
         let tokens = token_request(
-            &self.http,
+            &self.clients()?.http,
             &self.ends,
             &self.app,
             &[
@@ -319,10 +370,20 @@ impl Session {
         &self,
         request: impl Fn(&reqwest::Client) -> RequestBuilder,
     ) -> Result<Response, DriveError> {
-        self.call_with(&self.http, request).await
+        let client = self.clients()?.http;
+        self.call_with(&client, request).await
     }
 
-    pub(crate) async fn call_with(
+    /// The same for a call that sends a body.
+    pub(crate) async fn call_sending(
+        &self,
+        request: impl Fn(&reqwest::Client) -> RequestBuilder,
+    ) -> Result<Response, DriveError> {
+        let client = self.clients()?.upload;
+        self.call_with(&client, request).await
+    }
+
+    async fn call_with(
         &self,
         client: &reqwest::Client,
         request: impl Fn(&reqwest::Client) -> RequestBuilder,

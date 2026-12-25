@@ -28,6 +28,15 @@ impl BackupProfiles {
     }
 }
 
+/// Why nothing could be collected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackupRefusal {
+    /// Something of the browser's data cannot be read.
+    Unreadable,
+    /// Passwords were asked for and the permit does not open them.
+    Passwords,
+}
+
 /// What a restore put back.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BackupRestored {
@@ -48,14 +57,18 @@ impl Hub {
         &mut self,
         categories: Categories,
         permit: Option<&BackupPermit>,
-    ) -> Option<Content> {
+    ) -> Result<Content, BackupRefusal> {
+        use BackupRefusal::Unreadable;
         if self.recovery_required.is_some() {
-            return None;
+            return Err(Unreadable);
         }
-        let session = tabs::for_backup(&self.load().ok()??);
+        let session = tabs::for_backup(&self.load().ok().flatten().ok_or(Unreadable)?);
         let mut content = Content {
             version: CONTENT_VERSION,
-            taken_at: SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs(),
+            taken_at: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(|_| Unreadable)?
+                .as_secs(),
             categories,
             session: None,
             profiles: Vec::new(),
@@ -65,8 +78,11 @@ impl Hub {
             let id = persisted.id;
             let mut profile = Profile::named(id, persisted.name.clone(), persisted.kind);
             if categories.passwords {
-                let permit = permit?;
-                let records = self.password_vault(id, |vault| vault.backup_records(permit).ok())?;
+                let records = permit
+                    .and_then(|permit| {
+                        self.password_vault(id, |vault| vault.backup_records(permit).ok())
+                    })
+                    .ok_or(BackupRefusal::Passwords)?;
                 profile.passwords = records
                     .into_iter()
                     .map(|record| Password {
@@ -78,12 +94,12 @@ impl Hub {
                     .collect();
             }
             if categories.bookmarks {
-                let conn = self.profile_conn(id).ok()?;
-                profile.bookmarks = bookmarks::backup_bookmarks(conn).ok()?;
+                let conn = self.profile_conn(id).map_err(|_| Unreadable)?;
+                profile.bookmarks = bookmarks::backup_bookmarks(conn).map_err(|_| Unreadable)?;
             }
             if categories.notes {
-                let conn = self.profile_conn(id).ok()?;
-                let (lists, tasks) = resources::backup_tasks(conn).ok()?;
+                let conn = self.profile_conn(id).map_err(|_| Unreadable)?;
+                let (lists, tasks) = resources::backup_tasks(conn).map_err(|_| Unreadable)?;
                 profile.task_lists = lists
                     .into_iter()
                     .map(|list| TaskListName {
@@ -94,8 +110,8 @@ impl Hub {
                 profile.tasks = tasks;
             }
             if categories.history {
-                let conn = self.profile_conn(id).ok()?;
-                profile.history = visits(conn).ok()?;
+                let conn = self.profile_conn(id).map_err(|_| Unreadable)?;
+                profile.history = visits(conn).map_err(|_| Unreadable)?;
             }
             content.profiles.push(profile);
         }
@@ -106,14 +122,14 @@ impl Hub {
                         content.settings.insert(key.to_owned(), value);
                     }
                     AppSettingReadback::Value(_) | AppSettingReadback::Missing => {}
-                    _ => return None,
+                    _ => return Err(Unreadable),
                 }
             }
         }
         if categories.tabs {
             content.session = Some(session);
         }
-        Some(content)
+        Ok(content)
     }
 
     /// Matches the backup's profiles to this computer's and registers those it
@@ -517,7 +533,7 @@ mod tests {
         let content = first.backup_collect(usual, None).unwrap();
         assert!(content.profiles[0].history.is_empty());
         // Passwords cannot be read without the permit, so there is no copy.
-        assert!(first.backup_collect(Categories::default(), None).is_none());
+        assert!(first.backup_collect(Categories::default(), None).is_err());
 
         let mut second = Hub::open(new.path().to_path_buf()).unwrap();
         let local = session(&[("Personal", "https://before.example/")]);

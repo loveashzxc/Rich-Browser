@@ -20,20 +20,31 @@ pub struct ProxyServer {
 }
 
 impl ProxyServer {
+    /// Its address for a request made outside a view; SOCKS resolves names at
+    /// the proxy, as the browser does.
+    pub fn request_url(&self) -> String {
+        let scheme = match self.kind {
+            ProxyKind::Http => "http",
+            ProxyKind::Socks5 => "socks5h",
+        };
+        format!("{scheme}://{}", self.authority())
+    }
+
+    fn authority(&self) -> String {
+        if self.host.contains(':') {
+            format!("[{}]:{}", self.host, self.port)
+        } else {
+            format!("{}:{}", self.host, self.port)
+        }
+    }
+
     /// The browser switch that sends all of a view's traffic through it.
     pub fn browser_argument(&self) -> String {
         let scheme = match self.kind {
             ProxyKind::Http => "http",
             ProxyKind::Socks5 => "socks5",
         };
-        let brackets = self.host.contains(':');
-        format!(
-            "--proxy-server={scheme}://{}{}{}:{}",
-            if brackets { "[" } else { "" },
-            self.host,
-            if brackets { "]" } else { "" },
-            self.port
-        )
+        format!("--proxy-server={scheme}://{}", self.authority())
     }
 }
 

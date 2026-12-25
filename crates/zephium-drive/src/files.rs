@@ -161,9 +161,7 @@ impl Session {
             .ok_or(DriveError::Unverified)?
             .to_owned();
         let response = self
-            .call_with(&self.upload, |http| {
-                http.put(&session).body(content.to_vec())
-            })
+            .call_sending(|http| http.put(&session).body(content.to_vec()))
             .await?;
         let entry: Entry = json(response).await?;
         let sum = hex(ring::digest::digest(&ring::digest::SHA256, content).as_ref());

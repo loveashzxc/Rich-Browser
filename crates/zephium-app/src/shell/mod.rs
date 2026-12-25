@@ -270,6 +270,7 @@ pub struct Shell {
     tab_preferences: tabs::TabPreferences,
     new_tab_destinations: std::collections::HashMap<ItemId, url::Url>,
     proxy: network::ProxyPreference,
+    sign_in_answer: Option<String>,
     presentation: PresentationState,
     zoom: ZoomState,
     /// Tabs gone quiet whose speaker is still held.
@@ -572,6 +573,7 @@ impl Shell {
             tab_preferences: tabs::TabPreferences::load(&*store),
             new_tab_destinations: Default::default(),
             proxy: network::ProxyPreference::load(&*store),
+            sign_in_answer: None,
             presentation: PresentationState::default(),
             zoom: ZoomState::load(&*store),
             audio_quiet: std::collections::HashSet::new(),
@@ -1325,6 +1327,7 @@ impl Shell {
             Command::Export { kind, done } => self.export_from_focused(kind, done),
             Command::AttachFaviconProber(attachment) => self.attach_favicon_prober(attachment),
             Command::AttachAppProxy(attachment) => self.proxy.attach(attachment.0),
+            Command::SignInAnswer(address) => self.sign_in_answer = Some(address),
             Command::ProbeFavicons { profile, origins } => self.probe_favicons(profile, origins),
             Command::FaviconProbed {
                 profile,

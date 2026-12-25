@@ -26,6 +26,9 @@ const STORE_WAIT: Duration = Duration::from_secs(10);
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
 pub(crate) struct NotesChanged(zephium_core::notes::NoteChanges);
 
+/// The notes service, for the account backup.
+pub(crate) struct NoteFolders(pub(crate) Arc<NoteService>);
+
 struct DesktopHost {
     app: tauri::AppHandle,
     store: Arc<SqliteStore>,
@@ -122,7 +125,10 @@ pub(crate) fn install(
     });
     match NoteService::start(data_dir.to_path_buf(), host) {
         Ok(service) => {
-            let service: zephium_core::ports::notes::SharedNotes = Arc::new(service);
+            let service = Arc::new(service);
+            // The account backup reads and writes whole folders.
+            app.manage(NoteFolders(service.clone()));
+            let service: zephium_core::ports::notes::SharedNotes = service;
             if !shell.dispatch(Command::AttachNotes(zephium_app::NotesAttachment(service))) {
                 crate::write_diagnostic(format_args!("notes: the shell refused its notes service"));
             }

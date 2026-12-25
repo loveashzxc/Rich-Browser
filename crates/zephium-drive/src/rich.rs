@@ -65,6 +65,12 @@ pub enum Trouble {
     KeyGone,
     /// Written by a newer Rich Browser.
     Newer,
+    /// The copy is larger than one may be.
+    TooLarge,
+    /// The browser's own data could not be read.
+    Unreadable,
+    /// The passwords could not be opened for the copy.
+    Passwords,
     /// Anything else.
     Failed,
 }
@@ -97,7 +103,8 @@ impl From<BackupError> for Trouble {
             BackupError::Damaged | BackupError::OtherVault | BackupError::OtherBackup => {
                 Self::Damaged
             }
-            BackupError::TooLarge | BackupError::Crypto => Self::Failed,
+            BackupError::TooLarge => Self::TooLarge,
+            BackupError::Crypto => Self::Failed,
         }
     }
 }
@@ -299,6 +306,11 @@ impl<K: Keeper> Rich<K> {
         )?);
         live.session = Some(session.clone());
         Ok(session)
+    }
+
+    /// No copy could be made at all: shown until one is.
+    pub fn blocked(&self, trouble: Trouble) {
+        *guard(&self.trouble) = Some(trouble);
     }
 
     /// Records the outcome of work done for the standing account.

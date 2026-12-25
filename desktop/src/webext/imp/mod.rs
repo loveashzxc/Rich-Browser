@@ -626,6 +626,18 @@ pub(in crate::webext) fn counts(extensions: &WebExtensions) -> (usize, usize) {
         })
 }
 
+pub(in crate::webext) fn installed(
+    extensions: &WebExtensions,
+    profile: ProfileId,
+) -> Vec<(String, String)> {
+    extensions
+        .registry(profile)
+        .extensions
+        .into_iter()
+        .map(|entry| (entry.id, entry.name))
+        .collect()
+}
+
 pub(in crate::webext) fn restore(extensions: &WebExtensions, shell: &zephium_app::CallbackHandle) {
     let _finished = RestoreFinished;
     for profile in extensions.profiles() {

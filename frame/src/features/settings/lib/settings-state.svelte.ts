@@ -28,6 +28,7 @@ export function select(value: SettingsSection | "language", field: string | null
 /** Every page another surface may open Settings at, by its id. */
 const PAGES = [
   "language",
+  "account",
   "general",
   "appearance",
   "tabs",

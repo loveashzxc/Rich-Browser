@@ -462,3 +462,38 @@ mod account {
         assert_eq!(fake.files().len(), 1);
     }
 }
+
+#[tokio::test]
+async fn the_persons_proxy_carries_every_request_outside_this_computer() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let seen = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut head = [0; 1024];
+        let read = stream.read(&mut head).await.unwrap();
+        let _ = stream
+            .write_all(
+                b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            )
+            .await;
+        String::from_utf8_lossy(&head[..read]).into_owned()
+    });
+    // Another computer's address, so only the proxy can answer for it.
+    let mut ends = Endpoints::loopback(1);
+    ends.revoke = "http://drive.invalid/revoke".into();
+    let session = Session::resume(ends, app(), Zeroizing::new("refresh".into())).unwrap();
+
+    set_proxy(Some(format!("http://127.0.0.1:{port}")));
+    let ended = session.sign_out().await;
+    set_proxy(None);
+
+    assert!(ended.is_err());
+    let head = seen.await.unwrap();
+    assert!(
+        head.starts_with("POST http://drive.invalid/revoke "),
+        "{head}"
+    );
+}

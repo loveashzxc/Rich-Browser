@@ -1,4 +1,5 @@
 import type {
+  AccountView,
   WorkEnvironmentChanged,
   WorkChanged,
   WorkHumanChanged,
@@ -103,6 +104,7 @@ export const nativeEventNames = {
   voiceLevels: "zephium:voice-levels",
   swipeScroll: "zephium:swipe",
   profilesChanged: "zephium:profiles",
+  accountChanged: "zephium:account-changed",
 } as const;
 
 export const events = {
@@ -168,4 +170,5 @@ export const events = {
   voiceLevels: scopedEvent<VoiceLevels>(nativeEventNames.voiceLevels),
   swipeScroll: scopedEvent<SwipeScroll>(nativeEventNames.swipeScroll),
   profilesChanged: scopedEvent<ProfilesView>(nativeEventNames.profilesChanged),
+  accountChanged: scopedEvent<AccountView>(nativeEventNames.accountChanged),
 };

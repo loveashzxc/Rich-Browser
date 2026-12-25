@@ -30,6 +30,9 @@ work-development-traces = ["work-product", "zephium-work-composition/public-qual
 # Isolated actual-product protection QA; never a shipping application. It
 # also carries the stdin/stdout benchmark driver and its page-script seam.
 adblock-qa = ["tauri/custom-protocol", "zephium-engine/blocker-bench", "zephium-blocker/qa-test-hosts"]
+# A test build whose account can be pointed at the Google stand-in on this
+# computer. Never part of a release.
+account-fake = ["zephium-drive/fake-server"]
 # Isolated actual-product file workflow verification, never a shipping app.
 file-workflows-qa = ["tauri/custom-protocol"]
 # Isolated user-resource UI verification; never a shipping application.
@@ -95,7 +98,9 @@ windows = { version = "0.61", features = ["Win32_Graphics_Gdi"] }
 [target.'cfg(target_os = "windows")'.dependencies]
 # The icon by the clock; only Windows keeps running there.
 tauri = { workspace = true, features = ["tray-icon"] }
+zephium-backup.workspace = true
 zephium-credentials.workspace = true
+zephium-drive.workspace = true
 zephium-work-composition = { workspace = true, optional = true }
 zephium-blocker = { workspace = true, features = ["runtime", "runtime-exact"] }
 raw-window-handle.workspace = true

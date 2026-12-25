@@ -18,6 +18,7 @@ import {
   DashboardSpeed01Icon,
   InformationCircleIcon,
   UserMultiple02Icon,
+  UserCircleIcon,
   Mortarboard02Icon,
   Brain01Icon,
   Plug01Icon,
@@ -27,6 +28,12 @@ import {
 /** Every settings page. Ids are deep-link targets, so a rename changes titles
  *  only; `categories` below says where each page stands. */
 export const sections = [
+  {
+    id: "account",
+    title: m.account_title,
+    description: m.account_section_description,
+    icon: UserCircleIcon,
+  },
   {
     id: "general",
     title: m.section_general,
@@ -174,6 +181,7 @@ type Category = {
 };
 /** The sidebar, in order. Each category is named by its own first page. */
 export const categories: readonly Category[] = [
+  { id: "account", title: m.account_title, parts: [], pages: [] },
   { id: "general", title: m.section_general, parts: [], pages: ["profiles"] },
   { id: "appearance", title: m.section_appearance, parts: [], pages: ["newtab"] },
   { id: "tabs", title: m.category_tabs_search, parts: ["search"], pages: [] },

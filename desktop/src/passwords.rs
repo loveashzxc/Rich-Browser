@@ -7,6 +7,8 @@ pub(crate) mod clipboard;
 #[cfg(all(windows, feature = "work-product"))]
 mod export;
 pub(crate) mod page;
+#[cfg(all(windows, feature = "work-product"))]
+pub(crate) use native::{backup_permit, copy_briefly};
 
 /// Why nothing happened, for chrome to say in words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
@@ -318,6 +320,27 @@ mod native {
             .map_err(|_| PasswordRefusal::Unavailable)?;
         let pending = answer(rx, 5).await.ok_or(PasswordRefusal::Unavailable)?;
         Ok(pending?)
+    }
+
+    /// Windows Hello for letting passwords into one Rich account backup.
+    pub(crate) async fn backup_permit(
+        caller: &WebviewWindow,
+        vault: [u8; 16],
+        text: String,
+    ) -> Option<BackupPermit> {
+        let begin = move |owner| PendingBackupGrant::begin(owner, vault, &text);
+        let permit = match prompt(caller, begin).await {
+            Ok(pending) => approved(pending.complete(), caller, || true).await.ok(),
+            Err(_) => None,
+        };
+        focus_chrome(caller);
+        permit
+    }
+
+    /// A secret of another part of the settings, on the clipboard with the
+    /// same care as a password.
+    pub(crate) async fn copy_briefly(caller: &WebviewWindow, secret: Zeroizing<String>) -> bool {
+        matches!(copied(caller, secret).await, VaultReply::Copied { .. })
     }
 
     fn refused(reason: PasswordRefusal) -> VaultReply {

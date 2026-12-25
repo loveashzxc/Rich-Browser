@@ -171,6 +171,17 @@ impl WebExtensions {
         (0, 0)
     }
 
+    /// What a profile has installed, as id and name, for the account backup.
+    pub(crate) fn installed(&self, profile: ProfileId) -> Vec<(String, String)> {
+        #[cfg(target_os = "windows")]
+        return imp::installed(self, profile);
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = profile;
+            Vec::new()
+        }
+    }
+
     /// Restores every profile's extensions at launch.
     pub(crate) fn restore(&self, shell: &Handle) {
         if let Some(data_dir) = self.root.parent() {

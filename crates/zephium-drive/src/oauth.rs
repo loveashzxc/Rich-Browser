@@ -85,6 +85,11 @@ impl SignIn {
         })
     }
 
+    /// How the address of Google's answer begins.
+    pub fn answer_address(&self) -> String {
+        format!("{}/?", self.redirect)
+    }
+
     /// The page to open.
     pub fn url(&self) -> &str {
         &self.url

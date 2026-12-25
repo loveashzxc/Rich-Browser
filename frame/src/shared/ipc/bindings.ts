@@ -365,6 +365,16 @@ export const commands = {
 } | null, null>(__TAURI_INVOKE("profiles_get")),
 	/**  `later` records that the person was asked and the question is over. */
 	oldPasswords: (profile: string, later: boolean) => typedError<"none" | "ask" | "kept" | null, null>(__TAURI_INVOKE("old_passwords", { profile, later })),
+	accountCall: (action: AccountAction) => typedError<{ kind: "view"; view: AccountView } | { kind: "copies"; copies: AccountCopy[] } |
+/**  What the chosen copy holds. */
+{ kind: "summary"; counts: AccountCounts; holds: AccountKeep } |
+/**
+ *  What came back. The browser has to restart to show it. `partial`:
+ *  not all of it did, and it can be done again.
+ */
+{ kind: "restored"; counts: AccountCounts; extensions: AccountExtension[]; partial: boolean } |
+/**  The recovery code went to a file. */
+{ kind: "saved"; on_system_drive: boolean } | { kind: "copied" } | { kind: "done" } | { kind: "refused"; trouble: AccountTrouble } | null, null>(__TAURI_INVOKE("account_call", { action })),
 	passwordSettings: (profile: string, scope: string | null, action: VaultAction) => typedError<{ kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } |
 /**  On the clipboard, for this long. */
 { kind: "copied"; seconds: number } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } |
@@ -671,6 +681,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	accountChanged: makeEvent<AccountChanged>("account-changed"),
 	blockerStatusChanged: makeEvent<BlockerStatusChanged>("blocker-status-changed"),
 	browserCredentialCapabilityChanged: makeEvent<BrowserCredentialCapabilityChanged>("browser-credential-capability-changed"),
 	chromeMenuChanged: makeEvent<ChromeMenuChanged>("chrome-menu-changed"),
@@ -716,6 +727,86 @@ export type AboutInfo = {
 	/**  Product name and version, such as "macOS 26.1.0". */
 	os: string,
 	arch: string,
+};
+
+export type AccountAction = { kind: "show" } |
+/**  `external`: in the computer's usual browser rather than a tab. */
+{ kind: "sign_in"; external: boolean } | { kind: "cancel" } | { kind: "create"; password: string } | { kind: "unlock"; secret: string; code: boolean } |
+/**  The person says the recovery code is kept. */
+{ kind: "confirm" } | { kind: "save" } | { kind: "keep"; keep: AccountKeep } | { kind: "copies" } | { kind: "read"; file: string } | { kind: "restore"; keep: AccountKeep; save_first: boolean } | { kind: "change_password"; password: string } | { kind: "new_code" } | { kind: "copy_code" } | { kind: "save_code" } | { kind: "sign_out" } | { kind: "delete_all" } |
+/**  Stops offering the extensions of a restored copy. */
+{ kind: "forget_extensions" };
+
+export type AccountChanged = AccountView;
+
+export type AccountCopy = {
+	file: string,
+	computer: string,
+	taken: number,
+	here: boolean,
+};
+
+export type AccountCounts = {
+	passwords: number,
+	tabs: number,
+	spaces: number,
+	bookmarks: number,
+	notes: number,
+	extensions: number,
+};
+
+export type AccountExtension = {
+	id: string,
+	name: string,
+};
+
+export type AccountKeep = {
+	passwords: boolean,
+	tabs: boolean,
+	bookmarks: boolean,
+	settings: boolean,
+	notes: boolean,
+	extensions: boolean,
+	history: boolean,
+};
+
+export type AccountReply = { kind: "view"; view: AccountView } | { kind: "copies"; copies: AccountCopy[] } |
+/**  What the chosen copy holds. */
+{ kind: "summary"; counts: AccountCounts; holds: AccountKeep } |
+/**
+ *  What came back. The browser has to restart to show it. `partial`:
+ *  not all of it did, and it can be done again.
+ */
+{ kind: "restored"; counts: AccountCounts; extensions: AccountExtension[]; partial: boolean } |
+/**  The recovery code went to a file. */
+{ kind: "saved"; on_system_drive: boolean } | { kind: "copied" } | { kind: "done" } | { kind: "refused"; trouble: AccountTrouble };
+
+/**  Where the dialog of turning the account on stands. */
+export type AccountStep = { kind: "idle" } |
+/**  The person is at Google. */
+{ kind: "waiting" } |
+/**  `existing`: the Drive already holds an account. */
+{ kind: "password"; existing: boolean } |
+/**  `replacing`: a new code for a standing account. */
+{ kind: "code"; code: string; replacing: boolean } | { kind: "failed"; trouble: AccountTrouble };
+
+export type AccountTrouble = "unavailable" | "offline" | "signed_out" | "no_access" | "full" | "busy" | "cancelled" | "wrong_password" | "wrong_code" | "mistyped_code" | "unusable_password" | "damaged" | "newer" |
+/**  The key on the Drive is gone or another one. */
+"key_gone" | "too_large" | "unreadable" | "passwords" | "failed";
+
+export type AccountView = {
+	available: boolean,
+	on: boolean,
+	email: string,
+	keep: AccountKeep,
+	/**  Unix seconds of the newest copy from this computer. */
+	last_taken: number | null,
+	last_size: number,
+	trouble: AccountTrouble | null,
+	saving: boolean,
+	step: AccountStep,
+	/**  Extensions of a restored copy that are still to be installed. */
+	offered: AccountExtension[],
 };
 
 /**

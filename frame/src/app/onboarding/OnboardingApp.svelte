@@ -2,7 +2,8 @@
   import { installCloseService } from "$shared/lib/close";
   import { installChromeMenu } from "$shared/lib/chrome-menu";
   import "$styles/global.css";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, type Component } from "svelte";
+  import { loadAccountRestore } from "$features/account";
   import { commands } from "$shared/ipc/bindings";
   import { theme } from "$domain/appearance";
   import { operations } from "$domain/operations";
@@ -41,6 +42,20 @@
   // Once native has taken the window for the browser, nothing of onboarding
   // stays running while its page is replaced.
   let finished = $state(false);
+  // A build with an account offers to bring the browser back first.
+  let Restore = $state.raw<Component<{ ondone: () => void }> | null>(null);
+
+  // The first run goes on whatever becomes of this.
+  async function offerRestore() {
+    try {
+      const reply = await commands.accountCall({ kind: "show" });
+      const data = reply.status === "ok" ? reply.data : null;
+      if (data?.kind === "view" && data.view.available && !data.view.on)
+        Restore = (await loadAccountRestore()).default;
+    } catch {
+      Restore = null;
+    }
+  }
 
   async function finish(): Promise<boolean> {
     const opened = await commands.onboardingFinish().catch(() => false);
@@ -73,6 +88,7 @@
         // (and the choice itself, made here, is kept wherever they move it).
         if ((await commands.settingGet("ui.tab-layout").catch(() => null)) === null)
           await preferences.set("ui.tab-layout", "horizontal");
+        await offerRestore();
         if (disposed) return;
         ready = true;
         await tick();
@@ -102,5 +118,9 @@
 </script>
 
 {#if ready && !finished}
-  <Onboarding onfinish={finish} />
+  {#if Restore}
+    <Restore ondone={() => (Restore = null)} />
+  {:else}
+    <Onboarding onfinish={finish} />
+  {/if}
 {/if}
