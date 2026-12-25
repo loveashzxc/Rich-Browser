@@ -9135,6 +9135,8 @@ fn finish_browser_setup(
             Projection::Items(state) => {
                 #[cfg(feature = "adblock-qa")]
                 blocker_bench::items(&state);
+                #[cfg(all(windows, feature = "work-product"))]
+                secondary_windows::shows(label, &state);
                 // Native menus are built for the window in front.
                 if label == secondary_windows::front_label(&emit_handle) {
                     spaces::follow(&emit_handle, &state);

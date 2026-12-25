@@ -216,8 +216,9 @@ mod native {
         }
 
         fn tell_field(&self, tab: ItemId, change: PagePasswordFieldChange) {
-            crate::secondary_windows::broadcast(
+            crate::secondary_windows::tell_tab(
                 &self.app,
+                &tab.to_string(),
                 "zephium:page-password-field",
                 &PagePasswordField {
                     tab: tab.to_string(),

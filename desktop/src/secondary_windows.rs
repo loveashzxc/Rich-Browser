@@ -3,12 +3,18 @@
 //! and its own native stage for pages. The first window stays the browser's
 //! own; it is never destroyed while another remains.
 
+#[cfg(all(windows, feature = "work-product"))]
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
+#[cfg(all(windows, feature = "work-product"))]
+use std::sync::Mutex;
 use tauri::{AppHandle, Manager, WebviewWindow};
 use zephium_core::ids::WindowId;
 use zephium_core::windows::FIRST_WINDOW;
+#[cfg(all(windows, feature = "work-product"))]
+use zephium_ipc::ItemsState;
 use zephium_ipc::WindowEntry;
 
 use crate::MAIN_LABEL;
@@ -131,6 +137,48 @@ pub(crate) fn broadcast<T: Serialize>(app: &AppHandle, event: &str, payload: &T)
         }
     }
     crate::try_emit_to_privileged(app, MAIN_LABEL, event, payload)
+}
+
+/// The tabs each window's chrome shows, by its label.
+#[cfg(all(windows, feature = "work-product"))]
+static SHOWN: Mutex<BTreeMap<String, Vec<String>>> = Mutex::new(BTreeMap::new());
+
+#[cfg(all(windows, feature = "work-product"))]
+pub(crate) fn shows(label: &str, state: &ItemsState) {
+    let split = state.split_group.iter().flat_map(|group| &group.members);
+    let tabs = split.chain(&state.active).cloned().collect();
+    SHOWN
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .insert(label.to_owned(), tabs);
+}
+
+#[cfg(all(windows, feature = "work-product"))]
+fn showing<'a>(shown: &'a BTreeMap<String, Vec<String>>, tab: &str) -> Option<&'a str> {
+    let holder = shown
+        .iter()
+        .find(|(_, tabs)| tabs.iter().any(|held| held == tab));
+    holder.map(|(label, _)| label.as_str())
+}
+
+/// What concerns one tab's page goes to the window showing it, and to every
+/// window when none is known to.
+#[cfg(all(windows, feature = "work-product"))]
+pub(crate) fn tell_tab<T: Serialize>(app: &AppHandle, tab: &str, event: &str, payload: &T) {
+    let holder = showing(
+        &SHOWN.lock().unwrap_or_else(|error| error.into_inner()),
+        tab,
+    )
+    .map(str::to_owned)
+    .filter(|label| app.get_webview_window(label).is_some());
+    match holder {
+        Some(label) => {
+            let _ = crate::try_emit_to_privileged(app, &label, event, payload);
+        }
+        None => {
+            broadcast(app, event, payload);
+        }
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -644,6 +692,17 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(all(windows, feature = "work-product"))]
+    #[test]
+    fn a_tabs_events_go_to_the_window_showing_it() {
+        let shown = std::collections::BTreeMap::from([
+            ("main".to_owned(), vec!["a".to_owned()]),
+            ("window-2".to_owned(), vec!["b".to_owned(), "c".to_owned()]),
+        ]);
+        assert_eq!(super::showing(&shown, "c"), Some("window-2"));
+        assert_eq!(super::showing(&shown, "d"), None);
+    }
 
     #[test]
     fn only_the_labels_made_here_name_a_window() {
