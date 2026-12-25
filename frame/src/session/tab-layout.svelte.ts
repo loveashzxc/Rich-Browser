@@ -36,7 +36,7 @@ let band: HTMLElement | null = null;
 // One panel owns the raised overlay at a time. A close from an older panel
 // must not lower a newer one's cut, and nothing may leave a stale raise
 // behind when its owner unmounts or the shape changes.
-let waitingRequest: { owner: object; panel: HTMLElement } | null = null;
+let waitingRequest: { owner: object; panel: HTMLElement; covered?: () => void } | null = null;
 let panelOwner: object | null = null;
 let panelObserver: ResizeObserver | null = null;
 // A panel still loading is not drawn yet (see the shell), so the page is not
@@ -127,7 +127,7 @@ export function adopt() {
   if (publishedHorizontal !== null && publishedHorizontal !== isHorizontal()) {
     const request = waitingRequest;
     dropPanel();
-    if (request?.panel.isConnected) showRequestPanel(request.owner, request.panel);
+    if (request?.panel.isConnected) showRequestPanel(request.owner, request.panel, request.covered);
     else lowerPanel();
   }
   observe();
@@ -277,10 +277,16 @@ function lowerPanel() {
 /** Raises a panel hanging from the band over the page, for as long as its
  *  owner keeps it open. The panel is measured after it has opened, not by a
  *  selector guessed from outside: there may be more than one in the frame. */
-export function showRequestPanel(owner: object, panel: HTMLElement) {
-  waitingRequest = { owner, panel };
+export function showRequestPanel(owner: object, panel: HTMLElement, covered?: () => void) {
+  waitingRequest = { owner, panel, covered };
   if (!panelOwner || panelOwner === owner) showPanel(owner, panel);
-  else solidBeneath(panel);
+  else cover(panel, true);
+}
+
+/** One surface at a time over the page: a request's card under another panel
+ *  is not drawn until it has the place again. */
+function cover(panel: HTMLElement, covered: boolean) {
+  panel.toggleAttribute?.("data-covered", covered);
 }
 
 export function showPanel(owner: object, panel: HTMLElement | null) {
@@ -289,6 +295,12 @@ export function showPanel(owner: object, panel: HTMLElement | null) {
     return;
   }
   panelOwner = owner;
+  const request = waitingRequest;
+  if (request && request.owner !== owner) {
+    cover(request.panel, true);
+    // A card the person asked for closes rather than waits.
+    request.covered?.();
+  } else cover(panel, false);
   if (panelElement !== panel) {
     solidBeneath(panel);
     panelObserver?.disconnect();
@@ -337,7 +349,7 @@ export function hidePanel(owner: object) {
   if (panelOwner !== owner) return;
   const request = waitingRequest;
   dropPanel();
-  if (request?.panel.isConnected) showRequestPanel(request.owner, request.panel);
+  if (request?.panel.isConnected) showRequestPanel(request.owner, request.panel, request.covered);
   else lowerPanel();
 }
 

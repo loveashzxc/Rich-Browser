@@ -194,6 +194,38 @@ it("restores a waiting request when the foreground menu closes, unless withdrawn
   expect(host.panelOverlaySet).toHaveBeenLastCalledWith("closed", 0, 0, 0, 0, 0);
 });
 
+it("draws one surface at a time: a request waits unseen or closes", async () => {
+  const layout = await import("../tab-layout.svelte");
+  const covered = new Map<HTMLElement, boolean>();
+  const surface = () => {
+    const element = {
+      isConnected: true,
+      getBoundingClientRect: () => ({ left: 8, top: 60, width: 300, height: 110 }),
+      toggleAttribute: (_: string, on: boolean) => covered.set(element, on),
+    } as unknown as HTMLElement;
+    return element;
+  };
+  const offer = surface();
+  const panel = {};
+  layout.showRequestPanel({}, offer);
+  expect(covered.get(offer)).toBe(false);
+  layout.showPanel(panel, surface());
+  expect(covered.get(offer)).toBe(true);
+  layout.hidePanel(panel);
+  expect(covered.get(offer)).toBe(false);
+
+  const fill = surface();
+  const close = vi.fn();
+  layout.showRequestPanel({}, fill, close);
+  expect(close).not.toHaveBeenCalled();
+  layout.showPanel(panel, surface());
+  expect(close).toHaveBeenCalled();
+
+  const late = surface();
+  layout.showRequestPanel({}, late);
+  expect(covered.get(late)).toBe(true);
+});
+
 it("follows a raised panel when the window's width moves it", async () => {
   const observed: (() => void)[] = [];
   vi.stubGlobal(

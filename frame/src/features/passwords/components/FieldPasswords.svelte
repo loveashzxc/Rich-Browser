@@ -151,7 +151,7 @@
 
   const owner = {};
   $effect(() => {
-    if (root) tabLayout.showRequestPanel(owner, root);
+    if (root) tabLayout.showRequestPanel(owner, root, onclose);
     return () => tabLayout.hidePanel(owner);
   });
 </script>

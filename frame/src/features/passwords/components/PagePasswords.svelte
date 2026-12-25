@@ -143,7 +143,7 @@
   // The card stands over the page, where native has to cut the chrome for it.
   const owner = {};
   $effect(() => {
-    if (root) tabLayout.showRequestPanel(owner, root);
+    if (root) tabLayout.showRequestPanel(owner, root, kind === "fill" ? onclose : undefined);
     return () => tabLayout.hidePanel(owner);
   });
 </script>

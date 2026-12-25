@@ -99,15 +99,17 @@ test("chrome under a menu is seen while the body takes no pointer", async () => 
   document.body.style.pointerEvents = "";
 });
 
-test("a question waiting beneath a see-through panel turns it solid", async () => {
+test("a question waiting beneath a panel is not drawn and leaves it see-through", async () => {
   root.dataset.material = "acrylic";
   const owner = {},
     request = {};
   const panel = surface(20);
   tabLayout.showPanel(owner, panel);
   await vi.waitFor(() => expect(through(panel)).toBe(true));
-  tabLayout.showRequestPanel(request, surface(60));
-  expect(through(panel)).toBe(false);
+  const question = surface(60);
+  tabLayout.showRequestPanel(request, question);
+  expect(question.hasAttribute("data-covered")).toBe(true);
+  expect(through(panel)).toBe(true);
   tabLayout.hidePanel(request);
   tabLayout.hidePanel(owner);
 });

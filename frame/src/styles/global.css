@@ -288,6 +288,11 @@ kbd {
   }
 }
 
+/* A request's card waiting under another surface (see session/tab-layout). */
+[data-covered] {
+  visibility: hidden !important;
+}
+
 /* A card cut over the page (see session/surface-rim). The cut and its rim
    stand at once, so the card neither travels nor fades into them; closing,
    it holds until the cut closes. */
