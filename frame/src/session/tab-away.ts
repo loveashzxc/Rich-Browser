@@ -15,7 +15,8 @@ export type Away = {
   cancel(): void;
 };
 
-const TODAY = '.strip-tabs, [data-folder-drop-section="today"]';
+// The lists themselves: the strip's scroller around one carries the same mark.
+const TODAY = '.strip-tabs, ul[data-folder-drop-section="today"]';
 
 /** The theme's colours as the bytes a native card can paint. */
 function colours() {

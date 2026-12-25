@@ -342,6 +342,20 @@ impl Canvas<'_> {
         }
     }
 
+    /// The mark of a tab whose site has no icon.
+    fn ring(&mut self, left: i32, top: i32, side: i32, color: [u8; 3]) {
+        let radius = side as f32 / 2.0 - 1.0;
+        for y in top.max(0)..(top + side).min(self.height) {
+            for x in left.max(0)..(left + side).min(self.width) {
+                let dx = (x - left) as f32 + 0.5 - side as f32 / 2.0;
+                let dy = (y - top) as f32 + 0.5 - side as f32 / 2.0;
+                if (dx.hypot(dy) - radius).abs() < 0.8 {
+                    self.pixels[(y * self.width + x) as usize] = bgra(color);
+                }
+            }
+        }
+    }
+
     /// Cuts the card's rounded shape out of the painted pixels and lays a soft
     /// shadow around it.
     fn shape(&mut self, margin: i32, radius: f32, spread: f32) {
@@ -531,6 +545,8 @@ fn draw(cursor: (i32, i32), card: &DragCard, opens: bool) -> Option<()> {
             canvas.fill(x + px(2), y + px(6), px(12), px(6), card.panel);
         } else if let Some(icon) = &card.icon {
             canvas.icon(margin + px(11), icon_top, px(16), icon);
+        } else {
+            canvas.ring(margin + px(12), icon_top + px(1), px(14), card.muted);
         }
         let new_window = opens.then(|| crate::menu_text::label("New Window"));
         let note = card.count.as_deref().or(new_window.as_deref());
