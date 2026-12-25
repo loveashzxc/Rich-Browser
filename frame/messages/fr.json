@@ -1303,6 +1303,8 @@
   "download_error_changed": "Le fichier téléchargé a été modifié depuis son enregistrement.",
   "download_error_closed": "Le navigateur a été fermé avant la confirmation du fichier. Téléchargez-le à nouveau.",
   "download_reason_closed": "Navigateur fermé avant la confirmation. Téléchargez à nouveau le fichier.",
+  "download_reason_blocked": "Les téléchargements de ce site sont bloqués",
+  "download_error_blocked": "Vous avez bloqué les téléchargements de ce site. Autorisez-les dans les paramètres du site.",
   "download_default_directory": "Dossier Téléchargements du système",
   "download_settings_loading": "Chargement des préférences de téléchargement…",
   "download_show_status": "Afficher les téléchargements",

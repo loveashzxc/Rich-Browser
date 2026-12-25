@@ -418,7 +418,7 @@
                     title={entry.error
                       ? downloadDetail(entry.error, entry.state === "paused")
                       : undefined}>{line(entry)}</span
-                  >{#if !entry.can_retry && (entry.state === "failed" || entry.state === "interrupted")}<span
+                  >{#if !entry.can_retry && entry.error !== "blocked" && (entry.state === "failed" || entry.state === "interrupted")}<span
                       >{` · ${m.download_restart_on_site()}`}</span
                     >{/if}</span
                 >

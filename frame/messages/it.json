@@ -1303,6 +1303,8 @@
   "download_error_changed": "Il file scaricato è stato modificato dopo il salvataggio.",
   "download_error_closed": "Il browser è stato chiuso prima della conferma del file. Scaricalo di nuovo.",
   "download_reason_closed": "Browser chiuso prima della conferma. Scarica di nuovo il file.",
+  "download_reason_blocked": "I download da questo sito sono bloccati",
+  "download_error_blocked": "Hai bloccato i download da questo sito. Consentili nelle impostazioni del sito.",
   "download_default_directory": "Cartella Download del sistema",
   "download_settings_loading": "Caricamento delle preferenze di download…",
   "download_show_status": "Mostra download",

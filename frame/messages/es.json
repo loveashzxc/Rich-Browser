@@ -1303,6 +1303,8 @@
   "download_error_changed": "El archivo descargado ha cambiado desde que se guardó.",
   "download_error_closed": "El navegador se cerró antes de confirmar el archivo. Vuelve a descargarlo.",
   "download_reason_closed": "Navegador cerrado antes de la confirmación. Vuelve a descargar el archivo.",
+  "download_reason_blocked": "Las descargas de este sitio están bloqueadas",
+  "download_error_blocked": "Bloqueaste las descargas de este sitio. Permítelas en los ajustes del sitio.",
   "download_default_directory": "Carpeta de Descargas del sistema",
   "download_settings_loading": "Cargando preferencias de descarga…",
   "download_show_status": "Mostrar descargas",

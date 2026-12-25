@@ -71,6 +71,8 @@ pub enum DownloadError {
     /// person to keep or delete it; the file is gone and must be fetched
     /// again.
     Closed,
+    /// The person blocked downloads from this site.
+    Blocked,
 }
 
 /// Only Rust's store/native boundary sees paths and on-disk identity.

@@ -1370,6 +1370,8 @@
   "download_error_changed": "Загруженный файл изменился после сохранения.",
   "download_error_closed": "Браузер закрыт до подтверждения. Скачайте файл заново.",
   "download_reason_closed": "Браузер закрыт до подтверждения. Скачайте файл заново.",
+  "download_reason_blocked": "Загрузки с этого сайта запрещены",
+  "download_error_blocked": "Вы запретили загрузки с этого сайта. Разрешить можно в настройках сайта.",
   "download_default_directory": "Папка «Загрузки» системы",
   "download_settings_loading": "Загрузка параметров загрузок…",
   "download_show_status": "Показать загрузки",

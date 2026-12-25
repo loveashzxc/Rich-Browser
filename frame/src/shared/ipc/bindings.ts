@@ -1299,7 +1299,9 @@ export type DownloadError = "invalid" | "unavailable" | "unsupported" | "capacit
  *  person to keep or delete it; the file is gone and must be fetched
  *  again.
  */
-"closed";
+"closed" |
+/**  The person blocked downloads from this site. */
+"blocked";
 
 /**  Narrows the list: words from the file's name or its site, and a kind. */
 export type DownloadFilter = {

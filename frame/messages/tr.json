@@ -1303,6 +1303,8 @@
   "download_error_changed": "İndirilen dosya kaydedildiğinden beri değişti.",
   "download_error_closed": "Tarayıcı, dosya onaylanmadan önce kapatıldı. Dosyayı yeniden indirin.",
   "download_reason_closed": "Tarayıcı onaydan önce kapatıldı. Dosyayı yeniden indirin.",
+  "download_reason_blocked": "Bu siteden indirmeler engellendi",
+  "download_error_blocked": "Bu siteden indirmeleri engellediniz. Site ayarlarından izin verebilirsiniz.",
   "download_default_directory": "Sistemin İndirilenler klasörü",
   "download_settings_loading": "İndirme tercihleri yükleniyor…",
   "download_show_status": "İndirmeleri göster",

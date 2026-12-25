@@ -1497,7 +1497,7 @@ fn windows_download_admission_never_drops_a_download_without_a_reason() {
         .next()
         .unwrap();
     assert!(refusal.contains("code={code}"));
-    assert!(refusal.contains("self.refused(partition, navigation, DownloadError::Unavailable)"));
+    assert!(refusal.contains("self.refused(partition, navigation, refusal_reason(code))"));
     let choose = adapter
         .split("pub(super) fn choose_destination(")
         .nth(1)

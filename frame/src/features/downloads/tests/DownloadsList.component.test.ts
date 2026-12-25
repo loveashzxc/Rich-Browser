@@ -757,7 +757,11 @@ test("search and kinds are asked of native history, and the cross only forgets",
 
 test("a stopped download offers a retry only while its address is still known", async () => {
   const profile = "00000000000000000000000021";
-  const entry = (id: string, can_retry: boolean): DownloadView => ({
+  const entry = (
+    id: string,
+    can_retry: boolean,
+    error: DownloadError = "network",
+  ): DownloadView => ({
     id,
     revision: "00000001",
     created_at: "1",
@@ -767,13 +771,15 @@ test("a stopped download offers a retry only while its address is still known", 
     state: "interrupted",
     received: "1",
     total: "10",
-    error: "network",
+    error,
     insecure: false,
     can_retry,
   });
   const entries = [
     entry("00000000000000000000000022", true),
     entry("00000000000000000000000023", false),
+    // Fetching a blocked download again would be refused again.
+    entry("00000000000000000000000024", false, "blocked"),
   ];
   native.call.mockImplementation(async (_profile: string, call: DownloadCall) =>
     call.kind === "list" || call.kind === "updates"
@@ -791,6 +797,8 @@ test("a stopped download offers a retry only while its address is still known", 
   const retry = screen.getByRole("button", { name: "Retry", exact: true });
   await expect.element(retry).toBeVisible();
   expect(retry.elements()).toHaveLength(1);
+  expect(screen.container.textContent).toContain("Downloads from this site are blocked");
+  expect(screen.container.textContent?.match(/download it again/gi)).toHaveLength(1);
   await retry.click();
   expect(native.call).toHaveBeenCalledWith(profile, {
     kind: "retry",

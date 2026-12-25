@@ -1371,6 +1371,8 @@
   "download_error_changed": "The downloaded file has changed since it was saved.",
   "download_error_closed": "The browser was closed before this file was confirmed. Download it again.",
   "download_reason_closed": "Browser closed before confirmation. Download the file again.",
+  "download_reason_blocked": "Downloads from this site are blocked",
+  "download_error_blocked": "You blocked downloads from this site. Allow them in the site settings.",
   "download_default_directory": "System Downloads folder",
   "download_settings_loading": "Loading download preferences…",
   "download_show_status": "Show downloads",

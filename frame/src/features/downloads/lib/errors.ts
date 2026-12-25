@@ -26,6 +26,7 @@ export const downloadErrors: Record<DownloadError, () => string> = {
   changed_file: m.download_error_changed,
   cancelled: m.download_cancelled,
   closed: m.download_error_closed,
+  blocked: m.download_error_blocked,
 };
 
 export function downloadReason(error: DownloadError | null, resumable = false): string {
@@ -58,6 +59,8 @@ export function downloadReason(error: DownloadError | null, resumable = false): 
       return resumable ? m.download_reason_incomplete_response() : m.download_reason_integrity();
     case "closed":
       return m.download_reason_closed();
+    case "blocked":
+      return m.download_reason_blocked();
     case "runtime":
       return m.download_reason_runtime();
     case "protection":

@@ -163,10 +163,24 @@ fn source_origin(uri: &str, controller: &ICoreWebView2Controller) -> Option<Page
             return PageOrigin::from_url(&url::Url::parse(blob).ok()?).ok();
         }
     }
-    if uri.starts_with("data:") {
+    if from_the_page(uri) {
         return current_origin(controller);
     }
     None
+}
+/// An address that names no site: a `data:` URL, or a blob made by a document
+/// without an origin, as a sandboxed frame is. The tab's page made its bytes,
+/// so the tab's site stands for it, blocked where that site is blocked.
+fn from_the_page(uri: &str) -> bool {
+    uri.starts_with("data:") || uri.starts_with("blob:null/")
+}
+/// What the list says of a download refused at admission.
+fn refusal_reason(code: &str) -> DownloadError {
+    match code {
+        "address" | "origin" => DownloadError::Source,
+        "site-save" | "site-refused" => DownloadError::Blocked,
+        _ => DownloadError::Unavailable,
+    }
 }
 pub(super) fn progress(native: &Native) -> Option<(u64, Option<u64>)> {
     let mut received = 0;
@@ -622,7 +636,7 @@ impl Downloads {
                 .map_or(0, |time| time.as_secs() as i64),
             filename,
             source: origin.as_str().into(),
-            source_is_context: uri == "data:",
+            source_is_context: from_the_page(&uri),
             state: DownloadState::Pending,
             received: 0,
             total,
@@ -711,7 +725,7 @@ impl Downloads {
         code: &'static str,
     ) {
         eprintln!("downloads: admission refused code={code}");
-        self.refused(partition, navigation, DownloadError::Unavailable);
+        self.refused(partition, navigation, refusal_reason(code));
     }
 
     pub(super) fn choose_destination(
@@ -1299,6 +1313,33 @@ impl Downloads {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_addresses_the_page_made_stand_for_its_site() {
+        for uri in ["data:", "blob:null/129a567b-729d-4997-93e6-e98ab91704ae"] {
+            assert!(from_the_page(uri), "{uri}");
+        }
+        // A blob names its own site, checked as that site; anything else none.
+        for uri in [
+            "blob:https://a.example/x",
+            "blob:nullx/1",
+            "blob:http://[::]/1",
+            "file:///C:/x",
+            "about:blank",
+            "",
+        ] {
+            assert!(!from_the_page(uri), "{uri}");
+        }
+    }
+
+    #[test]
+    fn a_refusal_with_a_known_cause_says_it() {
+        assert_eq!(refusal_reason("origin"), DownloadError::Source);
+        assert_eq!(refusal_reason("address"), DownloadError::Source);
+        assert_eq!(refusal_reason("site-refused"), DownloadError::Blocked);
+        assert_eq!(refusal_reason("site-save"), DownloadError::Blocked);
+        assert_eq!(refusal_reason("window"), DownloadError::Unavailable);
+    }
 
     #[test]
     fn shell_parses_canonical_downloads_with_unicode_and_spaces() {
