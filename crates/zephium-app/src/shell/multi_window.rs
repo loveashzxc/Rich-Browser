@@ -320,12 +320,13 @@ impl Shell {
         &mut self,
         item: ItemId,
         to: WindowId,
+        before: Option<ItemId>,
     ) -> OperationDisposition {
         let rejected = operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         let Some(source) = self.movable_from(item) else {
             return rejected;
         };
-        let Some(profile) = self.kind_of(item).map(|(profile, _)| profile) else {
+        let Some((profile, space)) = self.kind_of(item) else {
             return rejected;
         };
         // A private page never leaves its private window, nor a profile.
@@ -340,8 +341,47 @@ impl Shell {
         if source == to {
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         }
-        self.move_between(item, source, to, true)
-            .unwrap_or(rejected)
+        let moved = self
+            .move_between(item, source, to, true)
+            .unwrap_or(rejected);
+        // Its place in the list it was let go over, if that still holds.
+        let today = Placement::Space {
+            space,
+            section: SpaceSection::Today,
+        };
+        if before.is_some()
+            && self.today_root(item) == Some(item)
+            && self.items.move_tab_to_root(item, today, before)
+        {
+            let _ = self.commit(Vec::new());
+        }
+        moved
+    }
+
+    /// A tab let go over the current window's page. Arriving from another
+    /// window it moves here first, without covering the pane it was aimed at.
+    pub(super) fn operation_drop_into(
+        &mut self,
+        item: ItemId,
+        x: f64,
+        y: f64,
+    ) -> OperationDisposition {
+        let Some(window) = self.windows.current().map(|window| window.id) else {
+            return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
+        };
+        let _ = self.engine.set_drop_indicator(window, None);
+        let Some(drop) = self.resolve_drop(x, y) else {
+            return self.operation_new_window(Some(item));
+        };
+        let elsewhere = self.holder(item) != Some(window);
+        if elsewhere {
+            let moved = self.operation_move_to_window(item, window, None);
+            if moved.outcome == OperationOutcome::Rejected || self.items.tab(item).is_none() {
+                return moved;
+            }
+            let _ = self.operation_activate(drop.tab);
+        }
+        self.apply_drop(drop.tab, item, drop.edge)
     }
 
     /// A page would not change windows natively and is still in `stayed_in`:

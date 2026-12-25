@@ -1339,6 +1339,7 @@ fn tracked_operation_command(command: &Command) -> bool {
             | Command::DropTab { .. }
             | Command::MoveToNewWindow(_)
             | Command::MoveToWindow { .. }
+            | Command::DropInto { .. }
             | Command::DividerRelease { .. }
             | Command::Run(_)
             | Command::RunSearchAction { .. }

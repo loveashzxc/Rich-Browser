@@ -16,7 +16,12 @@ impl Shell {
             Command::WorkPaneHide => self.operation_work_pane_hide(),
             Command::Open => self.operation_open(),
             Command::MoveToNewWindow(id) => self.operation_new_window(Some(id)),
-            Command::MoveToWindow { item, window } => self.operation_move_to_window(item, window),
+            Command::MoveToWindow {
+                item,
+                window,
+                before,
+            } => self.operation_move_to_window(item, window, before),
+            Command::DropInto { item, x, y } => self.operation_drop_into(item, x, y),
             Command::Activate(id) => self.operation_activate(id),
             Command::Close(id) => self.operation_close(id),
             Command::SetTabEssential {
@@ -1289,8 +1294,9 @@ impl Shell {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         let Some(drop) = self.resolve_drop(x, y) else {
+            // Away from a pane's edge the tab asks for a window of its own.
             let _ = self.engine.set_drop_indicator(window, None);
-            return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
+            return self.operation_new_window(Some(id));
         };
         let result = self.apply_drop(drop.tab, id, drop.edge);
         let _ = self.engine.set_drop_indicator(window, None);

@@ -512,10 +512,19 @@ pub enum Command {
     CloseWindow,
     /// Moves a tab into a window of its own.
     MoveToNewWindow(ItemId),
-    /// Moves a tab, or a folder of Today tabs, into another open window.
+    /// Moves a tab, or a folder of Today tabs, into another open window,
+    /// ahead of `before` when a list there was aimed at.
     MoveToWindow {
         item: ItemId,
         window: WindowId,
+        before: Option<ItemId>,
+    },
+    /// A tab of any window let go over the sending window's page at this
+    /// point: beside a pane by its edge, a window of its own elsewhere.
+    DropInto {
+        item: ItemId,
+        x: f64,
+        y: f64,
     },
     FromWindow {
         window: WindowId,

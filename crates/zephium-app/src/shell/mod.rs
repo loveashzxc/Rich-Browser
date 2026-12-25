@@ -987,8 +987,15 @@ impl Shell {
             Command::WindowReady(window) => self.window_ready(window),
             Command::WindowFailed(window) => self.window_failed(window),
             Command::CloseWindow => self.close_window(),
-            Command::MoveToWindow { item, window } => {
-                let _ = self.operation_move_to_window(item, window);
+            Command::MoveToWindow {
+                item,
+                window,
+                before,
+            } => {
+                let _ = self.operation_move_to_window(item, window, before);
+            }
+            Command::DropInto { item, x, y } => {
+                let _ = self.operation_drop_into(item, x, y);
             }
             Command::MoveToNewWindow(id) => {
                 let _ = self.operation_new_window(Some(id));

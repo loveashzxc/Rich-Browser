@@ -4940,7 +4940,12 @@ fn execute_tab_menu_action(
         action if action.starts_with(TAB_MENU_TO_WINDOW) => {
             match action[TAB_MENU_TO_WINDOW.len()..].parse() {
                 Ok(window) => {
-                    dispatch_operation(app, &shell, Command::MoveToWindow { item: id, window })
+                    let command = Command::MoveToWindow {
+                        item: id,
+                        window,
+                        before: None,
+                    };
+                    dispatch_operation(app, &shell, command)
                 }
                 Err(_) => rejected_operation(),
             }

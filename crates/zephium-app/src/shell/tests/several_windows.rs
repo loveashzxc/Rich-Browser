@@ -520,7 +520,11 @@ fn work_hears_of_its_changes_while_another_window_is_in_front() {
 }
 
 fn to(item: ItemId, window: zephium_core::ids::WindowId) -> Command {
-    Command::MoveToWindow { item, window }
+    Command::MoveToWindow {
+        item,
+        window,
+        before: None,
+    }
 }
 
 fn group(shell: &mut Shell, tabs: Vec<ItemId>) -> ItemId {
@@ -873,4 +877,90 @@ fn once_a_move_has_landed_a_later_refusal_returns_only_that_tab() {
     assert_eq!(shell.windows.claimed(shown), Some(window));
     assert_eq!(shell.items.get(other).unwrap().parent, None);
     assert_eq!(shell.windows.claimed(other), Some(FIRST_WINDOW));
+}
+
+/// A point over the current window's page: how far across it, at mid height.
+fn over_page(shell: &Shell, window: zephium_core::ids::WindowId, across: f64) -> (f64, f64) {
+    let window = shell.windows.get(window).unwrap();
+    let region = layout::compute(window.size, window.mode, window.metrics, true)
+        .content
+        .unwrap();
+    (
+        region.x + region.width * across,
+        region.y + region.height / 2.0,
+    )
+}
+
+fn split_of(shell: &Shell, window: zephium_core::ids::WindowId) -> Vec<ItemId> {
+    let split = shell.windows.get(window).unwrap().splits.as_ref();
+    split.map_or_else(Vec::new, Pane::tabs)
+}
+
+#[test]
+fn a_tab_let_go_in_another_windows_list_takes_the_place_aimed_at() {
+    let (mut shell, _engine, _screen, sent, _first, second) = two_tabs();
+    let window = new_window(&mut shell, &sent);
+    let own = active_of(&shell, window).unwrap();
+
+    shell.handle(from(
+        FIRST_WINDOW,
+        Command::MoveToWindow {
+            item: second,
+            window,
+            before: Some(own),
+        },
+    ));
+
+    assert_eq!(tab_ids(&sidebar_of(&sent, window)), [second, own]);
+    assert_eq!(active_of(&shell, window), Some(second));
+}
+
+#[test]
+fn a_tab_let_go_by_a_pane_edge_of_another_window_splits_it() {
+    let (mut shell, engine, screen, sent, first, second) = two_tabs();
+    navigate_and_commit(&mut shell, second, "https://b.test");
+    let window = new_window(&mut shell, &sent);
+    let own = active_of(&shell, window).unwrap();
+    navigate_and_commit(&mut shell, own, "https://c.test");
+
+    let (x, y) = over_page(&shell, window, 0.01);
+    shell.handle(from(window, Command::DropInto { item: second, x, y }));
+
+    assert_eq!(split_of(&shell, window), [second, own]);
+    assert_eq!(tab_ids(&screen.lock().unwrap()), [first]);
+    assert_eq!(engine.previews().pop(), Some(None));
+}
+
+#[test]
+fn a_tab_let_go_over_the_middle_of_a_page_gets_a_window_of_its_own() {
+    let (mut shell, _engine, _screen, sent, first, second) = two_tabs();
+    navigate_and_commit(&mut shell, first, "https://a.test");
+    let window = new_window(&mut shell, &sent);
+    let asked = |sent: &Sent| {
+        sent.lock()
+            .unwrap()
+            .iter()
+            .filter(|p| matches!(p, Projection::OpenWindow(_)))
+            .count()
+    };
+    let before = asked(&sent);
+
+    // Over its own page: what the lone tab of a window cannot ask for.
+    let (x, y) = over_page(&shell, window, 0.5);
+    let own = active_of(&shell, window).unwrap();
+    shell.handle(from(window, Command::DropTab { id: own, x, y }));
+    assert_eq!(asked(&sent), before);
+
+    // Over another window's page.
+    shell.handle(from(window, Command::DropInto { item: second, x, y }));
+    assert_eq!(asked(&sent), before + 1);
+    let third = opened(&sent).unwrap();
+    shell.handle(Command::WindowReady(third));
+    assert_eq!(active_of(&shell, third), Some(second));
+
+    // Over its own window's page.
+    shell.handle(from(FIRST_WINDOW, Command::Open));
+    let (x, y) = over_page(&shell, FIRST_WINDOW, 0.5);
+    shell.handle(from(FIRST_WINDOW, Command::DropTab { id: first, x, y }));
+    assert_eq!(asked(&sent), before + 2);
 }
