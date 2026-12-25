@@ -79,6 +79,8 @@ pub(crate) struct AccountView {
     pub last_size: u32,
     pub trouble: Option<AccountTrouble>,
     pub saving: bool,
+    /// A restore is in and the restart it needs was called off.
+    pub restart_held: bool,
     pub step: AccountStep,
     /// Extensions of a restored copy that are still to be installed.
     pub offered: Vec<AccountExtension>,
@@ -180,6 +182,11 @@ pub(crate) enum AccountReply {
     },
     Copied,
     Done,
+    /// The copy asked for before a restore could not be made; nothing of the
+    /// restore was started.
+    SaveFailed {
+        trouble: AccountTrouble,
+    },
     Refused {
         trouble: AccountTrouble,
     },

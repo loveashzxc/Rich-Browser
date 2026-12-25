@@ -1436,3 +1436,38 @@ fn the_answer_to_a_sign_in_is_kept_nowhere() {
         .iter()
         .any(|url| url.contains("code=")));
 }
+
+#[test]
+fn a_sign_in_address_is_an_ordinary_one_again_once_the_sign_in_is_over() {
+    let (mut shell, _engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let id = active_id(&screen);
+    let answer = "http://127.0.0.1:5000/?state=s&code=c";
+    let visit = |shell: &mut Shell, id| {
+        shell.handle(Command::Engine(EngineEvent::UrlChanged {
+            id,
+            url: answer.into(),
+        }));
+    };
+
+    // Given up, while an earlier attempt's end arrives late.
+    shell.handle(Command::SignInAnswer("http://127.0.0.1:5000/?".into()));
+    shell.handle(Command::SignInOver("http://127.0.0.1:4000/?".into()));
+    assert!(shell.sign_in_answer.is_some());
+    shell.handle(Command::SignInOver("http://127.0.0.1:5000/?".into()));
+    visit(&mut shell, id);
+    assert!(last(&screen)
+        .tabs
+        .iter()
+        .any(|tab| tab.id == id.to_string()));
+
+    // Answered: the next visit there is a page like any other.
+    shell.handle(Command::SignInAnswer("http://127.0.0.1:5000/?".into()));
+    shell.handle(Command::OpenUrl {
+        input: "https://consent.example/".into(),
+        new_tab: true,
+    });
+    let consent = active_id(&screen);
+    visit(&mut shell, consent);
+    assert!(shell.sign_in_answer.is_none());
+}

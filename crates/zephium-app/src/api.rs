@@ -1021,8 +1021,11 @@ pub enum Command {
     AttachAppProxy(AppProxyAttachment),
     /// Where a Rich account sign-in waits for Google's answer. That address
     /// carries a one-time code: the tab that arrives there is closed, and the
-    /// address is kept nowhere.
+    /// address is kept nowhere. One arrival, and it is an address again.
     SignInAnswer(String),
+    /// The sign-in that waited there ended without one. A later attempt's
+    /// address is left alone.
+    SignInOver(String),
     /// Icons for origins shown outside a tab: cached or stored rasters are
     /// delivered to chrome, the rest are queued for the origin probe.
     ProbeFavicons {

@@ -591,6 +591,22 @@ impl SqliteStore {
         })
     }
 
+    /// The cheap sign of change in passwords and history.
+    #[cfg(all(windows, feature = "work-execution"))]
+    pub fn backup_digest(
+        &self,
+        passwords: bool,
+        history: bool,
+        done: impl FnOnce(Result<String, crate::BackupRefusal>) + Send + 'static,
+    ) -> bool {
+        self.on_hub(move |hub| {
+            done(match hub {
+                Some(hub) => hub.backup_digest(passwords, history),
+                None => Err(crate::BackupRefusal::Unreadable),
+            });
+        })
+    }
+
     /// Where each profile of a backup goes here; registers those missing.
     #[cfg(all(windows, feature = "work-execution"))]
     pub fn backup_profiles(

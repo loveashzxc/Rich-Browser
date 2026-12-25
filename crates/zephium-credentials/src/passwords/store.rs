@@ -233,6 +233,30 @@ impl PasswordStore {
         &self.scope
     }
 
+    /// Tells one state of the stored records from another without opening
+    /// any of them.
+    pub fn digest(&self) -> Result<[u8; 32], StoreError> {
+        let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
+        let mut statement = self
+            .db
+            .prepare("SELECT id,metadata,sealed FROM saved_passwords ORDER BY id")?;
+        let mut rows = statement.query([])?;
+        while let Some(row) = rows.next()? {
+            for column in 0..3 {
+                let bytes = row
+                    .get_ref(column)?
+                    .as_blob()
+                    .map_err(|_| StoreError::Invalid)?;
+                hash.update(&(bytes.len() as u64).to_le_bytes());
+                hash.update(bytes);
+            }
+        }
+        hash.finish()
+            .as_ref()
+            .try_into()
+            .map_err(|_| StoreError::Protection)
+    }
+
     /// Every record in the order of the list, each password still sealed.
     pub(super) fn sealed_records(&self) -> Result<Vec<SealedRecord>, StoreError> {
         let mut sealed = HashMap::new();

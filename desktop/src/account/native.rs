@@ -15,7 +15,7 @@ use zephium_backup::schedule::Cadence;
 use zephium_core::notes::StoredNote;
 use zephium_core::session::PersistedKind;
 use zephium_credentials::passwords::{keep, kept, BackupPermit, Zeroizing};
-use zephium_drive::rich::{Found, Keeper, Rich, Trouble};
+use zephium_drive::rich::{Found, Keeper, Rich, Trouble, View};
 use zephium_drive::{App, Endpoints, SignIn};
 use zephium_store::{BackupProfiles, BackupRefusal};
 
@@ -31,6 +31,10 @@ const AT_QUIT: Duration = Duration::from_secs(5);
 const RESTART_AFTER: Duration = Duration::from_secs(10);
 /// A restore is in: nothing is copied from here until the next start.
 static RESTORED: AtomicBool = AtomicBool::new(false);
+/// That restart was called off: tabs stay unsaved until one happens.
+static RESTART_HELD: AtomicBool = AtomicBool::new(false);
+/// How long an answered sign-in's tab has to arrive at its address.
+const ANSWER_ARRIVES: Duration = Duration::from_secs(30);
 /// The longest a store or the notes folder may take to answer.
 const ANSWER: Duration = Duration::from_secs(60);
 
@@ -184,6 +188,7 @@ fn view(account: &Account) -> AccountView {
             .map_or(0, |last| last.size.try_into().unwrap_or(u32::MAX)),
         trouble: view.trouble.map(trouble),
         saving: ui.saving,
+        restart_held: RESTART_HELD.load(Ordering::Acquire),
         step: ui.step.clone(),
         offered: account
             .rich
@@ -204,40 +209,89 @@ fn step(app: &AppHandle, account: &Account, step: AccountStep) {
     publish(app, account);
 }
 
-/// Waits for one answer of a store or of the notes folder.
-async fn wait<T: Send + 'static>(
+/// Waits for an answer however long it takes. The outer `None`: none will come.
+async fn answered<T: Send + 'static>(
     ask: impl FnOnce(Box<dyn FnOnce(Option<T>) + Send>),
-) -> Result<T, Trouble> {
+) -> Option<Option<T>> {
     let (send, receive) = oneshot::channel();
     ask(Box::new(move |answer| {
         let _ = send.send(answer);
     }));
-    tokio::time::timeout(ANSWER, receive)
+    receive.await.ok()
+}
+
+/// One answer of a store or of the notes folder, given up on after a while.
+async fn wait<T: Send + 'static>(
+    ask: impl FnOnce(Box<dyn FnOnce(Option<T>) + Send>),
+) -> Result<T, Trouble> {
+    tokio::time::timeout(ANSWER, answered(ask))
         .await
         .ok()
-        .and_then(Result::ok)
+        .flatten()
         .flatten()
         .ok_or(Trouble::Failed)
 }
 
-/// Everything the person chose to keep, as it stands now.
-async fn collect(app: &AppHandle, account: &Account) -> Result<Content, Trouble> {
-    let store = crate::APP_STORE.get().ok_or(Trouble::Failed)?;
-    let mut chosen = account.rich.view().keep;
-    let permit = account
-        .rich
-        .permit()
+/// Passwords stay behind quietly only where the switch shows it: a kept
+/// permission that no longer opens is a trouble.
+fn passwords_go(wanted: bool, recorded: bool, opened: bool) -> Result<bool, Trouble> {
+    if wanted && recorded && !opened {
+        return Err(Trouble::Passwords);
+    }
+    Ok(wanted && opened)
+}
+
+/// What the person chose to keep, and for passwords the permit that opens them.
+fn chosen(account: &Account) -> Result<(Categories, Option<BackupPermit>), Trouble> {
+    let mut keep = account.rich.view().keep;
+    let recorded = account.rich.permit();
+    let permit = recorded
+        .as_deref()
         .zip(account.rich.vault())
-        .and_then(|(sealed, vault)| BackupPermit::unseal(&sealed, vault));
-    chosen.passwords &= permit.is_some();
+        .and_then(|(sealed, vault)| BackupPermit::unseal(sealed, vault));
+    keep.passwords = passwords_go(keep.passwords, recorded.is_some(), permit.is_some())?;
+    Ok((keep, permit))
+}
+
+fn refused(refusal: BackupRefusal) -> Trouble {
+    match refusal {
+        BackupRefusal::Unreadable => Trouble::Unreadable,
+        BackupRefusal::Passwords => Trouble::Passwords,
+    }
+}
+
+/// What the stores and the extensions hold of the chosen parts.
+async fn from_store(
+    app: &AppHandle,
+    chosen: Categories,
+    permit: Option<BackupPermit>,
+) -> Result<Content, Trouble> {
+    let store = crate::APP_STORE.get().ok_or(Trouble::Failed)?;
     let mut content = wait(|done| {
         store.backup_collect(chosen, permit, |found| done(Some(found)));
     })
     .await?
-    .map_err(|refusal| match refusal {
-        BackupRefusal::Unreadable => Trouble::Unreadable,
-        BackupRefusal::Passwords => Trouble::Passwords,
-    })?;
+    .map_err(refused)?;
+    if chosen.extensions {
+        let extensions = app.state::<crate::webext::WebExtensions>();
+        for profile in &mut content.profiles {
+            profile.extensions = extensions
+                .installed(profile.id)
+                .into_iter()
+                .map(|(id, name)| Extension { id, name })
+                .collect();
+        }
+    }
+    Ok(content)
+}
+
+/// Everything the person chose to keep, as it stands now.
+async fn collect(
+    app: &AppHandle,
+    chosen: Categories,
+    permit: Option<BackupPermit>,
+) -> Result<Content, Trouble> {
+    let mut content = from_store(app, chosen, permit).await?;
     if chosen.notes {
         let folders = app
             .try_state::<crate::notes::NoteFolders>()
@@ -257,24 +311,60 @@ async fn collect(app: &AppHandle, account: &Account) -> Result<Content, Trouble>
                 .collect();
         }
     }
-    if chosen.extensions {
-        let extensions = app.state::<crate::webext::WebExtensions>();
-        for profile in &mut content.profiles {
-            profile.extensions = extensions
-                .installed(profile.id)
-                .into_iter()
-                .map(|(id, name)| Extension { id, name })
-                .collect();
-        }
-    }
     content.taken_at = now();
     Ok(content)
 }
 
-async fn send(account: &Account, content: &Content) -> Result<(), Trouble> {
+/// What a look compares: it changes whenever the next copy would, and costs no
+/// opening of passwords and no reading of notes.
+async fn sign(app: &AppHandle, account: &Account) -> Result<String, Trouble> {
+    let (chosen, _) = chosen(account)?;
+    let rows = Categories {
+        passwords: false,
+        history: false,
+        ..chosen
+    };
+    let content = from_store(app, rows, None).await?;
+    let mut mark = Rich::<Dpapi>::mark(&content)?;
+    if chosen.passwords || chosen.history {
+        let store = crate::APP_STORE.get().ok_or(Trouble::Failed)?;
+        mark.push_str(
+            &wait(|done| {
+                store.backup_digest(chosen.passwords, chosen.history, |found| done(Some(found)));
+            })
+            .await?
+            .map_err(refused)?,
+        );
+    }
+    if chosen.notes {
+        let folders = app
+            .try_state::<crate::notes::NoteFolders>()
+            .ok_or(Trouble::Failed)?;
+        for profile in &content.profiles {
+            mark.push_str(&wait(|done| folders.0.state(profile.id, done)).await?);
+        }
+    }
+    Ok(mark)
+}
+
+/// Collects and sends. The mark is taken first, so what changes meanwhile is
+/// seen at the next look.
+async fn send(app: &AppHandle, account: &Account) -> Result<(), Trouble> {
+    let taken = async {
+        let mark = sign(app, account).await?;
+        let (chosen, permit) = chosen(account)?;
+        Ok((mark, collect(app, chosen, permit).await?))
+    };
+    let (mark, content) = match taken.await {
+        Ok(taken) => taken,
+        // No copy can be made: the person is told rather than left without.
+        Err(error) => {
+            account.rich.blocked(error);
+            return Err(error);
+        }
+    };
     let name = std::env::var("COMPUTERNAME").unwrap_or_default();
-    let mark = Rich::<Dpapi>::mark(content)?;
-    account.rich.put(content, &name).await?;
+    account.rich.put(&content, &name, &mark).await?;
     let mut ui = account.ui();
     ui.seen = Some(mark);
     ui.cadence.copied(content.taken_at);
@@ -289,8 +379,7 @@ pub(crate) fn before_quit(app: &AppHandle, quit: impl FnOnce() + Send + 'static)
         return quit();
     };
     let account = account.inner().clone();
-    let standing = account.rich.view();
-    if !standing.on || stopped(standing.trouble) || RESTORED.load(Ordering::Acquire) {
+    if !copying(&account.rich.view()) || RESTORED.load(Ordering::Acquire) {
         return quit();
     }
     // A second request waits for the first one's quit.
@@ -301,9 +390,8 @@ pub(crate) fn before_quit(app: &AppHandle, quit: impl FnOnce() + Send + 'static)
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let last = async {
-            let content = collect(&app, &account).await?;
-            if account.rich.sent() != Some(Rich::<Dpapi>::mark(&content)?) {
-                send(&account, &content).await?;
+            if account.rich.sent() != Some(sign(&app, &account).await?) {
+                send(&app, &account).await?;
             }
             Ok::<_, Trouble>(())
         };
@@ -318,17 +406,22 @@ fn stopped(trouble: Option<Trouble>) -> bool {
     matches!(trouble, Some(Trouble::SignedOut | Trouble::KeyGone))
 }
 
+/// Whether copies are being made. Where a dialog stands is no reason not to.
+fn copying(view: &View) -> bool {
+    view.on && !stopped(view.trouble)
+}
+
+/// Whether what stands now is a change to send. The first look after a start
+/// compares with what was sent, and nothing sent yet is a change.
+fn changed(seen: Option<&str>, sent: Option<&str>, mark: &str) -> bool {
+    seen != Some(mark) && (seen.is_some() || sent != Some(mark))
+}
+
 /// A copy now, because the person asked or something just changed for good.
 async fn save(app: &AppHandle, account: &Account) -> Result<(), Trouble> {
     account.ui().saving = true;
     publish(app, account);
-    let result = match collect(app, account).await {
-        Ok(content) => send(account, &content).await,
-        Err(error) => {
-            account.rich.blocked(error);
-            Err(error)
-        }
-    };
+    let result = send(app, account).await;
     {
         let mut ui = account.ui();
         ui.saving = false;
@@ -343,37 +436,29 @@ async fn save(app: &AppHandle, account: &Account) -> Result<(), Trouble> {
 
 /// The clock: sends a copy once the changes have settled.
 async fn look(app: &AppHandle, account: &Account) {
-    let standing = account.rich.view();
-    let busy = !matches!(account.ui().step, AccountStep::Idle);
-    if !standing.on || stopped(standing.trouble) || busy || RESTORED.load(Ordering::Acquire) {
+    if !copying(&account.rich.view()) || RESTORED.load(Ordering::Acquire) {
         return;
     }
-    let collected = match collect(app, account).await {
-        Ok(content) => Rich::<Dpapi>::mark(&content).map(|mark| (content, mark)),
-        Err(error) => Err(error),
-    };
-    let (content, mark) = match collected {
-        Ok(found) => found,
-        // No copy can be made: the person is told rather than left without.
+    let mark = match sign(app, account).await {
+        Ok(mark) => mark,
         Err(error) => {
             account.rich.blocked(error);
+            // Tried again, which also takes the trouble away once it passes.
+            account.ui().cadence.change(now());
             return publish(app, account);
         }
     };
     let due = {
         let sent = account.rich.sent();
         let mut ui = account.ui();
-        if ui.seen.as_ref() != Some(&mark) {
-            // The first look after a start compares with what was sent.
-            if ui.seen.is_some() || sent.is_some_and(|sent| sent != mark) {
-                ui.cadence.change(now());
-            }
-            ui.seen = Some(mark);
+        if changed(ui.seen.as_deref(), sent.as_deref(), &mark) {
+            ui.cadence.change(now());
         }
+        ui.seen = Some(mark);
         ui.cadence.due().is_some_and(|at| at <= now())
     };
     if due {
-        let _ = send(account, &content).await;
+        let _ = send(app, account).await;
         publish(app, account);
     }
 }
@@ -437,10 +522,25 @@ async fn finish(
 ) {
     let app = caller.app_handle().clone();
     let page = signed_in_page();
+    let address = sign_in.answer_address();
     let found = tokio::select! {
         found = account.rich.finish_sign_in(sign_in, &page) => found,
-        () = cancel.notified() => return,
+        () = cancel.notified() => {
+            app.state::<Handle>().dispatch(Command::SignInOver(address));
+            return;
+        }
     };
+    // The shell forgets the address when the tab arrives; this covers one that
+    // never does, and a sign-in that failed.
+    let (handle, late) = (app.clone(), found.is_ok());
+    tauri::async_runtime::spawn(async move {
+        if late {
+            tokio::time::sleep(ANSWER_ARRIVES).await;
+        }
+        handle
+            .state::<Handle>()
+            .dispatch(Command::SignInOver(address));
+    });
     let next = match found {
         Ok(Found::Resumed) => AccountStep::Idle,
         Ok(Found::Existing) => AccountStep::Password { existing: true },
@@ -496,14 +596,19 @@ async fn resume(app: &AppHandle) {
 /// held, so the closing browser does not write over it, until the restart.
 async fn restore(
     caller: &WebviewWindow,
-    account: &Account,
+    account: &Arc<Account>,
     wanted: AccountKeep,
     save_first: bool,
 ) -> Result<AccountReply, Trouble> {
     let app = caller.app_handle();
     let content = account.ui().held.clone().ok_or(Trouble::Failed)?;
     if save_first {
-        save(app, account).await?;
+        // Said, and left to the person: a restore is most needed just then.
+        if let Err(error) = save(app, account).await {
+            return Ok(AccountReply::SaveFailed {
+                trouble: trouble(error),
+            });
+        }
     }
     let mut chosen = categories(wanted);
     let held = content.categories;
@@ -528,26 +633,29 @@ async fn restore(
         return Err(Trouble::Failed);
     }
     let shared = Arc::new(content.clone());
-    let matched = match wait(|done| {
+    let partly = |_| AccountReply::Restored {
+        counts: AccountCounts::default(),
+        extensions: Vec::new(),
+        partial: true,
+    };
+    // From here the stored session belongs to the restore: the shell is not
+    // resumed, and only a restart follows, whether all of it came back or not.
+    let reply = match answered(|done| {
         store.backup_profiles(shared, done);
     })
     .await
     {
-        Ok(matched) => matched,
-        Err(error) => {
+        // Refused before anything was touched: the tabs are saved again.
+        Some(None) => {
             resume(app).await;
-            return Err(error);
+            return Err(Trouble::Failed);
         }
+        Some(Some(matched)) => put_back(app, store, content, chosen, matched)
+            .await
+            .unwrap_or_else(partly),
+        // No answer: the store may yet take the restore, so only a restart is safe.
+        None => partly(Trouble::Failed),
     };
-    // The stored session belongs to the restore now: the shell is not resumed,
-    // and only a restart follows, whether all of it came back or not.
-    let reply = put_back(app, store, content, chosen, matched)
-        .await
-        .unwrap_or(AccountReply::Restored {
-            counts: AccountCounts::default(),
-            extensions: Vec::new(),
-            partial: true,
-        });
     if let AccountReply::Restored { extensions, .. } = &reply {
         let offered = extensions
             .iter()
@@ -558,12 +666,25 @@ async fn restore(
     account.ui().held = None;
     // Tabs are not saved until a restart, so the restart is not left to chance.
     RESTORED.store(true, Ordering::Release);
-    let app = app.clone();
+    restart_soon(app, account);
+    Ok(reply)
+}
+
+fn restart_soon(app: &AppHandle, account: &Arc<Account>) {
+    let (app, account) = (app.clone(), account.clone());
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(RESTART_AFTER).await;
-        crate::relaunch::restart(app);
+        let (handle, kept) = (app.clone(), account.clone());
+        if !crate::relaunch::restart(app.clone(), move || hold(&handle, &kept)) {
+            hold(&app, &account);
+        }
     });
-    Ok(reply)
+}
+
+/// Says that the restart did not happen.
+fn hold(app: &AppHandle, account: &Account) {
+    RESTART_HELD.store(true, Ordering::Release);
+    publish(app, account);
 }
 
 async fn put_back(
@@ -609,15 +730,20 @@ async fn put_back(
                     modified: note.modified,
                 })
                 .collect();
-            notes += wait(|done| folders.0.restore(local, back, done)).await?;
+            notes += answered(|done| folders.0.restore(local, back, done))
+                .await
+                .flatten()
+                .ok_or(Trouble::Failed)?;
         }
     }
     let spaces = content.session.as_ref().filter(|_| chosen.tabs);
     let spaces = spaces.map_or(0, |session| session.spaces.len());
-    let restored = wait(|done| {
+    let restored = answered(|done| {
         store.backup_restore(content, chosen, matched, done);
     })
-    .await?;
+    .await
+    .flatten()
+    .ok_or(Trouble::Failed)?;
     let count = |number: usize| u32::try_from(number).unwrap_or(u32::MAX);
     Ok(AccountReply::Restored {
         counts: AccountCounts {
@@ -854,4 +980,61 @@ async fn act(
         }
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passwords_stay_behind_quietly_only_where_the_switch_shows_it() {
+        // Never allowed, or switched off: the switch is off.
+        assert_eq!(passwords_go(true, false, false), Ok(false));
+        assert_eq!(passwords_go(false, true, true), Ok(false));
+        assert_eq!(passwords_go(true, true, true), Ok(true));
+        // Allowed, and the permission no longer opens.
+        assert_eq!(passwords_go(true, true, false), Err(Trouble::Passwords));
+    }
+
+    #[test]
+    fn with_no_copy_yet_the_first_look_is_a_change() {
+        assert!(changed(None, None, "a"));
+        assert!(changed(None, Some("b"), "a"));
+        assert!(!changed(None, Some("a"), "a"));
+        assert!(changed(Some("a"), Some("a"), "b"));
+        assert!(!changed(Some("a"), None, "a"));
+    }
+
+    #[test]
+    fn only_an_account_that_cannot_send_stops_copying() {
+        let view = |on, trouble| View {
+            available: true,
+            on,
+            email: String::new(),
+            keep: Categories::default(),
+            last: None,
+            trouble,
+        };
+        assert!(copying(&view(true, None)));
+        assert!(copying(&view(true, Some(Trouble::Offline))));
+        assert!(copying(&view(true, Some(Trouble::TooLarge))));
+        assert!(!copying(&view(true, Some(Trouble::SignedOut))));
+        assert!(!copying(&view(true, Some(Trouble::KeyGone))));
+        assert!(!copying(&view(false, None)));
+    }
+
+    #[test]
+    fn a_late_answer_counts_and_a_lost_one_is_told_apart_from_a_refusal() {
+        tauri::async_runtime::block_on(async {
+            let late = answered(|done| {
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(50));
+                    done(Some(1));
+                });
+            });
+            assert_eq!(late.await, Some(Some(1)));
+            assert_eq!(answered::<u32>(|done| done(None)).await, Some(None));
+            assert_eq!(answered::<u32>(drop).await, None);
+        });
+    }
 }

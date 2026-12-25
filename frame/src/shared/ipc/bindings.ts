@@ -374,7 +374,12 @@ export const commands = {
  */
 { kind: "restored"; counts: AccountCounts; extensions: AccountExtension[]; partial: boolean } |
 /**  The recovery code went to a file. */
-{ kind: "saved"; on_system_drive: boolean } | { kind: "copied" } | { kind: "done" } | { kind: "refused"; trouble: AccountTrouble } | null, null>(__TAURI_INVOKE("account_call", { action })),
+{ kind: "saved"; on_system_drive: boolean } | { kind: "copied" } | { kind: "done" } |
+/**
+ *  The copy asked for before a restore could not be made; nothing of the
+ *  restore was started.
+ */
+{ kind: "save_failed"; trouble: AccountTrouble } | { kind: "refused"; trouble: AccountTrouble } | null, null>(__TAURI_INVOKE("account_call", { action })),
 	passwordSettings: (profile: string, scope: string | null, action: VaultAction) => typedError<{ kind: "open"; scope: string } | { kind: "rows"; entries: VaultRow[] } | { kind: "value"; value: string } |
 /**  On the clipboard, for this long. */
 { kind: "copied"; seconds: number } | { kind: "preview"; ticket: string; name: string; add: number; duplicate: number; invalid: number } | { kind: "imported"; count: number } |
@@ -779,7 +784,12 @@ export type AccountReply = { kind: "view"; view: AccountView } | { kind: "copies
  */
 { kind: "restored"; counts: AccountCounts; extensions: AccountExtension[]; partial: boolean } |
 /**  The recovery code went to a file. */
-{ kind: "saved"; on_system_drive: boolean } | { kind: "copied" } | { kind: "done" } | { kind: "refused"; trouble: AccountTrouble };
+{ kind: "saved"; on_system_drive: boolean } | { kind: "copied" } | { kind: "done" } |
+/**
+ *  The copy asked for before a restore could not be made; nothing of the
+ *  restore was started.
+ */
+{ kind: "save_failed"; trouble: AccountTrouble } | { kind: "refused"; trouble: AccountTrouble };
 
 /**  Where the dialog of turning the account on stands. */
 export type AccountStep = { kind: "idle" } |
@@ -804,6 +814,8 @@ export type AccountView = {
 	last_size: number,
 	trouble: AccountTrouble | null,
 	saving: boolean,
+	/**  A restore is in and the restart it needs was called off. */
+	restart_held: boolean,
 	step: AccountStep,
 	/**  Extensions of a restored copy that are still to be installed. */
 	offered: AccountExtension[],

@@ -1328,6 +1328,11 @@ impl Shell {
             Command::AttachFaviconProber(attachment) => self.attach_favicon_prober(attachment),
             Command::AttachAppProxy(attachment) => self.proxy.attach(attachment.0),
             Command::SignInAnswer(address) => self.sign_in_answer = Some(address),
+            Command::SignInOver(address) => {
+                if self.sign_in_answer.as_ref() == Some(&address) {
+                    self.sign_in_answer = None;
+                }
+            }
             Command::ProbeFavicons { profile, origins } => self.probe_favicons(profile, origins),
             Command::FaviconProbed {
                 profile,

@@ -558,3 +558,18 @@ fn a_backup_path_that_would_leave_the_folder_is_not_used() {
     assert_eq!(paths, ["Number 0.md", "Number 1.md", "Number 2.md"]);
     assert!(!dir.path().join("x.md").exists());
 }
+
+#[test]
+fn the_state_follows_the_notes() {
+    let (_temp, mut library) = library();
+    let empty = library.state(0).unwrap().0;
+    create(&mut library, 1, "# One");
+    let one = library.state(0).unwrap().0;
+    assert_ne!(one, empty);
+    assert_eq!(library.state(0).unwrap().0, one);
+    // Edited outside the app.
+    let (note, _) = library.export(0).unwrap();
+    let path = library.folder.root().join(&note[0].path);
+    fs::write(path, "# One, and more").unwrap();
+    assert_ne!(library.state(0).unwrap().0, one);
+}

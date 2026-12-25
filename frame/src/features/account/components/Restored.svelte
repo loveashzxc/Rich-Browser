@@ -1,5 +1,6 @@
 <!-- What came back. The browser shows it after a restart. -->
 <script lang="ts">
+  import { account } from "$domain/account";
   import { commands, type AccountReply } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
@@ -8,6 +9,8 @@
 
   let listed = $state(false);
   const counts = $derived(restored.counts);
+  /** The restart did not happen, so tabs are not being saved. */
+  const held = $derived(account.current()?.restart_held ?? false);
 </script>
 
 {#if restored.partial}<p class="partly" role="alert">{m.account_partly()}</p>{/if}
@@ -34,10 +37,11 @@
     </li>{/if}
 </ul>
 {#if !restored.partial}<p>{m.account_ready_sites()}</p>{/if}
-<p role="status">{m.account_restarting()}</p>
+{#if held}<p class="partly" role="alert">{m.account_restart_held()}</p>
+{:else}<p role="status">{m.account_restarting()}</p>{/if}
 <footer>
   <Button variant="primary" onclick={() => void commands.appRelaunch()}>
-    {m.account_open_browser()}
+    {held ? m.account_restart() : m.account_open_browser()}
   </Button>
 </footer>
 

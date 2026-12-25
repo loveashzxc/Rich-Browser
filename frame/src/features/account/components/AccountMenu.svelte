@@ -30,7 +30,8 @@
       </div>
     {:else}
       <small role="status">
-        {#if view.saving}{m.account_saving()}
+        {#if view.restart_held}{m.account_restart_needed()}
+        {:else if view.saving}{m.account_saving()}
         {:else if view.trouble}{m.account_menu_not_updated()}
         {:else if view.last_taken}{m.account_saved()} · {when(view.last_taken)}
         {:else}{m.account_not_yet()}{/if}

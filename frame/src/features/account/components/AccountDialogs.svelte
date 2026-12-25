@@ -7,7 +7,12 @@
 <script lang="ts">
   import { account } from "$domain/account";
   import { holdChromeModal } from "$domain/surface";
-  import type { AccountCopy, AccountReply, AccountView } from "$shared/ipc/bindings";
+  import type {
+    AccountCopy,
+    AccountReply,
+    AccountTrouble,
+    AccountView,
+  } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
   import ChromeDialog from "$shared/ui/ChromeDialog";
@@ -28,6 +33,8 @@
   let error = $state("");
   let copies = $state.raw<AccountCopy[] | null>(null);
   let chosen = $state("");
+  /** Why what is here now could not be saved ahead of a restore. */
+  let unsaved = $state<AccountTrouble | null>(null);
   let restored = $state.raw<Extract<AccountReply, { kind: "restored" }> | null>(null);
   /** A code dialog the platform closed anyway is drawn again. */
   let reopen = $state(0);
@@ -56,6 +63,7 @@
     if (question !== "pick") return;
     copies = null;
     chosen = "";
+    unsaved = null;
     void account.call({ kind: "copies" }).then((reply) => {
       const trouble = account.troubleOf(reply);
       if (trouble) error = say(trouble);
@@ -107,16 +115,18 @@
     );
   const google = (external: boolean) => ask(() => account.signIn({ external, back: true }));
 
-  async function restore() {
+  async function restore(saveFirst: boolean) {
     await ask(async () => {
+      unsaved = null;
       const summary = await account.call({ kind: "read", file: chosen });
       if (summary?.kind !== "summary") return summary;
       const reply = await account.call({
         kind: "restore",
         keep: summary.holds,
-        save_first: true,
+        save_first: saveFirst,
       });
       if (reply?.kind === "restored") restored = reply;
+      if (reply?.kind === "save_failed") unsaved = reply.trouble;
       return reply;
     });
   }
@@ -172,9 +182,13 @@
         {#if copies}<CopyList {copies} bind:chosen />{/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         {#if pending}<p role="status">{m.account_going()}</p>{/if}
+        {#if unsaved}<p class="error" role="alert">{m.account_unsaved()} {say(unsaved)}</p>{/if}
         <footer>
           <Button disabled={pending} onclick={close}>{m.account_cancel()}</Button>
-          <Button variant="primary" disabled={!chosen} {pending} onclick={restore}>
+          {#if unsaved}<Button disabled={pending} onclick={() => void restore(false)}
+              >{m.account_restore_unsaved()}</Button
+            >{/if}
+          <Button variant="primary" disabled={!chosen} {pending} onclick={() => void restore(true)}>
             {m.account_restore()}
           </Button>
         </footer>

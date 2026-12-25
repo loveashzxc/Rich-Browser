@@ -132,6 +132,41 @@ impl Hub {
         Ok(content)
     }
 
+    /// Tells one state of the passwords and the history from another, for
+    /// far less than collecting them: no password is opened.
+    pub(crate) fn backup_digest(
+        &mut self,
+        passwords: bool,
+        history: bool,
+    ) -> Result<String, BackupRefusal> {
+        use BackupRefusal::Unreadable;
+        if self.recovery_required.is_some() {
+            return Err(Unreadable);
+        }
+        let session = tabs::for_backup(&self.load().ok().flatten().ok_or(Unreadable)?);
+        let mut digest = String::new();
+        for profile in &session.profiles {
+            if passwords {
+                let vault = self
+                    .password_vault(profile.id, |vault| vault.digest().ok())
+                    .ok_or(BackupRefusal::Passwords)?;
+                digest.extend(vault.iter().map(|byte| format!("{byte:02x}")));
+            }
+            if history {
+                let conn = self.profile_conn(profile.id).map_err(|_| Unreadable)?;
+                let (count, newest, latest): (i64, i64, i64) = conn
+                    .query_row(
+                        "SELECT count(*), ifnull(max(rowid),0), ifnull(max(visited_at),0) FROM history",
+                        [],
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                    )
+                    .map_err(|_| Unreadable)?;
+                digest.push_str(&format!("h{count}.{newest}.{latest};"));
+            }
+        }
+        Ok(digest)
+    }
+
     /// Matches the backup's profiles to this computer's and registers those it
     /// lacks, so that there is somewhere to put their data. Nothing that was
     /// here changes.

@@ -69,6 +69,14 @@
   }
 
   const warning = $derived.by(() => {
+    if (view?.restart_held)
+      return {
+        icon: Alert02Icon,
+        title: m.account_restart_needed(),
+        text: m.account_restart_held(),
+        action: m.account_restart(),
+        run: () => void commands.appRelaunch(),
+      };
     const trouble: AccountTrouble | null = view?.trouble ?? null;
     if (!trouble) return null;
     if (trouble === "offline")
@@ -151,7 +159,7 @@
       </span>
       <span class="words">
         {#if view.saving}<b>{m.account_saving()}</b>
-        {:else if warning && last}<b>{m.account_stale({ time: last })}</b>
+        {:else if view.trouble && last}<b>{m.account_stale({ time: last })}</b>
           <small>{m.account_stale_detail()}</small>
         {:else if view.last_taken}<b>{m.account_saved()}</b>
           <small>{m.account_saved_detail({ time: last, size: size(view.last_size) })}</small>

@@ -125,4 +125,23 @@ mod tests {
         *altered.last_mut().unwrap() ^= 1;
         assert!(BackupPermit::unseal(&altered, [7; 16]).is_none());
     }
+
+    #[test]
+    fn the_digest_follows_the_records_without_opening_them() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut vault = vault(temp.path(), "digest");
+        let empty = vault.digest().unwrap();
+        let one = Zeroizing::new("one".to_owned());
+        vault
+            .save("https://atlas.example", "anna", one, "", SaveMode::Add)
+            .unwrap();
+        let saved = vault.digest().unwrap();
+        assert_ne!(saved, empty);
+        assert_eq!(vault.digest().unwrap(), saved);
+        let two = Zeroizing::new("two".to_owned());
+        vault
+            .save("https://atlas.example", "anna", two, "", SaveMode::Update)
+            .unwrap();
+        assert_ne!(vault.digest().unwrap(), saved);
+    }
 }

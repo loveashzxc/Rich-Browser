@@ -177,6 +177,19 @@ impl NoteService {
         );
     }
 
+    /// A sign of change in the notes that costs no reading of them.
+    pub fn state(&self, profile: ProfileId, done: impl FnOnce(Option<String>) + Send + 'static) {
+        self.whole(
+            profile,
+            Box::new(move |library| {
+                let read = library.and_then(|library| library.state(now()).ok());
+                let (state, changes) = read.unzip();
+                done(state);
+                changes.unwrap_or_default()
+            }),
+        );
+    }
+
     /// Adds a backup's notes beside those already there; a note this profile
     /// has keeps its own text. Says how many were added.
     pub fn restore(

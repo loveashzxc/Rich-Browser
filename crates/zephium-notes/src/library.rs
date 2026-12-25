@@ -788,6 +788,32 @@ impl Library {
         Ok((notes, changes))
     }
 
+    /// Tells one state of the notes from another from what the index already
+    /// knows, without reading them.
+    pub fn state(&mut self, now: i64) -> Result<(String, Changes)> {
+        let changes = self.reconcile(now)?;
+        let mut rows = self.index.rows()?;
+        rows.sort_by(|a, b| a.id.cmp(&b.id));
+        let mut hash = Sha256::new();
+        for row in rows {
+            for part in [&row.id, &row.path, &row.revision] {
+                hash.update((part.len() as u64).to_le_bytes());
+                hash.update(part);
+            }
+            hash.update([
+                u8::from(row.pinned),
+                u8::from(row.trashed()),
+                u8::from(row.editable),
+            ]);
+        }
+        let state = hash
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        Ok((state, changes))
+    }
+
     /// Writes an imported note under a known identity, keeping its date and,
     /// where its path is a usable one, its place. A known identity is left
     /// alone.

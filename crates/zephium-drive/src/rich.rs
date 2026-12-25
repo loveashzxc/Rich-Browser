@@ -463,7 +463,7 @@ impl<K: Keeper> Rich<K> {
         self.write(|kept| kept.permit = text(sealed))
     }
 
-    /// What tells the content of the last copy from any other.
+    /// The mark given with the last copy that got through.
     pub fn sent(&self) -> Option<String> {
         let sealed = guard(&self.kept).fingerprint.clone();
         let print = self.unsealed("fingerprint", &sealed)?;
@@ -492,10 +492,11 @@ impl<K: Keeper> Rich<K> {
             .map_err(|_| Trouble::Failed)
     }
 
-    /// Sends a copy made from `content` on a computer called `name`. The
-    /// account stays usable meanwhile; signing out or removing everything ends
-    /// the upload, and nothing of it is recorded.
-    pub async fn put(&self, content: &Content, name: &str) -> Result<Last, Trouble> {
+    /// Sends a copy made from `content` on a computer called `name`, and
+    /// remembers `mark` for it. The account stays usable meanwhile; signing
+    /// out or removing everything ends the upload, and nothing of it is
+    /// recorded.
+    pub async fn put(&self, content: &Content, name: &str, mark: &str) -> Result<Last, Trouble> {
         // Listening before queueing: an end met while waiting counts too.
         let mut ended = self.ended.subscribe();
         let _one = tokio::select! {
@@ -520,7 +521,7 @@ impl<K: Keeper> Rich<K> {
         if ended.has_changed().unwrap_or(true) {
             return Err(Trouble::Cancelled);
         }
-        self.settle(sent.and_then(|last| self.record(last, content).map(|()| last)))
+        self.settle(sent.and_then(|last| self.record(last, mark).map(|()| last)))
     }
 
     async fn send(
@@ -560,10 +561,10 @@ impl<K: Keeper> Rich<K> {
         })
     }
 
-    fn record(&self, last: Last, content: &Content) -> Result<(), Trouble> {
+    fn record(&self, last: Last, mark: &str) -> Result<(), Trouble> {
         let print = self
             .keeper
-            .seal("fingerprint", Self::mark(content)?.as_bytes())
+            .seal("fingerprint", mark.as_bytes())
             .ok_or(Trouble::Failed)?;
         self.write(|kept| {
             kept.last = Some(last);

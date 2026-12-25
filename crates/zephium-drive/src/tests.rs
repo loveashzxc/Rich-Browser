@@ -333,7 +333,10 @@ mod account {
         first.confirm().await.unwrap();
         assert_eq!(first.view().email, "person@example.com");
         let saved = content(1_000, "a note");
-        first.put(&saved, "Desk").await.unwrap();
+        first
+            .put(&saved, "Desk", &Rich::<Plainly>::mark(&saved).unwrap())
+            .await
+            .unwrap();
         assert_eq!(first.sent(), Some(Rich::<Plainly>::mark(&saved).unwrap()));
 
         let second = computer(&fake, two.path());
@@ -393,17 +396,17 @@ mod account {
 
         fake.trouble(Trouble_::Revoked);
         assert_eq!(
-            rich.put(&content(5, "x"), "Desk").await.err(),
+            rich.put(&content(5, "x"), "Desk", "m").await.err(),
             Some(Trouble::SignedOut)
         );
         assert_eq!(rich.view().trouble, Some(Trouble::SignedOut));
         assert_eq!(login(&rich).await, Ok(Found::Resumed));
         assert_eq!(rich.view().trouble, None);
-        rich.put(&content(6, "x"), "Desk").await.unwrap();
+        rich.put(&content(6, "x"), "Desk", "m").await.unwrap();
 
         fake.trouble(Trouble_::Full);
         assert_eq!(
-            rich.put(&content(7, "y"), "Desk").await.err(),
+            rich.put(&content(7, "y"), "Desk", "m").await.err(),
             Some(Trouble::Full)
         );
         // The copy that was there stays, and stays shown.
@@ -423,10 +426,9 @@ mod account {
         login(&first).await.unwrap();
         first.create("correct horse battery").await.unwrap();
         first.confirm().await.unwrap();
-        first.put(&content(1, "x"), "Desk").await.unwrap();
-
         // What tells the last content apart is not kept in the open.
         let print = Rich::<Plainly>::mark(&content(1, "x")).unwrap();
+        first.put(&content(1, "x"), "Desk", &print).await.unwrap();
         let file = std::fs::read_to_string(one.path().join("account.json")).unwrap();
         assert!(!file.contains(&print));
 
@@ -435,14 +437,14 @@ mod account {
         login(&second).await.unwrap();
         second.unlock("correct horse battery", false).await.unwrap();
         second.change_password("a better password").await.unwrap();
-        first.put(&content(2, "y"), "Desk").await.unwrap();
+        first.put(&content(2, "y"), "Desk", "m").await.unwrap();
 
         // Removed from elsewhere, without ending this computer's sign-in.
         let elsewhere = sign_in(&fake).await.unwrap();
         let cloud = Cloud::new(&elsewhere);
         cloud.delete_all().await.unwrap();
         assert_eq!(
-            first.put(&content(3, "z"), "Desk").await.err(),
+            first.put(&content(3, "z"), "Desk", "m").await.err(),
             Some(Trouble::KeyGone)
         );
         assert_eq!(first.view().trouble, Some(Trouble::KeyGone));
@@ -452,7 +454,7 @@ mod account {
         let other = create_vault("a whole new password").unwrap();
         cloud.create_vault_file(&other.header).await.unwrap();
         assert_eq!(
-            first.put(&content(4, "z"), "Desk").await.err(),
+            first.put(&content(4, "z"), "Desk", "m").await.err(),
             Some(Trouble::KeyGone)
         );
         assert_eq!(
@@ -488,7 +490,7 @@ mod account {
         assert_eq!(headers(&fake), 2);
 
         fake.mend();
-        rich.put(&content(1, "x"), "Desk").await.unwrap();
+        rich.put(&content(1, "x"), "Desk", "m").await.unwrap();
         assert_eq!(headers(&fake), 1);
         rich.new_code().await.unwrap();
         assert_eq!(headers(&fake), 1);
@@ -501,7 +503,7 @@ mod account {
         let rich = std::sync::Arc::new(turned_on(&fake, dir.path()).await);
         let slow = |rich: &std::sync::Arc<Rich<Plainly>>, taken| {
             let rich = rich.clone();
-            tokio::spawn(async move { rich.put(&content(taken, "x"), "Desk").await })
+            tokio::spawn(async move { rich.put(&content(taken, "x"), "Desk", "m").await })
         };
         let under_way = || tokio::time::sleep(std::time::Duration::from_millis(400));
         let soon = std::time::Duration::from_secs(2);
@@ -547,7 +549,7 @@ mod account {
         let asked = fake.requests().len();
         first.sign_out().await.unwrap();
         assert_eq!(fake.requests().len(), asked);
-        second.put(&content(1, "x"), "Desk").await.unwrap();
+        second.put(&content(1, "x"), "Desk", "m").await.unwrap();
 
         // Removing everything is what ends the access everywhere.
         let third = computer(&fake, one.path());
@@ -566,7 +568,7 @@ mod account {
         fake.trouble(Trouble_::Stranger);
         assert_eq!(login(&rich).await, Ok(Found::New));
         assert_eq!(rich.view().email, "person@example.com");
-        rich.put(&content(1, "x"), "Desk").await.unwrap();
+        rich.put(&content(1, "x"), "Desk", "m").await.unwrap();
         assert_eq!(rich.view().trouble, None);
         assert_eq!(rich.copies().await.unwrap().len(), 1);
     }

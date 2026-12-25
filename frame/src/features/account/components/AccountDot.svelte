@@ -10,7 +10,10 @@
   const view = $derived(account.current());
 </script>
 
-{#if view?.on}<span class="account-dot" data-warn={view.trouble !== null} aria-hidden="true"
+{#if view?.on}<span
+    class="account-dot"
+    data-warn={view.trouble !== null || view.restart_held}
+    aria-hidden="true"
   ></span>{/if}
 
 <style>

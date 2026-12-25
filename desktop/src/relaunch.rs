@@ -13,11 +13,12 @@ pub(crate) fn app_relaunch(caller: WebviewWindow, app: tauri::AppHandle) -> bool
     if !authorize(&caller, CallerPolicy::Main, "app_relaunch") {
         return false;
     }
-    restart(app)
+    restart(app, || {})
 }
 
 /// Saves, quits and starts again, unless the browser is already going.
-pub(crate) fn restart(app: tauri::AppHandle) -> bool {
+/// `held`: what to do when unsaved work the person kept open calls it off.
+pub(crate) fn restart(app: tauri::AppHandle, held: impl FnOnce() + Send + 'static) -> bool {
     if shutdown_started(&app) || resource_close::is_closing() {
         return false;
     }
@@ -27,6 +28,7 @@ pub(crate) fn restart(app: tauri::AppHandle) -> bool {
         // cancels a quit.
         if !saved || shutdown_started(&exit_app) {
             resource_close::cancel_prepared(&exit_app);
+            held();
             return;
         }
         AFTER_EXIT.store(true, Ordering::Release);

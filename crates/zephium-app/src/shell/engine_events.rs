@@ -753,6 +753,7 @@ impl Shell {
                     .as_deref()
                     .is_some_and(|answer| url.starts_with(answer))
                 {
+                    self.sign_in_answer = None;
                     let _ = self.close_with_history(id, false);
                     return;
                 }
