@@ -167,6 +167,7 @@ pub(crate) fn popup(
         return false;
     }
     zephium_engine::close_page_menu();
+    super::secondary_windows::menu_opened(caller.label());
     release_targets(app, details.owner);
     let Some(state) = app.try_state::<ChromeMenus>() else {
         return caller.popup_menu_at(&menu, anchor).is_ok();
@@ -185,7 +186,7 @@ pub(crate) fn popup(
         if let Some(request) = request {
             let shown = super::try_emit_to_privileged(
                 app,
-                super::MAIN_LABEL,
+                caller.label(),
                 super::EVENT_CHROME_MENU,
                 &ChromeMenuEventView {
                     request,
@@ -314,7 +315,7 @@ pub(crate) fn follow(app: &AppHandle, items: &ItemsState) {
 pub(crate) fn follow_window(front: Option<windows::Win32::Foundation::HWND>) {
     let Some(app) = APP.get() else { return };
     let own = app
-        .get_webview_window(super::MAIN_LABEL)
+        .get_webview_window(&super::secondary_windows::menu_label(app))
         .and_then(|window| window.hwnd().ok());
     if own.is_none() || own != front {
         cancel(app);
@@ -329,13 +330,13 @@ pub(crate) fn page_selection_click(owner: windows::Win32::Foundation::HWND) {
         return;
     }
     let Some(app) = APP.get() else { return };
-    let own = app
-        .get_webview_window(super::MAIN_LABEL)
-        .and_then(|window| window.hwnd().ok());
-    if own == Some(owner) {
+    let own = super::secondary_windows::all(app)
+        .into_iter()
+        .find(|window| window.hwnd().ok() == Some(owner));
+    if let Some(own) = own {
         super::emit_to_privileged(
             app,
-            super::MAIN_LABEL,
+            own.label(),
             super::EVENT_UI,
             &"tab.selection.pageClick",
         );
@@ -369,9 +370,9 @@ fn end(app: &AppHandle, ended: Option<Open<Native>>) {
 }
 
 fn tell_ended(app: &AppHandle, request: u32) {
-    let _ = super::try_emit_to_privileged(
+    // Request numbers are never reused, so other windows pass this by.
+    super::secondary_windows::broadcast(
         app,
-        super::MAIN_LABEL,
         super::EVENT_CHROME_MENU,
         &ChromeMenuEventView {
             request,

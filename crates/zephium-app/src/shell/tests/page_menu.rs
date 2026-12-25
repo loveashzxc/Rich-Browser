@@ -12,8 +12,8 @@ fn menus() -> (Shell, Arc<FakeEngine>, Screen, ItemId, Shown) {
     navigate_and_commit(&mut shell, id, "a.example");
     let shown = Shown::default();
     let seen = shown.clone();
-    let emit = std::mem::replace(&mut shell.emit, Box::new(|_| {}));
-    shell.emit = Box::new(move |projection| {
+    let emit = std::mem::replace(&mut shell.emit_port, Box::new(|_| {}));
+    shell.emit_port = Box::new(move |projection| {
         if let Projection::PageMenu(menu) = &projection {
             seen.lock().unwrap().push(menu.clone());
         }

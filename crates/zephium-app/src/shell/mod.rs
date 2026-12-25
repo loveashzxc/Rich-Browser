@@ -24,6 +24,7 @@ mod history;
 mod history_list;
 mod https_first;
 mod media;
+mod multi_window;
 mod network;
 mod operations;
 mod page_menu;
@@ -159,8 +160,6 @@ pub(crate) const MAX_VISIBLE_PANES: usize = 8;
 pub(super) const MAX_OPERATION_ID_BYTES: usize = 64;
 pub(super) const MAINTENANCE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
 
-/// A person opening, switching, closing or navigating tabs, or a page
-/// changing address or loading: what keeps a warm spare worth holding.
 /// The tab a report or a timer is about; a user's command names its window.
 fn tab_reported(cmd: &Command) -> Option<ItemId> {
     match cmd {
@@ -174,6 +173,8 @@ fn tab_reported(cmd: &Command) -> Option<ItemId> {
     }
 }
 
+/// A person opening, switching, closing or navigating tabs, or a page
+/// changing address or loading: what keeps a warm spare worth holding.
 fn browsing_activity(cmd: &Command) -> bool {
     match cmd {
         Command::Open
@@ -326,15 +327,16 @@ pub struct Shell {
     last_visits: std::collections::HashMap<ItemId, (String, std::time::Instant)>,
     pending_visit_titles: std::collections::HashSet<ItemId>,
     time: time::TimeState,
-    window_visible: bool,
+    hidden_windows: std::collections::HashSet<WindowId>,
     /// Hidden with no window to come back to on the taskbar, until shown.
     background: bool,
     window_focused: bool,
     // Cells because every relayout, which takes `&self`, re-checks that the
     // fullscreen page may still be fullscreen and drops it at once if not.
     content_fullscreen: std::cell::Cell<Option<fullscreen::ContentFullscreen>>,
-    host_fullscreen: std::cell::Cell<bool>,
-    browser_page: Option<(WindowId, crate::BrowserPage)>,
+    /// The window the desktop holds fullscreen for a page.
+    host_fullscreen: std::cell::Cell<Option<WindowId>>,
+    browser_page: std::collections::HashMap<WindowId, crate::BrowserPage>,
     browser_page_projected: Option<(WindowId, Option<crate::BrowserPage>)>,
     browser_return_revision: u64,
     browser_after_return: Option<Box<Command>>,
@@ -342,7 +344,7 @@ pub struct Shell {
     /// Set while the window lays out for a return that a queued command is about to change.
     browser_return_hidden: bool,
     /// One of the browser's own dialogs is open over the window.
-    chrome_modal: bool,
+    modal_windows: std::collections::HashSet<WindowId>,
     /// The page menu chrome shows: its tab and the engine's request.
     page_menu: Option<(ItemId, u32)>,
     browser_return: Option<browser_pages::PendingBrowserReturn>,
@@ -389,7 +391,8 @@ pub struct Shell {
     notes: Option<zephium_core::ports::notes::SharedNotes>,
     profile_cleanup: Option<Arc<dyn crate::profile_cleanup::ProfileCleanup>>,
     chrome: SharedChrome,
-    emit: EmitFn,
+    emit_port: EmitFn,
+    pending_windows: std::collections::HashMap<WindowId, multi_window::PendingWindow>,
     #[cfg(test)]
     auto_settle_content_rules: bool,
 }
@@ -605,18 +608,18 @@ impl Shell {
             residency: ResidencyState::load(&*store),
             last_visits: std::collections::HashMap::new(),
             pending_visit_titles: std::collections::HashSet::new(),
-            window_visible: true,
+            hidden_windows: Default::default(),
             background: false,
             window_focused: false,
             content_fullscreen: std::cell::Cell::new(None),
-            host_fullscreen: std::cell::Cell::new(false),
-            browser_page: None,
+            host_fullscreen: Default::default(),
+            browser_page: Default::default(),
             browser_page_projected: None,
             browser_return_revision: 0,
             browser_after_return: None,
             browser_return_ready: false,
             browser_return_hidden: false,
-            chrome_modal: false,
+            modal_windows: Default::default(),
             page_menu: None,
             browser_return: None,
             work_pane: None,
@@ -670,7 +673,8 @@ impl Shell {
             notes: None,
             profile_cleanup,
             chrome,
-            emit,
+            emit_port: emit,
+            pending_windows: Default::default(),
             #[cfg(test)]
             auto_settle_content_rules,
         }
@@ -719,6 +723,7 @@ impl Shell {
             cmd => (self.act_where_reported(&cmd), cmd),
         };
         self.handle_command(cmd);
+        self.claim_new_tabs();
         if let Some(acting) = acting {
             self.windows.restore(acting);
         }
@@ -729,6 +734,14 @@ impl Shell {
     /// What a page reports, or a timer set for it, happens in the window its
     /// tab is in when the actor gets to it, not when it was queued.
     fn act_where_reported(&mut self, cmd: &Command) -> Option<Acting> {
+        if let Command::Engine(EngineEvent::SplitChanged { window, .. }) = cmd {
+            self.windows.iter().nth(1)?;
+            return Some(
+                self.windows
+                    .act_for(*window)
+                    .unwrap_or_else(|| self.windows.act_for_none()),
+            );
+        }
         let tab = tab_reported(cmd)?;
         // With one window everything happens in it.
         self.windows.iter().nth(1)?;
@@ -747,7 +760,7 @@ impl Shell {
             let mut completion =
                 operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
             completion.operation_id = operation_id;
-            (self.emit)(Projection::OperationProcessed(completion));
+            self.emit(Projection::OperationProcessed(completion));
         }
     }
 
@@ -789,7 +802,7 @@ impl Shell {
                     window.profile.to_string() == change.profile
                         && !self.profile_deletion_quarantines(window.profile)
                 }) {
-                    (self.emit)(Projection::WorkEnvironmentChanged(change));
+                    self.emit(Projection::WorkEnvironmentChanged(change));
                 }
             }
             Command::WorkChanged(change) => {
@@ -797,7 +810,7 @@ impl Shell {
                     window.profile.to_string() == change.profile
                         && !self.profile_deletion_quarantines(window.profile)
                 }) {
-                    (self.emit)(Projection::WorkChanged(change));
+                    self.emit(Projection::WorkChanged(change));
                 }
             }
             #[cfg(feature = "work-execution")]
@@ -881,7 +894,7 @@ impl Shell {
                         *decision,
                     ) {
                         completion.operation_id = operation_id;
-                        (self.emit)(Projection::OperationProcessed(completion));
+                        self.emit(Projection::OperationProcessed(completion));
                     }
                     return;
                 }
@@ -898,7 +911,7 @@ impl Shell {
                         // is pending or retrying.
                         self.drive_profile_deletion(profile);
                     } else {
-                        (self.emit)(Projection::OperationProcessed(completion));
+                        self.emit(Projection::OperationProcessed(completion));
                     }
                     return;
                 }
@@ -907,7 +920,7 @@ impl Shell {
                         self.begin_focused_blocker_mutation(operation_id.clone(), *enabled)
                     {
                         completion.operation_id = operation_id;
-                        (self.emit)(Projection::OperationProcessed(completion));
+                        self.emit(Projection::OperationProcessed(completion));
                     }
                     return;
                 }
@@ -926,7 +939,7 @@ impl Shell {
                         scheme.clone(),
                     ) {
                         completion.operation_id = operation_id;
-                        (self.emit)(Projection::OperationProcessed(completion));
+                        self.emit(Projection::OperationProcessed(completion));
                     }
                     return;
                 }
@@ -935,7 +948,7 @@ impl Shell {
                         self.begin_blocker_site_mutation(operation_id.clone(), context, action)
                     {
                         completion.operation_id = operation_id;
-                        (self.emit)(Projection::OperationProcessed(completion));
+                        self.emit(Projection::OperationProcessed(completion));
                     }
                     return;
                 }
@@ -944,16 +957,24 @@ impl Shell {
                         self.begin_blocker_catalog_refresh(operation_id.clone())
                     {
                         completion.operation_id = operation_id;
-                        (self.emit)(Projection::OperationProcessed(completion));
+                        self.emit(Projection::OperationProcessed(completion));
                     }
                     return;
                 }
                 let mut completion = self.handle_operation(command);
                 completion.operation_id = operation_id;
-                (self.emit)(Projection::OperationProcessed(completion));
+                self.emit(Projection::OperationProcessed(completion));
             }
             // Unwrapped by `handle`; one never carries another.
             Command::FromWindow { .. } => {}
+            Command::WindowReady(window) => self.window_ready(window),
+            Command::WindowFailed(window) => {
+                self.pending_windows.remove(&window);
+            }
+            Command::CloseWindow => self.close_window(),
+            Command::MoveToNewWindow(id) => {
+                let _ = self.operation_new_window(Some(id));
+            }
             Command::Bootstrap => self.bootstrap(),
             Command::SetWebExtensions {
                 profile,
@@ -1149,6 +1170,19 @@ impl Shell {
             },
             Command::SetWindowFocused(focused) => {
                 self.window_focused = focused;
+                if focused {
+                    if let Some(window) = self.windows.current().map(|window| window.id) {
+                        let came_forward =
+                            self.windows.front().is_some_and(|front| front.id != window);
+                        self.windows.set_front(window);
+                        // Native menus and the launcher follow the window in front.
+                        if came_forward && self.windows.len() > 1 {
+                            self.forget_offered_to(window);
+                            self.project_items();
+                            self.project_profiles();
+                        }
+                    }
+                }
                 if !focused {
                     self.cancel_page_permission_if_not_foreground();
                 }
@@ -1169,8 +1203,8 @@ impl Shell {
                 if visible {
                     self.background = false;
                 }
-                if self.window_visible != visible {
-                    self.window_visible = visible;
+                if self.window_visible() != visible {
+                    self.set_current_window_visible(visible);
                     // Do not immediately suspend a page that was actively in
                     // use when the window minimized. The ordinary idle grace
                     // still applies after every content view becomes hidden.
@@ -1300,8 +1334,7 @@ impl Shell {
                 refocus,
             } => self.answer_page_menu(request, choice, refocus),
             Command::SetChromeModal(open) => {
-                if self.chrome_modal != open {
-                    self.chrome_modal = open;
+                if self.set_current_window_modal(open) {
                     let _ = self.relayout();
                 }
             }

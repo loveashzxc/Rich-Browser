@@ -76,6 +76,8 @@ pub type EmitFn = Box<dyn Fn(Projection) + Send + Sync>;
 /// projection delivery and native content presentation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChromePresentation {
+    /// The window showing the tab.
+    pub window: WindowId,
     pub settings_visible: bool,
     pub id: ItemId,
     pub navigation: NavigationPresentationId,
@@ -103,6 +105,7 @@ pub type ChromePresentationCallback = Box<dyn FnOnce(bool) + Send>;
 pub trait PresentationChrome: GeometryChrome {
     fn restore_browser_chrome(
         &self,
+        _window: WindowId,
         _revision: u64,
         _items: zephium_ipc::ItemsState,
         _done: ChromePresentationCallback,
@@ -501,6 +504,14 @@ pub enum Command {
     /// in the one in front; for a window that is gone it is refused. Minted by
     /// [`crate::actor::Handle::for_window`] from the caller's webview, never
     /// from anything a document says.
+    /// The desktop built the native window asked for by
+    /// `Projection::OpenWindow`, or could not.
+    WindowReady(WindowId),
+    WindowFailed(WindowId),
+    /// The person closed the window this command came from.
+    CloseWindow,
+    /// Moves a tab into a window of its own.
+    MoveToNewWindow(ItemId),
     FromWindow {
         window: WindowId,
         command: Box<Command>,

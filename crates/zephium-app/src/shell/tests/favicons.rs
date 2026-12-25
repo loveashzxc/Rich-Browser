@@ -287,9 +287,7 @@ fn private_favicon_is_visible_but_never_written_to_persistent_storage() {
         name: "Private".into(),
         look: Default::default(),
     }));
-    shell
-        .windows
-        .create(WindowKind::Main, profile, space, Size::new(1200.0, 800.0));
+    show_in_window(&mut shell, profile, space);
     shell.handle(Command::Open);
     let id = active_id(&screen);
     shell.handle(Command::Navigate {
@@ -1273,9 +1271,7 @@ fn a_private_pages_own_icon_is_drawn_but_never_written() {
         name: "Private".into(),
         look: Default::default(),
     }));
-    shell
-        .windows
-        .create(WindowKind::Main, profile, space, Size::new(1200.0, 800.0));
+    show_in_window(&mut shell, profile, space);
     shell.handle(Command::Open);
     let id = active_id(&screen);
 
@@ -1647,6 +1643,15 @@ fn calls_matching(engine: &FakeEngine, prefix: &str) -> usize {
 }
 
 /// A private window's first tab.
+/// Points the window at a private scope, as entering private browsing does.
+fn show_in_window(shell: &mut Shell, profile: ProfileId, space: SpaceId) {
+    let window = shell.windows.current_mut().unwrap();
+    window.profile = profile;
+    window.space = space;
+    window.active = None;
+    window.splits = None;
+}
+
 fn private_tab(shell: &mut Shell, screen: &Screen) -> (ProfileId, ItemId) {
     let profile = ProfileId::from(9001);
     let space = SpaceId::from(9002);
@@ -1662,9 +1667,7 @@ fn private_tab(shell: &mut Shell, screen: &Screen) -> (ProfileId, ItemId) {
         name: "Private".into(),
         look: Default::default(),
     }));
-    shell
-        .windows
-        .create(WindowKind::Main, profile, space, Size::new(1200.0, 800.0));
+    show_in_window(shell, profile, space);
     shell.handle(Command::Open);
     (profile, active_id(screen))
 }

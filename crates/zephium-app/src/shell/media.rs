@@ -112,13 +112,16 @@ impl Shell {
         let current = self.media_player_view();
         let reported = current.as_ref().map(|(view, _)| view.clone());
         {
+            let Some(window) = self.windows.current().map(|window| window.id) else {
+                return;
+            };
             let Ok(mut last) = self.presentation.last_media_player.try_borrow_mut() else {
                 return;
             };
-            if last.as_ref() == Some(&reported) {
+            if last.get(&window) == Some(&reported) {
                 return;
             }
-            *last = Some(reported);
+            last.insert(window, reported);
         }
         let view = current.map(|(mut view, at)| {
             if let Some((_, media, _)) = self.shown_media() {
@@ -127,7 +130,7 @@ impl Shell {
             view
         });
         self.publish_icons();
-        (self.emit)(Projection::MediaPlayer(view));
+        self.emit(Projection::MediaPlayer(view));
     }
 
     /// The player can show a tab of another space; going to it shows that

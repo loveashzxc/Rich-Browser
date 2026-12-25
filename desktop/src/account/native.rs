@@ -19,7 +19,7 @@ use zephium_drive::rich::{Found, Keeper, Rich, Trouble, View};
 use zephium_drive::{App, Endpoints, SignIn};
 use zephium_store::{BackupProfiles, BackupRefusal};
 
-use crate::{emit_to_privileged, menu_text, passwords, MAIN_LABEL};
+use crate::{menu_text, passwords};
 
 /// The first look comes soon after the start; then every few minutes.
 const FIRST_LOOK: Duration = Duration::from_secs(60);
@@ -201,7 +201,7 @@ fn view(account: &Account) -> AccountView {
 
 fn publish(app: &AppHandle, account: &Account) {
     let event = AccountChanged(view(account));
-    emit_to_privileged(app, MAIN_LABEL, "zephium:account-changed", &event);
+    crate::secondary_windows::broadcast(app, "zephium:account-changed", &event);
 }
 
 fn step(app: &AppHandle, account: &Account, step: AccountStep) {

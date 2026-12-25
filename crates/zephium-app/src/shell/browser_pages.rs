@@ -1,5 +1,6 @@
 //! Browser-owned pages borrow chrome's full-window presentation, never a page bridge.
 use super::*;
+use zephium_core::windows::FIRST_WINDOW;
 
 pub(super) struct PendingBrowserReturn {
     revision: u64,
@@ -40,30 +41,34 @@ fn restored_tab_matches_snapshot(old: &TabView, tab: &TabState) -> bool {
 }
 
 impl Shell {
+    /// Puts away the Settings or History page standing in the acting window.
+    pub(super) fn close_window_page(&mut self) {
+        if let Some(window) = self.windows.current().map(|window| window.id) {
+            self.browser_page.remove(&window);
+        }
+    }
+
     pub(super) fn active_browser_page(&self) -> Option<crate::BrowserPage> {
         let window = self.windows.current()?.id;
-        self.browser_page
-            .filter(|(owner, _)| *owner == window)
-            .map(|(_, page)| page)
-            .or_else(|| {
-                self.windows
-                    .current()
-                    .and_then(|focused| focused.active)
-                    .and_then(|id| self.items.tab(id))
-                    .and_then(|tab| match tab.content {
-                        zephium_core::item::TabContent::BrowserOwned(
-                            zephium_core::item::BrowserOwnedTab::Settings,
-                        ) => Some(crate::BrowserPage::Settings),
-                        zephium_core::item::TabContent::BrowserOwned(
-                            zephium_core::item::BrowserOwnedTab::Extensions,
-                        ) => Some(crate::BrowserPage::Extensions),
-                        zephium_core::item::TabContent::BrowserOwned(
-                            zephium_core::item::BrowserOwnedTab::Source,
-                        ) => Some(crate::BrowserPage::Source),
-                        zephium_core::item::TabContent::Web
-                        | zephium_core::item::TabContent::ExtensionOwned => None,
-                    })
-            })
+        self.browser_page.get(&window).copied().or_else(|| {
+            self.windows
+                .current()
+                .and_then(|focused| focused.active)
+                .and_then(|id| self.items.tab(id))
+                .and_then(|tab| match tab.content {
+                    zephium_core::item::TabContent::BrowserOwned(
+                        zephium_core::item::BrowserOwnedTab::Settings,
+                    ) => Some(crate::BrowserPage::Settings),
+                    zephium_core::item::TabContent::BrowserOwned(
+                        zephium_core::item::BrowserOwnedTab::Extensions,
+                    ) => Some(crate::BrowserPage::Extensions),
+                    zephium_core::item::TabContent::BrowserOwned(
+                        zephium_core::item::BrowserOwnedTab::Source,
+                    ) => Some(crate::BrowserPage::Source),
+                    zephium_core::item::TabContent::Web
+                    | zephium_core::item::TabContent::ExtensionOwned => None,
+                })
+        })
     }
 
     pub(super) fn project_browser_page(&mut self) {
@@ -74,7 +79,7 @@ impl Shell {
         let id = self
             .active_browser_page()
             .map_or("browser.return", crate::BrowserPage::command_id);
-        (self.emit)(Projection::UiCommand(id.into()));
+        self.emit(Projection::UiCommand(id.into()));
     }
 
     pub(super) fn project_browser_page_if_changed(&mut self) {
@@ -108,12 +113,13 @@ impl Shell {
                     .copied()
             })
             .find(|id| {
-                self.items.tab(*id).is_some_and(|tab| {
-                    tab.content == zephium_core::item::TabContent::BrowserOwned(page)
-                })
+                self.tab_elsewhere(*id).is_none()
+                    && self.items.tab(*id).is_some_and(|tab| {
+                        tab.content == zephium_core::item::TabContent::BrowserOwned(page)
+                    })
             });
         let previous_active = self.windows.current().and_then(|window| window.active);
-        let previous_page = self.browser_page;
+        let previous_page = self.browser_page.clone();
         let previous_recent = self.residency.recent.clone();
         let created = existing.is_none();
         let id = if let Some(id) = existing {
@@ -135,7 +141,7 @@ impl Shell {
             }
             id
         };
-        self.browser_page = None;
+        self.close_window_page();
         self.browser_return = None;
         self.browser_after_return = None;
         let effects = self.focus_tab(id);
@@ -189,8 +195,22 @@ impl Shell {
         let Some(window) = self.windows.current().map(|window| window.id) else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
+        // Work's native surfaces live in the first window.
+        if page == Some(crate::BrowserPage::Work) && window != FIRST_WINDOW {
+            self.windows.set_front(FIRST_WINDOW);
+            let Some(acting) = self.windows.act_for(FIRST_WINDOW) else {
+                return operation_result(
+                    OperationOutcome::Rejected,
+                    OperationReason::NoFocusedWindow,
+                );
+            };
+            self.emit(Projection::RaiseWindow);
+            let result = self.operation_show_browser_page(page);
+            self.windows.restore(acting);
+            return result;
+        }
         if page.is_none() && self.active_browser_page().is_some() {
-            if self.browser_page.is_none()
+            if !self.browser_page.contains_key(&window)
                 && self
                     .windows
                     .current()
@@ -244,8 +264,11 @@ impl Shell {
         }
         self.browser_return = None;
         self.browser_after_return = None;
-        let previous = self.browser_page;
-        self.browser_page = page.map(|page| (window, page));
+        let previous = self.browser_page.clone();
+        match page {
+            Some(page) => self.browser_page.insert(window, page),
+            None => self.browser_page.remove(&window),
+        };
         self.cancel_page_permission_if_not_foreground();
         self.drop_divider();
         if page != Some(crate::BrowserPage::Work) {
@@ -302,6 +325,7 @@ impl Shell {
             queue: Arc::downgrade(&queue.inner),
         });
         let dispatch = self.chrome.restore_browser_chrome(
+            window,
             revision,
             items,
             Box::new(move |applied| {
@@ -322,6 +346,19 @@ impl Shell {
     }
 
     pub(super) fn browser_chrome_restored(&mut self, revision: u64, applied: bool) {
+        // The answer comes without a window; it is the one that asked.
+        let acting = self
+            .browser_return
+            .as_ref()
+            .filter(|pending| pending.revision == revision)
+            .and_then(|pending| self.windows.act_for(pending.window));
+        self.finish_browser_return(revision, applied);
+        if let Some(acting) = acting {
+            self.windows.restore(acting);
+        }
+    }
+
+    fn finish_browser_return(&mut self, revision: u64, applied: bool) {
         let Some(PendingBrowserReturn {
             revision: expected,
             window,
@@ -358,10 +395,11 @@ impl Shell {
             );
             self.browser_after_return = None;
             self.project_browser_page();
-            (self.emit)(Projection::UiCommand("browser.return-failed".into()));
+            self.emit(Projection::UiCommand("browser.return-failed".into()));
             return;
         }
-        let previous = self.browser_page.take();
+        let previous = self.browser_page.clone();
+        self.close_window_page();
         // The page the browser page covered comes back into view rather
         // than reappearing in a single frame.
         if let Some(window) = self.windows.current().map(|window| window.id) {
@@ -378,7 +416,7 @@ impl Shell {
             self.browser_page = previous;
             let _ = self.relayout();
             self.project_browser_page();
-            (self.emit)(Projection::UiCommand("browser.return-failed".into()));
+            self.emit(Projection::UiCommand("browser.return-failed".into()));
         } else if let Some(next) = next {
             self.browser_return_ready = true;
             self.handle(*next);

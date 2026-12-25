@@ -104,3 +104,309 @@ fn a_report_follows_its_tab_and_a_gone_tabs_report_reaches_no_window() {
     assert!(shell.windows.current().is_none());
     shell.windows.restore(acting);
 }
+
+use zephium_ipc::ItemsState;
+
+type Sent = Arc<Mutex<Vec<Projection>>>;
+
+fn record(shell: &mut Shell) -> Sent {
+    let sent = Sent::default();
+    let sink = sent.clone();
+    let previous = std::mem::replace(&mut shell.emit_port, Box::new(|_| {}));
+    shell.emit_port = Box::new(move |projection| {
+        sink.lock().unwrap().push(projection.clone());
+        previous(projection);
+    });
+    sent
+}
+
+fn opened(sent: &Sent) -> Option<zephium_core::ids::WindowId> {
+    sent.lock()
+        .unwrap()
+        .iter()
+        .rev()
+        .find_map(|projection| match projection {
+            Projection::OpenWindow(window) => Some(*window),
+            _ => None,
+        })
+}
+
+/// The last sidebar a window other than the first was told.
+fn sidebar_of(sent: &Sent, id: zephium_core::ids::WindowId) -> ItemsState {
+    sent.lock()
+        .unwrap()
+        .iter()
+        .rev()
+        .find_map(|projection| match projection {
+            Projection::ForWindow { window, projection } if *window == id => {
+                match projection.as_ref() {
+                    Projection::Items(state) => Some(state.clone()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .expect("the window was told its tabs")
+}
+
+fn tab_ids(state: &ItemsState) -> Vec<ItemId> {
+    state
+        .tabs
+        .iter()
+        .map(|tab| ItemId::parse(&tab.id).unwrap())
+        .collect()
+}
+
+fn active_of(shell: &Shell, window: zephium_core::ids::WindowId) -> Option<ItemId> {
+    shell.windows.get(window).unwrap().active
+}
+
+fn new_window(shell: &mut Shell, sent: &Sent) -> zephium_core::ids::WindowId {
+    shell.handle(from(FIRST_WINDOW, Command::Run("window.new".into())));
+    let window = opened(sent).expect("a native window was asked for");
+    shell.handle(Command::WindowReady(window));
+    window
+}
+
+/// A started browser with two tabs in its first window.
+fn two_tabs() -> (Shell, Arc<FakeEngine>, Screen, Sent, ItemId, ItemId) {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    shell.handle(Command::Open);
+    let second = active_id(&screen);
+    let sent = record(&mut shell);
+    (shell, engine, screen, sent, first, second)
+}
+
+#[test]
+fn a_new_window_exists_only_once_its_native_window_does() {
+    let (mut shell, _engine, screen, sent, ..) = two_tabs();
+    let before = tab_ids(&screen.lock().unwrap());
+
+    shell.handle(Command::Run("window.new".into()));
+    let window = opened(&sent).unwrap();
+    assert_eq!(shell.windows.len(), 1);
+    shell.handle(Command::WindowFailed(window));
+    shell.handle(Command::WindowReady(window));
+    assert_eq!(shell.windows.len(), 1);
+    assert_eq!(tab_ids(&screen.lock().unwrap()), before);
+
+    let window = new_window(&mut shell, &sent);
+    assert_eq!(shell.windows.len(), 2);
+    assert_eq!(shell.windows.front().unwrap().id, window);
+    let own = active_of(&shell, window).unwrap();
+    assert!(!before.contains(&own));
+    assert_eq!(tab_ids(&sidebar_of(&sent, window)), [own]);
+    // The first window keeps its own tabs and never lists the other's.
+    assert_eq!(tab_ids(&screen.lock().unwrap()), before);
+}
+
+#[test]
+fn a_moved_tab_leaves_one_window_for_the_other_and_keeps_its_page() {
+    let (mut shell, engine, screen, sent, first, second) = two_tabs();
+    let closed = format!("close {second}");
+    shell.handle(Command::Navigate {
+        id: second,
+        input: "example.com".into(),
+    });
+    let made = |engine: &FakeEngine| {
+        let create = format!("create {second} ");
+        engine
+            .calls()
+            .iter()
+            .filter(|call| call.starts_with(&create))
+            .count()
+    };
+    assert_eq!(made(&engine), 1);
+
+    shell.handle(Command::MoveToNewWindow(second));
+    let window = opened(&sent).unwrap();
+    shell.handle(Command::WindowReady(window));
+
+    assert_eq!(active_of(&shell, window), Some(second));
+    assert_eq!(active_of(&shell, FIRST_WINDOW), Some(first));
+    assert_eq!(tab_ids(&sidebar_of(&sent, window)), [second]);
+    assert_eq!(tab_ids(&screen.lock().unwrap()), [first]);
+    assert!(!engine.calls().contains(&closed));
+    // Each window is laid out on its own; the page is in the new one's.
+    let layout = format!("layout@{window} ");
+    let laid_out = engine
+        .calls()
+        .into_iter()
+        .rev()
+        .find(|call| call.starts_with(&layout))
+        .unwrap();
+    assert!(laid_out.contains(&second.to_string()));
+    assert_eq!(made(&engine), 1);
+
+    // Its only tab is already in a window of its own.
+    let asked = sent.lock().unwrap().len();
+    shell.handle(from(window, Command::MoveToNewWindow(second)));
+    assert!(sent.lock().unwrap()[asked..]
+        .iter()
+        .all(|projection| !matches!(projection, Projection::OpenWindow(_))));
+}
+
+#[test]
+fn closing_a_second_window_closes_its_tabs_and_leaves_the_first() {
+    let (mut shell, _engine, screen, sent, first, second) = two_tabs();
+    let window = new_window(&mut shell, &sent);
+    let own = active_of(&shell, window).unwrap();
+    let before = tab_ids(&screen.lock().unwrap());
+
+    shell.handle(from(window, Command::CloseWindow));
+
+    assert_eq!(shell.windows.len(), 1);
+    assert!(sent
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|p| matches!(p, Projection::CloseWindow(id) if *id == window)));
+    assert!(shell.items.get(own).is_none());
+    assert_eq!(tab_ids(&screen.lock().unwrap()), before);
+    assert!(shell.items.get(first).is_some() && shell.items.get(second).is_some());
+    assert_eq!(shell.windows.front().unwrap().id, FIRST_WINDOW);
+}
+
+#[test]
+fn closing_the_first_window_moves_the_other_one_into_it() {
+    let (mut shell, engine, screen, sent, first, second) = two_tabs();
+    shell.handle(Command::MoveToNewWindow(second));
+    let window = opened(&sent).unwrap();
+    shell.handle(Command::WindowReady(window));
+
+    shell.handle(from(FIRST_WINDOW, Command::CloseWindow));
+
+    assert_eq!(shell.windows.len(), 1);
+    assert!(sent
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|p| matches!(p, Projection::AdoptWindow(id) if *id == window)));
+    assert_eq!(active_of(&shell, FIRST_WINDOW), Some(second));
+    assert_eq!(tab_ids(&screen.lock().unwrap()), [second]);
+    assert!(shell.items.get(first).is_none());
+    assert!(!engine.calls().contains(&format!("close {second}")));
+}
+
+#[test]
+fn a_tab_of_another_window_is_shown_there_not_pulled_over() {
+    let (mut shell, _engine, _screen, sent, first, second) = two_tabs();
+    shell.handle(Command::MoveToNewWindow(second));
+    let window = opened(&sent).unwrap();
+    shell.handle(Command::WindowReady(window));
+    shell.handle(Command::SetWindowFocused(true));
+
+    shell.handle(from(FIRST_WINDOW, Command::Activate(second)));
+
+    assert_eq!(active_of(&shell, FIRST_WINDOW), Some(first));
+    assert_eq!(active_of(&shell, window), Some(second));
+    assert_eq!(shell.windows.front().unwrap().id, window);
+    assert!(sent.lock().unwrap().iter().any(|p| matches!(
+        p,
+        Projection::ForWindow { window: id, projection }
+            if *id == window && matches!(**projection, Projection::RaiseWindow)
+    )));
+}
+
+#[test]
+fn a_window_that_is_hidden_or_covered_leaves_the_others_as_they_were() {
+    let (mut shell, _engine, _screen, sent, ..) = two_tabs();
+    let window = new_window(&mut shell, &sent);
+
+    shell.handle(from(window, Command::SetWindowVisible(false)));
+    shell.handle(from(window, Command::SetChromeModal(true)));
+
+    let first = shell.windows.act_for(FIRST_WINDOW).unwrap();
+    assert!(shell.window_visible() && !shell.chrome_modal());
+    shell.windows.restore(first);
+    let second = shell.windows.act_for(window).unwrap();
+    assert!(!shell.window_visible() && shell.chrome_modal());
+    shell.windows.restore(second);
+}
+
+#[test]
+fn each_window_stands_on_its_own_browser_page() {
+    let (mut shell, _engine, _screen, sent, ..) = two_tabs();
+    let window = new_window(&mut shell, &sent);
+
+    for (from_window, page) in [
+        (FIRST_WINDOW, crate::BrowserPage::Settings),
+        (window, crate::BrowserPage::History),
+    ] {
+        shell.handle(from(from_window, Command::ShowBrowserPage(Some(page))));
+    }
+
+    for (of, page) in [
+        (FIRST_WINDOW, crate::BrowserPage::Settings),
+        (window, crate::BrowserPage::History),
+    ] {
+        let acting = shell.windows.act_for(of).unwrap();
+        assert_eq!(shell.active_browser_page(), Some(page));
+        shell.windows.restore(acting);
+    }
+}
+
+#[test]
+fn reports_about_gone_tabs_still_clean_up_and_a_divider_names_its_window() {
+    let (mut shell, _engine, _screen, sent, first, second) = two_tabs();
+    let window = new_window(&mut shell, &sent);
+    let tabs = shell.items.view_ids().len();
+
+    // None of these is about a tab any more; none may touch a window.
+    let gone = ItemId::from(424_242);
+    for event in [
+        EngineEvent::Crashed { id: gone },
+        EngineEvent::ViewCreationFailed { id: gone },
+        EngineEvent::FullscreenChanged {
+            id: gone,
+            active: false,
+        },
+    ] {
+        shell.handle(Command::Engine(event));
+    }
+    assert_eq!(shell.items.view_ids().len(), tabs);
+    assert!(shell.items.get(first).is_some() && shell.items.get(second).is_some());
+
+    let split = Command::Engine(EngineEvent::SplitChanged {
+        window,
+        tree: zephium_core::split::Pane::Leaf(first),
+    });
+    let acting = shell.act_where_reported(&split).unwrap();
+    assert_eq!(shell.windows.current().unwrap().id, window);
+    shell.windows.restore(acting);
+}
+
+#[test]
+fn private_browsing_keeps_one_window() {
+    let (mut shell, _engine, _screen, sent, ..) = two_tabs();
+    let window = new_window(&mut shell, &sent);
+    shell.handle(from(FIRST_WINDOW, Command::Run("window.newPrivate".into())));
+    let private = shell.windows.get(FIRST_WINDOW).unwrap().profile;
+
+    shell.handle(from(window, Command::Run("window.newPrivate".into())));
+
+    assert_eq!(shell.windows.front().unwrap().id, FIRST_WINDOW);
+    assert_eq!(shell.windows.get(FIRST_WINDOW).unwrap().profile, private);
+    assert_ne!(shell.windows.get(window).unwrap().profile, private);
+}
+
+#[test]
+fn work_opens_in_the_first_window() {
+    let (mut shell, _engine, _screen, sent, ..) = two_tabs();
+    let window = new_window(&mut shell, &sent);
+
+    shell.handle(from(
+        window,
+        Command::ShowBrowserPage(Some(crate::BrowserPage::Work)),
+    ));
+
+    assert_eq!(shell.windows.front().unwrap().id, FIRST_WINDOW);
+    let acting = shell.windows.act_for(window).unwrap();
+    assert_eq!(shell.active_browser_page(), None);
+    shell.windows.restore(acting);
+    let acting = shell.windows.act_for(FIRST_WINDOW).unwrap();
+    assert_eq!(shell.active_browser_page(), Some(crate::BrowserPage::Work));
+    shell.windows.restore(acting);
+}

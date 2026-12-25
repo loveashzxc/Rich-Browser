@@ -184,7 +184,7 @@ fn os_focus_loss_cancels_consent_without_hiding_or_suspending_content() {
     assert!(shell.page_permissions.is_visible());
 
     shell.handle(Command::SetWindowFocused(false));
-    assert!(shell.window_visible);
+    assert!(shell.window_visible());
     assert!(shell.items.tab(item).unwrap().has_view());
     assert!(!shell.page_permissions.has_pending());
     shell.handle(Command::Operation {
@@ -222,7 +222,7 @@ fn visible_unfocused_window_denies_requests_until_os_focus_returns() {
         navigation: document(&shell, item),
         request: first.clone(),
     }));
-    assert!(shell.window_visible);
+    assert!(shell.window_visible());
     assert!(!shell.page_permissions.has_pending());
     assert!(store.page_permission_load_calls.lock().unwrap().is_empty());
     assert_eq!(
@@ -1223,8 +1223,8 @@ fn ending_the_private_session_forgets_its_one_time_answers() {
 fn watch_prompts(shell: &mut Shell) -> Arc<Mutex<Vec<Option<bool>>>> {
     let shown = Arc::new(Mutex::new(Vec::new()));
     let sink = shown.clone();
-    let previous = std::mem::replace(&mut shell.emit, Box::new(|_| {}));
-    shell.emit = Box::new(move |projection| {
+    let previous = std::mem::replace(&mut shell.emit_port, Box::new(|_| {}));
+    shell.emit_port = Box::new(move |projection| {
         if let Projection::PagePermissionPrompt(view) = &projection {
             sink.lock()
                 .unwrap()
@@ -1320,7 +1320,7 @@ fn a_location_request_macos_refuses_tells_chrome_so() {
     make_private(&mut shell, profile);
     let shown = Arc::new(Mutex::new(Vec::new()));
     let sink = shown.clone();
-    shell.emit = Box::new(move |projection| {
+    shell.emit_port = Box::new(move |projection| {
         if let Projection::PagePermissionPrompt(view) = projection {
             sink.lock().unwrap().push(view.prompt);
         }

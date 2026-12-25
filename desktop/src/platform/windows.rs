@@ -151,6 +151,31 @@ pub fn init(
     expected_user_data_folder: &Path,
     on_runtime_update: RuntimeUpdateCallback,
 ) -> Result<(), StartupFailure> {
+    compose(
+        window,
+        expected_user_data_folder,
+        PrivilegedEnvironment::Own(on_runtime_update),
+    )
+}
+
+/// A later browser window: composed and hardened as the first one is, in the
+/// first one's browser process.
+pub fn init_secondary(
+    window: &WebviewWindow,
+    expected_user_data_folder: &Path,
+) -> Result<(), StartupFailure> {
+    compose(
+        window,
+        expected_user_data_folder,
+        PrivilegedEnvironment::Shared,
+    )
+}
+
+fn compose(
+    window: &WebviewWindow,
+    expected_user_data_folder: &Path,
+    environment: PrivilegedEnvironment,
+) -> Result<(), StartupFailure> {
     round_corners(window);
     if !menus::install(window) {
         crate::write_diagnostic(format_args!("chrome: using system menu rendering"));
@@ -161,11 +186,7 @@ pub fn init(
         // A visual enhancement must never remove access to window controls.
         let _ = window.set_decorations(true);
     }
-    let hardened = harden_privileged(
-        window,
-        expected_user_data_folder,
-        PrivilegedEnvironment::Own(on_runtime_update),
-    );
+    let hardened = harden_privileged(window, expected_user_data_folder, environment);
     if hardened.is_ok() {
         if let Ok(hwnd) = window.hwnd() {
             pointer::listen_buttons(hwnd, zephium_engine::record_middle_click);
@@ -210,6 +231,8 @@ fn bridge_caption_keys(window: &WebviewWindow) {
 pub enum PrivilegedEnvironment {
     /// Its own: the WebView registers it, so teardown proves its exit.
     Own(RuntimeUpdateCallback),
+    /// The first window's, already registered and watched.
+    Shared,
 }
 
 /// Tauri does not expose Wry's permission callback. Install the WebView2
@@ -464,6 +487,7 @@ pub fn harden_privileged(
                 &mut external_token,
             )?;
             match environment_owner {
+                PrivilegedEnvironment::Shared => {}
                 PrivilegedEnvironment::Own(on_runtime_update) => {
                     zephium_engine::install_privileged_environment_registration(
                         label,
@@ -974,11 +998,21 @@ struct ChromeAdapter {
     window: WebviewWindow,
 }
 
+impl ChromeAdapter {
+    fn of(&self, window: zephium_core::ids::WindowId) -> Option<WebviewWindow> {
+        self.window
+            .app_handle()
+            .get_webview_window(&crate::secondary_windows::label(window))
+    }
+}
+
 impl Chrome for ChromeAdapter {
     fn position(&self, frame: ChromeFrame) -> bool {
-        let window = self.window.clone();
-        let (page_left, pinned) = caption_placement(frame, layout_flags(self.window.label()));
-        let row_centre = layout_state().row_centres.get(self.window.label()).copied();
+        let Some(window) = self.of(frame.window) else {
+            return false;
+        };
+        let (page_left, pinned) = caption_placement(frame, layout_flags(window.label()));
+        let row_centre = layout_state().row_centres.get(window.label()).copied();
         self.window
             .run_on_main_thread(move || {
                 // The row first: the caption must not show in another place
@@ -995,11 +1029,15 @@ impl Chrome for ChromeAdapter {
 impl PresentationChrome for ChromeAdapter {
     fn restore_browser_chrome(
         &self,
+        window: zephium_core::ids::WindowId,
         revision: u64,
         items: zephium_ipc::ItemsState,
         done: ChromePresentationCallback,
     ) -> ChromePresentationDispatch {
-        crate::restore_browser_chrome(&self.window, revision, items, done)
+        match self.of(window) {
+            Some(window) => crate::restore_browser_chrome(&window, revision, items, done),
+            None => ChromePresentationDispatch::Rejected,
+        }
     }
 
     fn apply_tab_for_presentation(
@@ -1007,7 +1045,10 @@ impl PresentationChrome for ChromeAdapter {
         presentation: ChromePresentation,
         done: ChromePresentationCallback,
     ) -> ChromePresentationDispatch {
-        crate::apply_chrome_presentation(&self.window, presentation, done)
+        match self.of(presentation.window) {
+            Some(window) => crate::apply_chrome_presentation(&window, presentation, done),
+            None => ChromePresentationDispatch::Rejected,
+        }
     }
 }
 
@@ -1074,6 +1115,7 @@ mod caption_placement_tests {
 
     fn frame(x: f64, width: f64, fill_width: bool) -> ChromeFrame {
         ChromeFrame {
+            window: zephium_core::windows::FIRST_WINDOW,
             rect: Rect::new(x, 0.0, width, 700.0),
             fill_width,
             travel: false,

@@ -13,7 +13,20 @@ struct SidebarProjection {
 }
 
 impl Shell {
+    /// Sends the prompt to the window its page is in.
     pub(super) fn project_page_permission_prompt(&self) {
+        let acting = self
+            .page_permissions
+            .visible()
+            .and_then(|(_, item, ..)| self.windows.window_of(item))
+            .and_then(|window| self.windows.act_for(window));
+        self.project_page_permission_prompt_here();
+        if let Some(acting) = acting {
+            self.windows.restore(acting);
+        }
+    }
+
+    fn project_page_permission_prompt_here(&self) {
         let prompt =
             self.page_permissions
                 .visible()
@@ -46,7 +59,7 @@ impl Shell {
                 });
         self.page_permissions
             .record_projected_placement(prompt.as_ref().map(|prompt| prompt.in_sidebar));
-        (self.emit)(Projection::PagePermissionPrompt(PagePermissionPromptView {
+        self.emit(Projection::PagePermissionPrompt(PagePermissionPromptView {
             projection_revision: format!("{:032x}", self.next_projection_revision()),
             prompt,
         }));
@@ -84,7 +97,7 @@ impl Shell {
             self.extension_actions
                 .projected_actions(profile, tab, generation)
         });
-        (self.emit)(Projection::ExtensionActions(ExtensionActionsView {
+        self.emit(Projection::ExtensionActions(ExtensionActionsView {
             projection_revision: format!("{:032x}", self.next_projection_revision()),
             profile_id: profile.to_string(),
             tab_id: tab.map(|(tab, _)| tab.to_string()),
@@ -107,7 +120,7 @@ impl Shell {
         else {
             return;
         };
-        (self.emit)(Projection::ExtensionActionFailed(
+        self.emit(Projection::ExtensionActionFailed(
             ExtensionActionFailedView {
                 projection_revision: format!("{:032x}", self.next_projection_revision()),
                 profile_id: profile.to_string(),
@@ -131,7 +144,7 @@ impl Shell {
         if !current {
             return;
         }
-        (self.emit)(Projection::ExtensionActionShortcut(
+        self.emit(Projection::ExtensionActionShortcut(
             ExtensionActionShortcutView {
                 projection_revision: format!("{:032x}", self.next_projection_revision()),
                 profile_id: runtime.profile().to_string(),
@@ -146,7 +159,7 @@ impl Shell {
     }
 
     pub(super) fn project_runtime_status(&self) {
-        (self.emit)(Projection::RuntimeStatus(RuntimeStatus {
+        self.emit(Projection::RuntimeStatus(RuntimeStatus {
             restart_required: self.runtime_restart_required,
             // A profile's tabs already say why; the pill names the restart
             // the person can act on, which then also adopts any new runtime.
@@ -178,9 +191,19 @@ impl Shell {
     }
 
     pub(super) fn project_items(&self) {
-        if let Some(window) = self.windows.current() {
+        self.in_every_window(Self::project_items_here);
+    }
+
+    fn project_items_here(&self) {
+        // The launcher belongs to the window in front.
+        let front = self.windows.front().map(|window| window.id);
+        if let Some(window) = self
+            .windows
+            .current()
+            .filter(|window| Some(window.id) == front)
+        {
             if let Some(profile) = self.profiles.get(window.profile) {
-                (self.emit)(Projection::PanelOwner(zephium_ipc::PanelOwner {
+                self.emit(Projection::PanelOwner(zephium_ipc::PanelOwner {
                     private: profile.kind == zephium_core::profiles::ProfileKind::Incognito,
                     window_id: window.id.to_string(),
                     profile_id: profile.id.to_string(),
@@ -197,7 +220,7 @@ impl Shell {
             if self.items_already_offered(&snapshot) {
                 return;
             }
-            (self.emit)(Projection::Items(snapshot));
+            self.emit(Projection::Items(snapshot));
         }
     }
 
@@ -206,10 +229,13 @@ impl Shell {
     /// snapshots; a tab's own changes in between arrived as its deltas, and
     /// the snapshot after one differs from the last offered.
     fn items_already_offered(&self, snapshot: &ItemsState) -> bool {
+        let Some(snapshot_window) = self.windows.current().map(|window| window.id) else {
+            return false;
+        };
         let Ok(mut last) = self.presentation.last_items.try_borrow_mut() else {
             return false;
         };
-        let same = last.as_ref().is_some_and(|offered| {
+        let same = last.get(&snapshot_window).is_some_and(|offered| {
             offered.profile == snapshot.profile
                 && offered.spaces == snapshot.spaces
                 && offered.active_space_id == snapshot.active_space_id
@@ -219,18 +245,24 @@ impl Shell {
                 && offered.split_group == snapshot.split_group
         });
         if !same {
-            *last = Some(snapshot.clone());
+            last.insert(snapshot_window, snapshot.clone());
         }
         same
     }
 
     /// Chrome lost what it held (its document reloaded): the next snapshot goes out whole.
     pub(super) fn forget_offered_items(&self) {
+        if let Some(window) = self.windows.current() {
+            self.forget_offered_to(window.id);
+        }
+    }
+
+    pub(super) fn forget_offered_to(&self, window: WindowId) {
         if let Ok(mut last) = self.presentation.last_items.try_borrow_mut() {
-            *last = None;
+            last.remove(&window);
         }
         if let Ok(mut last) = self.presentation.last_media_player.try_borrow_mut() {
-            *last = None;
+            last.remove(&window);
         }
     }
 
@@ -303,6 +335,9 @@ impl Shell {
             ),
         ] {
             for id in items.roots(placement) {
+                if matches!(section, SidebarSectionView::Today) && !self.root_here(*id) {
+                    continue;
+                }
                 self.project_sidebar_node(
                     items,
                     *id,
@@ -413,13 +448,15 @@ impl Shell {
     }
 
     pub(super) fn project_tab(&self, id: ItemId) {
-        if self
-            .windows
-            .current()
-            .is_some_and(|window| window.active == Some(id))
-        {
-            self.project_blocker_status();
-        }
+        self.in_every_window(|shell| {
+            if shell
+                .windows
+                .current()
+                .is_some_and(|window| window.active == Some(id))
+            {
+                shell.project_blocker_status();
+            }
+        });
         let profile = self.profile_of_item(id);
         if let Some(tab) = self.items.tab(id) {
             self.engine.set_escape_card(
@@ -432,9 +469,9 @@ impl Shell {
             let projection = self.generic_tab_view(id, tab, profile);
             self.record_tab_projection_revision(id, &projection.projection_revision);
             self.publish_icons();
-            (self.emit)(Projection::Tab(projection));
+            self.emit(Projection::Tab(projection));
         }
-        self.project_media_player();
+        self.in_every_window(Self::project_media_player);
     }
 
     fn record_tab_projection_revisions(&self, tabs: &[TabView]) {

@@ -1360,6 +1360,9 @@ fn command_is_critical(command: &Command) -> bool {
         command,
         Command::TabPreviewReady { .. }
             | Command::SetWindowFocused(false)
+            | Command::WindowReady(_)
+            | Command::WindowFailed(_)
+            | Command::CloseWindow
             | Command::SetPagePermissionCardHost(false)
             | Command::SetChromeModal(false)
             | Command::SetPageMenuHost(false)

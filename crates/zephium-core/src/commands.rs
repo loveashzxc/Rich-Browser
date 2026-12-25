@@ -132,6 +132,12 @@ pub const REGISTRY: &[CommandSpec] = &[
     ),
     command("tab.new", "New Tab", Keys::same("CmdOrCtrl+T"), Group::File),
     command(
+        "window.new",
+        "New Window",
+        Keys::same("CmdOrCtrl+N"),
+        Group::File,
+    ),
+    command(
         "window.newPrivate",
         "New Private Window",
         Keys::same("CmdOrCtrl+Shift+N"),

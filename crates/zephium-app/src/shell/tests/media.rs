@@ -47,7 +47,8 @@ fn player(shell: &Shell) -> Option<MediaPlayerView> {
         .presentation
         .last_media_player
         .borrow()
-        .clone()
+        .get(&FIRST_WINDOW)
+        .cloned()
         .flatten()
 }
 

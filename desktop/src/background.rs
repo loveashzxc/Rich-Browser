@@ -231,7 +231,7 @@ fn ask(
             quit.clone(),
             menu_text::label("Cancel"),
         ));
-    if let Some(window) = app.get_webview_window(MAIN_LABEL) {
+    if let Some(window) = crate::secondary_windows::front(app) {
         dialog = dialog.parent(&window);
     }
     let app = app.clone();
@@ -277,7 +277,7 @@ fn rest(window: &tauri::WebviewWindow) {
     HIDDEN.store(true, Ordering::Release);
     #[cfg(target_os = "windows")]
     platform::imp::set_chrome_minimized(window, true);
-    if let Some(shell) = window.app_handle().try_state::<Handle>() {
+    if let Some(shell) = crate::caller::shell_for(window.app_handle(), window.label()) {
         shell.dispatch(Command::SetWindowVisible(false));
     }
 }
@@ -331,7 +331,7 @@ pub(crate) fn shown(window: &tauri::WebviewWindow) {
     }
     #[cfg(target_os = "windows")]
     platform::imp::set_chrome_minimized(window, false);
-    if let Some(shell) = window.app_handle().try_state::<Handle>() {
+    if let Some(shell) = crate::caller::shell_for(window.app_handle(), window.label()) {
         shell.dispatch(Command::SetWindowVisible(true));
         if let Some(size) = platform::imp::content_size(window) {
             shell.dispatch(Command::SetWindowSize(size));

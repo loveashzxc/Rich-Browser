@@ -148,6 +148,9 @@ pub(crate) fn failed(app: &AppHandle, label: &str, browser_exited: bool) {
         return;
     };
     let Some(surface) = renderers.surface(label) else {
+        if !browser_exited {
+            crate::secondary_windows::reload(app, label);
+        }
         return;
     };
     let action = {

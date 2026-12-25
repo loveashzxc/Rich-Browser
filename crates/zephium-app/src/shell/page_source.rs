@@ -168,7 +168,7 @@ impl Shell {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         }
         let previous_active = self.windows.current().and_then(|window| window.active);
-        let previous_page = self.browser_page;
+        let previous_page = self.browser_page.clone();
         let previous_recent = self.residency.recent.clone();
         let id = ItemId::generate();
         if !self.items.insert_source_tab(
@@ -187,7 +187,7 @@ impl Shell {
         let items = &self.items;
         self.sources
             .keep(id, document, |held| held == id || items.tab(held).is_some());
-        self.browser_page = None;
+        self.close_window_page();
         self.browser_return = None;
         self.browser_after_return = None;
         let effects = self.focus_tab(id);

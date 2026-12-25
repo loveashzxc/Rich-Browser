@@ -151,7 +151,7 @@ fn phase_view(phase: FocusPhase) -> FocusPhaseView {
 impl Shell {
     fn time_attention(&self) -> Option<Attention> {
         let time = &self.time;
-        if !time.enabled || !time.app_active || !time.awake || !self.window_visible {
+        if !time.enabled || !time.app_active || !time.awake || !self.window_visible() {
             return None;
         }
         let window = self.windows.front()?;
@@ -554,7 +554,7 @@ impl Shell {
                 } => "focus",
                 FocusEvent::Phase { .. } => "break",
             };
-            (self.emit)(Projection::UiCommand(format!("focus.alert={alert}")));
+            self.emit(Projection::UiCommand(format!("focus.alert={alert}")));
         }
         self.focus_changed();
     }
@@ -662,7 +662,7 @@ impl Shell {
             .unwrap_or_default();
         self.time.covered = next;
         let _ = self.relayout();
-        (self.emit)(Projection::UiCommand(format!("focus.cover={site}")));
+        self.emit(Projection::UiCommand(format!("focus.cover={site}")));
     }
 
     /// Hands the engine the gate for this moment and holds the media of every
@@ -748,7 +748,7 @@ impl Shell {
             url.host_str()
                 .map(|host| host.strip_prefix("www.").unwrap_or(host).to_owned())
         }) {
-            (self.emit)(Projection::UiCommand(format!("focus.shut={host}")));
+            self.emit(Projection::UiCommand(format!("focus.shut={host}")));
         }
     }
 
@@ -823,7 +823,7 @@ impl Shell {
                     .collect(),
             }
         });
-        (self.emit)(Projection::Focus(FocusStatus { session, shut }));
+        self.emit(Projection::Focus(FocusStatus { session, shut }));
     }
 
     /// Picks a restored session back up once the actor can schedule it.
@@ -840,7 +840,7 @@ impl Shell {
             .as_ref()
             .map(|(_, site)| site.clone())
             .unwrap_or_default();
-        (self.emit)(Projection::UiCommand(format!("focus.cover={site}")));
+        self.emit(Projection::UiCommand(format!("focus.cover={site}")));
     }
 }
 

@@ -21,14 +21,14 @@ impl Shell {
             return;
         }
         self.page_menu = Some((id, menu.request));
-        (self.emit)(Projection::PageMenu(Some(view(menu))));
+        self.emit(Projection::PageMenu(Some(view(menu))));
     }
 
     /// The engine closed `request` itself.
     pub(super) fn on_page_menu_ended(&mut self, id: ItemId, request: u32) {
         if self.page_menu == Some((id, request)) {
             self.page_menu = None;
-            (self.emit)(Projection::PageMenu(None));
+            self.emit(Projection::PageMenu(None));
         }
     }
 
@@ -38,7 +38,7 @@ impl Shell {
             return;
         };
         self.page_menu = None;
-        (self.emit)(Projection::PageMenu(None));
+        self.emit(Projection::PageMenu(None));
         let _ = self.engine.answer_page_menu(id, request, choice, refocus);
     }
 
@@ -73,7 +73,7 @@ impl Shell {
                 let _ = self.operation_bookmark_page(Some(id));
             }
             PageMenuAction::CopyPageAddress => {
-                (self.emit)(Projection::UiCommand(format!("page.copyLink:{id}")));
+                self.emit(Projection::UiCommand(format!("page.copyLink:{id}")));
             }
             PageMenuAction::SavePage => {
                 let _ = self.engine.save_page(id);
@@ -112,8 +112,8 @@ impl Shell {
     }
 
     fn page_menu_tab_shown(&self, id: ItemId) -> bool {
-        self.window_visible
-            && !self.chrome_modal
+        self.window_visible()
+            && !self.chrome_modal()
             && !self.page_permission_modal()
             && self.windows.current().is_some_and(|window| {
                 !self.profile_deletion_quarantines(window.profile)

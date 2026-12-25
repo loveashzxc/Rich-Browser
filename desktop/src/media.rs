@@ -327,7 +327,7 @@ pub(crate) fn serve(
     request: tauri::http::Request<Vec<u8>>,
     responder: tauri::UriSchemeResponder,
 ) {
-    if ctx.webview_label() != super::MAIN_LABEL {
+    if !super::secondary_windows::is_browser(ctx.webview_label()) {
         return responder.respond(respond(403, Vec::new(), "text/plain"));
     }
     let app = ctx.app_handle().clone();

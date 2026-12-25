@@ -161,7 +161,7 @@ impl Shell {
                     BookmarkSurfaceReply::Saved(Some(id)) => format!("bookmark.added={id}"),
                     _ => "bookmark.failed".to_owned(),
                 };
-                (self.emit)(Projection::UiCommand(command));
+                self.emit(Projection::UiCommand(command));
                 return;
             }
             Pending::Surface(done) => done,

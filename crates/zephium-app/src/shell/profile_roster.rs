@@ -95,10 +95,13 @@ impl Shell {
         })
     }
 
+    /// Each window is told its own profile; the list is the same for all.
     pub(super) fn project_profiles(&self) {
-        if let Some(view) = self.profiles_view() {
-            (self.emit)(Projection::Profiles(view));
-        }
+        self.in_every_window(|shell| {
+            if let Some(view) = shell.profiles_view() {
+                shell.emit(Projection::Profiles(view));
+            }
+        });
     }
 
     fn admitted_avatar(
@@ -326,7 +329,9 @@ impl Shell {
             .left_at
             .get(&profile)
             .copied()
-            .filter(|id| self.item_in_scope(*id, profile, space))
+            .filter(|id| {
+                self.item_in_scope(*id, profile, space) && self.tab_elsewhere(*id).is_none()
+            })
             .or_else(|| self.today_tabs(space).first().copied());
         match returning {
             Some(id) => effects.extend(self.focus_tab(id)),

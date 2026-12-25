@@ -90,7 +90,8 @@ pub(super) struct PagePermissionPromptState {
     pending: Option<PendingPagePermission>,
     documents: Vec<DocumentDecision>,
     failed_until_restart: bool,
-    card_host: bool,
+    /// The windows whose chrome has a place for the prompt.
+    card_hosts: std::collections::HashSet<WindowId>,
     projected_in_sidebar: std::cell::Cell<Option<bool>>,
 }
 
@@ -341,7 +342,7 @@ fn patch_for_decision(
 
 impl Shell {
     fn page_permission_request_is_foreground(&self, profile: ProfileId, item: ItemId) -> bool {
-        self.window_visible
+        self.window_visible()
             && self.window_focused
             && self.windows.current().is_some_and(|window| {
                 window.profile == profile
@@ -359,18 +360,40 @@ impl Shell {
     /// that field is on screen. A browser page never qualifies: Work floats
     /// its page anywhere over the window.
     pub(super) fn page_permission_in_sidebar(&self) -> bool {
-        self.page_permissions.card_host && self.active_browser_page().is_none()
+        self.windows
+            .current()
+            .is_some_and(|window| self.page_permissions.card_hosts.contains(&window.id))
+            && self.active_browser_page().is_none()
+    }
+
+    /// Whether the visible prompt's page is in the acting window.
+    fn page_permission_here(&self) -> bool {
+        self.windows.len() < 2
+            || self
+                .page_permissions
+                .visible()
+                .is_some_and(|(_, item, ..)| {
+                    self.windows.window_of(item) == self.windows.current().map(|window| window.id)
+                })
     }
 
     /// With the sidebar compact or out of view the prompt falls back to a
     /// window-modal sheet, and layout takes the content stage away while it
     /// shows; see `relayout_with`.
     pub(super) fn page_permission_modal(&self) -> bool {
-        self.page_permissions.is_visible() && !self.page_permission_in_sidebar()
+        self.page_permissions.is_visible()
+            && self.page_permission_here()
+            && !self.page_permission_in_sidebar()
     }
 
     pub(super) fn set_page_permission_card_host(&mut self, available: bool) {
-        self.page_permissions.card_host = available;
+        if let Some(window) = self.windows.current().map(|window| window.id) {
+            if available {
+                self.page_permissions.card_hosts.insert(window);
+            } else {
+                self.page_permissions.card_hosts.remove(&window);
+            }
+        }
         if self.page_permissions.is_visible() {
             let _ = self.relayout();
         }
@@ -1049,7 +1072,7 @@ impl Shell {
                     OperationReason::NativeDispatchRejected,
                 )
             };
-            (self.emit)(Projection::OperationProcessed(OperationDisposition {
+            self.emit(Projection::OperationProcessed(OperationDisposition {
                 operation_id: operation.operation_id,
                 outcome,
                 reason,

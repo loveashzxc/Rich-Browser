@@ -19,6 +19,8 @@ struct Scope {
 
 #[derive(Debug)]
 pub(super) struct PrivateSession {
+    /// The one window private browsing lives in.
+    window: WindowId,
     profile: ProfileId,
     space: SpaceId,
     /// The scope the window is not showing: the regular one while private
@@ -32,24 +34,71 @@ impl PrivateSession {
     pub(super) fn regular_profile(&self) -> ProfileId {
         self.other.profile
     }
+
+    pub(super) fn window(&self) -> WindowId {
+        self.window
+    }
+
+    /// The regular profile and space beside the private ones, while shown.
+    pub(super) fn regular_scope(&self) -> (ProfileId, SpaceId) {
+        (self.other.profile, self.other.space)
+    }
+
+    pub(super) fn moved_from(&mut self, from: WindowId, to: WindowId) {
+        if self.window == from {
+            self.window = to;
+        }
+    }
 }
 
 impl Shell {
     pub(super) fn private_shown(&self) -> bool {
-        self.private.as_ref().is_some_and(|session| session.shown)
+        self.private.as_ref().is_some_and(|session| {
+            session.shown
+                && self
+                    .windows
+                    .current()
+                    .is_some_and(|window| window.id == session.window)
+        })
+    }
+
+    /// Private browsing has one window: a command about it from another one
+    /// brings that window forward and runs there.
+    fn in_private_window(
+        &mut self,
+        run: fn(&mut Self) -> OperationDisposition,
+    ) -> Option<OperationDisposition> {
+        let window = self.private.as_ref()?.window;
+        if self
+            .windows
+            .current()
+            .is_none_or(|current| current.id == window)
+        {
+            return None;
+        }
+        self.windows.set_front(window);
+        let acting = self.windows.act_for(window)?;
+        self.emit(Projection::RaiseWindow);
+        let result = run(self);
+        self.windows.restore(acting);
+        Some(result)
     }
 
     /// The regular scope the durable session should name, whichever scope
     /// the window shows: a private one is never restored.
     pub(super) fn persisted_scope(&self) -> (Option<SpaceId>, Option<ItemId>, Option<&Pane>) {
         match &self.private {
-            Some(session) if session.shown => (
+            Some(session) if session.shown && session.window == FIRST_WINDOW => (
                 Some(session.other.space),
                 session.other.active,
                 session.other.splits.as_ref(),
             ),
             _ => {
-                let win = self.windows.current();
+                // The session on disk is the first window's.
+                let win = self
+                    .windows
+                    .get(FIRST_WINDOW)
+                    .or_else(|| self.windows.current());
                 (
                     win.map(|w| w.space),
                     win.and_then(|w| w.active),
@@ -87,6 +136,9 @@ impl Shell {
     }
 
     pub(super) fn operation_enter_private(&mut self) -> OperationDisposition {
+        if let Some(there) = self.in_private_window(Self::operation_enter_private) {
+            return there;
+        }
         if let Some(deferred) = self.after_browser_return("window.newPrivate") {
             return deferred;
         }
@@ -142,6 +194,9 @@ impl Shell {
     }
 
     pub(super) fn operation_close_private(&mut self) -> OperationDisposition {
+        if let Some(there) = self.in_private_window(Self::operation_close_private) {
+            return there;
+        }
         if self.private.is_none() {
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         }
@@ -220,7 +275,11 @@ impl Shell {
             win.active = None;
             win.splits = None;
         }
+        let Some(window) = self.windows.current().map(|window| window.id) else {
+            return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
+        };
         self.private = Some(PrivateSession {
+            window,
             profile,
             space,
             other: regular,
@@ -284,7 +343,9 @@ impl Shell {
             return NativeWork::default();
         };
         let mut effects = Vec::new();
-        if session.shown {
+        // The scope goes back in the private window, whoever asked.
+        let acting = self.windows.act_for(session.window);
+        if session.shown && acting.is_some() {
             if let Some(win) = self.windows.current_mut() {
                 win.profile = session.other.profile;
                 win.space = session.other.space;
@@ -305,6 +366,10 @@ impl Shell {
                 }
             }),
         );
-        self.commit(effects)
+        let native = self.commit(effects);
+        if let Some(acting) = acting {
+            self.windows.restore(acting);
+        }
+        native
     }
 }

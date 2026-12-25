@@ -1197,8 +1197,8 @@ fn explicit_folder_creation_emits_one_editor_for_its_projected_id() {
     let (mut shell, _, screen) = setup();
     let seen = Arc::new(Mutex::new(Vec::new()));
     let recorded = seen.clone();
-    let previous = std::mem::replace(&mut shell.emit, Box::new(|_| {}));
-    shell.emit = Box::new(move |projection| {
+    let previous = std::mem::replace(&mut shell.emit_port, Box::new(|_| {}));
+    shell.emit_port = Box::new(move |projection| {
         if let Projection::UiCommand(id) = &projection {
             if id.starts_with("tab.folder.created:") {
                 assert!(recorded

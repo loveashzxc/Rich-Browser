@@ -3,13 +3,13 @@ use std::sync::Arc;
 
 #[cfg(target_os = "windows")]
 use raw_window_handle::RawWindowHandle;
-#[cfg(target_os = "windows")]
-use wry::WebView;
 
 use zephium_core::geometry::Rect;
 use zephium_core::ids::{ItemId, WindowId};
 use zephium_core::ports::engine::{EngineEvent, StageMotion};
 use zephium_core::split::Pane;
+#[cfg(target_os = "windows")]
+use zephium_core::windows::FIRST_WINDOW;
 
 #[cfg(target_os = "windows")]
 use super::dispatch::seal_ingress;
@@ -18,7 +18,7 @@ use super::dispatch::seal_ingress;
 use super::dispatch::with_renderer_exit;
 use super::EngineHost;
 #[cfg(target_os = "windows")]
-use super::ParentHandle;
+use super::{ObservedView, ParentHandle};
 
 #[cfg(target_os = "windows")]
 use {crate::platform::imp::Stage, windows::Win32::Foundation::HWND};
@@ -351,7 +351,11 @@ impl EngineHost {
         if let Some(stage) = self.stages.get(&window) {
             return Some(stage.clone());
         }
-        let parent = win32_parent(&self.parent)?;
+        let parent = if window == FIRST_WINDOW {
+            win32_parent(&self.parent)?
+        } else {
+            *self.parents.get(&window)?
+        };
         let native_terminal_failure = self.native_terminal_failure.clone();
         let stage = Stage::new(parent, GAP, move |id, generation| {
             let admitted = with_renderer_exit(id, move |host| {
@@ -389,6 +393,42 @@ fn win32_parent(parent: &ParentHandle) -> Option<HWND> {
 
 #[cfg(target_os = "windows")]
 impl EngineHost {
+    /// Records the native window a later browser window's pages belong under.
+    pub(crate) fn attach_window(&mut self, window: WindowId, parent: isize) {
+        if window != FIRST_WINDOW {
+            self.parents.insert(window, HWND(parent as *mut _));
+        }
+    }
+
+    /// Lets go of a closing window before it is destroyed: a page still in it
+    /// goes back under the first window, hidden until a layout places it.
+    pub(crate) fn detach_window(&mut self, window: WindowId) {
+        use wry::WebViewExtWindows;
+        if window == FIRST_WINDOW {
+            return;
+        }
+        if let Some(parent) = self.parents.remove(&window) {
+            crate::platform::imp::forget_window_caption_offset(parent.0 as isize);
+        }
+        let Some(stage) = self.stages.remove(&window) else {
+            return;
+        };
+        let Some(first) = win32_parent(&self.parent) else {
+            return;
+        };
+        for (id, view) in &self.views {
+            if !stage.has_view(*id) {
+                continue;
+            }
+            stage.remove_view(*id);
+            let _ = view.set_visible(false);
+            match view.reparent(first.0 as isize) {
+                Ok(()) => view.owner_window.store(first.0 as isize, Ordering::Release),
+                Err(error) => eprintln!("engine: a page could not leave its window: {error}"),
+            }
+        }
+    }
+
     /// Takes `id` off every other window's stage and puts its native window
     /// under `stage`'s window. False when the move was refused natively; the
     /// page then stays where it was and the layout is not applied.
@@ -396,7 +436,7 @@ impl EngineHost {
         &self,
         window: WindowId,
         id: ItemId,
-        view: &WebView,
+        view: &ObservedView,
         stage: &Stage,
     ) -> bool {
         use wry::WebViewExtWindows;
@@ -414,10 +454,16 @@ impl EngineHost {
         // SAFETY: the controller belongs to this live view and this runs on
         // its UI thread.
         if unsafe { view.controller().ParentWindow(&mut current) }.is_ok() && current == parent {
+            view.owner_window
+                .store(parent.0 as isize, Ordering::Release);
             return true;
         }
         match view.reparent(parent.0 as isize) {
-            Ok(()) => true,
+            Ok(()) => {
+                view.owner_window
+                    .store(parent.0 as isize, Ordering::Release);
+                true
+            }
             Err(error) => {
                 eprintln!("engine: a page could not move to its window: {error}");
                 false

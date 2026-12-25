@@ -1026,10 +1026,12 @@ impl EngineHost {
         #[cfg(target_os = "windows")]
         let permission_presentation = presentation_permit.clone();
         #[cfg(target_os = "windows")]
-        let permission_window = match self.parent.0 {
+        let owner_window = Arc::new(std::sync::atomic::AtomicIsize::new(match self.parent.0 {
             raw_window_handle::RawWindowHandle::Win32(handle) => handle.hwnd.get(),
             _ => 0,
-        };
+        }));
+        #[cfg(target_os = "windows")]
+        let permission_window = owner_window.clone();
         #[cfg(target_os = "windows")]
         let navigation_app_link = app_link.clone();
         let mut builder = builder
@@ -1107,7 +1109,9 @@ impl EngineHost {
             .with_permission_handler(move |kind| {
                 #[cfg(target_os = "windows")]
                 if !permission_presentation.load(Ordering::Acquire)
-                    || !crate::platform::imp::permission_window_is_foreground(permission_window)
+                    || !crate::platform::imp::permission_window_is_foreground(
+                        permission_window.load(Ordering::Acquire),
+                    )
                 {
                     return wry::PermissionResponse::Deny;
                 }
@@ -2352,6 +2356,8 @@ impl EngineHost {
             return None;
         }
         Some(ObservedView {
+            #[cfg(target_os = "windows")]
+            owner_window,
             #[cfg(target_os = "windows")]
             automatic_pip_sequence: Rc::new(Cell::new(0)),
             #[cfg(target_os = "windows")]

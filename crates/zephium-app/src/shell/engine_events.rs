@@ -303,7 +303,7 @@ impl Shell {
             } => self.on_web_extension_settled(profile, install, result),
             EngineEvent::WebExtensionAccessRemoved(removal) => {
                 let removal = *removal;
-                (self.emit)(Projection::WebExtensionAccessRemoved(
+                self.emit(Projection::WebExtensionAccessRemoved(
                     zephium_ipc::WebExtensionAccessRemovalView {
                         profile_id: removal.profile.to_string(),
                         extension_id: removal.extension_id,
@@ -320,7 +320,7 @@ impl Shell {
             }
             EngineEvent::WebExtensionAccessRequested(request) => {
                 let request = *request;
-                (self.emit)(Projection::WebExtensionAccessRequest(
+                self.emit(Projection::WebExtensionAccessRequest(
                     zephium_ipc::WebExtensionAccessRequestView {
                         profile_id: request.profile.to_string(),
                         request: request.request.to_string(),
@@ -685,7 +685,7 @@ impl Shell {
                 // Only the page being searched may answer; a result from a
                 // page left behind would describe matches no one can see.
                 if self.find_target == Some(id) {
-                    (self.emit)(Projection::FindResult(zephium_ipc::FindResultView {
+                    self.emit(Projection::FindResult(zephium_ipc::FindResultView {
                         query,
                         matches,
                         active,

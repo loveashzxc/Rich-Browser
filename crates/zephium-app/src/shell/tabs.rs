@@ -265,9 +265,10 @@ impl Shell {
         else {
             return Vec::new();
         };
-        if !self.item_in_scope(id, profile, space) {
+        if !self.item_in_scope(id, profile, space) || self.tab_elsewhere(id).is_some() {
             return Vec::new();
         }
+        self.release_from_other_windows(id);
         // Explicit selection supersedes a pending native foreground request.
         // Returning to its opener later must not resurrect focus stealing.
         for opener in self.native_openers.values_mut() {
@@ -339,7 +340,7 @@ impl Shell {
             self.show_media_tab(id)
         };
         if disposition.outcome != OperationOutcome::Rejected {
-            (self.emit)(Projection::RaiseWindow);
+            self.emit(Projection::RaiseWindow);
         }
     }
 
@@ -768,9 +769,13 @@ impl Shell {
         }
         let effects = self.items.remove(id);
         for (window_id, space, was_active) in affected {
+            let acting = self.windows.act_for(window_id);
             let replacement = was_active
                 .then(|| self.today_tabs(space).into_iter().next())
                 .flatten();
+            if let Some(acting) = acting {
+                self.windows.restore(acting);
+            }
             if let Some(window) = self.windows.get_mut(window_id) {
                 if let Some(tree) = window.splits.take() {
                     window.splits = tree.remove(id);

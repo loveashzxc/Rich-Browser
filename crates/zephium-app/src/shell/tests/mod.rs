@@ -2274,6 +2274,7 @@ impl GeometryChrome for FakeChrome {
 impl PresentationChrome for FakeChrome {
     fn restore_browser_chrome(
         &self,
+        _window: zephium_core::ids::WindowId,
         _revision: u64,
         _items: ItemsState,
         _done: ChromePresentationCallback,
@@ -2314,6 +2315,7 @@ impl GeometryChrome for AsyncChrome {
 impl PresentationChrome for AsyncChrome {
     fn restore_browser_chrome(
         &self,
+        _window: zephium_core::ids::WindowId,
         revision: u64,
         items: ItemsState,
         done: ChromePresentationCallback,
@@ -2381,6 +2383,11 @@ type Screen = Arc<Mutex<ItemsState>>;
 fn apply_projection(view: &mut ItemsState, p: Projection) {
     match p {
         Projection::WorkChanged(_) | Projection::WorkEnvironmentChanged(_) => {}
+        // The screen is the first window's; other windows are asserted on their own.
+        Projection::ForWindow { .. }
+        | Projection::OpenWindow(_)
+        | Projection::CloseWindow(_)
+        | Projection::AdoptWindow(_) => {}
         Projection::Items(s) => *view = s,
         Projection::Tab(t) => {
             if let Some(slot) = view.tabs.iter_mut().find(|x| x.id == t.id) {

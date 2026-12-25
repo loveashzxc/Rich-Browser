@@ -190,7 +190,7 @@ fn percent(level: f32) -> u8 {
 }
 
 fn emit(app: &tauri::AppHandle, event: &VoiceChanged) {
-    emit_to_privileged(app, MAIN_LABEL, "zephium:voice-changed", event);
+    crate::secondary_windows::broadcast(app, "zephium:voice-changed", event);
 }
 
 #[cfg(feature = "work-product")]
@@ -311,9 +311,8 @@ mod product {
 
     impl Listener for Relay {
         fn levels(&self, levels: &[f32]) {
-            emit_to_privileged(
+            crate::secondary_windows::broadcast(
                 &self.app,
-                MAIN_LABEL,
                 "zephium:voice-levels",
                 &VoiceLevels {
                     take: self.take,

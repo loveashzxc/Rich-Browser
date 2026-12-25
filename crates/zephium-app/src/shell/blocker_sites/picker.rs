@@ -272,7 +272,7 @@ impl Shell {
         };
         if let Some(mut disposition) = disposition {
             disposition.operation_id = pending.operation;
-            (self.emit)(Projection::OperationProcessed(disposition));
+            self.emit(Projection::OperationProcessed(disposition));
         }
     }
 }

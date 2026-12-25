@@ -15,9 +15,7 @@ use zephium_notes::legacy::LegacyNote;
 use zephium_notes::{Host, NoteService};
 use zephium_store::SqliteStore;
 
-use crate::{
-    authorize, emit_to_privileged, resource_close, shutdown_started, CallerPolicy, MAIN_LABEL,
-};
+use crate::{authorize, resource_close, shutdown_started, CallerPolicy};
 
 /// A store answer the one-time import waits for. The notes thread is the
 /// only waiter, and a slow store only postpones the import to a later open.
@@ -37,7 +35,7 @@ struct DesktopHost {
 impl Host for DesktopHost {
     fn changed(&self, event: zephium_core::notes::NoteChanges) {
         let event = NotesChanged(event);
-        emit_to_privileged(&self.app, MAIN_LABEL, "zephium:notes-changed", &event);
+        crate::secondary_windows::broadcast(&self.app, "zephium:notes-changed", &event);
     }
 
     fn reveal(&self, path: &Path) {

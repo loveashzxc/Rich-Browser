@@ -83,6 +83,61 @@ async fn wait_for_flush(
     }
 }
 
+/// A later window's label for as long as the app runs; a round outlives the
+/// window it asked. One per window ever opened.
+fn lasting_label(window: zephium_core::ids::WindowId) -> &'static str {
+    static LABELS: OnceLock<Mutex<BTreeMap<u64, &'static str>>> = OnceLock::new();
+    LABELS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(window)
+        .or_insert_with(|| Box::leak(super::secondary_windows::label(window).into_boxed_str()))
+}
+
+/// A closed window has no drafts left to wait for.
+pub(super) fn forget(label: &str) {
+    let mut gate = gate().lock().unwrap_or_else(|e| e.into_inner());
+    gate.touched.remove(label);
+    gate.pending.remove(label);
+}
+
+/// One window saves its drafts before it closes; nothing else is held back.
+pub(super) fn flush_window(
+    app: tauri::AppHandle,
+    label: String,
+    done: impl FnOnce(bool) + Send + 'static,
+) {
+    let token = zephium_core::ids::ResourceId::generate().to_string();
+    let receive = {
+        let mut gate = gate().lock().unwrap_or_else(|e| e.into_inner());
+        if gate.round.is_some() || gate.prepared {
+            drop(gate);
+            done(false);
+            return;
+        }
+        if !gate.touched.contains(&label) {
+            drop(gate);
+            done(true);
+            return;
+        }
+        let (send, receive) = tokio::sync::oneshot::channel();
+        gate.pending.insert(label.clone(), (token.clone(), send));
+        receive
+    };
+    super::emit_to_privileged(&app, &label, "zephium:resource-close", &token);
+    tauri::async_runtime::spawn(async move {
+        let saved = matches!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), receive).await,
+            Ok(Ok(true))
+        );
+        if !saved {
+            super::emit_to_privileged(&app, &label, "zephium:resource-close-cancelled", &token);
+        }
+        done(saved);
+    });
+}
+
 static GATE: OnceLock<Mutex<Gate>> = OnceLock::new();
 fn gate() -> &'static Mutex<Gate> {
     GATE.get_or_init(|| Mutex::new(Gate::default()))
@@ -110,6 +165,13 @@ impl Gate {
         [super::MAIN_LABEL, super::overlay::PANEL_LABEL]
             .into_iter()
             .filter(|label| self.touched.contains(*label))
+            .chain(
+                self.touched
+                    .iter()
+                    .filter(|label| label.as_str() != super::MAIN_LABEL)
+                    .filter_map(|label| super::secondary_windows::window_id(label))
+                    .map(lasting_label),
+            )
             .collect()
     }
 

@@ -441,7 +441,7 @@ impl Shell {
 
     pub(super) fn store_button_clicked(&mut self, tab: ItemId, extension: String) {
         if self.store_listing_in_front(tab, &extension) {
-            (self.emit)(Projection::WebExtensionStoreClick(
+            self.emit(Projection::WebExtensionStoreClick(
                 zephium_ipc::WebExtensionStoreClickView {
                     tab_id: tab.to_string(),
                     extension_id: extension,

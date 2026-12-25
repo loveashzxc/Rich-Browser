@@ -1,0 +1,470 @@
+//! Browser windows after the first. Each is another view of the same shell:
+//! the main window's privileged settings and browser process, its own chrome
+//! and its own native stage for pages. The first window stays the browser's
+//! own; it is never destroyed while another remains.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use serde::Serialize;
+use tauri::{AppHandle, Manager, WebviewWindow};
+use zephium_core::ids::WindowId;
+use zephium_core::windows::FIRST_WINDOW;
+
+use crate::MAIN_LABEL;
+
+const PREFIX: &str = "window-";
+
+/// The window last given the keyboard, where native menus and dialogs go.
+static FRONT: AtomicU64 = AtomicU64::new(FIRST_WINDOW);
+
+pub(crate) fn label(window: WindowId) -> String {
+    if window == FIRST_WINDOW {
+        MAIN_LABEL.into()
+    } else {
+        format!("{PREFIX}{window}")
+    }
+}
+
+/// The browser window `label` names, only in the exact form made here.
+pub(crate) fn window_id(label: &str) -> Option<WindowId> {
+    if label == MAIN_LABEL {
+        return Some(FIRST_WINDOW);
+    }
+    let id: WindowId = label.strip_prefix(PREFIX)?.parse().ok()?;
+    (id != FIRST_WINDOW && self::label(id) == label).then_some(id)
+}
+
+pub(crate) fn is_browser(label: &str) -> bool {
+    window_id(label).is_some()
+}
+
+pub(crate) fn focused(label: &str) {
+    if let Some(window) = window_id(label) {
+        FRONT.store(window, Ordering::Release);
+    }
+}
+
+pub(crate) fn front_label(app: &AppHandle) -> String {
+    let front = label(FRONT.load(Ordering::Acquire));
+    if app.get_webview_window(&front).is_some() {
+        front
+    } else {
+        MAIN_LABEL.into()
+    }
+}
+
+pub(crate) fn front(app: &AppHandle) -> Option<WebviewWindow> {
+    app.get_webview_window(&front_label(app))
+}
+
+/// The window whose menu is, or was last, open. A choice made in it acts
+/// there even if another window has come forward since.
+static MENU: AtomicU64 = AtomicU64::new(FIRST_WINDOW);
+
+pub(crate) fn menu_opened(label: &str) {
+    if let Some(window) = window_id(label) {
+        MENU.store(window, Ordering::Release);
+    }
+}
+
+pub(crate) fn menu_label(app: &AppHandle) -> String {
+    let menu = label(MENU.load(Ordering::Acquire));
+    if app.get_webview_window(&menu).is_some() {
+        menu
+    } else {
+        MAIN_LABEL.into()
+    }
+}
+
+/// The shell, speaking for the window the menu was opened in.
+pub(crate) fn menu_shell(app: &AppHandle) -> Option<zephium_app::Handle> {
+    crate::caller::shell_for(app, &menu_label(app))
+}
+
+pub(crate) fn all(app: &AppHandle) -> Vec<WebviewWindow> {
+    app.webview_windows()
+        .into_values()
+        .filter(|window| is_browser(window.label()))
+        .collect()
+}
+
+/// What every window's chrome must hear, not only the one that acted. True
+/// when the first window took it.
+pub(crate) fn broadcast<T: Serialize>(app: &AppHandle, event: &str, payload: &T) -> bool {
+    for window in all(app) {
+        if window.label() != MAIN_LABEL {
+            let _ = crate::try_emit_to_privileged(app, window.label(), event, payload);
+        }
+    }
+    crate::try_emit_to_privileged(app, MAIN_LABEL, event, payload)
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) use native::{
+    adopt, allowed, close, close_requested, install, open, others_open, ready, reload,
+};
+
+#[cfg(target_os = "windows")]
+mod native {
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::path::PathBuf;
+    use std::sync::{Arc, Mutex, MutexGuard};
+
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use tauri::{AppHandle, Manager, WebviewWindow};
+    use zephium_app::{Command, Handle};
+    use zephium_core::ids::WindowId;
+    use zephium_core::windows::FIRST_WINDOW;
+    use zephium_engine::WebviewEngine;
+
+    use super::{label, window_id};
+    use crate::{platform, resource_close, write_diagnostic, MAIN_LABEL};
+
+    /// A chrome that keeps failing is left as it is rather than reloaded.
+    const RELOADS: u8 = 3;
+
+    struct Windows {
+        browser_url: tauri::Url,
+        data_directory: PathBuf,
+        engine: Arc<WebviewEngine>,
+        ready: Mutex<BTreeSet<WindowId>>,
+        reloads: Mutex<BTreeMap<WindowId, u8>>,
+        unsaved: Mutex<BTreeSet<WindowId>>,
+    }
+
+    fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+        mutex.lock().unwrap_or_else(|error| error.into_inner())
+    }
+
+    pub(crate) fn install(
+        app: &AppHandle,
+        browser_url: tauri::Url,
+        data_directory: PathBuf,
+        engine: Arc<WebviewEngine>,
+    ) {
+        app.manage(Windows {
+            browser_url,
+            data_directory,
+            engine,
+            ready: Mutex::default(),
+            reloads: Mutex::default(),
+            unsaved: Mutex::default(),
+        });
+    }
+
+    /// Whether a window besides the first is on screen.
+    pub(crate) fn others_open(app: &AppHandle) -> bool {
+        app.try_state::<Windows>()
+            .is_some_and(|windows| !held(&windows.ready).is_empty())
+    }
+
+    fn shell(app: &AppHandle) -> Option<Handle> {
+        app.try_state::<Handle>().map(|shell| shell.inner().clone())
+    }
+
+    fn failed(app: &AppHandle, id: WindowId) {
+        destroy(app, id);
+        if let Some(shell) = shell(app) {
+            let _ = shell.dispatch(Command::WindowFailed(id));
+        }
+    }
+
+    /// The shell asked for a window. It hears back once the window's chrome
+    /// is ready, or that there is none.
+    pub(crate) fn open(app: &AppHandle, id: WindowId) {
+        let target = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if crate::shutdown_started(&target) {
+                return;
+            }
+            if let Err(error) = build(&target, id) {
+                write_diagnostic(format_args!("window: could not open another: {error}"));
+                failed(&target, id);
+            }
+        });
+        let target = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(crate::UI_INITIALIZATION_TIMEOUT).await;
+            let app = target.clone();
+            let _ = target.run_on_main_thread(move || {
+                let waiting = app.try_state::<Windows>().is_some_and(|windows| {
+                    app.get_webview_window(&label(id)).is_some()
+                        && !held(&windows.ready).contains(&id)
+                });
+                if waiting && !crate::shutdown_started(&app) {
+                    write_diagnostic(format_args!("window: chrome was not ready in time"));
+                    failed(&app, id);
+                }
+            });
+        });
+    }
+
+    fn build(app: &AppHandle, id: WindowId) -> Result<(), Box<dyn std::error::Error>> {
+        let windows = app
+            .try_state::<Windows>()
+            .ok_or("windows are unavailable")?;
+        let mut config = app
+            .config()
+            .app
+            .windows
+            .first()
+            .cloned()
+            .ok_or("window configuration is missing")?;
+        config.label = label(id);
+        config.url =
+            tauri::WebviewUrl::External(tauri::Url::parse(crate::PRIVILEGED_BOOTSTRAP_URL)?);
+        let builder = tauri::WebviewWindowBuilder::from_config(app, &config)?
+            .visible(false)
+            .incognito(true)
+            .devtools(cfg!(debug_assertions))
+            .general_autofill_enabled(false)
+            .initialization_script_for_all_frames(zephium_engine::PAGE_PRINT_DENY_SCRIPT)
+            .decorations(false)
+            .background_color(tauri::utils::config::Color(0, 0, 0, 0))
+            .data_directory(windows.data_directory.clone())
+            .additional_browser_args(crate::PRIVILEGED_WEBVIEW2_BROWSER_ARGS)
+            .on_download(|_, _| false)
+            .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+            .on_web_resource_request(|_, response| {
+                crate::harden_privileged_headers(response.headers_mut());
+            })
+            .on_page_load(move |window, payload| {
+                if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                    if let Some(shell) = shell(window.app_handle()) {
+                        crate::reset_document_state(&shell.for_window(id));
+                    }
+                    crate::chrome_menu::reset(window.app_handle());
+                }
+            });
+        // Beside the window it came from, a step down and across.
+        let builder = match super::front(app) {
+            Some(front) => {
+                let scale = front.scale_factor()?;
+                let at = front.outer_position()?.to_logical::<f64>(scale);
+                let size = front.inner_size()?.to_logical::<f64>(scale);
+                builder
+                    .position(at.x + 32.0, at.y + 32.0)
+                    .inner_size(size.width, size.height)
+            }
+            None => builder,
+        };
+        let window = builder.build()?;
+        platform::imp::init_secondary(&window, &windows.data_directory)?;
+        let RawWindowHandle::Win32(handle) = window.window_handle()?.as_raw() else {
+            return Err("the window has no native parent".into());
+        };
+        windows.engine.attach_window(id, handle.hwnd.get());
+        watch(app, &window, id, windows.engine.clone())?;
+        crate::refresh_native_materials(app);
+        window.navigate(windows.browser_url.clone())?;
+        Ok(())
+    }
+
+    fn watch(
+        app: &AppHandle,
+        window: &WebviewWindow,
+        id: WindowId,
+        engine: Arc<WebviewEngine>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let shell = shell(app).ok_or("the shell is unavailable")?.for_window(id);
+        let owned = window.clone();
+        window.on_window_event(move |event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                close_requested(&owned);
+            }
+            tauri::WindowEvent::Destroyed => {
+                platform::imp::unwatch_middle_clicks(&owned);
+                platform::imp::remove_privileged_version_observer(owned.label());
+                if !crate::shutdown_started(owned.app_handle()) {
+                    // Gone without being asked to: its tabs close with it.
+                    let _ = shell.dispatch(Command::CloseWindow);
+                }
+            }
+            event => {
+                if matches!(event, tauri::WindowEvent::Focused(_)) {
+                    let overlay = owned.app_handle().try_state::<crate::overlay::Overlay>();
+                    if let Some(overlay) = overlay {
+                        overlay.focus_changed();
+                    }
+                }
+                crate::browser_window_event(&owned, &shell, &engine, event);
+            }
+        });
+        Ok(())
+    }
+
+    /// The person asked to close a browser window while others are open. Its
+    /// drafts are saved first; if that fails it stays, and asking again closes.
+    pub(crate) fn close_requested(window: &WebviewWindow) {
+        let app = window.app_handle().clone();
+        let Some(id) = window_id(window.label()) else {
+            return;
+        };
+        let Some(shell) = shell(&app) else {
+            return;
+        };
+        let shell = shell.for_window(id);
+        let again = app
+            .try_state::<Windows>()
+            .is_some_and(|windows| held(&windows.unsaved).remove(&id));
+        // The first window keeps its chrome: its drafts stay where they are.
+        if again || id == FIRST_WINDOW {
+            let _ = shell.dispatch(Command::CloseWindow);
+            return;
+        }
+        let target = app.clone();
+        resource_close::flush_window(app, window.label().to_owned(), move |saved| {
+            if saved {
+                let _ = shell.dispatch(Command::CloseWindow);
+            } else if let Some(windows) = target.try_state::<Windows>() {
+                held(&windows.unsaved).insert(id);
+            }
+        });
+    }
+
+    /// The chrome of `window` finished loading.
+    pub(crate) fn ready(window: &WebviewWindow) -> bool {
+        let app = window.app_handle();
+        let Some(id) = window_id(window.label()) else {
+            return false;
+        };
+        let Some(windows) = app.try_state::<Windows>() else {
+            return false;
+        };
+        if window.url().ok().as_ref() != Some(&windows.browser_url) {
+            return false;
+        }
+        if !held(&windows.ready).insert(id) {
+            return true;
+        }
+        let Some(shell) = shell(app) else {
+            return false;
+        };
+        let own = shell.for_window(id);
+        shell.dispatch(Command::WindowReady(id));
+        own.dispatch(Command::SetWindowSize(
+            platform::imp::content_size(window).unwrap_or_else(|| crate::inner_logical(window)),
+        ));
+        if window.show().is_err() {
+            failed(app, id);
+            return false;
+        }
+        let _ = window.set_focus();
+        true
+    }
+
+    /// Whether `url` is one a later window's chrome may show.
+    pub(crate) fn allowed(app: &AppHandle, url: &tauri::Url) -> bool {
+        url.as_str() == crate::PRIVILEGED_BOOTSTRAP_URL
+            || app
+                .try_state::<Windows>()
+                .is_some_and(|windows| url == &windows.browser_url)
+    }
+
+    /// The chrome's renderer ended.
+    pub(crate) fn reload(app: &AppHandle, label: &str) {
+        let (Some(id), Some(windows)) = (window_id(label), app.try_state::<Windows>()) else {
+            return;
+        };
+        let attempts = {
+            let mut reloads = held(&windows.reloads);
+            let attempts = reloads.entry(id).or_default();
+            *attempts = attempts.saturating_add(1);
+            *attempts
+        };
+        if attempts > RELOADS {
+            return;
+        }
+        if let Some(window) = app.get_webview_window(label) {
+            write_diagnostic(format_args!(
+                "chrome: recovering {label} renderer, attempt {attempts}"
+            ));
+            let _ = window.navigate(windows.browser_url.clone());
+        }
+    }
+
+    fn destroy(app: &AppHandle, id: WindowId) {
+        if id == FIRST_WINDOW {
+            return;
+        }
+        let name = label(id);
+        resource_close::forget(&name);
+        let Some(windows) = app.try_state::<Windows>() else {
+            return;
+        };
+        held(&windows.ready).remove(&id);
+        held(&windows.reloads).remove(&id);
+        held(&windows.unsaved).remove(&id);
+        // Pages leave the window before it goes.
+        windows.engine.detach_window(id);
+        let target = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Some(window) = target.get_webview_window(&name) {
+                let _ = window.destroy();
+            }
+        });
+    }
+
+    /// The shell no longer has window `id`.
+    pub(crate) fn close(app: &AppHandle, id: WindowId) {
+        let target = app.clone();
+        let _ = app.run_on_main_thread(move || destroy(&target, id));
+    }
+
+    /// The first window takes `other`'s place on screen, then `other` closes.
+    /// Its content has already moved to the first window in the shell.
+    pub(crate) fn adopt(app: &AppHandle, other: WindowId) {
+        let target = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let from = target.get_webview_window(&label(other));
+            if let (Some(main), Some(from)) = (target.get_webview_window(MAIN_LABEL), from) {
+                let maximized = from.is_maximized().unwrap_or(false);
+                if main.is_maximized().unwrap_or(false) {
+                    let _ = main.unmaximize();
+                }
+                if let Ok(position) = from.outer_position() {
+                    let _ = main.set_position(position);
+                }
+                if maximized {
+                    let _ = main.maximize();
+                } else if let Ok(size) = from.inner_size() {
+                    let _ = main.set_size(size);
+                }
+                let _ = main.unminimize();
+                let _ = main.set_focus();
+            }
+            let gone = target.clone();
+            resource_close::flush_window(target, label(other), move |saved| {
+                if !saved {
+                    write_diagnostic(format_args!("window: drafts were not confirmed saved"));
+                }
+                destroy(&gone, other);
+            });
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_labels_made_here_name_a_window() {
+        assert_eq!(window_id(MAIN_LABEL), Some(FIRST_WINDOW));
+        assert_eq!(window_id(&label(2)), Some(2));
+        for label in [
+            "panel",
+            "page",
+            "",
+            "window-",
+            "window-1",
+            "window-02",
+            "window-+2",
+            "window-2x",
+            "Window-2",
+        ] {
+            assert_eq!(window_id(label), None, "{label}");
+        }
+    }
+}

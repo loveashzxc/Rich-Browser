@@ -1,6 +1,7 @@
 //! Windows are runtime entities projecting the one authoritative state.
 //! Active tab and split tree are per-window, and a tab is in one window.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use crate::geometry::Size;
@@ -17,7 +18,7 @@ pub enum WindowKind {
     App { origin: String },
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Window {
     pub id: WindowId,
     pub kind: WindowKind,
@@ -43,9 +44,9 @@ pub struct Windows {
     /// The window the person is using.
     front: Option<WindowId>,
     /// The window whose command is being handled; an ambient event has none.
-    commanding: Option<WindowId>,
-    /// Tabs that live outside the first window.
-    elsewhere: HashMap<ItemId, WindowId>,
+    commanding: Cell<Option<WindowId>>,
+    /// The window each open tab lives in, kept while there are several.
+    owners: HashMap<ItemId, WindowId>,
     next: WindowId,
 }
 
@@ -57,8 +58,29 @@ impl Windows {
         space: SpaceId,
         size: Size,
     ) -> WindowId {
+        let id = self.reserve();
+        self.open(id, kind, profile, space, size);
+        id
+    }
+
+    /// An id for a window that may yet fail to appear.
+    pub fn reserve(&mut self) -> WindowId {
         self.next += 1;
-        let id = self.next;
+        self.next
+    }
+
+    /// Adds the window reserved as `id` and puts it in front.
+    pub fn open(
+        &mut self,
+        id: WindowId,
+        kind: WindowKind,
+        profile: ProfileId,
+        space: SpaceId,
+        size: Size,
+    ) {
+        if self.map.contains_key(&id) || id == 0 || id > self.next {
+            return;
+        }
         self.map.insert(
             id,
             Window {
@@ -76,17 +98,24 @@ impl Windows {
         );
         self.order.push(id);
         self.front = Some(id);
-        id
+    }
+
+    pub fn len(&self) -> usize {
+        self.order.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.order.is_empty()
     }
 
     /// Removes a window that is neither in front nor acting. Tabs still in
     /// it return to the first window.
     pub fn remove(&mut self, id: WindowId) -> Option<Window> {
-        if self.front == Some(id) || self.commanding == Some(id) {
+        if self.front == Some(id) || self.commanding.get() == Some(id) {
             return None;
         }
         self.order.retain(|window| *window != id);
-        self.elsewhere.retain(|_, window| *window != id);
+        self.owners.retain(|_, window| *window != id);
         self.map.remove(&id)
     }
 
@@ -102,12 +131,14 @@ impl Windows {
     /// front when it came from none.
     pub fn current(&self) -> Option<&Window> {
         self.commanding
+            .get()
             .or(self.front)
             .and_then(|id| self.map.get(&id))
     }
 
     pub fn current_mut(&mut self) -> Option<&mut Window> {
         self.commanding
+            .get()
             .or(self.front)
             .and_then(|id| self.map.get_mut(&id))
     }
@@ -128,44 +159,54 @@ impl Windows {
 
     /// Acts for `id` until the returned value goes back to [`Self::restore`].
     /// None, changing nothing, for a window that does not exist.
-    pub fn act_for(&mut self, id: WindowId) -> Option<Acting> {
+    pub fn act_for(&self, id: WindowId) -> Option<Acting> {
         self.map
             .contains_key(&id)
-            .then(|| Acting(self.commanding.replace(id)))
+            .then(|| Acting(self.commanding.replace(Some(id))))
     }
 
     /// Acts for no window at all, so that [`Self::current`] is none: for a
     /// report about a tab that is gone, which must not land in the front one.
-    pub fn act_for_none(&mut self) -> Acting {
+    pub fn act_for_none(&self) -> Acting {
         // Window ids start at one.
-        Acting(self.commanding.replace(FIRST_WINDOW - 1))
+        Acting(self.commanding.replace(Some(FIRST_WINDOW - 1)))
     }
 
-    pub fn restore(&mut self, previous: Acting) {
-        self.commanding = previous.0;
+    pub fn restore(&self, previous: Acting) {
+        self.commanding.set(previous.0);
+    }
+
+    /// The window `item` was recorded as living in. None for one just made,
+    /// which is its maker's.
+    pub fn claimed(&self, item: ItemId) -> Option<WindowId> {
+        self.owners.get(&item).copied()
     }
 
     /// The window a tab lives in. Every tab is in exactly one.
     pub fn owner_of(&self, item: ItemId) -> Option<WindowId> {
-        self.elsewhere
+        self.owners
             .get(&item)
             .or_else(|| self.order.first())
             .copied()
     }
 
-    /// The window a tab's page reports into: the one showing it, else the one
-    /// it lives in.
-    pub fn window_of(&self, item: ItemId) -> Option<WindowId> {
+    /// The window showing a tab: as its active one, or beside it in a split.
+    pub fn showing(&self, item: ItemId) -> Option<WindowId> {
         self.iter()
             .find(|window| {
                 window.active == Some(item)
-                    || window
-                        .splits
-                        .as_ref()
-                        .is_some_and(|splits| splits.tabs().contains(&item))
+                    || window.splits.as_ref().is_some_and(|splits| {
+                        splits.contains(item)
+                            && window.active.is_some_and(|active| splits.contains(active))
+                    })
             })
             .map(|window| window.id)
-            .or_else(|| self.owner_of(item))
+    }
+
+    /// The window a tab's page reports into: the one showing it, else the one
+    /// it lives in.
+    pub fn window_of(&self, item: ItemId) -> Option<WindowId> {
+        self.showing(item).or_else(|| self.owner_of(item))
     }
 
     /// False, leaving the tab where it is, for a window that does not exist.
@@ -173,12 +214,25 @@ impl Windows {
         if !self.map.contains_key(&to) {
             return false;
         }
-        if self.order.first() == Some(&to) {
-            self.elsewhere.remove(&item);
-        } else {
-            self.elsewhere.insert(item, to);
-        }
+        self.owners.insert(item, to);
         true
+    }
+
+    /// Records `item` as living in `window` unless it already lives somewhere.
+    pub fn claim(&mut self, item: ItemId, window: WindowId) -> WindowId {
+        *self.owners.entry(item).or_insert(window)
+    }
+
+    /// Gives every tab of `from` to `to`.
+    pub fn hand_over(&mut self, from: WindowId, to: WindowId) {
+        for owner in self.owners.values_mut().filter(|owner| **owner == from) {
+            *owner = to;
+        }
+    }
+
+    /// Forgets the tabs that are gone, or all of them.
+    pub fn retain_claims(&mut self, mut keep: impl FnMut(ItemId) -> bool) {
+        self.owners.retain(|item, _| keep(*item));
     }
 
     /// Iterates logical windows in stable creation order.

@@ -278,7 +278,7 @@ impl Shell {
                 .site_results
                 .remove(&profile);
             self.consume_blocker_compile_result(profile);
-            (self.emit)(Projection::BlockerStatus(
+            self.emit(Projection::BlockerStatus(
                 self.focused_blocker_status_view(),
             ));
         }
@@ -507,7 +507,7 @@ impl Shell {
             }
         }
         self.consume_blocker_site_result(profile);
-        (self.emit)(Projection::BlockerStatus(
+        self.emit(Projection::BlockerStatus(
             self.focused_blocker_status_view(),
         ));
         None
@@ -555,7 +555,7 @@ impl Shell {
             .get_mut(&profile)
             .and_then(|entry| entry.sites.selection_save.take())
         {
-            (self.emit)(Projection::OperationProcessed(OperationDisposition {
+            self.emit(Projection::OperationProcessed(OperationDisposition {
                 operation_id: pending.operation,
                 outcome,
                 reason,
@@ -567,7 +567,7 @@ impl Shell {
             .get_mut(&profile)
             .and_then(|entry| entry.sites.pending.take())
         {
-            (self.emit)(Projection::OperationProcessed(OperationDisposition {
+            self.emit(Projection::OperationProcessed(OperationDisposition {
                 operation_id: pending.operation,
                 outcome,
                 reason,

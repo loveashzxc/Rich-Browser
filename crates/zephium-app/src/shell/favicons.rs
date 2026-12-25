@@ -1309,7 +1309,7 @@ impl Shell {
                 .announced
                 .borrow_mut()
                 .insert(surface, profile);
-            (self.emit)(Projection::Favicons(zephium_ipc::FaviconsView {
+            self.emit(Projection::Favicons(zephium_ipc::FaviconsView {
                 surface,
                 profile_id: profile.to_string(),
                 entries,
@@ -1330,7 +1330,7 @@ impl Shell {
         }
         announced.insert(IconSurface::Chrome, profile);
         drop(announced);
-        (self.emit)(Projection::Favicons(zephium_ipc::FaviconsView {
+        self.emit(Projection::Favicons(zephium_ipc::FaviconsView {
             surface: IconSurface::Chrome,
             profile_id: profile.to_string(),
             entries: Vec::new(),
@@ -1387,7 +1387,7 @@ impl Shell {
             .undelivered
             .borrow_mut()
             .retain(|(owner, candidate, _)| *owner != surface || *candidate == profile);
-        (self.emit)(Projection::Favicons(zephium_ipc::FaviconsView {
+        self.emit(Projection::Favicons(zephium_ipc::FaviconsView {
             surface,
             profile_id: profile.to_string(),
             entries: Vec::new(),

@@ -1461,6 +1461,23 @@ pub fn downloads_in_progress(done: impl FnOnce(bool) + 'static) -> bool {
 }
 
 impl WebviewEngine {
+    /// Gives a later browser window its own place for pages. Call before the
+    /// shell is told the window is ready, so its first layout finds it.
+    #[cfg(target_os = "windows")]
+    pub fn attach_window(&self, window: WindowId, parent: isize) {
+        let _ = self.run(move || {
+            let _ = host::try_with(move |host| host.attach_window(window, parent));
+        });
+    }
+
+    /// Call before a browser window is destroyed: its pages leave it first.
+    #[cfg(target_os = "windows")]
+    pub fn detach_window(&self, window: WindowId) {
+        let _ = self.run(move || {
+            let _ = host::try_with(move |host| host.detach_window(window));
+        });
+    }
+
     /// The browser window came back in front.
     #[cfg(target_os = "windows")]
     pub fn window_foreground(&self) {

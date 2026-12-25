@@ -17,8 +17,8 @@ pub(crate) fn held() -> bool {
         .is_some()
 }
 
-pub(crate) fn follow(app: &AppHandle, active: bool) {
-    let Some(window) = app.get_webview_window(crate::MAIN_LABEL) else {
+pub(crate) fn follow(app: &AppHandle, label: &str, active: bool) {
+    let Some(window) = app.get_webview_window(label) else {
         return;
     };
     // Window state is read and changed on the UI thread, in order, so a quick

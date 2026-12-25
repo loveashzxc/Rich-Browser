@@ -381,6 +381,8 @@ pub(crate) fn install(
 
 
             stages: HashMap::new(),
+            #[cfg(target_os = "windows")]
+            parents: HashMap::new(),
             native_terminal_failure,
             #[cfg(not(target_os = "windows"))]
             shutdown_completion: None,

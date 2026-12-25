@@ -282,7 +282,7 @@ impl Shell {
                     result.outcome,
                     OperationOutcome::Applied | OperationOutcome::Deferred
                 ) {
-                    (self.emit)(Projection::UiCommand(format!(
+                    self.emit(Projection::UiCommand(format!(
                         "tab.folder.created:{folder}"
                     )));
                 }
@@ -744,7 +744,7 @@ impl Shell {
             return;
         };
         let Some(page) = page else {
-            (self.emit)(Projection::FindResult(zephium_ipc::FindResultView {
+            self.emit(Projection::FindResult(zephium_ipc::FindResultView {
                 query: request.query,
                 matches: 0,
                 active: None,
@@ -757,7 +757,7 @@ impl Shell {
             self.find_target = Some(page);
         } else {
             self.find_target = None;
-            (self.emit)(Projection::FindResult(zephium_ipc::FindResultView {
+            self.emit(Projection::FindResult(zephium_ipc::FindResultView {
                 query: request.query,
                 matches: 0,
                 active: None,
@@ -798,7 +798,7 @@ impl Shell {
             }
         }
         if opened {
-            (self.emit)(Projection::ExternalTabsOpened);
+            self.emit(Projection::ExternalTabsOpened);
         }
     }
 
@@ -869,6 +869,9 @@ impl Shell {
     }
 
     pub(super) fn operation_activate(&mut self, id: ItemId) -> OperationDisposition {
+        if let Some(elsewhere) = self.activate_where_it_is(id) {
+            return elsewhere;
+        }
         if !self.item_in_focused_scope(id) {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         }
@@ -895,7 +898,7 @@ impl Shell {
         if self.items.tab(id).is_some_and(|tab| {
             matches!(tab.content, zephium_core::item::TabContent::BrowserOwned(_))
         }) {
-            self.browser_page = None;
+            self.close_window_page();
         }
         let has_view = self.items.tab(id).is_some_and(TabState::has_view);
         let discard_closing = matches!(
@@ -1384,14 +1387,24 @@ impl Shell {
         } else {
             format!("preference.{key}={value}")
         };
-        (self.emit)(Projection::UiCommand(command));
-        if value == "false"
-            && self.browser_page.is_some_and(|(_, page)| {
-                page.feature()
-                    .is_some_and(|feature| key.strip_suffix(".enabled") == Some(feature))
-            })
-        {
-            let _ = self.operation_show_browser_page(None);
+        self.emit(Projection::UiCommand(command));
+        if value == "false" {
+            // A feature switched off takes its page away in every window.
+            let showing: Vec<WindowId> = self
+                .browser_page
+                .iter()
+                .filter(|(_, page)| {
+                    page.feature()
+                        .is_some_and(|feature| key.strip_suffix(".enabled") == Some(feature))
+                })
+                .map(|(window, _)| *window)
+                .collect();
+            for window in showing {
+                if let Some(acting) = self.windows.act_for(window) {
+                    let _ = self.operation_show_browser_page(None);
+                    self.windows.restore(acting);
+                }
+            }
         }
         operation_result(
             OperationOutcome::Deferred,
@@ -1437,14 +1450,14 @@ impl Shell {
         // Every half applies before the single maintenance pass below, so
         // live policy never observes a mixed pair even transiently.
         self.apply_performance_mode(&memory, &after);
-        (self.emit)(Projection::UiCommand(format!(
+        self.emit(Projection::UiCommand(format!(
             "preference.performance.memory={memory}"
         )));
-        (self.emit)(Projection::UiCommand(format!(
+        self.emit(Projection::UiCommand(format!(
             "preference.performance.after={after}"
         )));
         if let Some(custom) = &custom {
-            (self.emit)(Projection::UiCommand(format!(
+            self.emit(Projection::UiCommand(format!(
                 "preference.performance.custom={custom}"
             )));
         }
@@ -1460,7 +1473,7 @@ impl Shell {
         change: crate::work_screenshots::PreferenceChange,
     ) -> OperationDisposition {
         let confirmed = change.persist(self.store.as_ref());
-        (self.emit)(Projection::UiCommand(format!(
+        self.emit(Projection::UiCommand(format!(
             "preference.work.screenshots={}",
             change.effective()
         )));
@@ -1479,11 +1492,10 @@ impl Shell {
         // window page such as Settings or History stands over the active tab,
         // so it has no tab to act on; otherwise the active tab, including a
         // browser-owned one like Extensions.
-        let window_page = self.windows.current().and_then(|window| {
-            self.browser_page
-                .filter(|(owner, _)| *owner == window.id)
-                .map(|(_, page)| page)
-        });
+        let window_page = self
+            .windows
+            .current()
+            .and_then(|window| self.browser_page.get(&window.id).copied());
         let in_work = window_page == Some(crate::BrowserPage::Work);
         let active = match window_page {
             Some(crate::BrowserPage::Work) => self.work_pane_tab(),
@@ -1492,6 +1504,7 @@ impl Shell {
         };
         match id {
             "tab.new" => self.operation_open(),
+            "window.new" => self.operation_new_window(None),
             "window.newPrivate" => self.operation_enter_private(),
             "window.closePrivate" => self.operation_close_private(),
             "window.togglePrivate" => self.operation_toggle_private(),
@@ -1608,7 +1621,7 @@ impl Shell {
             "zoom.out" => self.operation_adjust_zoom(ZoomStep::Out),
             "zoom.reset" => self.operation_adjust_zoom(ZoomStep::Reset),
             "url.focus" => {
-                (self.emit)(Projection::UiCommand("url.focus".into()));
+                self.emit(Projection::UiCommand("url.focus".into()));
                 operation_result(OperationOutcome::Applied, OperationReason::MutationApplied)
             }
             _ => operation_result(

@@ -3,7 +3,9 @@ import { mount, flushSync } from "svelte";
 import App from "$app/browser/BrowserApp.svelte";
 
 try {
-  if (getCurrentWindow().label !== "main") throw new Error("unexpected native surface");
+  if (!/^(main|window-\d+)$/.test(getCurrentWindow().label)) {
+    throw new Error("unexpected native surface");
+  }
   const target = document.getElementById("root");
   if (!(target instanceof HTMLElement)) throw new Error("trusted UI root is unavailable");
   mount(App, { target });

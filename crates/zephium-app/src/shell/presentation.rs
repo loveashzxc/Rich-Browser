@@ -52,9 +52,12 @@ pub(super) struct PresentationState {
     pub(super) projection_sequence: std::cell::Cell<u128>,
     /// The last sidebar snapshot offered to chrome. Chrome holds it plus the
     /// per-tab deltas since, so a snapshot equal to it would change nothing.
-    pub(super) last_items: std::cell::RefCell<Option<zephium_ipc::ItemsState>>,
+    pub(super) last_items:
+        std::cell::RefCell<std::collections::HashMap<WindowId, zephium_ipc::ItemsState>>,
     /// The player last offered to chrome, as of its page's report.
-    pub(super) last_media_player: std::cell::RefCell<Option<Option<zephium_ipc::MediaPlayerView>>>,
+    pub(super) last_media_player: std::cell::RefCell<
+        std::collections::HashMap<WindowId, Option<zephium_ipc::MediaPlayerView>>,
+    >,
 }
 
 impl Shell {
@@ -206,7 +209,7 @@ impl Shell {
     }
 
     fn emit_presented_tab(&self, _id: ItemId, tab: TabView) {
-        (self.emit)(Projection::Tab(tab))
+        self.emit(Projection::Tab(tab))
     }
 
     /// Applies the exact tab projection inside privileged chrome and waits for
@@ -261,6 +264,7 @@ impl Shell {
             let synchronous_projection = projection.clone();
             let dispatch = self.dispatch_chrome_presentation(
                 ChromePresentation {
+                    window: self.current_window_id(),
                     settings_visible: self.active_browser_page()
                         == Some(crate::BrowserPage::Settings),
                     id,
@@ -310,6 +314,7 @@ impl Shell {
         let synchronous_projection = projection.clone();
         let dispatch = self.dispatch_chrome_presentation(
             ChromePresentation {
+                window: self.current_window_id(),
                 settings_visible: self.active_browser_page() == Some(crate::BrowserPage::Settings),
                 id,
                 navigation,

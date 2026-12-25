@@ -204,9 +204,8 @@ mod native {
                     waiting.desk.offer(at, Instant::now()).is_some(),
                 )
             };
-            crate::emit_to_privileged(
+            crate::secondary_windows::broadcast(
                 &self.app,
-                crate::MAIN_LABEL,
                 "zephium:page-passwords",
                 &PagePasswordsChanged {
                     tab: at.tab.to_string(),
@@ -217,9 +216,8 @@ mod native {
         }
 
         fn tell_field(&self, tab: ItemId, change: PagePasswordFieldChange) {
-            crate::emit_to_privileged(
+            crate::secondary_windows::broadcast(
                 &self.app,
-                crate::MAIN_LABEL,
                 "zephium:page-password-field",
                 &PagePasswordField {
                     tab: tab.to_string(),

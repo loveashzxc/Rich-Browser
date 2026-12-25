@@ -75,7 +75,7 @@ impl Shell {
         results.pending = self.search.pending.is_some() || self.search.supplementary_pending;
         self.search.results = results.results.clone();
         self.publish_icons();
-        (self.emit)(Projection::Search(results));
+        self.emit(Projection::Search(results));
     }
 
     /// Offered only from destinations the user has actually reached: an open
@@ -313,7 +313,7 @@ impl Shell {
         self.cancel_scoped_search(&context.session_id);
         match action {
             SearchAction::OpenNote { id } => {
-                (self.emit)(Projection::OpenNote {
+                self.emit(Projection::OpenNote {
                     profile: context.profile_id,
                     id,
                 });
@@ -354,7 +354,7 @@ impl Shell {
             SearchAction::RunCommand { id }
                 if matches!(id.as_str(), "split.choose" | "sidebar.toggleCompact") =>
             {
-                (self.emit)(Projection::UiCommand(id));
+                self.emit(Projection::UiCommand(id));
                 operation_result(OperationOutcome::Applied, OperationReason::MutationApplied)
             }
             SearchAction::RunCommand { id } => self.operation_run_command(&id),

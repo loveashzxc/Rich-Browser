@@ -945,7 +945,7 @@ impl Shell {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(&profile);
         if let Some(operation_id) = operation_id {
-            (self.emit)(Projection::OperationProcessed(OperationDisposition {
+            self.emit(Projection::OperationProcessed(OperationDisposition {
                 operation_id,
                 outcome,
                 reason,

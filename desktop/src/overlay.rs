@@ -428,23 +428,12 @@ impl Overlay {
     /// The browser hears only that the launcher came or went, never what
     /// it holds.
     fn tell_browser(&self, event: &'static str) {
-        crate::emit_to_privileged(
-            self.window.app_handle(),
-            crate::MAIN_LABEL,
-            crate::EVENT_UI,
-            &event,
-        );
+        let app = self.window.app_handle();
+        let front = crate::secondary_windows::front_label(app);
+        crate::emit_to_privileged(app, &front, crate::EVENT_UI, &event);
     }
     fn raise_browser(&self) {
-        let Some(main) = self
-            .window
-            .app_handle()
-            .get_webview_window(crate::MAIN_LABEL)
-        else {
-            return;
-        };
-
-        crate::external_links::bring_forward(main.app_handle());
+        crate::external_links::bring_forward(self.window.app_handle());
     }
     fn cancel_search(&self, session_id: String) {
         if let Some(shell) = self.window.app_handle().try_state::<zephium_app::Handle>() {
@@ -615,11 +604,9 @@ impl Overlay {
                     return;
                 }
                 let panel_focused = this.window.is_focused().unwrap_or(false);
-                let main_focused = this
-                    .window
-                    .app_handle()
-                    .get_webview_window(crate::MAIN_LABEL)
-                    .is_some_and(|window| window.is_focused().unwrap_or(false));
+                let main_focused = crate::secondary_windows::all(this.window.app_handle())
+                    .iter()
+                    .any(|window| window.is_focused().unwrap_or(false));
                 let app_active = application_active(panel_focused, main_focused);
                 let old = this.snapshot();
                 let old_session = this.state().model.session();

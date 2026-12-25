@@ -108,7 +108,7 @@ impl Shell {
                 && window.profile == session.profile
                 && window.space == session.space
         }) {
-            (self.emit)(Projection::TabSwitcher {
+            self.emit(Projection::TabSwitcher {
                 session: session.id,
                 state: None,
             });
@@ -116,7 +116,7 @@ impl Shell {
         }
         session.retain(|id| self.switchable_tab(id));
         if session.tabs.is_empty() && !session.visible {
-            (self.emit)(Projection::TabSwitcher {
+            self.emit(Projection::TabSwitcher {
                 session: session.id,
                 state: None,
             });
@@ -186,7 +186,7 @@ impl Shell {
 
     pub(super) fn begin_tab_switcher(&mut self, id: u64, reverse: bool, keyboard: bool) {
         let Some(window) = self.windows.current() else {
-            (self.emit)(Projection::TabSwitcher {
+            self.emit(Projection::TabSwitcher {
                 session: id,
                 state: None,
             });
@@ -210,7 +210,7 @@ impl Shell {
         // Opened by hand it shows even with nothing to switch to, for its new
         // tab; a keyboard gesture with nothing to go to does nothing.
         if session.tabs.is_empty() && keyboard {
-            (self.emit)(Projection::TabSwitcher {
+            self.emit(Projection::TabSwitcher {
                 session: id,
                 state: None,
             });
@@ -246,7 +246,7 @@ impl Shell {
         if !self.windows.current().is_some_and(|w| {
             w.id == session.window && w.profile == session.profile && w.space == session.space
         }) {
-            (self.emit)(Projection::TabSwitcher {
+            self.emit(Projection::TabSwitcher {
                 session: id,
                 state: None,
             });
@@ -272,7 +272,7 @@ impl Shell {
                 if let Some(tab) = target {
                     let _ = self.operation_activate(tab);
                 }
-                (self.emit)(Projection::TabSwitcher {
+                self.emit(Projection::TabSwitcher {
                     session: id,
                     state: None,
                 });
@@ -301,7 +301,7 @@ impl Shell {
             }
         }
         if session.tabs.is_empty() && !session.visible {
-            (self.emit)(Projection::TabSwitcher {
+            self.emit(Projection::TabSwitcher {
                 session: id,
                 state: None,
             });
@@ -346,7 +346,7 @@ impl Shell {
             })
             .collect();
         self.publish_icons();
-        (self.emit)(Projection::TabSwitcher {
+        self.emit(Projection::TabSwitcher {
             session: session.id,
             state: Some(TabSwitcherState {
                 session_id: session.id.to_string(),

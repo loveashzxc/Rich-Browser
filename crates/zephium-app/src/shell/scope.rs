@@ -138,7 +138,14 @@ impl Shell {
 
     fn placement_tabs(&self, placement: Placement) -> Vec<ItemId> {
         let mut ordered = Vec::new();
-        let mut pending: Vec<ItemId> = self.items.roots(placement).iter().rev().copied().collect();
+        let mut pending: Vec<ItemId> = self
+            .items
+            .roots(placement)
+            .iter()
+            .rev()
+            .copied()
+            .filter(|root| self.root_in_reach(placement, *root))
+            .collect();
         while let Some(id) = pending.pop() {
             if self.items.tab(id).is_some() {
                 ordered.push(id);
@@ -149,6 +156,23 @@ impl Shell {
         ordered
     }
 
+    /// Whether the window acting reaches `root`: everything but another
+    /// window's Today tabs. A private space has only its own window.
+    fn root_in_reach(&self, placement: Placement, root: ItemId) -> bool {
+        match placement {
+            Placement::Space {
+                space,
+                section: SpaceSection::Today,
+            } => {
+                self.spaces
+                    .get(space)
+                    .is_some_and(|space| self.incognito_profile(space.profile))
+                    || self.root_here(root)
+            }
+            _ => true,
+        }
+    }
+
     pub(super) fn today_tabs(&self, space: SpaceId) -> Vec<ItemId> {
         self.items
             .roots(Placement::Space {
@@ -157,7 +181,16 @@ impl Shell {
             })
             .iter()
             .copied()
-            .filter(|id| self.items.tab(*id).is_some())
+            .filter(|id| {
+                self.items.tab(*id).is_some()
+                    && self.root_in_reach(
+                        Placement::Space {
+                            space,
+                            section: SpaceSection::Today,
+                        },
+                        *id,
+                    )
+            })
             .collect()
     }
 }

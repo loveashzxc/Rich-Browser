@@ -157,6 +157,9 @@ struct Spare {
 // Keep native observer registrations adjacent to their WebView and drop them
 // first. Platform observers never strongly capture this wrapper or WebView.
 struct ObservedView {
+    /// The window holding the page: its own prompts need that one in front.
+    #[cfg(target_os = "windows")]
+    owner_window: Arc<std::sync::atomic::AtomicIsize>,
     #[cfg(target_os = "windows")]
     automatic_pip_sequence: Rc<Cell<u64>>,
     // A tab left while its page was still leaving element fullscreen offers
@@ -626,6 +629,9 @@ pub(crate) struct EngineHost {
     page_menu_host: Rc<page_menu::PageMenuHost>,
 
     stages: HashMap<WindowId, crate::platform::imp::Stage>,
+    /// The native windows of the browser windows after the first.
+    #[cfg(target_os = "windows")]
+    parents: HashMap<WindowId, windows::Win32::Foundation::HWND>,
     // Native callback admission failure, exhausted stage retries, or
     // unverifiable teardown must seal outer lifecycle/event authority before
     // the mandatory fatal path.

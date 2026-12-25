@@ -831,7 +831,12 @@ fn raw_native_media_surfaces_are_deny_only_or_exactly_brokered_per_view() {
     assert!(raw_policy.contains("with_picture_in_picture_enabled(true)"));
     assert!(raw_policy.contains("with_permission_handler(move |kind|"));
     assert!(raw_policy.contains("permission_presentation.load(Ordering::Acquire)"));
-    assert!(raw_policy.contains("permission_window_is_foreground(permission_window)"));
+    // Judged by the window the page is in when it asks, which a move changes.
+    let compact: String = raw_policy.split_whitespace().collect();
+    assert!(compact
+        .contains("permission_window_is_foreground(permission_window.load(Ordering::Acquire),)"));
+    assert!(source.contains("let permission_window = owner_window.clone();"));
+    assert!(include_str!("../stages.rs").contains("view.owner_window"));
     // A hidden or background page is refused before the kind is considered.
     let handler = raw_policy
         .split_once("with_permission_handler(move |kind|")

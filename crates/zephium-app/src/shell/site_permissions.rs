@@ -572,7 +572,7 @@ impl Shell {
         outcome: PagePermissionCatalogLoadOutcome,
     ) {
         let settle = |shell: &Self, outcome, reason| {
-            (shell.emit)(Projection::OperationProcessed(OperationDisposition {
+            shell.emit(Projection::OperationProcessed(OperationDisposition {
                 operation_id: operation_id.clone(),
                 outcome,
                 reason,
@@ -641,7 +641,7 @@ impl Shell {
                 OperationReason::StoreReconciliationFailed,
             )
         };
-        (self.emit)(Projection::OperationProcessed(OperationDisposition {
+        self.emit(Projection::OperationProcessed(OperationDisposition {
             operation_id,
             outcome,
             reason,

@@ -134,9 +134,8 @@ mod product {
         models::install_settings(std::sync::Arc::new(AppSettings));
         let app = app.clone();
         models::set_observer(Box::new(move || {
-            emit_to_privileged(
+            crate::secondary_windows::broadcast(
                 &app,
-                MAIN_LABEL,
                 "zephium:work-models-changed",
                 &WorkModelsChanged { version: 1 },
             );

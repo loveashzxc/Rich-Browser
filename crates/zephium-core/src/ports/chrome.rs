@@ -2,6 +2,8 @@ use crate::geometry::Rect;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChromeFrame {
+    /// The window whose chrome this is.
+    pub window: crate::ids::WindowId,
     pub rect: Rect,
     pub fill_width: bool,
     /// The frame belongs to a deliberate change of the window's shape that

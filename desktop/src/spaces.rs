@@ -306,12 +306,13 @@ pub(crate) fn spaces_menu_popup(caller: WebviewWindow, app: AppHandle, x: f64, y
     let Ok(menu) = build_popup(&app, &overrides) else {
         return false;
     };
+    crate::secondary_windows::menu_opened(caller.label());
     caller.popup_menu_at(&menu, anchor).is_ok()
 }
 
 /// Menu ids this module owns; anything else is not a space action.
 pub(crate) fn execute(app: &AppHandle, id: &str) -> Option<OperationAdmission> {
-    let shell = || app.try_state::<Handle>();
+    let shell = || crate::secondary_windows::menu_shell(app);
     if let Some(space) = id.strip_prefix(SWITCH) {
         let (Some(shell), Some(space)) = (shell(), space_of(space)) else {
             return Some(super::rejected_operation());
@@ -326,7 +327,12 @@ pub(crate) fn execute(app: &AppHandle, id: &str) -> Option<OperationAdmission> {
     }
     if matches!(id, NEW | EDIT) {
         return Some(
-            if super::try_emit_to_privileged(app, super::MAIN_LABEL, super::EVENT_UI, &id) {
+            if super::try_emit_to_privileged(
+                app,
+                &crate::secondary_windows::menu_label(app),
+                super::EVENT_UI,
+                &id,
+            ) {
                 super::accepted_ui_operation()
             } else {
                 super::rejected_operation()
@@ -338,7 +344,7 @@ pub(crate) fn execute(app: &AppHandle, id: &str) -> Option<OperationAdmission> {
 
 /// A tab menu action naming the space to move its tab to.
 pub(crate) fn move_tab(app: &AppHandle, tab: ItemId, space: &str) -> OperationAdmission {
-    match (app.try_state::<Handle>(), space_of(space)) {
+    match (crate::secondary_windows::menu_shell(app), space_of(space)) {
         (Some(shell), Some(space)) => dispatch(app, &shell, SpaceCommand::MoveTab { tab, space }),
         _ => super::rejected_operation(),
     }

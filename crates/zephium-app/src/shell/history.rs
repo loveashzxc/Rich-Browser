@@ -190,7 +190,7 @@ impl Shell {
             })
             .collect();
         self.closed_projected = now;
-        (self.emit)(Projection::RecentlyClosed(tabs));
+        self.emit(Projection::RecentlyClosed(tabs));
     }
 
     fn closed_tabs_response(&mut self, profile: ProfileId) -> HistoryResponse {

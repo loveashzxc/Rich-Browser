@@ -48,12 +48,12 @@ impl Shell {
     /// rather than waiting for the page to agree.
     pub(super) fn content_fullscreen(&self) -> Option<ItemId> {
         let current = self.content_fullscreen.get()?;
-        if self
-            .windows
-            .current()
-            .is_some_and(|window| window.id == current.window)
-            && self.content_fullscreen_admits(current.item)
-        {
+        let acting = self.windows.current().map(|window| window.id);
+        // Another window's fullscreen page is nothing to this one.
+        if acting != Some(current.window) && self.windows.get(current.window).is_some() {
+            return None;
+        }
+        if acting == Some(current.window) && self.content_fullscreen_admits(current.item) {
             return Some(current.item);
         }
         self.end_content_fullscreen();
@@ -70,10 +70,11 @@ impl Shell {
 
     /// Moving to another tab is moving away from the fullscreen page.
     pub(super) fn end_content_fullscreen_unless(&self, id: ItemId) {
+        let acting = self.windows.current().map(|window| window.id);
         if self
             .content_fullscreen
             .get()
-            .is_some_and(|current| current.item != id)
+            .is_some_and(|current| current.item != id && Some(current.window) == acting)
         {
             self.end_content_fullscreen();
         }
@@ -96,8 +97,14 @@ impl Shell {
         let fill = self
             .content_fullscreen()
             .filter(|_| self.fills_host_window());
-        if self.host_fullscreen.replace(fill.is_some()) != fill.is_some() {
-            (self.emit)(Projection::HostFullscreen(fill.is_some()));
+        let acting = self.windows.current().map(|window| window.id);
+        let host = self.host_fullscreen.get();
+        if fill.is_some() && host != acting {
+            self.host_fullscreen.set(acting);
+            self.emit(Projection::HostFullscreen(true));
+        } else if fill.is_none() && host.is_some() && host == acting {
+            self.host_fullscreen.set(None);
+            self.emit(Projection::HostFullscreen(false));
         }
         fill
     }
@@ -114,9 +121,9 @@ impl Shell {
         // window-filling page would cover that chrome in turn. Work keeps
         // its pane's page beside the canvas, so only an engine with its own
         // fullscreen window may take it from there.
-        self.window_visible
+        self.window_visible()
             && !self.page_permissions.is_visible()
-            && !self.chrome_modal
+            && !self.chrome_modal()
             && !self.focus_covers()
             && self.blocker.native_policy_available(window.profile)
             && (self.active_browser_page().is_none() || !self.fills_host_window())

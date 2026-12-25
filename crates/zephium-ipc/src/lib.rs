@@ -2093,6 +2093,19 @@ pub struct PanelOwner {
 /// Snapshots for structural changes, single-row deltas for per-tab churn.
 #[derive(Clone, Debug)]
 pub enum Projection {
+    /// A projection for one window other than the first; the desktop decides
+    /// whether its kind concerns that window alone.
+    ForWindow {
+        window: zephium_core::ids::WindowId,
+        projection: Box<Projection>,
+    },
+    /// Build a native window, then answer with `Command::WindowReady` or
+    /// `Command::WindowFailed`.
+    OpenWindow(zephium_core::ids::WindowId),
+    /// Retire this window's page stage and its native window.
+    CloseWindow(zephium_core::ids::WindowId),
+    /// The first window takes this one's place on screen, and this one closes.
+    AdoptWindow(zephium_core::ids::WindowId),
     WorkEnvironmentChanged(work::WorkEnvironmentChangedV1),
     WorkChanged(work::WorkChangedV1),
     PanelOwner(PanelOwner),

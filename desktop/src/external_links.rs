@@ -74,9 +74,17 @@ pub(crate) fn adopt(app: &tauri::AppHandle) {
     );
 }
 
+/// The browser window last used comes up.
 pub(crate) fn bring_forward(app: &tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window(MAIN_LABEL) {
-        background::shown(&window);
+    bring_window_forward(app, &crate::secondary_windows::front_label(app));
+}
+
+pub(crate) fn bring_window_forward(app: &tauri::AppHandle, label: &str) {
+    if let Some(window) = app.get_webview_window(label) {
+        // Only the first window is ever put away next to the clock.
+        if label == MAIN_LABEL {
+            background::shown(&window);
+        }
         let _ = window.unminimize();
         let _ = window.set_focus();
     }

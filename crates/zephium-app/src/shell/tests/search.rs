@@ -724,7 +724,7 @@ fn shortcut_writes_and_projections_omit_retired_entries() {
     let (mut shell, _, _) = setup_with(store.clone());
     let seen = Arc::new(Mutex::new(Vec::new()));
     let sink = seen.clone();
-    shell.emit = Box::new(move |projection| {
+    shell.emit_port = Box::new(move |projection| {
         if let Projection::UiCommand(command) = projection {
             sink.lock().unwrap().push(command);
         }

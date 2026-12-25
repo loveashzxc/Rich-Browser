@@ -42,12 +42,7 @@ pub(crate) fn initialize(
 ) {
     let app = app.clone();
     zephium_engine::on_windows_reputation_managed(move || {
-        emit_to_privileged(
-            &app,
-            MAIN_LABEL,
-            "zephium:windows-reputation-managed",
-            &true,
-        );
+        crate::secondary_windows::broadcast(&app, "zephium:windows-reputation-managed", &true);
     });
     let choice = *STARTUP_CHOICE.get_or_init(|| {
         startup_choice(

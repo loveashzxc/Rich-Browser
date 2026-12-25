@@ -615,7 +615,7 @@ async fn write(
 }
 
 fn publish(app: &tauri::AppHandle, job: &ImportJobView) {
-    emit_to_privileged(app, MAIN_LABEL, EVENT_IMPORT_PROGRESS, job);
+    crate::secondary_windows::broadcast(app, EVENT_IMPORT_PROGRESS, job);
 }
 
 #[cfg(test)]

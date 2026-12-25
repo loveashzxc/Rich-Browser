@@ -1227,7 +1227,7 @@ impl Shell {
             );
             view.site = site.map(Box::new);
             degrade_for_view(&mut view, degraded);
-            (self.emit)(Projection::BlockerStatus(view));
+            self.emit(Projection::BlockerStatus(view));
         }
     }
 
@@ -1570,7 +1570,7 @@ impl Shell {
         if let Some(queue) = &self.self_queue {
             queue.cancel_blocker_catalog_poll(pending.service_operation);
         }
-        (self.emit)(Projection::OperationProcessed(OperationDisposition {
+        self.emit(Projection::OperationProcessed(OperationDisposition {
             operation_id: pending.operation_id,
             outcome,
             reason,
@@ -1812,7 +1812,7 @@ impl Shell {
     ) {
         let operation_id = self.take_pending_blocker_operation(profile);
         if let Some(operation_id) = operation_id {
-            (self.emit)(Projection::OperationProcessed(OperationDisposition {
+            self.emit(Projection::OperationProcessed(OperationDisposition {
                 operation_id,
                 outcome,
                 reason,

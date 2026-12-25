@@ -3,7 +3,8 @@
   "identifier": "main",
   "description": "Zone-2 main chrome: its own window controls only, and whether its window is fullscreen",
   "windows": [
-    "main"
+    "main",
+    "window-*"
   ],
   "permissions": [
     "core:window:allow-start-dragging",

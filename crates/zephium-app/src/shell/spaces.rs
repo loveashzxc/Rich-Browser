@@ -332,7 +332,11 @@ impl Shell {
             .left_at
             .get(&space)
             .copied()
-            .filter(|id| Some(*id) != blank && self.item_in_scope(*id, profile, space))
+            .filter(|id| {
+                Some(*id) != blank
+                    && self.item_in_scope(*id, profile, space)
+                    && self.tab_elsewhere(*id).is_none()
+            })
             .or_else(|| {
                 self.space_roots(space)
                     .into_iter()
@@ -341,6 +345,9 @@ impl Shell {
                         let mut found = None;
                         while let Some(id) = pending.pop() {
                             if self.items.tab(id).is_some() {
+                                if self.tab_elsewhere(id).is_some() {
+                                    continue;
+                                }
                                 found = Some(id);
                                 break;
                             }

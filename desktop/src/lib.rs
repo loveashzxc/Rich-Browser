@@ -82,6 +82,7 @@ mod relaunch;
 mod renderer_recovery;
 mod resource_close;
 mod search_providers;
+mod secondary_windows;
 #[cfg(target_os = "windows")]
 mod shortcut_icons;
 mod spaces;
@@ -2325,7 +2326,12 @@ fn navigation_lock() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                     |gate| gate.permits_navigation(url),
                 )
             } else {
-                ui_navigation_allowed(url)
+                #[cfg(target_os = "windows")]
+                let later = secondary_windows::window_id(webview.label())
+                    .is_none_or(|_| secondary_windows::allowed(webview.app_handle(), url));
+                #[cfg(not(target_os = "windows"))]
+                let later = true;
+                later && ui_navigation_allowed(url)
             };
             if !allowed
                 && NAVIGATION_DENIAL_LOGS_REMAINING
@@ -2395,7 +2401,7 @@ pub(crate) fn emit_media_changed(app: &tauri::AppHandle, profile: &str, id: &str
         id: id.to_owned(),
         revision: revision.to_owned(),
     };
-    emit_to_privileged(app, MAIN_LABEL, "zephium:resource-changed", &event);
+    secondary_windows::broadcast(app, "zephium:resource-changed", &event);
 }
 
 fn emit_to_privileged<T: Serialize>(app: &tauri::AppHandle, label: &str, event: &str, payload: &T) {
@@ -2593,7 +2599,7 @@ fn launcher_follows_ui_command(id: &str) -> bool {
 }
 
 fn emit_ui_command(app: &tauri::AppHandle, id: &str) {
-    emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id);
+    secondary_windows::broadcast(app, EVENT_UI, &id);
     // Only consumed settings wake the hidden launcher WebView.
     if launcher_follows_ui_command(id) {
         emit_to_privileged(app, overlay::PANEL_LABEL, EVENT_UI, &id);
@@ -2703,10 +2709,12 @@ enum CallerPolicy {
 // Specta), so the label cannot be forged as a serialized command argument.
 fn caller_allowed(policy: CallerPolicy, label: &str) -> bool {
     match policy {
-        CallerPolicy::Main => label == MAIN_LABEL,
+        // Every browser window's chrome is the main chrome.
+        CallerPolicy::Main => secondary_windows::is_browser(label),
         CallerPolicy::Panel => label == overlay::PANEL_LABEL,
-        CallerPolicy::Both => matches!(label, MAIN_LABEL | overlay::PANEL_LABEL),
-        CallerPolicy::AnyChrome => matches!(label, MAIN_LABEL | overlay::PANEL_LABEL),
+        CallerPolicy::Both | CallerPolicy::AnyChrome => {
+            secondary_windows::is_browser(label) || label == overlay::PANEL_LABEL
+        }
     }
 }
 
@@ -3218,7 +3226,7 @@ fn request_folder_draft(
     };
     if try_emit_to_privileged(
         app,
-        MAIN_LABEL,
+        &secondary_windows::menu_label(app),
         EVENT_UI,
         &format!("tab.folder.draft:{payload}"),
     ) {
@@ -4250,8 +4258,13 @@ fn resolved_native_theme(window: &WebviewWindow, mode: &str) -> tauri::Theme {
 
 #[cfg(target_os = "windows")]
 fn apply_native_materials(app: &tauri::AppHandle, mode: &str) {
-    for label in [MAIN_LABEL, overlay::PANEL_LABEL] {
-        if let Some(window) = app.get_webview_window(label) {
+    let mut labels: Vec<String> = secondary_windows::all(app)
+        .iter()
+        .map(|window| window.label().to_owned())
+        .collect();
+    labels.push(overlay::PANEL_LABEL.into());
+    for label in labels {
+        if let Some(window) = app.get_webview_window(&label) {
             let dark = matches!(resolved_native_theme(&window, mode), tauri::Theme::Dark);
             platform::imp::apply_material(&window, dark);
             if label == MAIN_LABEL {
@@ -4281,6 +4294,15 @@ pub(crate) fn appearance_is_light(window: &WebviewWindow) -> bool {
 fn apply_native_material(app: &tauri::AppHandle, value: &str) {
     material::choose(value);
     reinstall_native_materials(app);
+}
+
+/// A new window takes the appearance the others have.
+#[cfg(target_os = "windows")]
+fn refresh_native_materials(app: &tauri::AppHandle) {
+    apply_native_materials(
+        app,
+        &app_setting("appearance").unwrap_or_else(|| "system".into()),
+    );
 }
 
 fn reinstall_native_materials(app: &tauri::AppHandle) {
@@ -4391,12 +4413,17 @@ fn execute_command_or(
         return execute_command(app, "settings.about");
     }
     if id == "settings.clearData" {
-        let _ = try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &"settings.section.privacy");
+        let _ = try_emit_to_privileged(
+            app,
+            &secondary_windows::front_label(app),
+            EVENT_UI,
+            &"settings.section.privacy",
+        );
         return execute_command(app, "browser.settings");
     }
     // A page that holds the screen is left with its own controls.
     if id == "window.fullscreen" {
-        let Some(window) = app.get_webview_window(MAIN_LABEL) else {
+        let Some(window) = secondary_windows::front(app) else {
             return rejected_operation();
         };
         return if !content_fullscreen::held()
@@ -4410,7 +4437,7 @@ fn execute_command_or(
         };
     }
     if matches!(id, WINDOW_MINIMIZE | WINDOW_MAXIMIZE | WINDOW_CLOSE) {
-        let done = app.get_webview_window(MAIN_LABEL).is_some_and(|window| {
+        let done = secondary_windows::front(app).is_some_and(|window| {
             match id {
                 WINDOW_MINIMIZE => window.minimize(),
                 WINDOW_MAXIMIZE => window.maximize(),
@@ -4435,26 +4462,41 @@ fn execute_command_or(
             | "settings.sites"
     ) {
         let section = id.replacen("settings.", "settings.section.", 1);
-        let _ = try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &section);
+        let _ = try_emit_to_privileged(
+            app,
+            &secondary_windows::front_label(app),
+            EVENT_UI,
+            &section,
+        );
         return execute_command(app, "browser.settings");
     }
     if id == help::MENU {
         let resolved = zephium_core::commands::resolve(&keymap_overrides(app));
         let menu = build_command_menu_item(app, &resolved, "settings.shortcuts")
             .and_then(|shortcuts| help::build_popup(app, &shortcuts));
-        return match (app.get_webview_window(MAIN_LABEL), menu) {
+        return match (secondary_windows::front(app), menu) {
             (Some(window), Ok(menu)) if window.popup_menu(&menu).is_ok() => accepted_ui_operation(),
             _ => rejected_operation(),
         };
     }
     if id == "settings.connections" || id.starts_with("settings.connections.") {
         let section = id.replacen("settings.", "settings.section.", 1);
-        let _ = try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &section);
+        let _ = try_emit_to_privileged(
+            app,
+            &secondary_windows::front_label(app),
+            EVENT_UI,
+            &section,
+        );
         return execute_command(app, "browser.settings");
     }
     if BOOKMARK_MENU_ACTION_IDS.contains(&id) {
         let command = id.replacen("bookmarkmenu.", "bookmark.menu.", 1);
-        return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &command) {
+        return if try_emit_to_privileged(
+            app,
+            &secondary_windows::front_label(app),
+            EVENT_UI,
+            &command,
+        ) {
             accepted_ui_operation()
         } else {
             rejected_operation()
@@ -4475,7 +4517,7 @@ fn execute_command_or(
                 MenuItemBuilder::with_id("mode.work", menu_text::label("Work")).build(app)?;
             Menu::with_items(app, &[&browse, &work])
         })();
-        return match (app.get_webview_window(MAIN_LABEL), menu) {
+        return match (secondary_windows::front(app), menu) {
             (Some(window), Ok(menu)) if window.popup_menu(&menu).is_ok() => accepted_ui_operation(),
             _ => rejected_operation(),
         };
@@ -4488,7 +4530,7 @@ fn execute_command_or(
     ) || id.starts_with(EXTENSION_ACTION_COMMAND)
         || id.starts_with(EXTENSION_MENU_COMMAND)
     {
-        return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id) {
+        return if try_emit_to_privileged(app, &secondary_windows::front_label(app), EVENT_UI, &id) {
             accepted_ui_operation()
         } else {
             rejected_operation()
@@ -4501,7 +4543,7 @@ fn execute_command_or(
     }
     // The frame owns the folder draft and the layout preference.
     if matches!(id, EMPTY_FOLDER | TABS_ON_TOP | TABS_ON_SIDE) {
-        return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id) {
+        return if try_emit_to_privileged(app, &secondary_windows::front_label(app), EVENT_UI, &id) {
             accepted_ui_operation()
         } else {
             rejected_operation()
@@ -4514,7 +4556,7 @@ fn execute_command_or(
         id,
         "note.new" | "page.copyLink" | "find.show" | "find.next" | "find.previous" | "work.dictate"
     ) {
-        return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id) {
+        return if try_emit_to_privileged(app, &secondary_windows::front_label(app), EVENT_UI, &id) {
             accepted_ui_operation()
         } else {
             rejected_operation()
@@ -4530,7 +4572,7 @@ fn execute_command_or(
             | "tool.bookmarks"
             | "extensions.manage"
     ) {
-        return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id) {
+        return if try_emit_to_privileged(app, &secondary_windows::front_label(app), EVENT_UI, &id) {
             accepted_ui_operation()
         } else {
             rejected_operation()
@@ -4563,7 +4605,7 @@ fn execute_command_or(
         };
     }
     if id == "split.choose" {
-        return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id) {
+        return if try_emit_to_privileged(app, &secondary_windows::front_label(app), EVENT_UI, &id) {
             accepted_ui_operation()
         } else {
             rejected_operation()
@@ -4585,7 +4627,7 @@ fn execute_command_or(
     // settings allowlist, not an actor mutation. Deliver the intent and let
     // the frame own it.
     if id == SIDEBAR_COMPACT_COMMAND {
-        return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id) {
+        return if try_emit_to_privileged(app, &secondary_windows::front_label(app), EVENT_UI, &id) {
             accepted_ui_operation()
         } else {
             rejected_operation()
@@ -4634,14 +4676,13 @@ fn execute_tab_menu_action(
         return rejected_operation();
     };
     if action == "undoArrangement" {
-        return app
-            .try_state::<Handle>()
-            .map_or_else(rejected_operation, |shell| {
-                dispatch_operation(app, &shell, Command::UndoTabArrangement)
-            });
+        return secondary_windows::menu_shell(app).map_or_else(rejected_operation, |shell| {
+            dispatch_operation(app, &shell, Command::UndoTabArrangement)
+        });
     }
     if action == "splitSwap" {
-        let (Some(shell), [first, second]) = (app.try_state::<Handle>(), selection.as_slice())
+        let (Some(shell), [first, second]) =
+            (secondary_windows::menu_shell(app), selection.as_slice())
         else {
             return rejected_operation();
         };
@@ -4657,8 +4698,12 @@ fn execute_tab_menu_action(
     if !selection.is_empty() && action != "unsplit" {
         use zephium_app::{TabArrangementAction, TabBatchAction};
         if action == "selectionCopy" {
-            return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &"tab.selection.copyLinks")
-            {
+            return if try_emit_to_privileged(
+                app,
+                &secondary_windows::menu_label(app),
+                EVENT_UI,
+                &"tab.selection.copyLinks",
+            ) {
                 accepted_ui_operation()
             } else {
                 rejected_operation()
@@ -4706,7 +4751,7 @@ fn execute_tab_menu_action(
                 action,
             }
         };
-        let Some(shell) = app.try_state::<Handle>() else {
+        let Some(shell) = secondary_windows::menu_shell(app) else {
             return rejected_operation();
         };
         return dispatch_operation(app, &shell, command);
@@ -4714,7 +4759,12 @@ fn execute_tab_menu_action(
     if action == "copyLink" {
         // The clipboard write stays in privileged chrome, which already holds
         // the authoritative URL for this tab. Native never handles page text.
-        return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &TAB_MENU_COPY_LINK_COMMAND) {
+        return if try_emit_to_privileged(
+            app,
+            &secondary_windows::menu_label(app),
+            EVENT_UI,
+            &TAB_MENU_COPY_LINK_COMMAND,
+        ) {
             accepted_ui_operation()
         } else {
             rejected_operation()
@@ -4723,7 +4773,7 @@ fn execute_tab_menu_action(
     if action == "renameTab" {
         return if try_emit_to_privileged(
             app,
-            MAIN_LABEL,
+            &secondary_windows::menu_label(app),
             EVENT_UI,
             &format!("tab.name.rename:{id}"),
         ) {
@@ -4737,7 +4787,7 @@ fn execute_tab_menu_action(
         // frame asks native to clear only after the person agrees.
         return if try_emit_to_privileged(
             app,
-            MAIN_LABEL,
+            &secondary_windows::menu_label(app),
             EVENT_UI,
             &TAB_MENU_CLEAR_SITE_DATA_COMMAND,
         ) {
@@ -4746,7 +4796,7 @@ fn execute_tab_menu_action(
             rejected_operation()
         };
     }
-    let Some(shell) = app.try_state::<Handle>() else {
+    let Some(shell) = secondary_windows::menu_shell(app) else {
         return rejected_operation();
     };
     let tab_action = |action| Command::TabAction { id, action };
@@ -4815,7 +4865,7 @@ fn execute_tab_menu_action(
         "folderRename" => {
             if try_emit_to_privileged(
                 app,
-                MAIN_LABEL,
+                &secondary_windows::menu_label(app),
                 EVENT_UI,
                 &format!("tab.folder.rename:{id}"),
             ) {
@@ -5331,6 +5381,10 @@ fn ui_ready(caller: WebviewWindow, gate: State<'_, UiStartupGate>) -> bool {
     if !authorize(&caller, CallerPolicy::Main, "ui_ready") {
         return false;
     }
+    #[cfg(target_os = "windows")]
+    if caller.label() != MAIN_LABEL {
+        return secondary_windows::ready(&caller);
+    }
     gate.mark_frontend_ready(&caller)
 }
 
@@ -5388,6 +5442,7 @@ fn menu_popup(caller: WebviewWindow, app: tauri::AppHandle, x: f64, y: f64) -> b
     else {
         return false;
     };
+    secondary_windows::menu_opened(caller.label());
     caller.popup_menu_at(&menu, anchor).is_ok()
 }
 
@@ -5426,6 +5481,7 @@ fn add_menu_popup(
     let Ok(menu) = build_add_menu(&app, &keymap, can_split) else {
         return false;
     };
+    secondary_windows::menu_opened(caller.label());
     caller.popup_menu_at(&menu, anchor).is_ok()
 }
 
@@ -5518,7 +5574,7 @@ async fn resource_call(
                 };
                 // The launcher never hosts a resource view, so waking it for
                 // every write would only cost a hidden WebView work.
-                emit_to_privileged(&app, MAIN_LABEL, "zephium:resource-changed", &event);
+                secondary_windows::broadcast(&app, "zephium:resource-changed", &event);
             }
             let _ = send.send(reply);
         }),
@@ -6711,6 +6767,7 @@ fn profile_menu_popup(caller: WebviewWindow, app: tauri::AppHandle, x: f64, y: f
     else {
         return false;
     };
+    secondary_windows::menu_opened(caller.label());
     caller.popup_menu_at(&menu, anchor).is_ok()
 }
 
@@ -7131,10 +7188,7 @@ async fn sidebar_resize(caller: WebviewWindow, width: f64, enabled: bool, revisi
     {
         return false;
     }
-    let Some(shell) = caller
-        .try_state::<Handle>()
-        .map(|state| state.inner().clone())
-    else {
+    let Some(shell) = crate::caller::shell_for(caller.app_handle(), caller.label()) else {
         return false;
     };
 
@@ -7345,6 +7399,7 @@ fn build_menu(
     let app_menu = app_menu.item(&build_quit_menu_item(handle)?).build()?;
     let file = SubmenuBuilder::new(handle, menu_text::label("File"))
         .item(&item("tab.new")?)
+        .item(&item("window.new")?)
         .item(&item("window.newPrivate")?)
         .item(&item("note.new")?)
         .item(&item("split.choose")?)
@@ -8322,6 +8377,7 @@ fn build_profile_menu(
         .build(handle)?;
     let first = PredefinedMenuItem::separator(handle)?;
     let new_tab = item("tab.new")?;
+    let new_window = item("window.new")?;
     let new_private = item("window.newPrivate")?;
     let sides = private_window::items(handle, &resolved)?;
     let split =
@@ -8339,7 +8395,7 @@ fn build_profile_menu(
     let settings = item("browser.settings")?;
     let quit = build_quit_menu_item(handle)?;
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
-        vec![&profile, &first, &new_tab, &new_private];
+        vec![&profile, &first, &new_tab, &new_window, &new_private];
     items.extend(private_window::refs(&sides));
     items.extend([
         &split as &dyn tauri::menu::IsMenuItem<tauri::Wry>,
@@ -8464,6 +8520,147 @@ fn install_async_runtime() {
     }
 }
 
+/// What a replaced chrome document held in the shell.
+fn reset_document_state(shell: &Handle) {
+    shell.dispatch(Command::PeekSidebar {
+        peek: false,
+        slide: false,
+    });
+    shell.dispatch(Command::SetChromeModal(false));
+    shell.dispatch(Command::SetPageMenuHost(false));
+    shell.dispatch(Command::SetPanelOverlay {
+        rect: None,
+        see_through: false,
+        radius: 0.0,
+    });
+    shell.dispatch(Command::SetMenuOverlay {
+        rect: None,
+        see_through: false,
+        radius: 0.0,
+    });
+}
+
+/// What any browser window's own events mean for the shell. Closing is the
+/// caller's: the first window and the later ones end differently.
+fn browser_window_event(
+    window: &WebviewWindow,
+    shell: &Handle,
+    #[cfg(target_os = "windows")] engine: &zephium_engine::WebviewEngine,
+    event: &tauri::WindowEvent,
+) {
+    match event {
+        tauri::WindowEvent::Resized(size) if !shutdown_started(window.app_handle()) => {
+            // A window hidden in the background stays at rest.
+            let minimized = background::hidden()
+                || window
+                    .is_minimized()
+                    .unwrap_or(size.width == 0 || size.height == 0);
+            shell.dispatch(Command::SetWindowVisible(!minimized));
+            #[cfg(target_os = "windows")]
+            platform::imp::set_chrome_minimized(window, minimized);
+            if minimized {
+                return;
+            }
+            let size = platform::imp::content_size(window).unwrap_or_else(|| inner_logical(window));
+            shell.dispatch(Command::SetWindowSize(size));
+        }
+        #[cfg(target_os = "windows")]
+        tauri::WindowEvent::Moved(_)
+            if !shutdown_started(window.app_handle())
+                && !window.is_minimized().unwrap_or(false) =>
+        {
+            // WebView2 requires an explicit parent-position
+            // notification for IME, accessibility and popup
+            // coordinates. Re-submit the coalescible layout even
+            // when logical size is unchanged; the Windows stage
+            // emits only the position-dependent native delta.
+            let size = platform::imp::content_size(window).unwrap_or_else(|| inner_logical(window));
+            shell.dispatch(Command::SetWindowSize(size));
+        }
+        tauri::WindowEvent::ScaleFactorChanged { .. } if !shutdown_started(window.app_handle()) => {
+            let minimized = background::hidden() || window.is_minimized().unwrap_or(false);
+            shell.dispatch(Command::SetWindowVisible(!minimized));
+            #[cfg(target_os = "windows")]
+            platform::imp::set_chrome_minimized(window, minimized);
+            if !minimized {
+                // Re-read logical content size at the new scale.
+                // The layout refresh also rebuilds Windows
+                // physical bounds/corner radii and parent-position
+                // notifications using the new per-monitor DPI.
+                let size =
+                    platform::imp::content_size(window).unwrap_or_else(|| inner_logical(window));
+                shell.dispatch(Command::SetWindowSize(size));
+            }
+        }
+        tauri::WindowEvent::ThemeChanged(_theme)
+            if NATIVE_APPEARANCE.load(Ordering::Acquire) == APPEARANCE_SYSTEM =>
+        {
+            #[cfg(target_os = "windows")]
+            apply_native_materials(window.app_handle(), "system");
+        }
+        tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, position }) => {
+            // Offer extension packages in Browse; Work routes the same drop as context.
+            if let Some(path) = webext::dropped_package(paths) {
+                emit_to_privileged(
+                    window.app_handle(),
+                    window.label(),
+                    EVENT_WEB_EXTENSION_DROPPED,
+                    &path,
+                );
+            }
+            // Finder drops reach the frame as a DOM event with the
+            // dropped paths and the drop point in CSS pixels; the
+            // frame admits each path through the folder policy.
+            let scale = window.scale_factor().unwrap_or(1.0);
+            let logical = position.to_logical::<f64>(scale);
+            let paths: Vec<String> = paths
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect();
+            if let Ok(detail) = serde_json::to_string(&serde_json::json!({
+                "paths": paths,
+                "x": logical.x,
+                "y": logical.y,
+            })) {
+                let _ = window.eval(format!(
+                                "window.dispatchEvent(new CustomEvent('zephium:work-paths-dropped',{{detail:{detail}}}))"
+                            ));
+            }
+        }
+        tauri::WindowEvent::Focused(true) => {
+            secondary_windows::focused(window.label());
+            shell.dispatch(Command::SetWindowFocused(true));
+            // Some window managers restore without a distinct
+            // resize notification. Wake content before it can be
+            // interacted with.
+            shell.dispatch(Command::SetWindowVisible(true));
+            #[cfg(target_os = "windows")]
+            platform::imp::set_chrome_minimized(window, false);
+            #[cfg(target_os = "windows")]
+            engine.window_foreground();
+            presence::report_app_active(window.app_handle());
+        }
+        // Losing focus alone does not make a browser tab
+        // background work: audio and timers must continue. Only
+        // an OS-minimized window hides all content views.
+        tauri::WindowEvent::Focused(false) => {
+            shell.dispatch(Command::SetWindowFocused(false));
+            voice::window_blurred(window.app_handle());
+            #[cfg(all(windows, feature = "work-product"))]
+            if let Ok(window) = window.hwnd() {
+                passwords::page::window_left(window.0 as isize);
+            }
+            if window.is_minimized().unwrap_or(false) {
+                shell.dispatch(Command::SetWindowVisible(false));
+                #[cfg(target_os = "windows")]
+                platform::imp::set_chrome_minimized(window, true);
+            }
+            presence::report_app_active(window.app_handle());
+        }
+        _ => {}
+    }
+}
+
 fn finish_browser_setup(
     app: &tauri::AppHandle,
     store: Arc<SqliteStore>,
@@ -8558,7 +8755,7 @@ fn finish_browser_setup(
               })();
             "#);
     let ui_startup_gate = if onboarding {
-        UiStartupGate::onboarding_first(app_url.clone(), browser_url)
+        UiStartupGate::onboarding_first(app_url.clone(), browser_url.clone())
     } else {
         UiStartupGate::new(app_url.clone())
     };
@@ -8604,22 +8801,7 @@ fn finish_browser_setup(
                 page_gate.mark_document_started();
 
                 if let Some(shell) = window.app_handle().try_state::<Handle>() {
-                    shell.dispatch(Command::PeekSidebar {
-                        peek: false,
-                        slide: false,
-                    });
-                    shell.dispatch(Command::SetChromeModal(false));
-                    shell.dispatch(Command::SetPageMenuHost(false));
-                    shell.dispatch(Command::SetPanelOverlay {
-                        rect: None,
-                        see_through: false,
-                        radius: 0.0,
-                    });
-                    shell.dispatch(Command::SetMenuOverlay {
-                        rect: None,
-                        see_through: false,
-                        radius: 0.0,
-                    });
+                    reset_document_state(&shell.for_window(zephium_core::windows::FIRST_WINDOW));
                 }
                 chrome_menu::reset(window.app_handle());
             }
@@ -8781,12 +8963,7 @@ fn finish_browser_setup(
         let event = DownloadsChanged {
             profile: profile.to_string(),
         };
-        emit_to_privileged(
-            &downloads_app,
-            MAIN_LABEL,
-            "zephium:downloads-changed",
-            &event,
-        );
+        secondary_windows::broadcast(&downloads_app, "zephium:downloads-changed", &event);
     }) {
         return Err(
             std::io::Error::other("download service initialization was not admitted").into(),
@@ -8866,200 +9043,231 @@ fn finish_browser_setup(
     app.manage(overlay::ContextCache::default());
     let emit_handle = handle.clone();
     let disposition_ledger = operation_ledger.clone();
-    let emit: EmitFn = Box::new(move |projection| match projection {
-        Projection::WorkEnvironmentChanged(change) => emit_to_privileged(
-            &emit_handle,
-            MAIN_LABEL,
-            "zephium:work-environment-changed",
-            &change,
-        ),
-        Projection::WorkChanged(change) => {
-            emit_to_privileged(&emit_handle, MAIN_LABEL, "zephium:work-changed", &change)
-        }
-        Projection::TabSwitcher { session, state } => {
-            tab_switcher::project(&emit_handle, session, state)
-        }
-        Projection::PanelOwner(owner) => overlay::update_context(&emit_handle, &owner),
-        Projection::Items(state) => {
-            #[cfg(feature = "adblock-qa")]
-            blocker_bench::items(&state);
-            spaces::follow(&emit_handle, &state);
-            chrome_menu::follow(&emit_handle, &state);
-            emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_ITEMS, &state)
-        }
-        Projection::Tab(tab) => {
-            #[cfg(feature = "adblock-qa")]
-            blocker_bench::tab(&tab);
-            emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_TAB, &tab)
-        }
-        Projection::Favicons(favicons) => emit_to_privileged(
-            &emit_handle,
-            match favicons.surface {
-                zephium_ipc::IconSurface::Chrome => MAIN_LABEL,
-                zephium_ipc::IconSurface::Panel => overlay::PANEL_LABEL,
-            },
-            EVENT_FAVICONS,
-            &favicons,
-        ),
-        Projection::ExtensionActions(actions) => {
-            emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_EXTENSION_ACTIONS, &actions)
-        }
-        Projection::ExtensionActionFailed(failure) => emit_to_privileged(
-            &emit_handle,
-            MAIN_LABEL,
-            EVENT_EXTENSION_ACTION_FAILED,
-            &failure,
-        ),
-        Projection::WebExtensionAccessRemoved(removal) => {
-            webext::access_removed(&emit_handle, removal)
-        }
-        Projection::WebExtensionAccessRequest(request) => emit_to_privileged(
-            &emit_handle,
-            MAIN_LABEL,
-            EVENT_WEB_EXTENSION_ACCESS,
-            &request,
-        ),
-        Projection::WebExtensionStoreClick(click) => emit_to_privileged(
-            &emit_handle,
-            MAIN_LABEL,
-            EVENT_WEB_EXTENSION_STORE_CLICK,
-            &click,
-        ),
-        Projection::ExtensionActionShortcut(shortcut) => emit_to_privileged(
-            &emit_handle,
-            MAIN_LABEL,
-            EVENT_EXTENSION_ACTION_SHORTCUT,
-            &shortcut,
-        ),
-        Projection::PagePermissionPrompt(prompt) => emit_to_privileged(
-            &emit_handle,
-            MAIN_LABEL,
-            EVENT_PAGE_PERMISSION_PROMPT,
-            &prompt,
-        ),
-        Projection::PageMenu(menu) => {
-            if menu.is_some() {
-                chrome_menu::cancel(&emit_handle);
-            }
-            emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_PAGE_MENU, &menu)
-        }
-        Projection::FindResult(result) => {
-            emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_FIND, &result)
-        }
-        Projection::UiCommand(id) => {
-            if id.starts_with("preference.search.") {
-                search_providers::cancel_all();
-            }
-
-            if let Some(alert) = id.strip_prefix("focus.alert=") {
-                focus_alerts::phase_ended(&emit_handle, alert);
-            }
-            if let Some(mode) = id.strip_prefix("theme.") {
-                if matches!(mode, "system" | "light" | "dark") {
-                    apply_native_theme(&emit_handle, mode);
-                }
-            }
-            if let Some(value) = id.strip_prefix("preference.ui.material=") {
-                apply_native_material(&emit_handle, value);
-            }
-            if let Some((key, value)) = id
-                .strip_prefix("preference.")
-                .and_then(|rest| rest.split_once('='))
-            {
-                if material::theme_changed(key, value) {
-                    reinstall_native_materials(&emit_handle);
-                }
-                background::follow_preference(key, value);
-                #[cfg(target_os = "windows")]
-                if key == "general.resume" {
-                    zephium_engine::set_resume_enabled(value != "false");
-                }
-                if let Some(keymap) = emit_handle.try_state::<keymap::Keymap>() {
-                    let language = key == "ui.language" && menu_text::set_language(Some(value));
-                    if language {
-                        background::translate(&emit_handle);
-                    }
-                    if keymap.follow_preference(key, value) || language {
-                        keymap.rebuild_menu_bar(&emit_handle);
-                    }
-                }
-            }
-            emit_ui_command(&emit_handle, &id);
-        }
-        Projection::OpenNote { profile, id } => emit_to_privileged(
-            &emit_handle,
-            MAIN_LABEL,
-            "zephium:note-open-requested",
-            &NoteOpenRequested { profile, id },
-        ),
-        Projection::Search(results) => emit_to_privileged(
-            &emit_handle,
-            if results
-                .context
-                .as_ref()
-                .is_some_and(zephium_ipc::SearchContext::in_browser)
-            {
-                MAIN_LABEL
-            } else {
-                overlay::PANEL_LABEL
-            },
-            EVENT_SEARCH,
-            &results,
-        ),
-        Projection::Layout(layout) => {
-            if let Some(keymap) = emit_handle.try_state::<keymap::Keymap>() {
-                keymap.set_work_pane_shown(&emit_handle, layout.work_pane.is_some());
-            }
-            emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_LAYOUT, &layout)
-        }
-        Projection::HostFullscreen(active) => content_fullscreen::follow(&emit_handle, active),
-        Projection::RaiseWindow => {
-            let app = emit_handle.clone();
-            let _ = emit_handle.run_on_main_thread(move || external_links::bring_forward(&app));
-        }
-        Projection::RuntimeStatus(status) => {
-            emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_RUNTIME_STATUS, &status)
-        }
-        Projection::BlockerStatus(status) => {
-            emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_BLOCKER_STATUS, &status)
-        }
-        Projection::Focus(status) => {
-            if status.session.is_some() {
-                focus_alerts::session_started();
-            }
-            emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_FOCUS, &status)
-        }
-        Projection::OperationProcessed(disposition) => {
-            #[cfg(feature = "adblock-qa")]
-            blocker_bench::operation_processed(&disposition);
-            let panel_result = disposition.clone();
-            if record_and_deliver_operation(&disposition_ledger, disposition, |disposition| {
-                work_product::preference_processed(&emit_handle, disposition);
-                try_emit_to_privileged(
+    let emit: EmitFn = Box::new(move |projection| {
+        // Unwrapped means the first window; so does every global fact, which
+        // the others are told as well.
+        let (window, projection) = match projection {
+            Projection::ForWindow { window, projection } => (window, *projection),
+            projection => (zephium_core::windows::FIRST_WINDOW, projection),
+        };
+        let label = secondary_windows::label(window);
+        let label = label.as_str();
+        match projection {
+            Projection::WorkEnvironmentChanged(change) => {
+                secondary_windows::broadcast(
                     &emit_handle,
-                    MAIN_LABEL,
-                    EVENT_OPERATION_PROCESSED,
-                    disposition,
-                )
-            }) {
-                if let Some(panel) = emit_handle.try_state::<overlay::Overlay>() {
-                    panel.operation(panel_result);
-                }
-            } else {
-                diagnostic!("operation: rejected duplicate or unreserved actor disposition");
+                    "zephium:work-environment-changed",
+                    &change,
+                );
             }
+            Projection::WorkChanged(change) => {
+                secondary_windows::broadcast(&emit_handle, "zephium:work-changed", &change);
+            }
+            Projection::TabSwitcher { session, state } => {
+                tab_switcher::project(&emit_handle, session, state)
+            }
+            Projection::PanelOwner(owner) => overlay::update_context(&emit_handle, &owner),
+            Projection::Items(state) => {
+                #[cfg(feature = "adblock-qa")]
+                blocker_bench::items(&state);
+                // Native menus are built for the window in front.
+                if label == secondary_windows::front_label(&emit_handle) {
+                    spaces::follow(&emit_handle, &state);
+                    chrome_menu::follow(&emit_handle, &state);
+                }
+                emit_to_privileged(&emit_handle, label, EVENT_ITEMS, &state)
+            }
+            Projection::Tab(tab) => {
+                #[cfg(feature = "adblock-qa")]
+                blocker_bench::tab(&tab);
+                secondary_windows::broadcast(&emit_handle, EVENT_TAB, &tab);
+            }
+            Projection::Favicons(favicons)
+                if matches!(favicons.surface, zephium_ipc::IconSurface::Chrome) =>
+            {
+                secondary_windows::broadcast(&emit_handle, EVENT_FAVICONS, &favicons);
+            }
+            Projection::Favicons(favicons) => emit_to_privileged(
+                &emit_handle,
+                overlay::PANEL_LABEL,
+                EVENT_FAVICONS,
+                &favicons,
+            ),
+            Projection::ExtensionActions(actions) => {
+                emit_to_privileged(&emit_handle, label, EVENT_EXTENSION_ACTIONS, &actions)
+            }
+            Projection::ExtensionActionFailed(failure) => {
+                emit_to_privileged(&emit_handle, label, EVENT_EXTENSION_ACTION_FAILED, &failure)
+            }
+            Projection::WebExtensionAccessRemoved(removal) => {
+                webext::access_removed(&emit_handle, removal)
+            }
+            Projection::WebExtensionAccessRequest(request) => {
+                emit_to_privileged(&emit_handle, label, EVENT_WEB_EXTENSION_ACCESS, &request)
+            }
+            Projection::WebExtensionStoreClick(click) => {
+                emit_to_privileged(&emit_handle, label, EVENT_WEB_EXTENSION_STORE_CLICK, &click)
+            }
+            Projection::ExtensionActionShortcut(shortcut) => emit_to_privileged(
+                &emit_handle,
+                label,
+                EVENT_EXTENSION_ACTION_SHORTCUT,
+                &shortcut,
+            ),
+            Projection::PagePermissionPrompt(prompt) => {
+                emit_to_privileged(&emit_handle, label, EVENT_PAGE_PERMISSION_PROMPT, &prompt)
+            }
+            Projection::PageMenu(menu) => {
+                if menu.is_some() {
+                    chrome_menu::cancel(&emit_handle);
+                }
+                emit_to_privileged(&emit_handle, label, EVENT_PAGE_MENU, &menu)
+            }
+            Projection::FindResult(result) => {
+                emit_to_privileged(&emit_handle, label, EVENT_FIND, &result)
+            }
+            Projection::UiCommand(id) => {
+                if id.starts_with("preference.search.") {
+                    search_providers::cancel_all();
+                }
+
+                if let Some(alert) = id.strip_prefix("focus.alert=") {
+                    focus_alerts::phase_ended(&emit_handle, alert);
+                }
+                if let Some(mode) = id.strip_prefix("theme.") {
+                    if matches!(mode, "system" | "light" | "dark") {
+                        apply_native_theme(&emit_handle, mode);
+                    }
+                }
+                if let Some(value) = id.strip_prefix("preference.ui.material=") {
+                    apply_native_material(&emit_handle, value);
+                }
+                if let Some((key, value)) = id
+                    .strip_prefix("preference.")
+                    .and_then(|rest| rest.split_once('='))
+                {
+                    if material::theme_changed(key, value) {
+                        reinstall_native_materials(&emit_handle);
+                    }
+                    background::follow_preference(key, value);
+                    #[cfg(target_os = "windows")]
+                    if key == "general.resume" {
+                        zephium_engine::set_resume_enabled(value != "false");
+                    }
+                    if let Some(keymap) = emit_handle.try_state::<keymap::Keymap>() {
+                        let language = key == "ui.language" && menu_text::set_language(Some(value));
+                        if language {
+                            background::translate(&emit_handle);
+                        }
+                        if keymap.follow_preference(key, value) || language {
+                            keymap.rebuild_menu_bar(&emit_handle);
+                        }
+                    }
+                }
+                if id.starts_with("preference.") || id.starts_with("theme.") {
+                    emit_ui_command(&emit_handle, &id);
+                } else {
+                    emit_to_privileged(&emit_handle, label, EVENT_UI, &id);
+                    if launcher_follows_ui_command(&id) {
+                        emit_to_privileged(&emit_handle, overlay::PANEL_LABEL, EVENT_UI, &id);
+                    }
+                }
+            }
+            Projection::OpenNote { profile, id } => emit_to_privileged(
+                &emit_handle,
+                label,
+                "zephium:note-open-requested",
+                &NoteOpenRequested { profile, id },
+            ),
+            Projection::Search(results) => emit_to_privileged(
+                &emit_handle,
+                if results
+                    .context
+                    .as_ref()
+                    .is_some_and(zephium_ipc::SearchContext::in_browser)
+                {
+                    label
+                } else {
+                    overlay::PANEL_LABEL
+                },
+                EVENT_SEARCH,
+                &results,
+            ),
+            Projection::Layout(layout) => {
+                if let Some(keymap) = emit_handle.try_state::<keymap::Keymap>() {
+                    keymap.set_work_pane_shown(&emit_handle, layout.work_pane.is_some());
+                }
+                emit_to_privileged(&emit_handle, label, EVENT_LAYOUT, &layout)
+            }
+            Projection::HostFullscreen(active) => {
+                content_fullscreen::follow(&emit_handle, label, active)
+            }
+            Projection::RaiseWindow => {
+                let app = emit_handle.clone();
+                let label = label.to_owned();
+                let _ = emit_handle
+                    .run_on_main_thread(move || external_links::bring_window_forward(&app, &label));
+            }
+            Projection::RuntimeStatus(status) => {
+                secondary_windows::broadcast(&emit_handle, EVENT_RUNTIME_STATUS, &status);
+            }
+            Projection::BlockerStatus(status) => {
+                emit_to_privileged(&emit_handle, label, EVENT_BLOCKER_STATUS, &status)
+            }
+            Projection::Focus(status) => {
+                if status.session.is_some() {
+                    focus_alerts::session_started();
+                }
+                secondary_windows::broadcast(&emit_handle, EVENT_FOCUS, &status);
+            }
+            Projection::OperationProcessed(disposition) => {
+                #[cfg(feature = "adblock-qa")]
+                blocker_bench::operation_processed(&disposition);
+                let panel_result = disposition.clone();
+                if record_and_deliver_operation(&disposition_ledger, disposition, |disposition| {
+                    work_product::preference_processed(&emit_handle, disposition);
+                    secondary_windows::broadcast(
+                        &emit_handle,
+                        EVENT_OPERATION_PROCESSED,
+                        disposition,
+                    )
+                }) {
+                    if let Some(panel) = emit_handle.try_state::<overlay::Overlay>() {
+                        panel.operation(panel_result);
+                    }
+                } else {
+                    diagnostic!("operation: rejected duplicate or unreserved actor disposition");
+                }
+            }
+            Projection::Profiles(view) => {
+                #[cfg(feature = "adblock-qa")]
+                blocker_bench::profiles(&view);
+                if label == secondary_windows::front_label(&emit_handle) {
+                    private_window::follow(&emit_handle, &view);
+                }
+                emit_to_privileged(&emit_handle, label, "zephium:profiles", &view)
+            }
+            Projection::RecentlyClosed(tabs) => recently_closed::follow(&emit_handle, &tabs),
+            Projection::MediaPlayer(player) => {
+                emit_to_privileged(&emit_handle, label, EVENT_MEDIA_PLAYER, &player)
+            }
+            Projection::ExternalTabsOpened => external_links::forward_pending(&emit_handle),
+            Projection::OpenWindow(window) => {
+                #[cfg(target_os = "windows")]
+                secondary_windows::open(&emit_handle, window);
+                #[cfg(not(target_os = "windows"))]
+                if let Some(shell) = emit_handle.try_state::<Handle>() {
+                    shell.dispatch(Command::WindowFailed(window));
+                }
+            }
+            #[cfg(target_os = "windows")]
+            Projection::CloseWindow(window) => secondary_windows::close(&emit_handle, window),
+            #[cfg(target_os = "windows")]
+            Projection::AdoptWindow(window) => secondary_windows::adopt(&emit_handle, window),
+            #[cfg(not(target_os = "windows"))]
+            Projection::CloseWindow(_) | Projection::AdoptWindow(_) => {}
+            Projection::ForWindow { .. } => {}
         }
-        Projection::Profiles(view) => {
-            #[cfg(feature = "adblock-qa")]
-            blocker_bench::profiles(&view);
-            private_window::follow(&emit_handle, &view);
-            emit_to_privileged(&emit_handle, MAIN_LABEL, "zephium:profiles", &view)
-        }
-        Projection::RecentlyClosed(tabs) => recently_closed::follow(&emit_handle, &tabs),
-        Projection::MediaPlayer(player) => {
-            emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_MEDIA_PLAYER, &player)
-        }
-        Projection::ExternalTabsOpened => external_links::forward_pending(&emit_handle),
     });
 
     let chrome: SharedChrome = platform::imp::make_chrome(&window, dispatch.clone());
@@ -9305,159 +9513,58 @@ fn finish_browser_setup(
         window.is_focused().unwrap_or(false),
     ));
 
+    #[cfg(target_os = "windows")]
+    secondary_windows::install(
+        app,
+        browser_url,
+        privileged_runtime.main.clone(),
+        engine.clone(),
+    );
+
     let resize_shell = shell.for_window(zephium_core::windows::FIRST_WINDOW);
     let resize_window = window.clone();
-    #[cfg(target_os = "windows")]
-    let focus_engine = engine.clone();
     let exit_handle = handle.clone();
     let window_shutdown = shutdown.inner().clone();
+    let main_engine = engine.clone();
     window.on_window_event(move |event| {
-                match event {
-                    tauri::WindowEvent::Resized(size)
-                        if !window_shutdown.terminal_started() =>
-                    {
-                        // A window hidden in the background stays at rest.
-                        let minimized = background::hidden()
-                            || resize_window
-                                .is_minimized()
-                                .unwrap_or(size.width == 0 || size.height == 0);
-                        resize_shell.dispatch(Command::SetWindowVisible(!minimized));
-                        #[cfg(target_os = "windows")]
-                        platform::imp::set_chrome_minimized(&resize_window, minimized);
-                        if minimized {
-                            return;
-                        }
-                        let size = platform::imp::content_size(&resize_window)
-                            .unwrap_or_else(|| inner_logical(&resize_window));
-                        resize_shell.dispatch(Command::SetWindowSize(size));
-                    }
-                    #[cfg(target_os = "windows")]
-                    tauri::WindowEvent::Moved(_)
-                        if !window_shutdown.terminal_started()
-                            && !resize_window.is_minimized().unwrap_or(false) =>
-                    {
-                        // WebView2 requires an explicit parent-position
-                        // notification for IME, accessibility and popup
-                        // coordinates. Re-submit the coalescible layout even
-                        // when logical size is unchanged; the Windows stage
-                        // emits only the position-dependent native delta.
-                        let size = platform::imp::content_size(&resize_window)
-                            .unwrap_or_else(|| inner_logical(&resize_window));
-                        resize_shell.dispatch(Command::SetWindowSize(size));
-                    }
-                    tauri::WindowEvent::ScaleFactorChanged { .. }
-                        if !window_shutdown.terminal_started() =>
-                    {
-                        let minimized = background::hidden()
-                            || resize_window.is_minimized().unwrap_or(false);
-                        resize_shell.dispatch(Command::SetWindowVisible(!minimized));
-                        #[cfg(target_os = "windows")]
-                        platform::imp::set_chrome_minimized(&resize_window, minimized);
-                        if !minimized {
-                            // Re-read logical content size at the new scale.
-                            // The layout refresh also rebuilds Windows
-                            // physical bounds/corner radii and parent-position
-                            // notifications using the new per-monitor DPI.
-                            let size = platform::imp::content_size(&resize_window)
-                                .unwrap_or_else(|| inner_logical(&resize_window));
-                            resize_shell.dispatch(Command::SetWindowSize(size));
-                        }
-                    }
-                    tauri::WindowEvent::ThemeChanged(_theme)
-                        if NATIVE_APPEARANCE.load(Ordering::Acquire) == APPEARANCE_SYSTEM =>
-                    {
-                        #[cfg(target_os = "windows")]
-                        apply_native_materials(&exit_handle, "system");
-                    }
-                    // Keep the main window alive and responsive until every
-                    // shell command queued before close has been snapshotted.
-                    tauri::WindowEvent::CloseRequested { api, .. } => {
-                        api.prevent_close();
-                        if background::close_requested(&exit_handle) {
-                            return;
-                        }
-                        let owner=window_shutdown.clone();
-                        let app=exit_handle.clone();
-                        let shell=resize_shell.clone();
-                        quit_when_settled(&exit_handle,move ||owner.request(app,shell));
-                    }
-                    // Fallback for platform/programmatic destruction paths
-                    // that do not emit a preventable close request first.
-                    tauri::WindowEvent::Destroyed => {
-                        #[cfg(target_os = "windows")]
-                        platform::imp::unwatch_middle_clicks(&resize_window);
-                        #[cfg(target_os = "windows")]
-                        if !platform::imp::remove_privileged_version_observer(MAIN_LABEL) {
-                            diagnostic!(
-                                "runtime: main WebView2 update observer removal was reentrant"
-                            );
-                        }
-                        window_shutdown.request(exit_handle.clone(), resize_shell.clone())
-                    }
-                    tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop {
-                        paths,
-                        position,
-                    }) => {
-                        // Offer extension packages in Browse; Work routes the same drop as context.
-                        if let Some(path) = webext::dropped_package(paths) {
-                            emit_to_privileged(
-                                &exit_handle,
-                                MAIN_LABEL,
-                                EVENT_WEB_EXTENSION_DROPPED,
-                                &path,
-                            );
-                        }
-                        // Finder drops reach the frame as a DOM event with the
-                        // dropped paths and the drop point in CSS pixels; the
-                        // frame admits each path through the folder policy.
-                        let scale = resize_window.scale_factor().unwrap_or(1.0);
-                        let logical = position.to_logical::<f64>(scale);
-                        let paths: Vec<String> = paths
-                            .iter()
-                            .map(|path| path.to_string_lossy().into_owned())
-                            .collect();
-                        if let Ok(detail) = serde_json::to_string(&serde_json::json!({
-                            "paths": paths,
-                            "x": logical.x,
-                            "y": logical.y,
-                        })) {
-                            let _ = resize_window.eval(format!(
-                                "window.dispatchEvent(new CustomEvent('zephium:work-paths-dropped',{{detail:{detail}}}))"
-                            ));
-                        }
-                    }
-                    tauri::WindowEvent::Focused(true) => {
-                        resize_shell.dispatch(Command::SetWindowFocused(true));
-                        // Some window managers restore without a distinct
-                        // resize notification. Wake content before it can be
-                        // interacted with.
-                        resize_shell.dispatch(Command::SetWindowVisible(true));
-                        #[cfg(target_os = "windows")]
-                        platform::imp::set_chrome_minimized(&resize_window, false);
-                        #[cfg(target_os = "windows")]
-                        focus_engine.window_foreground();
-                        presence::report_app_active(resize_window.app_handle());
-                    }
-                    // Losing focus alone does not make a browser tab
-                    // background work: audio and timers must continue. Only
-                    // an OS-minimized window hides all content views.
-                    tauri::WindowEvent::Focused(false) => {
-                        resize_shell.dispatch(Command::SetWindowFocused(false));
-                        voice::window_blurred(resize_window.app_handle());
-                        #[cfg(all(windows, feature = "work-product"))]
-                        if let Ok(window) = resize_window.hwnd() {
-                            passwords::page::window_left(window.0 as isize);
-                        }
-                        if resize_window.is_minimized().unwrap_or(false) {
-                            resize_shell.dispatch(Command::SetWindowVisible(false));
-                            #[cfg(target_os = "windows")]
-                            platform::imp::set_chrome_minimized(&resize_window, true);
-                        }
-                        presence::report_app_active(resize_window.app_handle());
-                    }
-                    _ => {}
+        match event {
+            // Keep the main window alive and responsive until every
+            // shell command queued before close has been snapshotted.
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                // With other windows open this closes one, not the app.
+                #[cfg(target_os = "windows")]
+                if secondary_windows::others_open(&exit_handle) {
+                    secondary_windows::close_requested(&resize_window);
+                    return;
                 }
-            });
+                if background::close_requested(&exit_handle) {
+                    return;
+                }
+                let owner = window_shutdown.clone();
+                let app = exit_handle.clone();
+                let shell = resize_shell.clone();
+                quit_when_settled(&exit_handle, move || owner.request(app, shell));
+            }
+            // Fallback for platform/programmatic destruction paths
+            // that do not emit a preventable close request first.
+            tauri::WindowEvent::Destroyed => {
+                #[cfg(target_os = "windows")]
+                platform::imp::unwatch_middle_clicks(&resize_window);
+                #[cfg(target_os = "windows")]
+                if !platform::imp::remove_privileged_version_observer(MAIN_LABEL) {
+                    diagnostic!("runtime: main WebView2 update observer removal was reentrant");
+                }
+                window_shutdown.request(exit_handle.clone(), resize_shell.clone())
+            }
+            event => {
+                #[cfg(target_os = "windows")]
+                browser_window_event(&resize_window, &resize_shell, &main_engine, event);
+                #[cfg(not(target_os = "windows"))]
+                browser_window_event(&resize_window, &resize_shell, event);
+            }
+        }
+    });
 
     let panel_url = privileged_app_url(app, &tauri::WebviewUrl::App("panel.html".into()))?;
     let panel_handle = handle.clone();
@@ -10422,8 +10529,22 @@ mod tests {
             .split(".build()?")
             .next()
             .unwrap();
-        let reset = load.split("PageLoadEvent::Started)").nth(1).unwrap();
-        assert!(reset.contains("window.label() == MAIN_LABEL"));
+        let started = load.split("PageLoadEvent::Started)").nth(1).unwrap();
+        assert!(started.contains("window.label() == MAIN_LABEL"));
+        assert!(started.contains("chrome_menu::reset(window.app_handle())"));
+        // Only for the window whose document went, the first and every later one.
+        assert!(started.contains(
+            "reset_document_state(&shell.for_window(zephium_core::windows::FIRST_WINDOW))"
+        ));
+        assert!(include_str!("secondary_windows.rs")
+            .contains("crate::reset_document_state(&shell.for_window(id))"));
+        let reset = source
+            .split("fn reset_document_state(")
+            .nth(1)
+            .unwrap()
+            .split("\nfn ")
+            .next()
+            .unwrap();
         let compact: String = reset.split_whitespace().collect();
         assert!(compact.contains("shell.dispatch(Command::PeekSidebar{peek:false,slide:false,"));
         assert!(
@@ -10437,7 +10558,6 @@ mod tests {
         assert!(
             compact.contains("Command::SetMenuOverlay{rect:None,see_through:false,radius:0.0,}")
         );
-        assert!(compact.contains("chrome_menu::reset(window.app_handle())"));
     }
 
     #[test]
@@ -10937,7 +11057,10 @@ mod tests {
             .next()
             .expect("bounded split-selection branch");
 
-        assert!(branch.contains("try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id)"));
+        // The browser window in front, never the launcher.
+        assert!(branch.contains(
+            "try_emit_to_privileged(app, &secondary_windows::front_label(app), EVENT_UI, &id)"
+        ));
         assert!(branch.contains("accepted_ui_operation()"));
         assert!(branch.contains("rejected_operation()"));
         assert!(!branch.contains("dispatch_operation"));
@@ -12596,7 +12719,9 @@ mod tests {
             .split("Projection::OperationProcessed")
             .next()
             .expect("bounded blocker projection route");
-        assert!(delivery.contains("MAIN_LABEL"));
+        // `label` is always a browser window's.
+        assert!(source.contains("let label = secondary_windows::label(window);"));
+        assert!(delivery.contains("(&emit_handle, label, EVENT_BLOCKER_STATUS"));
         assert!(delivery.contains("EVENT_BLOCKER_STATUS"));
         assert!(!delivery.contains("PANEL_LABEL"));
 

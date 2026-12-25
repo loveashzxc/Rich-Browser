@@ -19,7 +19,7 @@ impl Shell {
         let Some(win) = self.windows.current() else {
             return;
         };
-        if peek && (!win.metrics.sidebar_hidden || !self.window_visible) {
+        if peek && (!win.metrics.sidebar_hidden || !self.window_visible()) {
             if win.sidebar_peek {
                 self.peek_sidebar(false, false);
             }
@@ -41,7 +41,7 @@ impl Shell {
         if let Some(win) = self
             .windows
             .current()
-            .filter(|win| win.sidebar_peek && win.metrics.sidebar_hidden && self.window_visible)
+            .filter(|win| win.sidebar_peek && win.metrics.sidebar_hidden && self.window_visible())
         {
             let card = layout::peek_card(win.size, win.mode, win.metrics);
             // Repeating the raised target keeps an in-flight native slide;
@@ -69,7 +69,17 @@ impl Shell {
     /// A relayout that is one step of a deliberate change of shape, which
     /// the chrome and the content carry out as a journey.
     pub(super) fn relayout_with(&self, travel: bool) -> NativeDispatch {
-        self.relayout_main_with(travel)
+        if self.windows.len() < 2 {
+            return self.relayout_main_with(travel);
+        }
+        let mut result = NativeDispatch::Scheduled;
+        self.in_every_window(|shell| {
+            let laid_out = shell.relayout_main_with(travel);
+            if laid_out != NativeDispatch::Scheduled {
+                result = laid_out;
+            }
+        });
+        result
     }
 
     fn relayout_main_with(&self, travel: bool) -> NativeDispatch {
@@ -98,7 +108,7 @@ impl Shell {
         // privileged chrome for exactly the lifetime of the retained sheet.
         // A prompt in the sidebar needs neither: no page view overlaps it.
         let privileged_overlay_active = self.page_permission_modal()
-            || self.chrome_modal
+            || self.chrome_modal()
             || self.active_browser_page().is_some()
             || self.focus_covers();
         // A quick look stands alone over chrome's own dimmed backdrop.
@@ -122,7 +132,7 @@ impl Shell {
         // `relayout`, so the first visible layout remains correctly ordered
         // after native policy registration and view admission.
         let native_policy_available = self.blocker.native_policy_available(win.profile);
-        if !self.window_visible || !native_policy_available || privileged_overlay_active {
+        if !self.window_visible() || !native_policy_available || privileged_overlay_active {
             l.content = None;
         }
         // The Work pane is the one content rect that coexists with full-window
@@ -130,7 +140,7 @@ impl Shell {
         // chrome draws around the applied rect. Modal prompts still win.
         let pane_admitted = browser_page_active
             && !self.page_permissions.is_visible()
-            && self.window_visible
+            && self.window_visible()
             && native_policy_available;
         let work_pane = self.work_pane_layout(pane_admitted && present);
         if let Some(pane) = work_pane.as_ref().filter(|pane| pane.presented) {
@@ -146,7 +156,7 @@ impl Shell {
         // The content stage itself is transparent and presentation-gated, so
         // it can sit above this real UI without painting an artificial box.
         let chrome_present = !privileged_overlay_active
-            && self.window_visible
+            && self.window_visible()
             && native_policy_available
             && tree.as_ref().is_some_and(|tree| {
                 tree.tabs().iter().any(|id| {
@@ -165,12 +175,13 @@ impl Shell {
                     })
                 })
             });
-        let preview = preview.filter(|_| self.window_visible && native_policy_available);
+        let preview = preview.filter(|_| self.window_visible() && native_policy_available);
         if let Some((_, rect, _)) = &preview {
             l.content = tree.is_some().then_some(*rect);
         }
         let chrome_layout = layout::compute(win.size, win.mode, win.metrics, chrome_present);
         if !self.chrome.position(ChromeFrame {
+            window: win.id,
             rect: chrome_layout.chrome,
             fill_width: chrome_layout.content.is_none(),
             travel,
@@ -193,7 +204,7 @@ impl Shell {
             }
             _ => Vec::new(),
         };
-        (self.emit)(Projection::Layout(LayoutState {
+        self.emit(Projection::Layout(LayoutState {
             dividers,
             work_pane,
             preview: preview.as_ref().map(|(_, _, layout)| layout.clone()),

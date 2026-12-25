@@ -192,9 +192,8 @@ impl Keymap {
         }
         self.refresh_tables();
 
-        emit_to_privileged(
+        crate::secondary_windows::broadcast(
             app,
-            MAIN_LABEL,
             EVENT_KEYMAP_CHANGED,
             &KeymapChanged { version: 1 },
         );

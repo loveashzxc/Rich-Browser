@@ -163,7 +163,7 @@ pub(crate) async fn history_menu_popup(
 /// A row was chosen. Only a row of the menu just shown counts, once.
 pub(crate) fn execute(app: &tauri::AppHandle, step: &str) -> zephium_ipc::OperationAdmission {
     let chosen = step.parse::<i32>().ok();
-    let Some(shell) = app.try_state::<Handle>() else {
+    let Some(shell) = crate::secondary_windows::menu_shell(app) else {
         return rejected_operation();
     };
     let Some(target) = app.try_state::<HistoryMenuTarget>() else {

@@ -1150,29 +1150,31 @@ impl Shell {
             .capacity_blocked
             .retain(|id, _| self.items.tab(*id).is_some_and(|tab| !tab.has_view()));
         self.retry_capacity_requests();
-        let shown: std::collections::HashSet<ItemId> = if self.window_visible {
-            let mut shown: std::collections::HashSet<ItemId> = self
-                .visible_tree()
-                .map(|t| t.tabs().into_iter().collect())
-                .unwrap_or_default();
+        let mut shown = std::collections::HashSet::new();
+        self.in_every_window(|shell| {
+            if !shell.window_visible() {
+                return;
+            }
+            if let Some(tree) = shell.visible_tree() {
+                shown.extend(tree.tabs());
+            }
             // A failure in front of the page is what the person is looking
             // at; its view must not go to sleep under it.
             shown.extend(
-                self.windows
+                shell
+                    .windows
                     .current()
                     .and_then(|window| window.active)
                     .filter(|id| {
-                        self.items
+                        shell
+                            .items
                             .tab(*id)
                             .is_some_and(|tab| tab.has_view() && tab.failure_covers_page())
                     }),
             );
             // The quick look is on screen though no tree of the window has it.
-            shown.extend(self.preview.as_ref().map(|preview| preview.tab));
-            shown
-        } else {
-            std::collections::HashSet::new()
-        };
+            shown.extend(shell.preview.as_ref().map(|preview| preview.tab));
+        });
         self.residency
             .recent
             .retain(|id| self.items.tab(*id).is_some());
@@ -1869,7 +1871,7 @@ impl Shell {
     fn minimized_active_page(&self, id: ItemId) -> bool {
         // In the background the page in front may sleep like any other; it is
         // still never discarded, so nothing typed into it is lost.
-        if self.window_visible || self.background {
+        if self.window_visible() || self.background {
             return false;
         }
         let Some(window) = self.windows.current() else {
@@ -2024,11 +2026,17 @@ impl Shell {
 
     pub(super) fn on_profile_process_exit(&mut self, profile: ProfileId, ids: Vec<ItemId>) {
         const RETRY_WINDOW: std::time::Duration = std::time::Duration::from_secs(30);
-        let visible_order: Vec<ItemId> = self
-            .visible_tree()
-            .map(|tree| tree.tabs())
-            .unwrap_or_default();
-        let visible: std::collections::HashSet<ItemId> = visible_order.iter().copied().collect();
+        // Every window's leaves come back, not only the front one's.
+        let mut leaves: Vec<(WindowId, Vec<ItemId>)> = Vec::new();
+        self.in_every_window(|shell| {
+            if let (Some(window), Some(tree)) = (shell.windows.current(), shell.visible_tree()) {
+                leaves.push((window.id, tree.tabs()));
+            }
+        });
+        let visible: std::collections::HashSet<ItemId> = leaves
+            .iter()
+            .flat_map(|(_, tabs)| tabs.iter().copied())
+            .collect();
         let mut suppressed_visible = std::collections::HashSet::new();
         let mut effects = Vec::new();
         for id in ids {
@@ -2053,25 +2061,31 @@ impl Shell {
                 suppressed_visible.insert(id);
             }
         }
-        if self
-            .windows
-            .current()
-            .and_then(|window| window.active)
-            .is_some_and(|active| suppressed_visible.contains(&active))
-        {
-            // A repeatedly crashing active leaf has no native token. Focus a
-            // successfully recreated sibling so layout collapses to that live
-            // leaf until the protected tab is explicitly activated again.
-            if let Some(replacement) = visible_order.into_iter().find(|id| {
-                !suppressed_visible.contains(id)
-                    && self.items.tab(*id).is_some_and(TabState::has_view)
-            }) {
-                if let Some(window) = self.windows.current_mut() {
-                    window.active = Some(replacement);
+        for (window, order) in leaves {
+            let Some(acting) = self.windows.act_for(window) else {
+                continue;
+            };
+            if self
+                .windows
+                .current()
+                .and_then(|window| window.active)
+                .is_some_and(|active| suppressed_visible.contains(&active))
+            {
+                // A repeatedly crashing active leaf has no native token. Focus a
+                // successfully recreated sibling so layout collapses to that live
+                // leaf until the protected tab is explicitly activated again.
+                if let Some(replacement) = order.into_iter().find(|id| {
+                    !suppressed_visible.contains(id)
+                        && self.items.tab(*id).is_some_and(TabState::has_view)
+                }) {
+                    if let Some(window) = self.windows.current_mut() {
+                        window.active = Some(replacement);
+                    }
+                    self.items.set_lifecycle(replacement, Lifecycle::Active);
+                    self.touch(replacement);
                 }
-                self.items.set_lifecycle(replacement, Lifecycle::Active);
-                self.touch(replacement);
             }
+            self.windows.restore(acting);
         }
         self.commit(effects);
     }
