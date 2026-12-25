@@ -5,11 +5,25 @@
 use std::collections::HashSet;
 
 use zephium_core::item::ItemKind;
+use zephium_core::split::Pane;
 use zephium_core::windows::Window;
 
 use super::*;
 
 pub(super) const MAX_WINDOWS: usize = 10;
+
+/// The last move between windows, kept to undo it if a page will not follow.
+pub(super) struct Move {
+    item: ItemId,
+    from: WindowId,
+    to: WindowId,
+    /// The tabs taken out of a folder to go, each with the folder.
+    lifted: Vec<(ItemId, ItemId)>,
+    /// The pages the engine has yet to report under `to`.
+    awaiting: Vec<ItemId>,
+    /// `from` was left without a tab and goes once they have.
+    closes: bool,
+}
 
 /// A window asked for and not yet built natively.
 pub(super) struct PendingWindow {
@@ -183,17 +197,12 @@ impl Shell {
         };
         let (mode, size, metrics) = (window.mode, window.size, window.metrics);
         let (mut profile, mut space) = (window.profile, window.space);
-        if let Some(tab) = tab {
-            // A private page never leaves its private window.
-            if self.private_shown()
-                || !self.item_in_focused_scope(tab)
-                || self.items.tab(tab).is_none()
-                || self.tab_elsewhere(tab).is_some()
-            {
+        if let Some(item) = tab {
+            let Some(source) = self.movable_from(item) else {
                 return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
-            }
-            // A window's only tab is already in a window of its own.
-            if self.today_tabs(space) == [tab] {
+            };
+            // What is already all a window holds is in a window of its own.
+            if self.empties(source, &self.travelling(item, source)) {
                 return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
             }
         } else if let Some(session) = self.private.as_ref().filter(|_| self.private_shown()) {
@@ -259,68 +268,362 @@ impl Shell {
             window.mode = mode;
             window.metrics = metrics;
         }
-        let tab = tab.filter(|tab| {
-            self.items.tab(*tab).is_some() && self.item_in_scope(*tab, profile, space)
+        let moved = tab.filter(|item| {
+            // It can have closed, or changed windows, while this one was
+            // being built.
+            self.kind_of(*item)
+                .is_some_and(|(owner, place)| owner == profile && place == space)
         });
-        // Taken from where it is now: another window can have come forward,
-        // or taken the tab, while this one was being built.
-        let source = tab.and_then(|tab| {
-            let windows = &self.windows;
-            windows.showing(tab).or_else(|| windows.claimed(tab))
-        });
-        if let (Some(tab), Some(source)) = (tab, source) {
-            self.take_tab_from(source, tab, id);
+        if let Some(item) = moved {
+            if let Some(source) = self.holder(item) {
+                let _ = self.move_between(item, source, id, true);
+                return;
+            }
         }
         let Some(acting) = self.windows.act_for(id) else {
             return;
         };
-        let effects = match tab {
-            Some(tab) => self.focus_tab(tab),
-            None => self.open_tab(),
-        };
+        let effects = self.open_tab();
         let _ = self.commit(effects);
         self.emit(Projection::RaiseWindow);
         self.windows.restore(acting);
     }
 
-    /// Takes `tab` out of `source` so that `to` can show it; the source window
-    /// moves on to a neighbour. The page itself is not touched.
-    fn take_tab_from(&mut self, source: WindowId, tab: ItemId, to: WindowId) {
-        let Some(acting) = self.windows.act_for(source) else {
+    pub(super) fn operation_move_to_window(
+        &mut self,
+        item: ItemId,
+        to: WindowId,
+    ) -> OperationDisposition {
+        let rejected = operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+        let Some(source) = self.movable_from(item) else {
+            return rejected;
+        };
+        let Some(profile) = self.kind_of(item).map(|(profile, _)| profile) else {
+            return rejected;
+        };
+        // A private page never leaves its private window, nor a profile.
+        if self.private_window() == Some(to)
+            || self
+                .windows
+                .get(to)
+                .is_none_or(|window| window.profile != profile)
+        {
+            return rejected;
+        }
+        if source == to {
+            return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
+        }
+        self.move_between(item, source, to, true)
+            .unwrap_or(rejected)
+    }
+
+    /// A page would not change windows natively and is still in `stayed_in`:
+    /// what was moved with it goes back.
+    pub(super) fn view_move_refused(&mut self, id: ItemId, stayed_in: WindowId) {
+        let Some(holder) = self.holder(id) else {
             return;
         };
-        let mut effects = Vec::new();
-        if let Some(window) = self.windows.get_mut(source) {
-            let was_active = window.active == Some(tab);
-            if let Some(tree) = window.splits.take() {
-                window.splits = tree.remove(tab);
+        if holder == stayed_in || self.windows.get(stayed_in).is_none() {
+            return;
+        }
+        let undone = self
+            .last_move
+            .as_ref()
+            .is_some_and(|last| last.from == stayed_in && last.to == holder);
+        let undo = undone.then(|| self.last_move.take()).flatten();
+        let item = undo.as_ref().map_or(id, |last| last.item);
+        // The page is already under the window it goes back to, so nothing
+        // waits on the engine.
+        let _ = self.move_between(item, holder, stayed_in, false);
+        self.last_move = None;
+        if let Some(undo) = undo {
+            for (tab, folder) in undo.lifted {
+                let _ = self.items.move_tab_to_folder(tab, folder);
             }
-            if was_active {
-                window.active = None;
+            let _ = self.commit(Vec::new());
+        }
+    }
+
+    /// The engine put a page under the window a move took it to.
+    pub(super) fn view_moved(&mut self, id: ItemId) {
+        let Some(last) = self.last_move.as_mut() else {
+            return;
+        };
+        last.awaiting.retain(|tab| *tab != id);
+        if last.awaiting.is_empty() {
+            self.close_emptied_window();
+        }
+    }
+
+    /// The window the last move left without a tab goes now.
+    fn close_emptied_window(&mut self) {
+        let Some(last) = self.last_move.as_mut() else {
+            return;
+        };
+        if !std::mem::take(&mut last.closes) {
+            return;
+        }
+        let (from, to) = (last.from, last.to);
+        // A tab opened there meanwhile keeps it.
+        if !self.listed_tabs(from).is_empty() {
+            return;
+        }
+        if let Some(acting) = self.windows.act_for(from) {
+            self.leave_window(false, Some(to));
+            self.windows.restore(acting);
+        }
+    }
+
+    fn private_window(&self) -> Option<WindowId> {
+        self.private.as_ref().map(|session| session.window())
+    }
+
+    /// The profile and space of a tab, or of a folder of Today tabs.
+    fn kind_of(&self, item: ItemId) -> Option<(ProfileId, SpaceId)> {
+        let entry = self.items.get(item)?;
+        let space = match entry.placement {
+            Placement::Favorites { space } => space,
+            Placement::Space { space, section } => {
+                // A kept folder shows in every window; there is nothing to move.
+                if entry.tab().is_none() && section != SpaceSection::Today {
+                    return None;
+                }
+                space
             }
-            let (profile, space) = (window.profile, window.space);
-            let at = was_active
-                .then(|| {
-                    self.successor_pool(profile, space)
-                        .iter()
-                        .position(|id| *id == tab)
-                })
-                .flatten();
-            if self.today_root(tab) == Some(tab) {
+        };
+        Some((self.spaces.get(space)?.profile, space))
+    }
+
+    /// The window a tab or folder would leave, if the window asking may move it.
+    fn movable_from(&self, item: ItemId) -> Option<WindowId> {
+        let window = self.windows.current()?;
+        let (profile, space) = (window.profile, window.space);
+        if self.private_window() == Some(window.id)
+            || self.kind_of(item) != Some((profile, space))
+            || self.profile_deletion_quarantines(profile)
+        {
+            return None;
+        }
+        let source = self.holder(item)?;
+        (self.private_window() != Some(source)).then_some(source)
+    }
+
+    /// Where `item` is now: the window showing it, else the one it lives in.
+    fn holder(&self, item: ItemId) -> Option<WindowId> {
+        self.windows
+            .showing(item)
+            .or_else(|| {
+                self.today_root(item)
+                    .and_then(|root| self.windows.claimed(root))
+            })
+            .or_else(|| self.windows.current().map(|window| window.id))
+    }
+
+    /// What goes with `item`: a folder's tabs, or the split it is a pane of.
+    fn travelling(&self, item: ItemId, source: WindowId) -> Vec<ItemId> {
+        if self.items.tab(item).is_none() {
+            let mut tabs = Vec::new();
+            let mut pending = vec![item];
+            while let Some(id) = pending.pop() {
+                if self.items.tab(id).is_some() {
+                    tabs.push(id);
+                }
+                pending.extend(self.items.children(id).iter().rev().copied());
+            }
+            return tabs;
+        }
+        self.windows
+            .get(source)
+            .and_then(|window| window.splits.as_ref())
+            .filter(|tree| tree.contains(item))
+            .map_or_else(|| vec![item], Pane::tabs)
+    }
+
+    /// Every Today tab `window` lists in the space it shows, folders' too.
+    fn listed_tabs(&self, window: WindowId) -> Vec<ItemId> {
+        let Some(space) = self.windows.get(window).map(|window| window.space) else {
+            return Vec::new();
+        };
+        let Some(acting) = self.windows.act_for(window) else {
+            return Vec::new();
+        };
+        let mut pending: Vec<ItemId> = self
+            .items
+            .roots(Placement::Space {
+                space,
+                section: SpaceSection::Today,
+            })
+            .iter()
+            .copied()
+            .filter(|root| self.root_here(*root))
+            .collect();
+        self.windows.restore(acting);
+        let mut tabs = Vec::new();
+        while let Some(id) = pending.pop() {
+            if self.items.tab(id).is_some() {
+                tabs.push(id);
+            }
+            pending.extend_from_slice(self.items.children(id));
+        }
+        tabs
+    }
+
+    /// Whether `source` would have no Today tab left without `tabs`.
+    fn empties(&self, source: WindowId, tabs: &[ItemId]) -> bool {
+        let listed = self.listed_tabs(source);
+        !listed.is_empty() && listed.iter().all(|id| tabs.contains(id))
+    }
+
+    /// Takes `item` and what goes with it from `from` and shows it in `to`.
+    /// No page is touched: the layout that follows moves the native views.
+    /// With `confirm`, a window left empty stays until the engine has.
+    fn move_between(
+        &mut self,
+        item: ItemId,
+        from: WindowId,
+        to: WindowId,
+        confirm: bool,
+    ) -> Option<OperationDisposition> {
+        let (_, space) = self.kind_of(item)?;
+        // An earlier move is no longer waited for.
+        self.close_emptied_window();
+        let tabs = self.travelling(item, from);
+        let source = self.windows.get(from)?;
+        let split = source
+            .splits
+            .clone()
+            .filter(|tree| tabs.iter().any(|id| tree.contains(*id)));
+        let shown = source.active.filter(|id| tabs.contains(id));
+        let front = self
+            .items
+            .tab(item)
+            .map(|_| item)
+            .or(shown)
+            .or_else(|| tabs.first().copied())?;
+        let closes = self.empties(from, &tabs);
+
+        let acting = self.windows.act_for(from)?;
+        let (profile, leaving) = (
+            self.windows.current().map(|window| window.profile),
+            self.windows.current().map(|window| window.space),
+        );
+        let at = profile
+            .zip(leaving)
+            .filter(|_| shown.is_some())
+            .and_then(|(profile, space)| {
+                let pool = self.successor_pool(profile, space);
+                pool.iter().position(|id| tabs.contains(id))
+            });
+        // A prompt or a fullscreen page does not follow its tab across.
+        for tab in &tabs {
+            self.cancel_page_permission_for_item(*tab);
+        }
+        if self
+            .content_fullscreen()
+            .is_some_and(|item| tabs.contains(&item))
+        {
+            self.end_content_fullscreen();
+        }
+        // A tab leaving a folder that stays behind leaves the folder too.
+        let mut lifted = Vec::new();
+        for tab in &tabs {
+            let Some(folder) = self.items.get(*tab).and_then(|entry| entry.parent) else {
+                continue;
+            };
+            if folder == item
+                || self.today_root(*tab).is_none()
+                || self
+                    .items
+                    .children(folder)
+                    .iter()
+                    .all(|member| tabs.contains(member))
+            {
+                continue;
+            }
+            let today = Placement::Space {
+                space,
+                section: SpaceSection::Today,
+            };
+            if self.items.move_tab_to_root(*tab, today, None) {
+                lifted.push((*tab, folder));
+            }
+        }
+        for tab in tabs.iter().copied().chain([item]) {
+            if let Some(root) = self.today_root(tab) {
+                self.windows.move_item(root, to);
                 self.windows.move_item(tab, to);
             }
-            if was_active {
-                effects = self.take_over(profile, space, at);
+        }
+        if let Some(window) = self.windows.get_mut(from) {
+            if split.is_some() {
+                window.splits = None;
+            }
+            if shown.is_some() {
+                window.active = None;
+            }
+        }
+        let effects = match profile.zip(leaving) {
+            Some((profile, space)) if shown.is_some() && !closes => {
+                self.take_over(profile, space, at)
+            }
+            _ => Vec::new(),
+        };
+        let _ = self.commit(effects);
+        self.windows.restore(acting);
+
+        let acting = self.windows.act_for(to)?;
+        let mut effects = Vec::new();
+        let mut blank = None;
+        if self
+            .windows
+            .current()
+            .is_some_and(|window| window.space != space)
+        {
+            (effects, blank) = self.show_space_at(space, front);
+        }
+        if let Some(window) = self.windows.current_mut() {
+            if split.is_some() {
+                window.splits = split;
             }
         }
         let _ = self.commit(effects);
+        if let Some(blank) = blank {
+            self.close_in_any_space(blank);
+        }
+        let shown = self.operation_activate(front);
+        self.emit(Projection::RaiseWindow);
+        let on_screen = self
+            .windows
+            .current()
+            .and_then(|window| window.splits.as_ref())
+            .filter(|tree| tree.contains(front))
+            .map_or_else(|| vec![front], Pane::tabs);
         self.windows.restore(acting);
+
+        let awaiting: Vec<ItemId> = on_screen
+            .into_iter()
+            .filter(|id| confirm && self.items.tab(*id).is_some_and(TabState::has_view))
+            .collect();
+        let wait = !awaiting.is_empty();
+        self.last_move = Some(Move {
+            item,
+            from,
+            to,
+            lifted,
+            awaiting,
+            closes,
+        });
+        // A window whose every tab has gone goes too.
+        if !wait {
+            self.close_emptied_window();
+        }
+        Some(shown)
     }
 
     /// The person closed the window this command came from. The browser stays
     /// while another window does; the last one is the desktop's to close.
     pub(super) fn close_window(&mut self) {
-        self.leave_window(true);
+        self.leave_window(true, None);
     }
 
     /// A window asked for did not come up. What it had by then stays open and
@@ -332,11 +635,12 @@ impl Shell {
         let Some(acting) = self.windows.act_for(id) else {
             return;
         };
-        self.leave_window(false);
+        self.leave_window(false, None);
         self.windows.restore(acting);
     }
 
-    fn leave_window(&mut self, close_tabs: bool) {
+    /// `into` is the window to take the leaving one's place, when it matters.
+    fn leave_window(&mut self, close_tabs: bool, into: Option<WindowId>) {
         if self.windows.len() < 2 {
             return;
         }
@@ -353,13 +657,13 @@ impl Shell {
         if close_tabs {
             self.close_window_tabs(closing);
         }
-        let Some(staying) = self
+        let last = self
             .windows
             .iter()
             .map(|window| window.id)
             .filter(|id| *id != closing)
-            .last()
-        else {
+            .last();
+        let Some(staying) = into.or(last) else {
             return;
         };
         // The first window's native window is the browser's own: it takes the

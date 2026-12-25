@@ -518,3 +518,269 @@ fn work_hears_of_its_changes_while_another_window_is_in_front() {
         .iter()
         .any(|p| matches!(p, Projection::WorkChanged(_))));
 }
+
+fn to(item: ItemId, window: zephium_core::ids::WindowId) -> Command {
+    Command::MoveToWindow { item, window }
+}
+
+fn group(shell: &mut Shell, tabs: Vec<ItemId>) -> ItemId {
+    shell.handle(Command::TabArrangement {
+        tabs: tabs.clone(),
+        action: crate::api::TabArrangementAction::Group {
+            name: "Trip".into(),
+            color: None,
+        },
+    });
+    shell.items.get(tabs[0]).unwrap().parent.unwrap()
+}
+
+#[test]
+fn a_tab_moves_into_another_open_window_and_keeps_its_page() {
+    let (mut shell, engine, screen, sent, first, second) = two_tabs();
+    shell.handle(Command::Navigate {
+        id: second,
+        input: "example.com".into(),
+    });
+    let window = new_window(&mut shell, &sent);
+    let own = active_of(&shell, window).unwrap();
+
+    shell.handle(from(FIRST_WINDOW, to(second, window)));
+
+    assert_eq!(shell.windows.len(), 2);
+    assert_eq!(active_of(&shell, window), Some(second));
+    assert_eq!(active_of(&shell, FIRST_WINDOW), Some(first));
+    assert_eq!(tab_ids(&screen.lock().unwrap()), [first]);
+    assert_eq!(tab_ids(&sidebar_of(&sent, window)), [second, own]);
+    assert_eq!(shell.windows.front().unwrap().id, window);
+    let create = format!("create {second} ");
+    let calls = engine.calls();
+    assert_eq!(calls.iter().filter(|c| c.starts_with(&create)).count(), 1);
+    assert!(!calls.contains(&format!("close {second}")));
+}
+
+#[test]
+fn a_window_left_without_tabs_by_a_move_closes() {
+    let (mut shell, _engine, screen, sent, first, second) = two_tabs();
+    let window = new_window(&mut shell, &sent);
+    let own = active_of(&shell, window).unwrap();
+
+    shell.handle(from(window, to(own, FIRST_WINDOW)));
+
+    assert_eq!(shell.windows.len(), 1);
+    assert_eq!(active_of(&shell, FIRST_WINDOW), Some(own));
+    assert!(tab_ids(&screen.lock().unwrap()).contains(&own));
+    assert!(sent
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|p| matches!(p, Projection::CloseWindow(id) if *id == window)));
+
+    // The first window emptied this way takes the other one's place.
+    let window = new_window(&mut shell, &sent);
+    let group = group(&mut shell, vec![first]);
+    for item in [second, own, group] {
+        shell.handle(from(FIRST_WINDOW, to(item, window)));
+    }
+    assert_eq!(shell.windows.len(), 1);
+    assert!(sent
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|p| matches!(p, Projection::AdoptWindow(id) if *id == window)));
+    let kept = tab_ids(&screen.lock().unwrap());
+    assert!([first, second, own].iter().all(|id| kept.contains(id)));
+}
+
+#[test]
+fn a_folder_moves_whole_and_a_single_tab_leaves_its_folder() {
+    let (mut shell, _engine, _screen, sent, first, second) = two_tabs();
+    shell.handle(Command::Open);
+    let folder = group(&mut shell, vec![first, second]);
+    let window = new_window(&mut shell, &sent);
+
+    shell.handle(from(FIRST_WINDOW, to(first, window)));
+    assert_eq!(shell.items.get(first).unwrap().parent, None);
+    assert_eq!(shell.items.get(second).unwrap().parent, Some(folder));
+    assert_eq!(shell.windows.claimed(first), Some(window));
+    assert_eq!(shell.windows.claimed(second), Some(FIRST_WINDOW));
+
+    shell.handle(from(FIRST_WINDOW, to(folder, window)));
+    assert_eq!(shell.items.get(second).unwrap().parent, Some(folder));
+    assert_eq!(shell.windows.claimed(folder), Some(window));
+    assert_eq!(shell.windows.claimed(second), Some(window));
+}
+
+#[test]
+fn a_split_moves_whole() {
+    let (mut shell, _engine, screen, sent, first, second) = two_tabs();
+    shell.handle(Command::Open);
+    let third = active_id(&screen);
+    for (tab, input) in [(first, "a.test"), (second, "b.test")] {
+        navigate_and_commit(&mut shell, tab, &format!("https://{input}"));
+    }
+    shell.handle(Command::Activate(first));
+    shell.handle(Command::SplitWith {
+        other: second,
+        axis: zephium_core::split::Axis::Row,
+    });
+
+    shell.handle(Command::MoveToNewWindow(second));
+    let window = opened(&sent).unwrap();
+    shell.handle(Command::WindowReady(window));
+
+    let moved = shell.windows.get(window).unwrap();
+    let tree = moved.splits.as_ref().unwrap();
+    assert!(tree.contains(first) && tree.contains(second));
+    assert_eq!(moved.active, Some(second));
+    let stayed = shell.windows.get(FIRST_WINDOW).unwrap();
+    assert!(stayed.splits.is_none());
+    assert_eq!(stayed.active, Some(third));
+}
+
+#[test]
+fn a_private_tab_and_a_normal_one_do_not_change_places() {
+    let (mut shell, _engine, screen, sent, _first, second) = two_tabs();
+    let window = new_window(&mut shell, &sent);
+    shell.handle(from(FIRST_WINDOW, Command::Run("window.newPrivate".into())));
+    let private = active_id(&screen);
+    let owner = shell.windows.claimed(second);
+
+    for command in [
+        from(FIRST_WINDOW, to(private, window)),
+        from(window, to(second, FIRST_WINDOW)),
+        from(window, to(private, window)),
+        from(window, Command::MoveToNewWindow(private)),
+        from(FIRST_WINDOW, to(second, window)),
+        from(window, to(second, 99)),
+    ] {
+        shell.handle(command);
+    }
+
+    assert_eq!(shell.windows.len(), 2);
+    assert_eq!(shell.windows.claimed(second), owner);
+    assert_ne!(active_of(&shell, window), Some(private));
+    assert_ne!(active_of(&shell, window), Some(second));
+}
+
+#[test]
+fn a_page_that_will_not_follow_goes_back_with_what_moved_it() {
+    let (mut shell, _engine, screen, sent, first, second) = two_tabs();
+    shell.handle(Command::Open);
+    let folder = group(&mut shell, vec![first, second]);
+    shell.handle(Command::Activate(second));
+
+    shell.handle(Command::MoveToNewWindow(second));
+    let window = opened(&sent).unwrap();
+    shell.handle(Command::WindowReady(window));
+    shell.handle(Command::Engine(EngineEvent::ViewMoveRefused {
+        id: second,
+        stayed_in: FIRST_WINDOW,
+    }));
+
+    // The window made for it had nothing else, so it goes.
+    assert_eq!(shell.windows.len(), 1);
+    assert_eq!(active_of(&shell, FIRST_WINDOW), Some(second));
+    assert_eq!(shell.items.get(second).unwrap().parent, Some(folder));
+    assert!(tab_ids(&screen.lock().unwrap()).contains(&second));
+}
+
+fn moved(id: ItemId) -> Command {
+    Command::Engine(EngineEvent::ViewMoved { id })
+}
+
+fn refused(id: ItemId, stayed_in: zephium_core::ids::WindowId) -> Command {
+    Command::Engine(EngineEvent::ViewMoveRefused { id, stayed_in })
+}
+
+#[test]
+fn a_window_left_empty_stays_until_its_page_has_left_it() {
+    let (mut shell, engine, _screen, sent, ..) = two_tabs();
+    let window = new_window(&mut shell, &sent);
+    let own = active_of(&shell, window).unwrap();
+    navigate_and_commit(&mut shell, own, "https://own.test");
+
+    // Refused: the window is still there with its page in front.
+    shell.handle(from(window, to(own, FIRST_WINDOW)));
+    assert_eq!(shell.windows.len(), 2);
+    shell.handle(refused(own, window));
+    assert_eq!(shell.windows.len(), 2);
+    assert_eq!(active_of(&shell, window), Some(own));
+    assert!(!engine.calls().contains(&format!("close {own}")));
+
+    // And it can be tried again.
+    shell.handle(from(window, to(own, FIRST_WINDOW)));
+    assert_eq!(shell.windows.len(), 2);
+    shell.handle(moved(own));
+    assert_eq!(shell.windows.len(), 1);
+    assert_eq!(active_of(&shell, FIRST_WINDOW), Some(own));
+}
+
+#[test]
+fn a_split_refused_halfway_goes_back_whole() {
+    let (mut shell, _engine, screen, sent, first, second) = two_tabs();
+    for (tab, input) in [(first, "a.test"), (second, "b.test")] {
+        navigate_and_commit(&mut shell, tab, &format!("https://{input}"));
+    }
+    let folder = group(&mut shell, vec![first, second]);
+    shell.handle(Command::Open);
+    let third = active_id(&screen);
+    shell.handle(Command::Activate(first));
+    shell.handle(Command::SplitWith {
+        other: second,
+        axis: zephium_core::split::Axis::Row,
+    });
+    shell.handle(Command::MoveToNewWindow(first));
+    let window = opened(&sent).unwrap();
+    shell.handle(Command::WindowReady(window));
+    // Both panes are the folder's, so it goes with them.
+    assert_eq!(shell.windows.claimed(folder), Some(window));
+
+    shell.handle(moved(second));
+    shell.handle(refused(first, FIRST_WINDOW));
+
+    assert_eq!(shell.windows.len(), 1);
+    let stayed = shell.windows.get(FIRST_WINDOW).unwrap();
+    let tree = stayed.splits.as_ref().unwrap();
+    assert!(tree.contains(first) && tree.contains(second));
+    assert_eq!(stayed.active, Some(first));
+    for tab in [first, second] {
+        assert_eq!(shell.items.get(tab).unwrap().parent, Some(folder));
+    }
+    assert!(shell.items.get(third).is_some());
+}
+
+#[test]
+fn a_folder_refused_goes_back_as_it_was() {
+    let (mut shell, _engine, _screen, sent, first, second) = two_tabs();
+    navigate_and_commit(&mut shell, second, "https://b.test");
+    shell.handle(Command::Open);
+    let folder = group(&mut shell, vec![first, second]);
+    let window = new_window(&mut shell, &sent);
+
+    shell.handle(from(FIRST_WINDOW, to(folder, window)));
+    let shown = active_of(&shell, window).unwrap();
+    shell.handle(refused(shown, FIRST_WINDOW));
+
+    assert_eq!(shell.windows.len(), 2);
+    for item in [folder, first, second] {
+        assert_eq!(shell.windows.claimed(item), Some(FIRST_WINDOW));
+    }
+    for tab in [first, second] {
+        assert_eq!(shell.items.get(tab).unwrap().parent, Some(folder));
+    }
+}
+
+#[test]
+fn a_window_that_still_holds_a_folder_stays() {
+    let (mut shell, _engine, screen, sent, first, second) = two_tabs();
+    group(&mut shell, vec![first]);
+    shell.handle(Command::Activate(second));
+    let window = new_window(&mut shell, &sent);
+
+    shell.handle(from(FIRST_WINDOW, to(second, window)));
+
+    assert_eq!(shell.windows.len(), 2);
+    assert_eq!(active_of(&shell, window), Some(second));
+    assert_eq!(active_of(&shell, FIRST_WINDOW), Some(first));
+    assert_eq!(tab_ids(&screen.lock().unwrap()), [first]);
+}

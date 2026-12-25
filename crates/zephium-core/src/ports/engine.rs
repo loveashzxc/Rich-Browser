@@ -2081,6 +2081,17 @@ pub enum EngineEvent {
     ViewCreationFailed {
         id: ItemId,
     },
+    /// A page is now under the window a layout moved it to. Said only while
+    /// there are several.
+    ViewMoved {
+        id: ItemId,
+    },
+    /// A page would not move to the window a layout put it in; it is still in
+    /// `stayed_in`.
+    ViewMoveRefused {
+        id: ItemId,
+        stayed_in: WindowId,
+    },
     /// The engine has already revoked and physically removed every listed
     /// native controller from the exited browser-process generation. The
     /// shell may recreate an id and must not issue a second id-only close.
@@ -2188,6 +2199,8 @@ impl EngineEvent {
             | Self::InsecureAutofillRequested { id, .. }
             | Self::DownloadRequested { id, .. }
             | Self::ViewCreationFailed { id, .. }
+            | Self::ViewMoveRefused { id, .. }
+            | Self::ViewMoved { id }
             | Self::Crashed { id, .. }
             | Self::Captured { id, .. }
             | Self::HtmlExtracted { id, .. }

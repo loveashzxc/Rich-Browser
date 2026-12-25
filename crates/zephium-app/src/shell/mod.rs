@@ -393,6 +393,7 @@ pub struct Shell {
     chrome: SharedChrome,
     emit_port: EmitFn,
     pending_windows: std::collections::HashMap<WindowId, multi_window::PendingWindow>,
+    last_move: Option<multi_window::Move>,
     #[cfg(test)]
     auto_settle_content_rules: bool,
 }
@@ -675,6 +676,7 @@ impl Shell {
             chrome,
             emit_port: emit,
             pending_windows: Default::default(),
+            last_move: None,
             #[cfg(test)]
             auto_settle_content_rules,
         }
@@ -965,6 +967,9 @@ impl Shell {
             Command::WindowReady(window) => self.window_ready(window),
             Command::WindowFailed(window) => self.window_failed(window),
             Command::CloseWindow => self.close_window(),
+            Command::MoveToWindow { item, window } => {
+                let _ = self.operation_move_to_window(item, window);
+            }
             Command::MoveToNewWindow(id) => {
                 let _ = self.operation_new_window(Some(id));
             }

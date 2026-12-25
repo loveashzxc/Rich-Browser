@@ -815,6 +815,8 @@ impl RetirementGate {
             | event @ EngineEvent::MediaChanged { id, .. }
             | event @ EngineEvent::PageResponsiveness { id, .. }
             | event @ EngineEvent::FullscreenChanged { id, .. }
+            | event @ EngineEvent::ViewMoveRefused { id, .. }
+            | event @ EngineEvent::ViewMoved { id }
             | event @ EngineEvent::FaviconPixels { id, .. }
             | event @ EngineEvent::FaviconRasterFailed { id, .. }
             | event @ EngineEvent::FaviconCandidates { id, .. }

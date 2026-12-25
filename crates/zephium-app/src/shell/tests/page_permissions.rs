@@ -1370,3 +1370,57 @@ fn a_live_camera_is_reported_before_anything_closes() {
     shell.handle(Command::SetWindowVisible(true));
     assert!(!shell.background);
 }
+
+#[test]
+fn a_prompt_is_refused_when_its_tab_changes_windows() {
+    let store = Arc::new(FakeStore::default());
+    store
+        .page_permission_load_outcomes
+        .lock()
+        .unwrap()
+        .push_back(PagePermissionCatalogLoadOutcome::Loaded(empty_catalog()));
+    let (mut shell, engine, screen, queue, profile, item) = ready_shell(store);
+    shell.handle(Command::Open);
+    let other = active_id(&screen);
+    shell.handle(Command::Run("window.new".into()));
+    let window = 2;
+    shell.handle(Command::WindowReady(window));
+    shell.handle(Command::FromWindow {
+        window: zephium_core::windows::FIRST_WINDOW,
+        command: Box::new(Command::Activate(item)),
+    });
+    shell.handle(Command::SetWindowFocused(true));
+    let first = request(103, PagePermissionRequestKind::CameraAndMicrophone);
+    shell.handle(Command::Engine(EngineEvent::PermissionRequested {
+        id: item,
+        profile,
+        navigation: document(&shell, item),
+        request: first.clone(),
+    }));
+    shell.handle(queue.recv().unwrap());
+    assert!(shell.page_permissions.has_pending(), "{other}");
+
+    shell.handle(Command::FromWindow {
+        window: zephium_core::windows::FIRST_WINDOW,
+        command: Box::new(Command::MoveToWindow { item, window }),
+    });
+    assert!(!shell.page_permissions.has_pending());
+    shell.handle(Command::FromWindow {
+        window: zephium_core::windows::FIRST_WINDOW,
+        command: Box::new(Command::RespondToPagePermissionPrompt {
+            profile,
+            item,
+            request: first.id,
+            decision: PagePermissionPromptDecision::AllowOnce,
+        }),
+    });
+    assert_eq!(
+        engine.page_permission_settlements(),
+        vec![(
+            profile,
+            item,
+            first.id,
+            PagePermissionRequestSettlement::Deny,
+        )]
+    );
+}

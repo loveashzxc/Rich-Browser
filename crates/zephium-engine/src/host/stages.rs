@@ -92,11 +92,16 @@ impl EngineHost {
         let presentable = view.presentable && view.presentation_permit.load(Ordering::Acquire);
         let presentation_permit = view.presentation_permit.clone();
         let mut reconciled = true;
+        let several = self.stages.len() > 1;
         for (window, stage) in expected {
             // A page built after its layout arrived was made under the main
             // window; a mini window's stage takes it under its own first.
             if !stage.has_view(id) && self.move_view_to_stage(window, id, view, &stage) {
                 stage.insert_view(id, view, generation.clone(), presentation_permit.clone());
+                if several {
+                    self.sink
+                        .emit_for(generation.clone(), EngineEvent::ViewMoved { id });
+                }
             }
             if !stage.has_view(id) {
                 reconciled = false;
@@ -230,6 +235,8 @@ impl EngineHost {
                     .store(region.is_some() && tabs.contains(id), Ordering::Release);
             }
         }
+        // Pages no window can take and none still holds.
+        let mut lost = Vec::new();
         for id in &tabs {
             let Some(view) = self.views.get(id) else {
                 // The outer lifecycle gate distinguishes an inactive item
@@ -250,10 +257,25 @@ impl EngineHost {
                     // stage and moves under this stage's window first, so no
                     // two stages ever claim one native view.
                     if !self.move_view_to_stage(window, *id, view, &stage) {
-                        return false;
+                        // The page stays where it is, and the shell is told
+                        // to put its tab back. A page no window holds has
+                        // nothing to go back to: that one is built again.
+                        match self.window_holding(view) {
+                            Some(stayed_in) => self.sink.emit_for(
+                                generation,
+                                EngineEvent::ViewMoveRefused { id: *id, stayed_in },
+                            ),
+                            None => lost.push((*id, generation)),
+                        }
+                        continue;
                     }
+                    let moved = generation.clone();
                     if !stage.insert_view(*id, view, generation, view.presentation_permit.clone()) {
                         return false;
+                    }
+                    if self.stages.len() > 1 {
+                        self.sink
+                            .emit_for(moved, EngineEvent::ViewMoved { id: *id });
                     }
                     inserted = true;
                 }
@@ -273,6 +295,8 @@ impl EngineHost {
                 return false;
             }
         }
+        #[cfg(target_os = "windows")]
+        self.give_up_on(lost);
         // one native pass: frame, tree and visibility land atomically, so a
         // switch can never flash the previous pane
         #[cfg(target_os = "windows")]
@@ -416,6 +440,7 @@ impl EngineHost {
         let Some(first) = win32_parent(&self.parent) else {
             return;
         };
+        let mut lost = Vec::new();
         for (id, view) in &self.views {
             if !stage.has_view(*id) {
                 continue;
@@ -424,9 +449,35 @@ impl EngineHost {
             let _ = view.set_visible(false);
             match view.reparent(first.0 as isize) {
                 Ok(()) => view.owner_window.store(first.0 as isize, Ordering::Release),
-                Err(error) => eprintln!("engine: a page could not leave its window: {error}"),
+                Err(error) => {
+                    eprintln!("engine: a page could not leave its window: {error}");
+                    lost.extend(view.event_permit.active_token().map(|token| (*id, token)));
+                }
             }
         }
+        self.give_up_on(lost);
+    }
+
+    /// Closes pages that no window can hold; the shell builds each again.
+    fn give_up_on(&mut self, lost: Vec<(ItemId, Arc<AtomicBool>)>) {
+        for (id, token) in lost {
+            self.close(id);
+            self.sink
+                .emit_for(token, EngineEvent::ViewCreationFailed { id });
+        }
+    }
+
+    /// The window a page is natively under.
+    fn window_holding(&self, view: &ObservedView) -> Option<WindowId> {
+        use wry::WebViewExtWindows;
+        let mut parent = HWND::default();
+        // SAFETY: the controller belongs to this live view and this runs on
+        // its UI thread.
+        unsafe { view.controller().ParentWindow(&mut parent) }.ok()?;
+        self.stages
+            .iter()
+            .find(|(_, stage)| stage.parent_window() == Some(parent))
+            .map(|(window, _)| *window)
     }
 
     /// Takes `id` off every other window's stage and puts its native window
@@ -440,13 +491,17 @@ impl EngineHost {
         stage: &Stage,
     ) -> bool {
         use wry::WebViewExtWindows;
-        for (other, previous) in &self.stages {
-            if *other != window && previous.has_view(id) {
-                previous.remove_view(id);
-            }
-        }
         let Some(parent) = stage.parent_window() else {
             return false;
+        };
+        // Other windows let go of the page only once it is under this one, so
+        // a refused move leaves it where it was.
+        let leave = || {
+            for (other, previous) in &self.stages {
+                if *other != window && previous.has_view(id) {
+                    previous.remove_view(id);
+                }
+            }
         };
         // A page already under this window, as every main-window tab is,
         // is left alone: only a page crossing windows is reparented.
@@ -454,12 +509,14 @@ impl EngineHost {
         // SAFETY: the controller belongs to this live view and this runs on
         // its UI thread.
         if unsafe { view.controller().ParentWindow(&mut current) }.is_ok() && current == parent {
+            leave();
             view.owner_window
                 .store(parent.0 as isize, Ordering::Release);
             return true;
         }
         match view.reparent(parent.0 as isize) {
             Ok(()) => {
+                leave();
                 view.owner_window
                     .store(parent.0 as isize, Ordering::Release);
                 true

@@ -512,6 +512,11 @@ pub enum Command {
     CloseWindow,
     /// Moves a tab into a window of its own.
     MoveToNewWindow(ItemId),
+    /// Moves a tab, or a folder of Today tabs, into another open window.
+    MoveToWindow {
+        item: ItemId,
+        window: WindowId,
+    },
     FromWindow {
         window: WindowId,
         command: Box<Command>,
