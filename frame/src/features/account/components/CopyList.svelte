@@ -75,4 +75,8 @@
     font-size: var(--text-label);
     font-weight: 400;
   }
+
+  b small {
+    margin-inline-start: 6px;
+  }
 </style>

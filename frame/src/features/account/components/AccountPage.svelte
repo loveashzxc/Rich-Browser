@@ -241,7 +241,6 @@
 <style>
   .lead {
     margin: 0 0 24px;
-    padding-inline: 16px;
     color: var(--color-muted);
     font-size: var(--text-label);
     line-height: 1.5;
@@ -260,7 +259,9 @@
 
   .offer ul {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+
+    /* Two columns as drawn, one where the window is narrow. */
+    grid-template-columns: repeat(auto-fit, minmax(max(220px, 40%), 1fr));
     gap: 8px 16px;
     margin: 0 0 18px;
     padding: 0;
