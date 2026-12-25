@@ -3559,6 +3559,7 @@
   "tab_folder_color_green": "Vert",
   "tab_folder_color_blue": "Bleu",
   "tab_folder_color_purple": "Violet",
+  "drag_tab_count": "Onglets : {count}",
   "tab_folder_add_tab": "Nouvel onglet dans le dossier",
   "tab_folder_pin": "Épingler le dossier",
   "tab_folder_unpin": "Détacher le dossier",

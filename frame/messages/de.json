@@ -3559,6 +3559,7 @@
   "tab_folder_color_green": "Grün",
   "tab_folder_color_blue": "Blau",
   "tab_folder_color_purple": "Lila",
+  "drag_tab_count": "Tabs: {count}",
   "tab_folder_add_tab": "Neuer Tab im Ordner",
   "tab_folder_pin": "Ordner anheften",
   "tab_folder_unpin": "Ordner lösen",

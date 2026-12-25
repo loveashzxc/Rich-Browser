@@ -214,6 +214,7 @@
               name={entry.node.kind.name}
               appearance={entry.node.kind.appearance}
               count={folderCounts.get(entry.key)}
+              carriable
               depth={entry.depth}
               expanded={!entry.node.kind.collapsed}
               ontoggle={() =>

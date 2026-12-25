@@ -3557,6 +3557,7 @@
   "tab_folder_color_green": "Зелений",
   "tab_folder_color_blue": "Синій",
   "tab_folder_color_purple": "Фіолетовий",
+  "drag_tab_count": "Вкладок: {count}",
   "tab_folder_add_tab": "Нова вкладка в папці",
   "tab_folder_pin": "Закріпити папку",
   "tab_folder_unpin": "Відкріпити папку",

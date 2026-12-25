@@ -3559,6 +3559,7 @@
   "tab_folder_color_green": "Yeşil",
   "tab_folder_color_blue": "Mavi",
   "tab_folder_color_purple": "Mor",
+  "drag_tab_count": "Sekme: {count}",
   "tab_folder_add_tab": "Klasöre yeni sekme ekle",
   "tab_folder_pin": "Klasörü sabitle",
   "tab_folder_unpin": "Klasörün sabitlemesini kaldır",

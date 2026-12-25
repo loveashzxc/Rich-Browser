@@ -266,6 +266,7 @@
           appearance={unit.node.kind.appearance}
           id={unit.node.id}
           editable={variant !== "essentials"}
+          carriable={variant === "list" && section === "today"}
           count={counts.get(unit.key)}
           depth={unit.depth}
           hidden={!visibleKeys.has(unit.key)}

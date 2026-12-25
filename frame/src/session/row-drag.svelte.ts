@@ -27,6 +27,9 @@ export type RowDrop = RowDropPoint & {
   page: boolean;
 };
 
+/** A folder carried as one card. */
+export type Folder = { name: string; tabs: number };
+
 type Options = {
   /** The list whose direct rows reorder in place. */
   list: () => HTMLElement | undefined;
@@ -40,6 +43,8 @@ type Options = {
   specialDrop?: (drop: RowDrop) => boolean;
   /** The element that would accept a semantic drop at the current pointer. */
   dropTarget?: (point: RowDropPoint) => HTMLElement | null;
+  /** Given where what is dragged is a folder. */
+  folder?: () => Folder;
   /** A drop anywhere but back into the list's own order. */
   drop: (drop: RowDrop) => void;
 };
@@ -231,7 +236,7 @@ export class RowDrag {
       const id = this.#id;
       const kept = this.#essential;
       void import("./tab-away")
-        .then(({ carry }) => carry(id, kept))
+        .then(({ carry }) => carry(id, kept, this.#options.folder?.()))
         .then((away) => {
           if (gesture === this.#gesture && this.#dragging) this.#away = away;
           else away?.cancel();

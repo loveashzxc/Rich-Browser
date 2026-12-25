@@ -144,10 +144,11 @@ pub(super) fn moved(app: &AppHandle, source: &str, own: bool) {
     let Some(state) = app.try_state::<TabDrag>() else {
         return;
     };
-    let Some((lone, takers, mut carried)) = state.slot().as_ref().and_then(|drag| {
+    let Some((lone, folder, takers, mut carried)) = state.slot().as_ref().and_then(|drag| {
         (drag.source == source).then(|| {
             (
                 drag.lone,
+                drag.card.count.is_some(),
                 drag.takers.clone(),
                 drag.window.unwrap_or_default(),
             )
@@ -199,7 +200,8 @@ pub(super) fn moved(app: &AppHandle, source: &str, own: bool) {
             if label != source {
                 tell(app, label, Some((x, y, number)));
             }
-            let aside = on_list || (own && label == source);
+            // A folder splits no page, so none is previewed for it.
+            let aside = folder || on_list || (own && label == source);
             preview(
                 app,
                 label,

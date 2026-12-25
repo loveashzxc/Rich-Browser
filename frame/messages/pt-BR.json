@@ -3559,6 +3559,7 @@
   "tab_folder_color_green": "Verde",
   "tab_folder_color_blue": "Azul",
   "tab_folder_color_purple": "Roxo",
+  "drag_tab_count": "Guias: {count}",
   "tab_folder_add_tab": "Nova aba na pasta",
   "tab_folder_pin": "Fixar pasta",
   "tab_folder_unpin": "Desafixar pasta",

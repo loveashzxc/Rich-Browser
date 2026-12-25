@@ -4,6 +4,7 @@
   import type { FolderAppearanceView } from "$shared/ipc/bindings";
   import { tabs } from "$domain/tabs";
   import { uiCommands } from "$domain/ui-commands";
+  import { RowDrag } from "$session/row-drag.svelte";
   import * as m from "$shared/i18n/messages";
   import Icon from "$shared/ui/Icon";
   let {
@@ -21,6 +22,7 @@
     motionKey,
     hidden = false,
     room,
+    carriable = false,
     class: className = "",
   }: {
     motionKey?: string;
@@ -39,10 +41,19 @@
     /** How wide its slot in the strip is, given the space. */
     room?: number;
     class?: string;
+    /** A folder of open tabs, which can be dragged to another window. */
+    carriable?: boolean;
   } = $props();
 
   const displayName = $derived(!expanded && count !== undefined ? `${name} · ${count}` : name);
   const showTitle = $derived((expanded && !iconOnly) || appearance?.show_title === true);
+  // It leaves its window as one; within it the lists keep it where it is.
+  const drag = new RowDrag({
+    list: () => undefined,
+    reorder: () => null,
+    folder: () => ({ name, tabs: count ?? 0 }),
+    drop: () => {},
+  });
   let editing = $state(false);
   let draft = $state("");
   let saving = $state(false);
@@ -196,7 +207,15 @@
       aria-expanded={expanded}
       title={displayName}
       aria-label={displayName}
-      onclick={ontoggle}
+      onpointerdown={(event) => {
+        if (carriable && id) drag.down(event, id);
+      }}
+      onpointermove={(event) => drag.move(event)}
+      onpointerup={(event) => drag.up(event)}
+      onpointercancel={(event) => drag.cancel(event)}
+      onclick={() => {
+        if (!drag.swallowClick()) ontoggle?.();
+      }}
       oncontextmenu={folderMenu}
       onkeydown={handleFolderKey}
     >

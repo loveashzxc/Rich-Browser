@@ -483,6 +483,7 @@
             id={entry.node.id}
             cover={todayCovers.get(entry.key)}
             count={todayFolderCounts.get(entry.key)}
+            carriable
             depth={entry.depth}
             expanded={!entry.node.kind.collapsed}
             ontoggle={() => toggleFolder(entry)}

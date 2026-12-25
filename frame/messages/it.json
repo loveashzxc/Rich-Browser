@@ -3559,6 +3559,7 @@
   "tab_folder_color_green": "Verde",
   "tab_folder_color_blue": "Blu",
   "tab_folder_color_purple": "Viola",
+  "drag_tab_count": "Schede: {count}",
   "tab_folder_add_tab": "Nuova scheda nella cartella",
   "tab_folder_pin": "Fissa cartella",
   "tab_folder_unpin": "Sblocca cartella",

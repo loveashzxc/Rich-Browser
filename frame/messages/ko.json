@@ -3559,6 +3559,7 @@
   "tab_folder_color_green": "녹색",
   "tab_folder_color_blue": "파란색",
   "tab_folder_color_purple": "보라색",
+  "drag_tab_count": "탭: {count}",
   "tab_folder_add_tab": "폴더에 새 탭 추가",
   "tab_folder_pin": "폴더 고정",
   "tab_folder_unpin": "폴더 고정 해제",

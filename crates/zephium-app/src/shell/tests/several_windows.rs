@@ -994,3 +994,39 @@ fn a_tab_let_go_before_a_window_answers_is_not_lost() {
 
     assert_eq!(tab_ids(&sidebar_of(&sent, window)), [own, second]);
 }
+
+#[test]
+fn a_carried_folder_keeps_the_place_aimed_at_and_splits_nothing() {
+    let (mut shell, _engine, _screen, sent, first, second) = two_tabs();
+    navigate_and_commit(&mut shell, second, "https://b.test");
+    let folder = group(&mut shell, vec![second]);
+    let window = new_window(&mut shell, &sent);
+    let own = active_of(&shell, window).unwrap();
+    navigate_and_commit(&mut shell, own, "https://c.test");
+
+    shell.handle(from(
+        FIRST_WINDOW,
+        Command::MoveToWindow {
+            item: folder,
+            window,
+            place: Some(Some(own)),
+        },
+    ));
+    let roots = shell.items.roots(today(&shell));
+    let at = |id| roots.iter().position(|root| *root == id).unwrap();
+    assert!(at(folder) < at(own), "{roots:?} {first}");
+
+    // By a pane's edge, where a tab would split it.
+    let (x, y) = over_page(&shell, FIRST_WINDOW, 0.01);
+    let before = opened(&sent);
+    shell.handle(from(FIRST_WINDOW, dropped(folder, x, y)));
+    assert_eq!(split_of(&shell, FIRST_WINDOW), []);
+    assert_ne!(opened(&sent), before);
+}
+
+fn today(shell: &Shell) -> Placement {
+    Placement::Space {
+        space: shell.windows.front().unwrap().space,
+        section: SpaceSection::Today,
+    }
+}

@@ -3692,6 +3692,7 @@
   "tab_folder_color_green": "Зелёный",
   "tab_folder_color_blue": "Синий",
   "tab_folder_color_purple": "Фиолетовый",
+  "drag_tab_count": "Вкладок: {count}",
   "tab_folder_add_tab": "Новая вкладка в папке",
   "tab_folder_pin": "Закрепить папку",
   "tab_folder_unpin": "Открепить папку",

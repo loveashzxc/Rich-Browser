@@ -3557,6 +3557,7 @@
   "tab_folder_color_green": "綠色",
   "tab_folder_color_blue": "藍色",
   "tab_folder_color_purple": "紫色",
+  "drag_tab_count": "分頁：{count}",
   "tab_folder_add_tab": "在資料夾中新增分頁",
   "tab_folder_pin": "釘選資料夾",
   "tab_folder_unpin": "取消釘選資料夾",

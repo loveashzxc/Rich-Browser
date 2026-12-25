@@ -5,7 +5,8 @@
 import { commands, type DragCard } from "$shared/ipc/bindings";
 import { tabs } from "$domain/tabs";
 import { favicons } from "$domain/favicons";
-import { OWN_LISTS, placeBefore } from "./row-drag.svelte";
+import * as m from "$shared/i18n/messages";
+import { OWN_LISTS, placeBefore, type Folder } from "./row-drag.svelte";
 
 export type Away = {
   /** The pointer moved. Answers whether the drag is still this window's own. */
@@ -45,14 +46,14 @@ function colours() {
   return result;
 }
 
-function describe(id: string): DragCard | null {
+function describe(id: string, folder?: Folder): DragCard | null {
   const tab = tabs.tabs().find((candidate) => candidate.id === id);
-  const paint = tab && colours();
-  if (!tab || !paint) return null;
-  const image = favicons.image(tab.icon);
+  const paint = (tab || folder) && colours();
+  if (!paint) return null;
+  const image = favicons.image(tab?.icon);
   return {
-    title: tab.url ? tab.title : "",
-    count: null,
+    title: folder?.name ?? (tab?.url ? tab.title : ""),
+    count: folder ? m.drag_tab_count({ count: folder.tabs }) : null,
     icon:
       image && image.width === image.height && image.width <= 64
         ? { side: image.width, rgba: Array.from(image.data) }
@@ -63,8 +64,8 @@ function describe(id: string): DragCard | null {
 
 /** Starts carrying `id`; null where its window keeps its tabs. `kept`: it
  *  stands among the kept sites, so it is never all a window holds. */
-export async function carry(id: string, kept: boolean): Promise<Away | null> {
-  const card = describe(id);
+export async function carry(id: string, kept: boolean, folder?: Folder): Promise<Away | null> {
+  const card = describe(id, folder);
   const lone = card && (await commands.tabDragStart(id, kept, card));
   if (lone === null) return null;
   // A window that left with its only tab follows the pointer, so where the

@@ -3707,6 +3707,7 @@
   "tab_folder_color_green": "Green",
   "tab_folder_color_blue": "Blue",
   "tab_folder_color_purple": "Purple",
+  "drag_tab_count": "Tabs: {count}",
   "tab_folder_add_tab": "New Tab in Folder",
   "tab_folder_pin": "Pin Folder",
   "tab_folder_unpin": "Unpin Folder",

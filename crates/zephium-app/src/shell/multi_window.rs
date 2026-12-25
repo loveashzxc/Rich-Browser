@@ -350,13 +350,26 @@ impl Shell {
             section: SpaceSection::Today,
         };
         if let Some(before) = place {
-            if self.today_root(item) == Some(item)
-                && self.items.move_tab_to_root(item, today, before)
-            {
+            if self.today_root(item) == Some(item) && self.reorder_today(item, today, before) {
                 let _ = self.commit(Vec::new());
             }
         }
         moved
+    }
+
+    /// Puts a Today tab or folder before `before` among the roots, or last.
+    fn reorder_today(&mut self, item: ItemId, today: Placement, before: Option<ItemId>) -> bool {
+        if self.items.tab(item).is_some() {
+            return self.items.move_tab_to_root(item, today, before);
+        }
+        let at = self
+            .items
+            .roots(today)
+            .iter()
+            .filter(|root| **root != item)
+            .position(|root| Some(*root) == before);
+        self.items
+            .move_root_to_index(item, at.unwrap_or(usize::MAX))
     }
 
     /// A tab let go over the current window's page. Arriving from another
@@ -373,7 +386,11 @@ impl Shell {
         };
         let _ = self.engine.set_drop_indicator(window, None);
         let elsewhere = self.holder(item) != Some(window);
-        let Some(drop) = self.resolve_drop(x, y) else {
+        // A folder never splits a page.
+        let drop = self
+            .resolve_drop(x, y)
+            .filter(|_| self.items.tab(item).is_some());
+        let Some(drop) = drop else {
             if unheard && elsewhere && !self.over_page(x, y) {
                 return self.operation_move_to_window(item, window, Some(None));
             }
