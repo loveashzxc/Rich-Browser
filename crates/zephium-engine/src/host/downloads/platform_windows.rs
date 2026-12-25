@@ -61,7 +61,6 @@ pub(super) struct Source {
     activity: NavigationActivity,
     controller: ICoreWebView2Controller,
     parent: HWND,
-    root: HWND,
     initial_open: bool,
     ask_destination: bool,
 }
@@ -72,22 +71,27 @@ impl Source {
         self.permit.active_token().is_some() && self.navigation.matches_activity(self.activity)
     }
 
+    /// The window the page is in now: a tab can be moved between windows.
+    fn root(&self) -> HWND {
+        // SAFETY: plain query of a window.
+        unsafe { GetAncestor(self.parent, GA_ROOT) }
+    }
     pub(super) fn live(&self) -> bool {
         let mut parent = HWND::default();
+        let root = self.root();
         self.permit.active_token().is_some()
             && (self.initial_open || self.surface_intent.load(Ordering::Acquire))
             && self.navigation.matches_activity(self.activity)
             && unsafe { self.controller.ParentWindow(&mut parent) }.is_ok()
             && parent == self.parent
-            && unsafe {
-                IsWindow(Some(self.root)).as_bool() && IsWindowVisible(self.root).as_bool()
-            }
-            && (self.parent == self.root || unsafe { IsChild(self.root, self.parent).as_bool() })
+            && unsafe { IsWindow(Some(root)).as_bool() && IsWindowVisible(root).as_bool() }
+            && (self.parent == root || unsafe { IsChild(root, self.parent).as_bool() })
     }
     fn key(&self) -> bool {
+        let root = self.root();
         self.live()
-            && unsafe { IsWindowEnabled(self.root).as_bool() }
-            && fronts(self.root, unsafe { GetForegroundWindow() })
+            && unsafe { IsWindowEnabled(root).as_bool() }
+            && fronts(root, unsafe { GetForegroundWindow() })
     }
 }
 
@@ -461,7 +465,6 @@ impl Downloads {
             activity,
             controller: controller.clone(),
             parent,
-            root: unsafe { GetAncestor(parent, GA_ROOT) },
             initial_open,
             ask_destination,
         };
@@ -748,7 +751,7 @@ impl Downloads {
                     (
                         source.live(),
                         source.key(),
-                        source.root,
+                        source.root(),
                         transfer.record.filename.clone(),
                         transfer.record.source.clone(),
                         source.ask_destination,
