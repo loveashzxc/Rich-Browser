@@ -1030,3 +1030,44 @@ fn today(shell: &Shell) -> Placement {
         section: SpaceSection::Today,
     }
 }
+
+#[test]
+fn each_window_keeps_its_own_search() {
+    let (mut shell, engine, _screen, sent, _first, second) = two_tabs();
+    let window = new_window(&mut shell, &sent);
+    shell.handle(from(window, Command::Open));
+    let theirs = active_of(&shell, window).unwrap();
+    let ask = |query: &str| {
+        Command::Find(Some(zephium_core::ports::engine::FindRequest {
+            query: query.into(),
+            forward: true,
+        }))
+    };
+    let ended = |tab: ItemId| {
+        let end = format!("find {tab} end");
+        engine.calls().contains(&end)
+    };
+
+    shell.handle(from(FIRST_WINDOW, ask("one")));
+    shell.handle(from(window, ask("two")));
+    assert!(!ended(second) && !ended(theirs));
+    // Each page still answers, to the window that asked about it.
+    let mut answer = |tab: ItemId, query: &str| {
+        sent.lock().unwrap().clear();
+        shell.handle(Command::Engine(EngineEvent::FindResult {
+            id: tab,
+            query: query.into(),
+            matches: 3,
+            active: Some(1),
+        }));
+        let sent = sent.lock().unwrap();
+        sent.iter().any(|projection| match projection {
+            Projection::ForWindow { projection, .. } => {
+                matches!(**projection, Projection::FindResult(_))
+            }
+            projection => matches!(projection, Projection::FindResult(_)),
+        })
+    };
+    assert!(answer(second, "one"));
+    assert!(answer(theirs, "two"));
+}

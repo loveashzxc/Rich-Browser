@@ -745,12 +745,15 @@ impl Shell {
         } else {
             self.windows.current().and_then(|window| window.active)
         };
+        let window = self.current_window_id();
         if let Some(previous) = self
-            .find_target
+            .find_targets
+            .get(&window)
+            .copied()
             .filter(|previous| Some(*previous) != page || request.is_none())
         {
             let _ = self.engine.find(previous, None);
-            self.find_target = None;
+            self.find_targets.remove(&window);
         }
         let Some(request) = request else {
             return;
@@ -766,9 +769,9 @@ impl Shell {
         if self.engine.find(page, Some(request.clone()))
             != zephium_core::ports::engine::NativeDispatch::Rejected
         {
-            self.find_target = Some(page);
+            self.find_targets.insert(window, page);
         } else {
-            self.find_target = None;
+            self.find_targets.remove(&window);
             self.emit(Projection::FindResult(zephium_ipc::FindResultView {
                 query: request.query,
                 matches: 0,

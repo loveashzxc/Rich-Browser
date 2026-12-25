@@ -363,7 +363,8 @@ pub struct Shell {
     bootstrapped: bool,
     pending_external: Vec<String>,
     /// The page a find is running in, so its results and its end go there.
-    find_target: Option<ItemId>,
+    /// The page each window is searching.
+    find_targets: std::collections::BTreeMap<WindowId, ItemId>,
     native_openers: std::collections::HashMap<ItemId, NativeOpener>,
     #[cfg(debug_assertions)]
     bootstrap_started: Option<std::time::Instant>,
@@ -649,7 +650,7 @@ impl Shell {
             crash: CrashState::default(),
             bootstrapped: false,
             pending_external: Vec::new(),
-            find_target: None,
+            find_targets: Default::default(),
             native_openers: std::collections::HashMap::new(),
             #[cfg(debug_assertions)]
             bootstrap_started: None,

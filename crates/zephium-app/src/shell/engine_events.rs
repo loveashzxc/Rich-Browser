@@ -688,7 +688,7 @@ impl Shell {
             } => {
                 // Only the page being searched may answer; a result from a
                 // page left behind would describe matches no one can see.
-                if self.find_target == Some(id) {
+                if self.find_targets.get(&self.current_window_id()) == Some(&id) {
                     self.emit(Projection::FindResult(zephium_ipc::FindResultView {
                         query,
                         matches,

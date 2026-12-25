@@ -2134,7 +2134,7 @@ fn find_follows_the_page_in_front_and_answers_only_for_it() {
             active: None,
         }
     );
-    assert!(shell.find_target.is_none());
+    assert!(shell.find_targets.is_empty());
 }
 
 #[test]
