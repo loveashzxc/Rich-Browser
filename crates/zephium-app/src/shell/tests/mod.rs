@@ -2387,7 +2387,8 @@ fn apply_projection(view: &mut ItemsState, p: Projection) {
         Projection::ForWindow { .. }
         | Projection::OpenWindow(_)
         | Projection::CloseWindow(_)
-        | Projection::AdoptWindow(_) => {}
+        | Projection::AdoptWindow(_)
+        | Projection::Windows(_) => {}
         Projection::Items(s) => *view = s,
         Projection::Tab(t) => {
             if let Some(slot) = view.tabs.iter_mut().find(|x| x.id == t.id) {

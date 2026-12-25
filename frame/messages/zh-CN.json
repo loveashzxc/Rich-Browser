@@ -3602,5 +3602,7 @@
   "page_menu_translate": "用 Google 翻译进行翻译",
   "page_menu_translate_page": "用 Google 翻译翻译此页",
   "page_menu_print": "打印…",
-  "download_open_file": "打开文件"
+  "download_open_file": "打开文件",
+  "native_move_to_new_window": "移到新窗口",
+  "native_move_to_window": "移到窗口"
 }

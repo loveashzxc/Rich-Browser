@@ -2090,6 +2090,18 @@ pub struct PanelOwner {
     pub space_id: String,
 }
 
+/// One open window, for the menus that move a tab to another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WindowEntry {
+    pub id: zephium_core::ids::WindowId,
+    /// The tab in front of it; empty for one without a title yet.
+    pub title: String,
+    pub profile: zephium_core::ids::ProfileId,
+    pub private: bool,
+    /// How many Today tabs it lists.
+    pub tabs: usize,
+}
+
 /// Snapshots for structural changes, single-row deltas for per-tab churn.
 #[derive(Clone, Debug)]
 pub enum Projection {
@@ -2102,6 +2114,8 @@ pub enum Projection {
     /// Build a native window, then answer with `Command::WindowReady` or
     /// `Command::WindowFailed`.
     OpenWindow(zephium_core::ids::WindowId),
+    /// Every open window, said when the list changes.
+    Windows(Vec<WindowEntry>),
     /// Retire this window's page stage and its native window.
     CloseWindow(zephium_core::ids::WindowId),
     /// The first window takes this one's place on screen, and this one closes.

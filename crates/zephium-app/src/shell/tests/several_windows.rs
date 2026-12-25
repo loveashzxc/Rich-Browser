@@ -666,6 +666,7 @@ fn a_private_tab_and_a_normal_one_do_not_change_places() {
 fn a_page_that_will_not_follow_goes_back_with_what_moved_it() {
     let (mut shell, _engine, screen, sent, first, second) = two_tabs();
     shell.handle(Command::Open);
+    navigate_and_commit(&mut shell, second, "https://b.test");
     let folder = group(&mut shell, vec![first, second]);
     shell.handle(Command::Activate(second));
 
@@ -752,7 +753,9 @@ fn a_split_refused_halfway_goes_back_whole() {
 #[test]
 fn a_folder_refused_goes_back_as_it_was() {
     let (mut shell, _engine, _screen, sent, first, second) = two_tabs();
-    navigate_and_commit(&mut shell, second, "https://b.test");
+    for (tab, input) in [(first, "a.test"), (second, "b.test")] {
+        navigate_and_commit(&mut shell, tab, &format!("https://{input}"));
+    }
     shell.handle(Command::Open);
     let folder = group(&mut shell, vec![first, second]);
     let window = new_window(&mut shell, &sent);
@@ -783,4 +786,91 @@ fn a_window_that_still_holds_a_folder_stays() {
     assert_eq!(active_of(&shell, window), Some(second));
     assert_eq!(active_of(&shell, FIRST_WINDOW), Some(first));
     assert_eq!(tab_ids(&screen.lock().unwrap()), [first]);
+}
+
+fn pin(shell: &mut Shell, id: ItemId) {
+    shell.handle(Command::SetTabPinned {
+        id,
+        pinned: true,
+        before: None,
+    });
+}
+
+#[test]
+fn a_window_showing_a_pinned_page_stays_when_its_last_tab_leaves() {
+    for existing in [false, true] {
+        let (mut shell, _engine, _screen, sent, first, second) = two_tabs();
+        pin(&mut shell, first);
+        shell.handle(Command::Activate(first));
+        let window = existing.then(|| new_window(&mut shell, &sent));
+        let window = match window {
+            Some(window) => {
+                shell.handle(from(FIRST_WINDOW, to(second, window)));
+                window
+            }
+            None => {
+                shell.handle(from(FIRST_WINDOW, Command::MoveToNewWindow(second)));
+                let window = opened(&sent).expect("the only tab beside a pinned page moves");
+                shell.handle(Command::WindowReady(window));
+                window
+            }
+        };
+
+        assert_eq!(shell.windows.len(), 2);
+        assert_eq!(active_of(&shell, FIRST_WINDOW), Some(first));
+        assert_eq!(active_of(&shell, window), Some(second));
+    }
+}
+
+#[test]
+fn a_page_gone_on_its_way_no_longer_holds_the_window_it_left() {
+    type Lose = fn(&mut Shell, ItemId);
+    let ways: [Lose; 4] = [
+        |shell, id| shell.handle(from(FIRST_WINDOW, Command::Close(id))),
+        |shell, id| shell.handle(Command::Engine(EngineEvent::Crashed { id })),
+        |shell, id| shell.handle(Command::Engine(EngineEvent::ViewCreationFailed { id })),
+        |shell, id| {
+            let profile = shell.windows.front().unwrap().profile;
+            shell.handle(Command::Engine(EngineEvent::ProfileProcessExited {
+                profile,
+                ids: vec![id],
+            }))
+        },
+    ];
+    for lose in ways {
+        let (mut shell, _engine, _screen, sent, ..) = two_tabs();
+        let window = new_window(&mut shell, &sent);
+        let own = active_of(&shell, window).unwrap();
+        navigate_and_commit(&mut shell, own, "https://own.test");
+        shell.handle(from(window, to(own, FIRST_WINDOW)));
+        assert_eq!(shell.windows.len(), 2);
+
+        lose(&mut shell, own);
+
+        assert_eq!(shell.windows.len(), 1);
+    }
+}
+
+#[test]
+fn once_a_move_has_landed_a_later_refusal_returns_only_that_tab() {
+    let (mut shell, _engine, _screen, sent, first, second) = two_tabs();
+    for (tab, input) in [(first, "a.test"), (second, "b.test")] {
+        navigate_and_commit(&mut shell, tab, &format!("https://{input}"));
+    }
+    shell.handle(Command::Open);
+    let folder = group(&mut shell, vec![first, second]);
+    let window = new_window(&mut shell, &sent);
+    shell.handle(from(FIRST_WINDOW, to(folder, window)));
+    let shown = active_of(&shell, window).unwrap();
+    let other = if shown == first { second } else { first };
+    shell.handle(moved(shown));
+
+    shell.handle(from(window, Command::Activate(other)));
+    shell.handle(refused(other, FIRST_WINDOW));
+
+    assert_eq!(shell.windows.claimed(folder), Some(window));
+    assert_eq!(shell.items.get(shown).unwrap().parent, Some(folder));
+    assert_eq!(shell.windows.claimed(shown), Some(window));
+    assert_eq!(shell.items.get(other).unwrap().parent, None);
+    assert_eq!(shell.windows.claimed(other), Some(FIRST_WINDOW));
 }

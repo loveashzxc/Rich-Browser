@@ -3903,5 +3903,7 @@
   "account_forget_list": "Убрать этот список",
   "account_forget": "Убрать",
   "account_first_none": "В этом Google Диске копий Rich нет. Аккаунт можно включить потом, в настройках.",
-  "account_ready_tabs_help": "Загрузятся после перезапуска"
+  "account_ready_tabs_help": "Загрузятся после перезапуска",
+  "native_move_to_new_window": "Перенести в новое окно",
+  "native_move_to_window": "В окно"
 }

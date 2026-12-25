@@ -15,6 +15,8 @@ impl Shell {
             Command::WorkPaneShow { target, rect } => self.operation_work_pane_show(target, rect),
             Command::WorkPaneHide => self.operation_work_pane_hide(),
             Command::Open => self.operation_open(),
+            Command::MoveToNewWindow(id) => self.operation_new_window(Some(id)),
+            Command::MoveToWindow { item, window } => self.operation_move_to_window(item, window),
             Command::Activate(id) => self.operation_activate(id),
             Command::Close(id) => self.operation_close(id),
             Command::SetTabEssential {

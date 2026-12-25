@@ -3918,5 +3918,7 @@
   "account_forget_list": "Remove this list",
   "account_forget": "Remove",
   "account_first_none": "There are no Rich copies in this Google Drive. You can turn the account on later, in Settings.",
-  "account_ready_tabs_help": "They load after the restart"
+  "account_ready_tabs_help": "They load after the restart",
+  "native_move_to_new_window": "Move to New Window",
+  "native_move_to_window": "Move to Window"
 }

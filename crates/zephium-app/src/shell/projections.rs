@@ -192,6 +192,7 @@ impl Shell {
 
     pub(super) fn project_items(&self) {
         self.in_every_window(Self::project_items_here);
+        self.announce_windows();
     }
 
     fn project_items_here(&self) {
@@ -472,6 +473,7 @@ impl Shell {
             self.emit(Projection::Tab(projection));
         }
         self.in_every_window(Self::project_media_player);
+        self.announce_windows();
     }
 
     fn record_tab_projection_revisions(&self, tabs: &[TabView]) {

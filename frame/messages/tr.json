@@ -3604,5 +3604,7 @@
   "page_menu_translate": "Google Çeviri ile çevir",
   "page_menu_translate_page": "Sayfayı Google Çeviri ile çevir",
   "page_menu_print": "Yazdır…",
-  "download_open_file": "Dosyayı aç"
+  "download_open_file": "Dosyayı aç",
+  "native_move_to_new_window": "Yeni pencereye taşı",
+  "native_move_to_window": "Pencereye taşı"
 }

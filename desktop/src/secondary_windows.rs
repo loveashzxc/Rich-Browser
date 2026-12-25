@@ -9,6 +9,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, WebviewWindow};
 use zephium_core::ids::WindowId;
 use zephium_core::windows::FIRST_WINDOW;
+use zephium_ipc::WindowEntry;
 
 use crate::MAIN_LABEL;
 
@@ -32,6 +33,38 @@ pub(crate) fn window_id(label: &str) -> Option<WindowId> {
     }
     let id: WindowId = label.strip_prefix(PREFIX)?.parse().ok()?;
     (id != FIRST_WINDOW && self::label(id) == label).then_some(id)
+}
+
+/// A private page moves nowhere, and no page changes profile.
+fn targets(listed: &[WindowEntry], from: Option<WindowId>) -> (bool, Vec<(WindowId, String)>) {
+    let Some(own) = listed
+        .iter()
+        .find(|window| Some(window.id) == from && !window.private)
+    else {
+        return (true, Vec::new());
+    };
+    let others = listed
+        .iter()
+        .filter(|window| window.id != own.id && window.profile == own.profile)
+        .map(|window| (window.id, short(&window.title)))
+        .collect();
+    (own.tabs < 2, others)
+}
+
+/// A title as a menu row can carry it.
+fn short(title: &str) -> String {
+    let title = title.trim();
+    let title = if title.is_empty() {
+        crate::menu_text::label("New Tab")
+    } else {
+        title.to_owned()
+    };
+    let mut shown: String = title.chars().filter(|c| !c.is_control()).take(48).collect();
+    if shown.chars().count() < title.chars().count() {
+        shown.push('…');
+    }
+    // A bare `&` would become a Windows mnemonic.
+    shown.replace('&', "&&")
 }
 
 pub(crate) fn is_browser(label: &str) -> bool {
@@ -101,7 +134,8 @@ pub(crate) fn broadcast<T: Serialize>(app: &AppHandle, event: &str, payload: &T)
 
 #[cfg(target_os = "windows")]
 pub(crate) use native::{
-    adopt, allowed, close, close_requested, install, open, others_open, ready, reload,
+    adopt, allowed, close, close_requested, install, move_targets, open, others_open, ready,
+    reload, remember,
 };
 
 #[cfg(target_os = "windows")]
@@ -116,6 +150,7 @@ mod native {
     use zephium_core::ids::WindowId;
     use zephium_core::windows::FIRST_WINDOW;
     use zephium_engine::WebviewEngine;
+    use zephium_ipc::WindowEntry;
 
     use super::{label, window_id};
     use crate::{platform, resource_close, write_diagnostic, MAIN_LABEL};
@@ -132,6 +167,7 @@ mod native {
         unsaved: Mutex<BTreeSet<WindowId>>,
         /// Opened from a maximized window, so maximized when first shown.
         fill: Mutex<BTreeSet<WindowId>>,
+        listed: Mutex<Vec<WindowEntry>>,
     }
 
     fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -152,7 +188,24 @@ mod native {
             reloads: Mutex::default(),
             unsaved: Mutex::default(),
             fill: Mutex::default(),
+            listed: Mutex::default(),
         });
+    }
+
+    pub(crate) fn remember(app: &AppHandle, list: Vec<WindowEntry>) {
+        if let Some(windows) = app.try_state::<Windows>() {
+            *held(&windows.listed) = list;
+        }
+    }
+
+    /// For a tab of the window labelled `from`: whether it is that window's
+    /// only one, and the other windows that could take it, by title.
+    pub(crate) fn move_targets(app: &AppHandle, from: &str) -> (bool, Vec<(WindowId, String)>) {
+        let listed = app
+            .try_state::<Windows>()
+            .map(|windows| held(&windows.listed).clone())
+            .unwrap_or_default();
+        super::targets(&listed, window_id(from))
     }
 
     /// Whether a window besides the first is on screen.
@@ -483,5 +536,29 @@ mod tests {
         ] {
             assert_eq!(window_id(label), None, "{label}");
         }
+    }
+
+    #[test]
+    fn a_tab_may_go_only_to_a_window_of_its_own_profile() {
+        let entry = |id, profile: u128, private, tabs| WindowEntry {
+            id,
+            title: format!("window {id} & co"),
+            profile: profile.into(),
+            private,
+            tabs,
+        };
+        let listed = [
+            entry(1, 1, false, 2),
+            entry(2, 1, false, 1),
+            entry(3, 2, false, 1),
+            entry(4, 3, true, 2),
+        ];
+        let (alone, others) = targets(&listed, Some(1));
+        assert!(!alone);
+        assert_eq!(others, [(2, "window 2 && co".to_owned())]);
+        assert!(targets(&listed, Some(2)).0);
+        assert_eq!(targets(&listed, Some(4)), (true, Vec::new()));
+        assert_eq!(targets(&listed, Some(9)), (true, Vec::new()));
+        assert!(short(&"x".repeat(60)).ends_with('…'));
     }
 }

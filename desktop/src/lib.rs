@@ -4936,6 +4936,15 @@ fn execute_tab_menu_action(
                 Command::TabFolder(zephium_app::TabFolderCommand::MoveIn { id, folder }),
             )
         }
+        "newWindow" => dispatch_operation(app, &shell, Command::MoveToNewWindow(id)),
+        action if action.starts_with(TAB_MENU_TO_WINDOW) => {
+            match action[TAB_MENU_TO_WINDOW.len()..].parse() {
+                Ok(window) => {
+                    dispatch_operation(app, &shell, Command::MoveToWindow { item: id, window })
+                }
+                Err(_) => rejected_operation(),
+            }
+        }
         action if action.starts_with(spaces::TAB_MENU_MOVE) => {
             spaces::move_tab(app, id, &action[spaces::TAB_MENU_MOVE.len()..])
         }
@@ -6377,7 +6386,7 @@ fn tab_menu_popup(
     if context.media_only && !selection.is_empty() || context.split_only && selection.is_empty() {
         return false;
     }
-    let Ok(menu) = build_tab_menu(&app, context) else {
+    let Ok(menu) = build_tab_menu(&app, caller.label(), context) else {
         return false;
     };
     if !target.arm(item, capture, selection) {
@@ -7645,6 +7654,7 @@ const TAB_MENU_NEW_FOLDER: usize = 16;
 const TAB_MENU_REMOVE_FROM_FOLDER: usize = 17;
 const TAB_MENU_FOLDER_MOVE: &str = "folder=";
 const TAB_MENU_VOLUME: &str = "volume=";
+const TAB_MENU_TO_WINDOW: &str = "toWindow=";
 const TAB_MENU_VOLUME_STEPS: [u8; 6] = [100, 80, 60, 40, 20, 0];
 const TAB_SELECTION_MOVE: &str = "selectionSpace=";
 const TAB_SELECTION_BATCH_IDS: [&str; 12] = [
@@ -8110,8 +8120,35 @@ fn build_split_menu(
     Menu::with_items(handle, &[&swap, &separate])
 }
 
+/// "Move to New Window", and one row for each other window that can take the
+/// tab. A window's only tab is in a window of its own already, unless it is
+/// one kept in every window.
+fn window_choices(
+    handle: &tauri::AppHandle,
+    from: &str,
+    kept: bool,
+) -> tauri::Result<Vec<tauri::menu::MenuItem<tauri::Wry>>> {
+    let (alone, others) = secondary_windows::move_targets(handle, from);
+    let new = (!alone || kept).then(|| {
+        (
+            "tabmenu.newWindow".to_owned(),
+            menu_text::label("Move to New Window"),
+        )
+    });
+    new.into_iter()
+        .chain(others.into_iter().map(|(window, title)| {
+            (
+                format!("tabmenu.{TAB_MENU_TO_WINDOW}{window}"),
+                format!("{} «{title}»", menu_text::label("Move to Window")),
+            )
+        }))
+        .map(|(id, text)| tauri::menu::MenuItemBuilder::with_id(id, text).build(handle))
+        .collect()
+}
+
 fn build_tab_menu(
     handle: &tauri::AppHandle,
+    from: &str,
     context: TabMenuContext,
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{IsMenuItem, Menu, MenuItemBuilder, PredefinedMenuItem, Submenu};
@@ -8223,6 +8260,21 @@ fn build_tab_menu(
     if let Some(space) = &space {
         items.push(space);
     }
+
+    let windows = window_choices(handle, from, context.essential || context.pinned)?;
+    let windows_rule = (!windows.is_empty())
+        .then(|| PredefinedMenuItem::separator(handle))
+        .transpose()?;
+    items.extend(
+        windows_rule
+            .iter()
+            .map(|rule| rule as &dyn IsMenuItem<tauri::Wry>),
+    );
+    items.extend(
+        windows
+            .iter()
+            .map(|choice| choice as &dyn IsMenuItem<tauri::Wry>),
+    );
 
     let second = PredefinedMenuItem::separator(handle)?;
     let rename = item(TAB_MENU_RENAME_TAB, "native_rename", "Rename", context.page)?;
@@ -9203,6 +9255,7 @@ fn finish_browser_setup(
             Projection::HostFullscreen(active) => {
                 content_fullscreen::follow(&emit_handle, label, active)
             }
+            Projection::Windows(list) => secondary_windows::remember(&emit_handle, list),
             Projection::RaiseWindow => {
                 let app = emit_handle.clone();
                 let label = label.to_owned();

@@ -394,6 +394,7 @@ pub struct Shell {
     emit_port: EmitFn,
     pending_windows: std::collections::HashMap<WindowId, multi_window::PendingWindow>,
     last_move: Option<multi_window::Move>,
+    announced_windows: std::cell::RefCell<Vec<zephium_ipc::WindowEntry>>,
     #[cfg(test)]
     auto_settle_content_rules: bool,
 }
@@ -444,6 +445,19 @@ impl ShellPorts {
     pub(super) fn with_agent_lifecycle(mut self, lifecycle: Option<AgentLifecycle>) -> Self {
         self.agent_lifecycle = lifecycle;
         self
+    }
+}
+
+/// The pages a command reports as no longer there.
+fn lost_pages(command: &Command) -> Vec<ItemId> {
+    match command {
+        Command::Engine(
+            EngineEvent::Crashed { id }
+            | EngineEvent::ViewCreationFailed { id }
+            | EngineEvent::ViewDiscarded { id, .. },
+        ) => vec![*id],
+        Command::Engine(EngineEvent::ProfileProcessExited { ids, .. }) => ids.clone(),
+        _ => Vec::new(),
     }
 }
 
@@ -677,6 +691,7 @@ impl Shell {
             emit_port: emit,
             pending_windows: Default::default(),
             last_move: None,
+            announced_windows: Default::default(),
             #[cfg(test)]
             auto_settle_content_rules,
         }
@@ -724,8 +739,13 @@ impl Shell {
             },
             cmd => (self.act_where_reported(&cmd), cmd),
         };
+        let lost = lost_pages(&cmd);
         self.handle_command(cmd);
         self.claim_new_tabs();
+        for id in lost {
+            self.view_moved(id);
+        }
+        self.settle_move();
         if let Some(acting) = acting {
             self.windows.restore(acting);
         }

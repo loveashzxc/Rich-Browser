@@ -3604,5 +3604,7 @@
   "page_menu_translate": "Traduci con Google Traduttore",
   "page_menu_translate_page": "Traduci la pagina con Google Traduttore",
   "page_menu_print": "Stampa…",
-  "download_open_file": "Apri file"
+  "download_open_file": "Apri file",
+  "native_move_to_new_window": "Sposta in una nuova finestra",
+  "native_move_to_window": "Sposta nella finestra"
 }

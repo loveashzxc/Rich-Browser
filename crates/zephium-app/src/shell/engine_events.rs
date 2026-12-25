@@ -657,7 +657,6 @@ impl Shell {
             }
             EngineEvent::ViewCreationFailed { id } => {
                 self.on_view_creation_failed(id);
-                self.view_moved(id);
             }
             EngineEvent::ViewMoved { id } => self.view_moved(id),
             EngineEvent::ViewMoveRefused { id, stayed_in } => {

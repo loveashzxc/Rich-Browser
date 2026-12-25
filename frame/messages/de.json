@@ -3604,5 +3604,7 @@
   "page_menu_translate": "Mit Google Übersetzer übersetzen",
   "page_menu_translate_page": "Seite mit Google Übersetzer übersetzen",
   "page_menu_print": "Drucken …",
-  "download_open_file": "Datei öffnen"
+  "download_open_file": "Datei öffnen",
+  "native_move_to_new_window": "In neues Fenster verschieben",
+  "native_move_to_window": "In Fenster verschieben"
 }

@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use zephium_core::item::ItemKind;
 use zephium_core::split::Pane;
 use zephium_core::windows::Window;
+use zephium_ipc::WindowEntry;
 
 use super::*;
 
@@ -45,6 +46,32 @@ impl Shell {
                 projection: Box::new(projection),
             }),
             _ => (self.emit_port)(projection),
+        }
+    }
+
+    /// Says what windows there are, when that has changed.
+    pub(super) fn announce_windows(&self) {
+        let list: Vec<WindowEntry> = self
+            .windows
+            .iter()
+            .map(|window| (window, self.listed_tabs(window.id)))
+            .map(|(window, listed)| WindowEntry {
+                id: window.id,
+                title: window
+                    .active
+                    .and_then(|id| self.items.tab(id))
+                    .map_or_else(String::new, |tab| {
+                        tab.custom_title.as_deref().unwrap_or(&tab.title).to_owned()
+                    }),
+                profile: window.profile,
+                private: self.private_window() == Some(window.id),
+                tabs: listed.len()
+                    + usize::from(window.active.is_some_and(|id| !listed.contains(&id))),
+            })
+            .collect();
+        if *self.announced_windows.borrow() != list {
+            self.announced_windows.borrow_mut().clone_from(&list);
+            (self.emit_port)(Projection::Windows(list));
         }
     }
 
@@ -344,32 +371,43 @@ impl Shell {
         }
     }
 
-    /// The engine put a page under the window a move took it to.
+    /// The engine put a page under the window a move took it to, or that
+    /// page is gone and will never get there.
     pub(super) fn view_moved(&mut self, id: ItemId) {
         let Some(last) = self.last_move.as_mut() else {
             return;
         };
         last.awaiting.retain(|tab| *tab != id);
         if last.awaiting.is_empty() {
-            self.close_emptied_window();
+            self.finish_move();
         }
     }
 
-    /// The window the last move left without a tab goes now.
-    fn close_emptied_window(&mut self) {
+    /// Stops waiting for pages closed or put to sleep while on their way.
+    pub(super) fn settle_move(&mut self) {
         let Some(last) = self.last_move.as_mut() else {
             return;
         };
-        if !std::mem::take(&mut last.closes) {
-            return;
+        let items = &self.items;
+        last.awaiting
+            .retain(|id| items.tab(*id).is_some_and(TabState::has_view));
+        if last.awaiting.is_empty() {
+            self.finish_move();
         }
-        let (from, to) = (last.from, last.to);
+    }
+
+    /// The move stands: it is no longer undone as one, and the window it left
+    /// with nothing goes.
+    fn finish_move(&mut self) {
+        let Some(last) = self.last_move.take().filter(|last| last.closes) else {
+            return;
+        };
         // A tab opened there meanwhile keeps it.
-        if !self.listed_tabs(from).is_empty() {
+        if !self.listed_tabs(last.from).is_empty() || !self.front_panes(last.from).is_empty() {
             return;
         }
-        if let Some(acting) = self.windows.act_for(from) {
-            self.leave_window(false, Some(to));
+        if let Some(acting) = self.windows.act_for(last.from) {
+            self.leave_window(false, Some(last.to));
             self.windows.restore(acting);
         }
     }
@@ -468,10 +506,30 @@ impl Shell {
         tabs
     }
 
-    /// Whether `source` would have no Today tab left without `tabs`.
+    /// The tab in front of `window`, or the panes of the split it is in.
+    fn front_panes(&self, window: WindowId) -> Vec<ItemId> {
+        let Some(window) = self.windows.get(window) else {
+            return Vec::new();
+        };
+        let Some(active) = window.active else {
+            return Vec::new();
+        };
+        window
+            .splits
+            .as_ref()
+            .filter(|tree| tree.contains(active))
+            .map_or_else(|| vec![active], Pane::tabs)
+    }
+
+    /// Whether `source` would be left with nothing without `tabs`: no Today
+    /// tab, and no page in front that stays, kept or pinned ones included.
     fn empties(&self, source: WindowId, tabs: &[ItemId]) -> bool {
         let listed = self.listed_tabs(source);
-        !listed.is_empty() && listed.iter().all(|id| tabs.contains(id))
+        !listed.is_empty()
+            && listed
+                .iter()
+                .chain(&self.front_panes(source))
+                .all(|id| tabs.contains(id))
     }
 
     /// Takes `item` and what goes with it from `from` and shows it in `to`.
@@ -486,7 +544,7 @@ impl Shell {
     ) -> Option<OperationDisposition> {
         let (_, space) = self.kind_of(item)?;
         // An earlier move is no longer waited for.
-        self.close_emptied_window();
+        self.finish_move();
         let tabs = self.travelling(item, from);
         let source = self.windows.get(from)?;
         let split = source
@@ -613,9 +671,8 @@ impl Shell {
             awaiting,
             closes,
         });
-        // A window whose every tab has gone goes too.
         if !wait {
-            self.close_emptied_window();
+            self.finish_move();
         }
         Some(shown)
     }
