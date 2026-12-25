@@ -71,7 +71,8 @@ pub(crate) fn exit_fullscreen(view: &wry::WebView) {
 
 /// Escape's way out: the screen is covered before the page is asked, so the
 /// person never sees the page laid out inside a window still filling it.
-pub(crate) fn exit_by_key(controller: &ICoreWebView2Controller) -> bool {
+/// `held` is a repeat of a key still down.
+pub(crate) fn exit_by_key(controller: &ICoreWebView2Controller, held: bool) -> bool {
     // SAFETY: STA-owned controller and an initialized out value.
     let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
         return false;
@@ -81,10 +82,10 @@ pub(crate) fn exit_by_key(controller: &ICoreWebView2Controller) -> bool {
     }
     let mut parent = HWND::default();
     // SAFETY: as above.
-    if unsafe { controller.ParentWindow(&mut parent) }.is_ok() {
-        FullscreenTransition::cover_ahead(parent);
+    if unsafe { controller.ParentWindow(&mut parent) }.is_err() {
+        return exit_core(&core);
     }
-    exit_core(&core)
+    FullscreenTransition::cover_exit(parent, held, || exit_core(&core))
 }
 
 /// Asks the page to leave fullscreen from an isolated world, so the page

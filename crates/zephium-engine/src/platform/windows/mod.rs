@@ -2265,7 +2265,13 @@ pub fn install_accelerators(
             && !ctrl
             && !shift
             && !alt
-            && controller.as_ref().is_some_and(fullscreen::exit_by_key)
+            && controller.as_ref().is_some_and(|controller| {
+                let mut lparam = 0i32;
+                // SAFETY: an initialized out value of the event's own arguments.
+                let held =
+                    unsafe { args.KeyEventLParam(&mut lparam) }.is_ok() && lparam & (1 << 30) != 0;
+                fullscreen::exit_by_key(controller, held)
+            })
         {
             return Ok(());
         }

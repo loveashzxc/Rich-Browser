@@ -52,9 +52,14 @@ struct State {
     sample: Option<String>,
     stable: Instant,
     page_ready: bool,
+    /// How long it may stand waiting before it dissolves regardless.
+    hold: Duration,
 }
 
 const MAX_HOLD: Duration = Duration::from_secs(4);
+/// How long a cover put ahead of an exit waits to hear the page has left.
+/// Heard within about 100 ms where it does.
+const AHEAD_HOLD: Duration = Duration::from_millis(500);
 const FADE: Duration = Duration::from_millis(150);
 /// How long the window takes to darken when there is no picture to show.
 const DIM: Duration = Duration::from_millis(120);
@@ -126,12 +131,13 @@ impl FullscreenTransition {
     ) -> Option<Self> {
         // An exit a key announced has its cover up already. A second one would
         // replace it before the screen had shown it.
-        if let Some(ahead) = AHEAD
-            .take()
-            .filter(|ahead| !entering && ahead.stands_on(parent))
+        let ahead = AHEAD.take();
+        if let Some(ahead) = ahead
+            .as_ref()
+            .filter(|ahead| !entering && ahead.still_holds(parent))
         {
             ahead.hand_over(controller, restore);
-            return Some(ahead);
+            return Some(ahead.clone());
         }
         let placement = placement(parent)?;
         // Owned popups support native alpha without the compatibility-manifest
@@ -195,6 +201,7 @@ impl FullscreenTransition {
             sample: None,
             stable: now,
             page_ready: false,
+            hold: MAX_HOLD,
         }));
         let timer = unsafe { SetTimer(None, 0, USER_TIMER_MINIMUM, Some(tick)) };
         if timer == 0 {
@@ -207,21 +214,34 @@ impl FullscreenTransition {
         }
         let transition = Self(state);
         transition.raise();
+        // Only now: a cover put ahead and not taken over stood until this one did.
+        drop(ahead);
         Some(transition)
     }
 
-    /// Covers the screen before a page is asked to leave it, so the picture
-    /// held is the one from before the exit. Should the exit never come, the
-    /// cover goes at its own deadline.
-    pub(super) fn cover_ahead(window: HWND) {
+    /// Covers the screen and only then asks the page to leave it, so the
+    /// picture held is the one from before the exit. A refusal uncovers at
+    /// once, and an exit that is not heard of soon dissolves back to the page.
+    /// A held key, or a cover already up, gets no second cover and no more time.
+    pub(super) fn cover_exit(window: HWND, held: bool, ask: impl FnOnce() -> bool) -> bool {
         // SAFETY: plain query of a handle value.
         let root = unsafe { GetAncestor(window, GA_ROOT) };
-        AHEAD.set(Self::new(root, None, false, None));
+        let ahead = (!held && !covered(root))
+            .then(|| Self::new(root, None, false, None))
+            .flatten();
+        if let Some(ahead) = &ahead {
+            ahead.0.borrow_mut().hold = AHEAD_HOLD;
+        }
+        let asked = ask();
+        if asked && ahead.is_some() {
+            AHEAD.set(ahead);
+        }
+        asked
     }
 
-    fn stands_on(&self, parent: HWND) -> bool {
+    fn still_holds(&self, parent: HWND) -> bool {
         let state = self.0.borrow();
-        state.cover.is_some() && state.parent == parent
+        state.cover.is_some() && state.fading.is_none() && state.parent == parent
     }
 
     /// Gives a cover put ahead what the exit knows; its deadline starts anew.
@@ -231,7 +251,7 @@ impl FullscreenTransition {
         state.restore = restore;
         state.began = Instant::now();
         state.changed = state.began;
-        state.fading = None;
+        state.hold = MAX_HOLD;
     }
 
     pub(super) fn raise(&self) {
@@ -258,6 +278,17 @@ impl FullscreenTransition {
         state.fading = None;
         state.changed = Instant::now();
     }
+}
+
+/// Whether a cover stands over `parent` now.
+fn covered(parent: HWND) -> bool {
+    TIMERS.with_borrow(|timers| {
+        timers.values().filter_map(Weak::upgrade).any(|state| {
+            state
+                .try_borrow()
+                .is_ok_and(|state| state.cover.is_some() && state.parent == parent)
+        })
+    })
 }
 
 fn placement(window: HWND) -> Option<WindowPlacement> {
@@ -547,14 +578,14 @@ unsafe extern "system" fn tick(_: HWND, _: u32, timer: usize, _: u32) {
         let elapsed = now.duration_since(state.began);
         // A crashed renderer or missing callback must not leave the browser
         // black. This is a failure deadline, never the normal reveal trigger.
-        if elapsed >= MAX_HOLD + FADE + Duration::from_millis(100) {
+        if elapsed >= state.hold + FADE + Duration::from_millis(100) {
             drop(state);
             close(&owner);
             return;
         }
         let settled = state.frame.is_some() || !state.animate || elapsed >= DIM;
         if state.fading.is_none()
-            && (elapsed >= MAX_HOLD
+            && (elapsed >= state.hold
                 || (settled
                     && state.page_ready
                     && state.layout_seen
@@ -690,24 +721,81 @@ mod tests {
         alpha
     }
 
+    fn ahead() -> Option<FullscreenTransition> {
+        AHEAD.with_borrow(Clone::clone)
+    }
+
+    fn cover_of(transition: &FullscreenTransition) -> HWND {
+        transition.0.borrow().cover.unwrap()
+    }
+
+    fn tick_after(transition: &FullscreenTransition, passed: Duration) {
+        transition.0.borrow_mut().began = Instant::now() - passed;
+        let timer = transition.0.borrow().timer;
+        unsafe { tick(HWND::default(), 0, timer, 0) };
+    }
+
     #[test]
-    fn the_cover_put_up_before_an_exit_is_taken_over_by_the_exit_s_own() {
+    fn an_exit_that_is_refused_or_already_asked_leaves_no_cover_behind() {
         let shown = host(WS_POPUP | WS_VISIBLE, 0);
-        FullscreenTransition::cover_ahead(shown);
-        let ahead = AHEAD.with_borrow(|ahead| ahead.as_ref().unwrap().0.borrow().cover.unwrap());
-        assert_eq!(alpha(ahead), 255);
+        assert!(!FullscreenTransition::cover_exit(shown, false, || {
+            assert!(covered(shown), "covered before the page is asked");
+            false
+        }));
+        assert!(ahead().is_none() && !covered(shown));
+        // A held key asks again without covering.
+        assert!(FullscreenTransition::cover_exit(shown, true, || true));
+        assert!(!covered(shown));
+        let _ = unsafe { DestroyWindow(shown) };
+    }
+
+    #[test]
+    fn a_cover_ahead_of_an_exit_waits_briefly_and_a_second_press_changes_nothing() {
+        let shown = host(WS_POPUP | WS_VISIBLE, 0);
+        assert!(FullscreenTransition::cover_exit(shown, false, || true));
+        let first = ahead().unwrap();
+        let (cover, began) = (cover_of(&first), first.0.borrow().began);
+
+        let mut asked = false;
+        assert!(FullscreenTransition::cover_exit(shown, false, || {
+            asked = true;
+            true
+        }));
+        assert!(asked, "the page is asked every time");
+        assert_eq!(cover_of(&ahead().unwrap()), cover);
+        assert_eq!(first.0.borrow().began, began);
+        assert_eq!(first.0.borrow().hold, AHEAD_HOLD);
+
+        tick_after(&first, AHEAD_HOLD / 2);
+        assert!(first.0.borrow().fading.is_none() && first.active());
+        tick_after(&first, AHEAD_HOLD);
+        assert!(first.0.borrow().fading.is_some() || !first.active());
+        tick_after(&first, AHEAD_HOLD + FADE + Duration::from_millis(100));
+        assert!(!unsafe { IsWindow(Some(cover)) }.as_bool());
+        assert!(!covered(shown));
+        let _ = unsafe { DestroyWindow(shown) };
+    }
+
+    #[test]
+    fn the_exit_takes_the_cover_over_with_the_usual_deadline_and_an_entry_drops_it() {
+        let shown = host(WS_POPUP | WS_VISIBLE, 0);
+        FullscreenTransition::cover_exit(shown, false, || true);
+        let cover = cover_of(&ahead().unwrap());
         let exit = FullscreenTransition::new(shown, None, false, None).unwrap();
-        assert_eq!(exit.0.borrow().cover, Some(ahead), "the same cover goes on");
-        assert!(AHEAD.with_borrow(Option::is_none));
+        assert_eq!(cover_of(&exit), cover, "the same cover goes on");
+        assert!(ahead().is_none());
+        tick_after(&exit, AHEAD_HOLD);
+        assert!(exit.0.borrow().fading.is_none());
+        assert_eq!(exit.0.borrow().hold, MAX_HOLD);
         drop(exit);
-        assert!(!unsafe { IsWindow(Some(ahead)) }.as_bool());
+        assert!(!unsafe { IsWindow(Some(cover)) }.as_bool());
 
         // An entry has no use for a cover put ahead of an exit.
-        FullscreenTransition::cover_ahead(shown);
-        let stale = AHEAD.with_borrow(|ahead| ahead.as_ref().unwrap().0.borrow().cover.unwrap());
+        FullscreenTransition::cover_exit(shown, false, || true);
+        let stale = cover_of(&ahead().unwrap());
         let entry = FullscreenTransition::new(shown, None, true, None).unwrap();
         assert!(!unsafe { IsWindow(Some(stale)) }.as_bool());
-        assert_ne!(entry.0.borrow().cover, Some(stale));
+        assert_ne!(cover_of(&entry), stale);
         drop(entry);
         let _ = unsafe { DestroyWindow(shown) };
     }
