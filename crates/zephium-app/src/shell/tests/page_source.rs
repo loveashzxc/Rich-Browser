@@ -229,7 +229,7 @@ fn autofill_password_asks_the_engine_only_for_the_loaded_page_in_front() {
     // A private window's page gets the system's passwords like any other.
     shell.handle(Command::Run("window.newPrivate".into()));
     let private = active_id(&screen);
-    assert!(shell.incognito_profile(shell.windows.focused().unwrap().profile));
+    assert!(shell.incognito_profile(shell.windows.current().unwrap().profile));
     navigate_and_commit(&mut shell, private, "login.example");
     assert_eq!(run(&mut shell).outcome, OperationOutcome::Deferred);
     assert_eq!(asked(&engine).last(), Some(&format!("autofill {private}")));

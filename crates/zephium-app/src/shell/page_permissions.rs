@@ -343,7 +343,7 @@ impl Shell {
     fn page_permission_request_is_foreground(&self, profile: ProfileId, item: ItemId) -> bool {
         self.window_visible
             && self.window_focused
-            && self.windows.focused().is_some_and(|window| {
+            && self.windows.current().is_some_and(|window| {
                 window.profile == profile
                     && match self.active_browser_page() {
                         None => window.active == Some(item),

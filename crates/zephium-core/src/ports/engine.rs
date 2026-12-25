@@ -2128,6 +2128,92 @@ pub enum EngineEvent {
     },
 }
 
+impl EngineEvent {
+    /// The tab a report is about; None for one about a profile or a window.
+    pub fn tab(&self) -> Option<ItemId> {
+        match self {
+            Self::ExtensionCreatedTabReplied { tab: id, .. }
+            | Self::ExtensionActionsSnapshotSettled { tab: id, .. }
+            | Self::ExtensionActionShortcutRequested { tab: id, .. } => Some(*id),
+            Self::ExtensionPageClosed { id, .. }
+            | Self::ExtensionPageChanged { id, .. }
+            | Self::TitleChanged { id, .. }
+            | Self::UrlChanged { id, .. }
+            | Self::PresentationPending { id, .. }
+            | Self::PresentationReady { id, .. }
+            | Self::NavigationFailed { id, .. }
+            | Self::NativeNavigationRefused { id, .. }
+            | Self::NavigationFailureReported { id, .. }
+            | Self::ZoomSettled { id, .. }
+            | Self::ZoomGesture { id, .. }
+            | Self::NativeActionFailed { id, .. }
+            | Self::LoadingChanged { id, .. }
+            | Self::ContentProtectionChanged { id, .. }
+            | Self::MediaCaptureChanged { id, .. }
+            | Self::PageResponsiveness { id, .. }
+            | Self::AudioChanged { id, .. }
+            | Self::ImageText { id, .. }
+            | Self::VolumeReach { id, .. }
+            | Self::MediaChanged { id, .. }
+            | Self::FullscreenChanged { id, .. }
+            | Self::FaviconPixels { id, .. }
+            | Self::FaviconRasterFailed { id, .. }
+            | Self::FaviconCandidates { id, .. }
+            | Self::FaviconImage { id, .. }
+            | Self::DiscardSafety { id, .. }
+            | Self::ViewDiscarded { id, .. }
+            | Self::ViewDiscardRefused { id, .. }
+            | Self::DormancyRefused { id, .. }
+            | Self::PageMemory { id, .. }
+            | Self::NavState { id, .. }
+            | Self::HistoryEntries { id, .. }
+            | Self::NativeTabOpened { id, .. }
+            | Self::NativeTabCloseRequested { id, .. }
+            | Self::MediaReturnRequested { id, .. }
+            | Self::PageOpenBlocked { id, .. }
+            | Self::ExternalAppRequested { id, .. }
+            | Self::FocusBlocked { id, .. }
+            | Self::NavigationBlocked { id, .. }
+            | Self::LinkedDownloadStarted { id, .. }
+            | Self::NewWindowRequested { id, .. }
+            | Self::PreviewRequested { id, .. }
+            | Self::PermissionRequested { id, .. }
+            | Self::HttpAuthRequested { id, .. }
+            | Self::HttpAuthEnded { id, .. }
+            | Self::PageMenuRequested { id, .. }
+            | Self::PageMenuChosen { id, .. }
+            | Self::PageMenuEnded { id, .. }
+            | Self::DownloadPermissionRequested { id, .. }
+            | Self::DownloadPermissionEnded { id, .. }
+            | Self::InsecureAutofillRequested { id, .. }
+            | Self::DownloadRequested { id, .. }
+            | Self::ViewCreationFailed { id, .. }
+            | Self::Crashed { id, .. }
+            | Self::Captured { id, .. }
+            | Self::HtmlExtracted { id, .. }
+            | Self::FindResult { id, .. }
+            | Self::StoreButtonClicked { id, .. } => Some(*id),
+            Self::ShortcutPressed { item: id, .. } => Some(*id),
+            Self::RuntimeRestartRequired
+            | Self::ProfileRestartRequired { .. }
+            | Self::ContentRulesSettled { .. }
+            | Self::UserContentSettled { .. }
+            | Self::ExtensionBrowserRequested { .. }
+            | Self::ExtensionActionSettled { .. }
+            | Self::ExtensionActionMenuSelected { .. }
+            | Self::ExtensionActionsInvalidated { .. }
+            | Self::WebExtensionSettled { .. }
+            | Self::WebExtensionAccessRequested(..)
+            | Self::WebExtensionAccessRemoved(..)
+            | Self::WebExtensionDataRequested(..)
+            | Self::WebExtensionDataInterest { .. }
+            | Self::WorkPageFavicon { .. }
+            | Self::ProfileProcessExited { .. }
+            | Self::SplitChanged { .. } => None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod user_content_tests {
     use super::*;

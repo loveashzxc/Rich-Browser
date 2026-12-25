@@ -330,7 +330,7 @@ impl Shell {
         origin: Option<PageOrigin>,
         reply: std::sync::mpsc::SyncSender<Option<SitePermissionsView>>,
     ) {
-        let Some(profile) = self.windows.focused().map(|window| window.profile) else {
+        let Some(profile) = self.windows.current().map(|window| window.profile) else {
             let _ = reply.try_send(None);
             return;
         };
@@ -448,7 +448,7 @@ impl Shell {
         decision: Option<RememberedPagePermission>,
         scheme: Option<String>,
     ) -> Option<OperationDisposition> {
-        let Some(profile) = self.windows.focused().map(|window| window.profile) else {
+        let Some(profile) = self.windows.current().map(|window| window.profile) else {
             return Some(operation_result(
                 OperationOutcome::Rejected,
                 OperationReason::NoFocusedWindow,

@@ -47,7 +47,7 @@ impl Shell {
 
     pub(super) fn item_in_focused_scope(&self, id: ItemId) -> bool {
         self.windows
-            .focused()
+            .current()
             .is_some_and(|win| self.item_in_scope(id, win.profile, win.space))
     }
 
@@ -66,7 +66,7 @@ impl Shell {
     pub(super) fn partition_of(&self, id: ItemId) -> Partition {
         let profile = self
             .profile_of_item(id)
-            .or_else(|| self.windows.focused().map(|w| w.profile))
+            .or_else(|| self.windows.current().map(|w| w.profile))
             .unwrap_or_else(|| {
                 self.profiles
                     .default_profile()
@@ -105,7 +105,7 @@ impl Shell {
     pub(super) fn window_tabs(&self, profile: ProfileId) -> Vec<crate::TabMetadata> {
         let Some(window) = self
             .windows
-            .focused()
+            .current()
             .filter(|window| window.profile == profile)
         else {
             return Vec::new();

@@ -180,7 +180,7 @@ fn a_permission_prompt_takes_fullscreen_away() {
         PageOrigin, PagePermissionRequest, PagePermissionRequestId, PagePermissionRequestKind,
     };
     let (mut shell, engine, _screen, host, page) = ready(true);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     // A private profile asks at once, without reading saved decisions.
     let mut private = shell.profiles.remove(profile).unwrap();
     private.kind = ProfileKind::Incognito;
@@ -215,7 +215,7 @@ fn a_split_stands_aside_for_the_fullscreen_page_and_returns_after() {
     // Either pane on screen may go fullscreen, not only the active one.
     fullscreen(&mut shell, page, true);
     assert_eq!(engine.last_layout(), [page.to_string()]);
-    assert!(shell.windows.focused().unwrap().splits.is_some());
+    assert!(shell.windows.current().unwrap().splits.is_some());
 
     fullscreen(&mut shell, page, false);
     let panes = engine.last_layout();

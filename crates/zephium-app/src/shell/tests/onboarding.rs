@@ -5,7 +5,7 @@ fn onboarding(store: &FakeStore) -> Option<String> {
 }
 
 fn kept(shell: &Shell) -> Vec<(ItemId, String)> {
-    let space = shell.windows.focused().unwrap().space;
+    let space = shell.windows.current().unwrap().space;
     shell
         .items
         .roots(Placement::Favorites { space })
@@ -131,7 +131,7 @@ fn a_catalog_site_is_kept_unloaded_with_its_mark_and_only_once() {
 fn a_kept_site_belongs_to_the_space_it_was_kept_in() {
     let (mut shell, _engine, _screen) = setup();
     shell.handle(Command::Bootstrap);
-    let home = shell.windows.focused().unwrap().space;
+    let home = shell.windows.current().unwrap().space;
     shell.handle_operation(Command::KeepSite("slack".into()));
     assert_eq!(kept(&shell).len(), 1);
 
@@ -139,7 +139,7 @@ fn a_kept_site_belongs_to_the_space_it_was_kept_in() {
         name: "Studio".into(),
         look: Default::default(),
     })));
-    assert_ne!(shell.windows.focused().unwrap().space, home);
+    assert_ne!(shell.windows.current().unwrap().space, home);
     assert!(kept(&shell).is_empty());
 
     // The same site may be kept again here, and letting it go here leaves
@@ -451,7 +451,7 @@ fn data_safety_import_retains_its_admitted_profile_across_focus_changes() {
     let admitted = receive.recv().unwrap().unwrap();
     let other = add_inactive_named_profile(&mut shell, 89_000);
     for (index, focused) in [admitted.profile, other].into_iter().enumerate() {
-        shell.windows.focused_mut().unwrap().profile = focused;
+        shell.windows.current_mut().unwrap().profile = focused;
         shell.handle(Command::Import {
             destination: admitted,
             work: Box::new(crate::ImportWork::Essentials(vec![crate::ImportedSite {
@@ -552,7 +552,7 @@ fn all_queued_import_kinds_and_icons_keep_one_destination_after_focus_moves() {
     ];
     // Source reads may finish after focus changes between any pair of kinds.
     for (index, work) in work.into_iter().enumerate() {
-        shell.windows.focused_mut().unwrap().profile = if index == 0 {
+        shell.windows.current_mut().unwrap().profile = if index == 0 {
             destination.profile
         } else {
             other

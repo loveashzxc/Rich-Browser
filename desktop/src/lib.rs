@@ -30,6 +30,7 @@ mod blocker_bench;
 mod blocker_service;
 mod browser_credentials;
 mod browser_import;
+mod caller;
 mod chrome_menu;
 mod clipboard;
 mod content_fullscreen;
@@ -2897,7 +2898,7 @@ fn dispatch_with_id(
 
 #[tauri::command]
 #[specta::specta]
-fn tabs_bootstrap(caller: WebviewWindow, shell: State<'_, Handle>) {
+fn tabs_bootstrap(caller: WebviewWindow, shell: crate::caller::CallerShell) {
     if !authorize(&caller, CallerPolicy::Main, "tabs_bootstrap") {
         return;
     }
@@ -2910,7 +2911,7 @@ static BLOCKER_STATS_QUERY_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 #[specta::specta]
 async fn blocker_stats(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     profile: String,
 ) -> Result<zephium_ipc::BlockerStatsView, ()> {
     if !authorize(&caller, CallerPolicy::Main, "blocker_stats") {
@@ -2943,7 +2944,7 @@ async fn blocker_stats(
 #[specta::specta]
 async fn blocker_status(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
 ) -> Result<zephium_ipc::BlockerStatusView, ()> {
     if !authorize(&caller, CallerPolicy::Main, "blocker_status") {
         return Ok(zephium_ipc::BlockerStatusView::unavailable());
@@ -2968,7 +2969,7 @@ async fn blocker_status(
 #[specta::specta]
 fn blocker_set_enabled(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     enabled: bool,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "blocker_set_enabled") {
@@ -2987,7 +2988,7 @@ static BLOCKER_PICKER_QUERY_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 #[specta::specta]
 async fn blocker_picker(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     context: zephium_ipc::BlockerSiteContext,
     action: zephium_ipc::BlockerPickerAction,
 ) -> Result<Option<zephium_ipc::BlockerPickerView>, ()> {
@@ -3025,7 +3026,7 @@ async fn blocker_picker(
 #[specta::specta]
 fn blocker_site_change(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     context: zephium_ipc::BlockerSiteContext,
     action: zephium_ipc::BlockerSiteAction,
 ) -> zephium_ipc::OperationAdmission {
@@ -3060,7 +3061,7 @@ fn blocker_site_change(
 #[specta::specta]
 fn blocker_retry(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     failed_generation: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "blocker_retry")
@@ -3088,7 +3089,7 @@ fn blocker_retry(
 #[specta::specta]
 fn blocker_refresh_sources(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "blocker_refresh_sources") {
         return rejected_operation();
@@ -3102,7 +3103,10 @@ fn blocker_refresh_sources(
 
 #[tauri::command]
 #[specta::specta]
-fn tabs_open(caller: WebviewWindow, shell: State<'_, Handle>) -> zephium_ipc::OperationAdmission {
+fn tabs_open(
+    caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
+) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "tabs_open") {
         return rejected_operation();
     }
@@ -3113,7 +3117,7 @@ fn tabs_open(caller: WebviewWindow, shell: State<'_, Handle>) -> zephium_ipc::Op
 #[specta::specta]
 fn tabs_activate(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "tabs_activate") {
@@ -3126,7 +3130,7 @@ fn tabs_activate(
 #[specta::specta]
 fn tabs_close(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "tabs_close") {
@@ -3139,7 +3143,7 @@ fn tabs_close(
 #[specta::specta]
 fn tabs_set_essential(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
     essential: bool,
     before: Option<String>,
@@ -3175,7 +3179,7 @@ fn tabs_set_essential(
 #[specta::specta]
 fn tabs_set_pinned(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
     pinned: bool,
     before: Option<String>,
@@ -3283,7 +3287,7 @@ fn decode_tab_folder_request(request: zephium_ipc::TabFolderRequest) -> Option<C
 #[specta::specta]
 fn tabs_folder(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     request: zephium_ipc::TabFolderRequest,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "tabs_folder") {
@@ -3299,7 +3303,7 @@ fn tabs_folder(
 #[specta::specta]
 fn tab_rename(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
     title: Option<String>,
 ) -> zephium_ipc::OperationAdmission {
@@ -3327,7 +3331,7 @@ fn tab_rename(
 #[specta::specta]
 fn essentials_keep(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     site: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize_onboarding(&caller, "essentials_keep") || !bounded(&site, MAX_KEPT_SITE_ID_BYTES)
@@ -3341,7 +3345,7 @@ fn essentials_keep(
 #[specta::specta]
 fn essentials_release(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     site: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize_onboarding(&caller, "essentials_release")
@@ -3356,7 +3360,7 @@ fn essentials_release(
 #[specta::specta]
 fn profile_rename(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     name: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize_onboarding(&caller, "profile_rename") || !bounded(&name, MAX_PROFILE_NAME_BYTES) {
@@ -3373,7 +3377,7 @@ fn profile_rename(
 #[specta::specta]
 fn tabs_navigate(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
     input: String,
 ) -> zephium_ipc::OperationAdmission {
@@ -3399,7 +3403,7 @@ fn diagnostics_show_logs(caller: WebviewWindow) -> bool {
 #[specta::specta]
 fn tabs_answer_page_request(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
     request: u32,
     answer: zephium_ipc::PageRequestAnswer,
@@ -3429,7 +3433,7 @@ fn tabs_answer_page_request(
 #[specta::specta]
 fn tabs_answer_sign_in(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
     request: u32,
     credentials: Option<zephium_ipc::SignInCredentials>,
@@ -3456,7 +3460,7 @@ fn tabs_answer_sign_in(
 #[specta::specta]
 fn tabs_continue_past_certificate(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(
@@ -3480,7 +3484,7 @@ fn tabs_continue_past_certificate(
 #[specta::specta]
 fn tabs_continue_past_block(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
     url: String,
 ) -> zephium_ipc::OperationAdmission {
@@ -3500,7 +3504,7 @@ fn tabs_continue_past_block(
 #[specta::specta]
 fn tabs_leave_blocked_page(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "tabs_leave_blocked_page") {
@@ -3513,7 +3517,7 @@ fn tabs_leave_blocked_page(
 #[specta::specta]
 fn tabs_reload(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "tabs_reload") {
@@ -3526,7 +3530,7 @@ fn tabs_reload(
 #[specta::specta]
 fn tab_set_muted(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
     muted: bool,
 ) -> zephium_ipc::OperationAdmission {
@@ -3542,7 +3546,7 @@ fn tab_set_muted(
 #[specta::specta]
 fn tab_set_volume(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
     percent: u8,
 ) -> zephium_ipc::OperationAdmission {
@@ -3558,7 +3562,7 @@ fn tab_set_volume(
 #[specta::specta]
 fn media_player(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
     action: zephium_ipc::MediaPlayerAction,
 ) -> zephium_ipc::OperationAdmission {
@@ -3574,7 +3578,7 @@ fn media_player(
 #[specta::specta]
 fn tabs_back(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "tabs_back") {
@@ -3587,7 +3591,7 @@ fn tabs_back(
 #[specta::specta]
 fn tabs_forward(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "tabs_forward") {
@@ -3624,7 +3628,7 @@ fn trusted_web_url(url: &str) -> bool {
 #[specta::specta]
 fn work_pane_show(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     target: zephium_ipc::WorkPaneTarget,
     rect: zephium_ipc::WorkPaneRect,
 ) -> zephium_ipc::OperationAdmission {
@@ -3662,7 +3666,7 @@ fn work_pane_show(
 #[specta::specta]
 fn work_pane_set_rect(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     rect: zephium_ipc::WorkPaneRect,
     generation: u32,
 ) {
@@ -3679,7 +3683,7 @@ fn work_pane_set_rect(
 #[specta::specta]
 fn work_pane_hide(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "work_pane_hide") {
         return rejected_operation();
@@ -3692,7 +3696,7 @@ fn work_pane_hide(
 #[specta::specta]
 fn tabs_split(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     other: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "tabs_split") {
@@ -3710,7 +3714,7 @@ fn tabs_split(
 #[specta::specta]
 fn tabs_toggle_clicked_split(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     active: String,
     other: String,
 ) -> zephium_ipc::OperationAdmission {
@@ -3744,7 +3748,7 @@ fn tabs_toggle_clicked_split(
 #[specta::specta]
 fn tabs_leave_split(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "tabs_leave_split")
@@ -3763,7 +3767,7 @@ fn tabs_leave_split(
 #[allow(clippy::too_many_arguments)]
 fn extension_action_invoke(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     profile_id: String,
     install_id: String,
     runtime_generation: String,
@@ -3802,7 +3806,7 @@ struct ExtensionActionMenuAnchor {
 #[allow(clippy::too_many_arguments)]
 fn extension_action_menu(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     profile_id: String,
     install_id: String,
     runtime_generation: String,
@@ -3928,7 +3932,7 @@ enum PagePermissionPromptDecisionInput {
 #[specta::specta]
 fn page_permission_respond(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     profile_id: String,
     item_id: String,
     request_id: String,
@@ -3978,7 +3982,11 @@ fn page_permission_respond(
 /// sheet and the page leaves the screen.
 #[tauri::command]
 #[specta::specta]
-fn page_permission_card_host(caller: WebviewWindow, shell: State<'_, Handle>, available: bool) {
+fn page_permission_card_host(
+    caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
+    available: bool,
+) {
     if !authorize(&caller, CallerPolicy::Main, "page_permission_card_host")
         || shutdown_started(caller.app_handle())
     {
@@ -3991,7 +3999,7 @@ fn page_permission_card_host(caller: WebviewWindow, shell: State<'_, Handle>, av
 /// right click on a page keeps the engine's own menu.
 #[tauri::command]
 #[specta::specta]
-fn page_menu_host(caller: WebviewWindow, shell: State<'_, Handle>, ready: bool) {
+fn page_menu_host(caller: WebviewWindow, shell: crate::caller::CallerShell, ready: bool) {
     if !authorize(&caller, CallerPolicy::Main, "page_menu_host")
         || shutdown_started(caller.app_handle())
     {
@@ -4008,7 +4016,7 @@ fn page_menu_host(caller: WebviewWindow, shell: State<'_, Handle>, ready: bool) 
 #[specta::specta]
 fn page_menu_answer(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     request: u32,
     item: Option<u32>,
     refocus: bool,
@@ -4029,7 +4037,7 @@ fn page_menu_answer(
 /// are native views above chrome, so they leave the screen while it shows.
 #[tauri::command]
 #[specta::specta]
-fn chrome_modal(caller: WebviewWindow, shell: State<'_, Handle>, open: bool) {
+fn chrome_modal(caller: WebviewWindow, shell: crate::caller::CallerShell, open: bool) {
     if !authorize(&caller, CallerPolicy::Main, "chrome_modal")
         || shutdown_started(caller.app_handle())
     {
@@ -4046,7 +4054,7 @@ static SITE_PERMISSIONS_QUERY_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 #[specta::specta]
 async fn site_permissions(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     origin: Option<String>,
 ) -> Result<zephium_ipc::SitePermissionsView, ()> {
     if !authorize(&caller, CallerPolicy::Main, "site_permissions") {
@@ -4084,7 +4092,7 @@ async fn site_permissions(
 #[specta::specta]
 fn site_permission_set(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     origin: String,
     kind: zephium_ipc::SitePermissionKindView,
     decision: Option<zephium_ipc::SitePermissionDecisionView>,
@@ -4151,7 +4159,7 @@ fn site_permission_scheme_admitted(
 #[specta::specta]
 fn profiles_delete(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     profile: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "profiles_delete")
@@ -4931,7 +4939,7 @@ fn next_search_session() -> Option<u64> {
 fn newtab_search(
     caller: WebviewWindow,
     app: tauri::AppHandle,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     query: String,
     context: zephium_ipc::SearchContext,
 ) -> bool {
@@ -4978,7 +4986,7 @@ fn search_owner_bounded(context: &zephium_ipc::SearchContext) -> bool {
 #[specta::specta]
 fn newtab_cancel(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     context: zephium_ipc::SearchContext,
 ) -> bool {
     if !authorize(&caller, CallerPolicy::Main, "newtab_cancel") || !newtab_context_valid(&context) {
@@ -4995,7 +5003,7 @@ fn newtab_cancel(
 fn newtab_run(
     caller: WebviewWindow,
     app: tauri::AppHandle,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     action: zephium_ipc::SearchAction,
     context: zephium_ipc::SearchContext,
 ) -> zephium_ipc::OperationAdmission {
@@ -5050,7 +5058,7 @@ fn address_context_valid(context: &zephium_ipc::SearchContext) -> bool {
 fn address_search(
     caller: WebviewWindow,
     app: tauri::AppHandle,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     query: String,
     context: zephium_ipc::SearchContext,
 ) -> bool {
@@ -5075,7 +5083,7 @@ fn address_search(
 #[specta::specta]
 fn address_cancel(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     context: zephium_ipc::SearchContext,
 ) -> bool {
     if !authorize(&caller, CallerPolicy::Main, "address_cancel") || !address_context_valid(&context)
@@ -5094,7 +5102,7 @@ fn address_cancel(
 fn address_run(
     caller: WebviewWindow,
     app: tauri::AppHandle,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     action: zephium_ipc::SearchAction,
     context: zephium_ipc::SearchContext,
 ) -> zephium_ipc::OperationAdmission {
@@ -5123,7 +5131,7 @@ fn address_run(
 fn launcher_search(
     caller: WebviewWindow,
     app: tauri::AppHandle,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     query: String,
     request_id: String,
 ) -> bool {
@@ -5449,6 +5457,7 @@ async fn admit(
 #[specta::specta]
 async fn resource_call(
     caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
     app: tauri::AppHandle,
     expected_profile: String,
     call: zephium_ipc::ResourceCall,
@@ -5472,7 +5481,7 @@ async fn resource_call(
     else {
         return failed(ResourceError::Invalid);
     };
-    let shell = app.state::<Handle>().inner().clone();
+    let shell = shell.clone();
     static RESOURCE_ADMISSION: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
     let deadline = tokio::time::Instant::now() + RESOURCE_CALL_DEADLINE;
     let Some(permit) = admit(&RESOURCE_ADMISSION, RESOURCE_ADMISSION_WAIT).await else {
@@ -5528,7 +5537,7 @@ async fn resource_call(
 #[specta::specta]
 fn browser_open_url(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     url: String,
     new_tab: bool,
 ) -> zephium_ipc::OperationAdmission {
@@ -5554,7 +5563,7 @@ fn browser_open_url(
 #[specta::specta]
 fn browser_open_url_beside(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     url: String,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "browser_open_url_beside")
@@ -5577,6 +5586,7 @@ fn browser_open_url_beside(
 #[specta::specta]
 async fn download_call(
     caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
     app: tauri::AppHandle,
     expected_profile: String,
     call: zephium_core::downloads::DownloadCall,
@@ -5600,7 +5610,7 @@ async fn download_call(
     };
     let (send, receive) = tokio::sync::oneshot::channel();
     let interactive = matches!(call, zephium_core::downloads::DownloadCall::ChooseDirectory);
-    let shell = app.state::<Handle>().inner().clone();
+    let shell = shell.clone();
     let reopen = shell.clone();
     if !shell.dispatch(Command::DownloadCall {
         expected_profile: profile,
@@ -5651,6 +5661,7 @@ fn download_open_access_settings(caller: WebviewWindow) -> bool {
 #[specta::specta]
 fn favicon_probe(
     caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
     app: tauri::AppHandle,
     expected_profile: String,
     origins: Vec<String>,
@@ -5668,14 +5679,14 @@ fn favicon_probe(
     {
         return false;
     }
-    app.state::<Handle>()
-        .dispatch(Command::ProbeFavicons { profile, origins })
+    shell.dispatch(Command::ProbeFavicons { profile, origins })
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn history_call(
     caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
     app: tauri::AppHandle,
     expected_profile: String,
     call: zephium_ipc::HistoryCall,
@@ -5693,7 +5704,7 @@ async fn history_call(
     else {
         return failed(HistoryError::Invalid);
     };
-    let shell = app.state::<Handle>().inner().clone();
+    let shell = shell.clone();
     static HISTORY_ADMISSION: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
     let Ok(permit) = HISTORY_ADMISSION.try_acquire() else {
         return failed(HistoryError::Capacity);
@@ -5722,6 +5733,7 @@ async fn history_call(
 #[specta::specta]
 async fn browsing_data_call(
     caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
     app: tauri::AppHandle,
     expected_profile: String,
     call: zephium_ipc::BrowsingDataCall,
@@ -5744,7 +5756,7 @@ async fn browsing_data_call(
         return failed(BrowsingDataError::Capacity);
     };
     let (send, receive) = tokio::sync::oneshot::channel();
-    let shell = app.state::<Handle>().inner().clone();
+    let shell = shell.clone();
     if !shell.dispatch(Command::BrowsingDataCall {
         expected_profile,
         call: Box::new(call),
@@ -5767,7 +5779,7 @@ async fn browsing_data_call(
 #[specta::specta]
 fn page_find(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     query: Option<String>,
     forward: bool,
 ) -> bool {
@@ -5789,6 +5801,7 @@ fn page_find(
 #[specta::specta]
 async fn bookmark_call(
     caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
     app: tauri::AppHandle,
     expected_profile: String,
     call: zephium_ipc::BookmarkCall,
@@ -5806,7 +5819,7 @@ async fn bookmark_call(
     else {
         return failed(BookmarkError::Invalid);
     };
-    let shell = app.state::<Handle>().inner().clone();
+    let shell = shell.clone();
     static ADMISSION: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
     let Ok(permit) = ADMISSION.try_acquire() else {
         return failed(BookmarkError::Capacity);
@@ -5832,6 +5845,7 @@ async fn bookmark_call(
 #[specta::specta]
 async fn time_call(
     caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
     app: tauri::AppHandle,
     expected_profile: String,
     call: zephium_ipc::TimeCall,
@@ -5849,7 +5863,7 @@ async fn time_call(
     else {
         return failed(TimeError::Invalid);
     };
-    let shell = app.state::<Handle>().inner().clone();
+    let shell = shell.clone();
     static ADMISSION: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
     let Ok(permit) = ADMISSION.try_acquire() else {
         return failed(TimeError::Capacity);
@@ -5875,6 +5889,7 @@ async fn time_call(
 #[specta::specta]
 async fn zoom_call(
     caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
     app: tauri::AppHandle,
     expected_profile: String,
     call: zephium_ipc::ZoomCall,
@@ -5892,7 +5907,7 @@ async fn zoom_call(
     else {
         return failed(ZoomError::Invalid);
     };
-    let shell = app.state::<Handle>().inner().clone();
+    let shell = shell.clone();
     static ADMISSION: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
     let Ok(permit) = ADMISSION.try_acquire() else {
         return failed(ZoomError::Capacity);
@@ -5919,7 +5934,7 @@ async fn zoom_call(
 fn focus_control(
     caller: WebviewWindow,
     app: tauri::AppHandle,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     control: zephium_ipc::FocusControl,
 ) -> zephium_ipc::OperationAdmission {
     if !authorize(&caller, CallerPolicy::Main, "focus_control")
@@ -5987,7 +6002,7 @@ async fn setting_get(caller: WebviewWindow, key: String) -> Option<String> {
 fn setting_set(
     caller: WebviewWindow,
     app: tauri::AppHandle,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     key: String,
     value: String,
 ) -> zephium_ipc::OperationAdmission {
@@ -6043,7 +6058,7 @@ fn setting_set(
 fn performance_mode_set(
     caller: WebviewWindow,
     app: tauri::AppHandle,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     memory: String,
     after: String,
     custom: Option<String>,
@@ -6920,7 +6935,7 @@ fn panel_layout(
 #[specta::specta]
 fn sidebar_set_width(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     width: f64,
     animate: bool,
     revision: f64,
@@ -6950,7 +6965,7 @@ fn sidebar_set_width(
 #[specta::specta]
 fn tab_layout_set(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     horizontal: bool,
     chrome_top_height: f64,
     caption_centre: Option<f64>,
@@ -7003,7 +7018,9 @@ fn panel_overlay_set(
     if !authorize(&caller, CallerPolicy::Main, "panel_overlay_set") {
         return;
     }
-    let shell = caller.state::<Handle>();
+    let Some(shell) = crate::caller::shell_for(&caller, caller.label()) else {
+        return;
+    };
     let rect = (cut != OverlayCut::Closed)
         .then(|| Rect::new(x, y, width, height))
         .filter(overlay_rect_valid);
@@ -7038,7 +7055,9 @@ fn menu_overlay_set(
     if !authorize(&caller, CallerPolicy::Main, "menu_overlay_set") {
         return;
     }
-    let shell = caller.state::<Handle>();
+    let Some(shell) = crate::caller::shell_for(&caller, caller.label()) else {
+        return;
+    };
     chrome_menu::raised(cut != OverlayCut::Closed);
     let rect = (cut != OverlayCut::Closed)
         .then(|| Rect::new(x, y, width, height))
@@ -7072,7 +7091,7 @@ fn surface_rim_set(caller: WebviewWindow, rim: u32) {
 /// Puts the sidebar away, the page taking the window, or brings it back.
 #[tauri::command]
 #[specta::specta]
-fn sidebar_set_hidden(caller: WebviewWindow, shell: State<'_, Handle>, hidden: bool) {
+fn sidebar_set_hidden(caller: WebviewWindow, shell: crate::caller::CallerShell, hidden: bool) {
     if !authorize(&caller, CallerPolicy::Main, "sidebar_set_hidden") {
         return;
     }
@@ -7089,7 +7108,7 @@ fn sidebar_set_hidden(caller: WebviewWindow, shell: State<'_, Handle>, hidden: b
 #[specta::specta]
 fn sidebar_peek(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     peek: bool,
     lights: bool,
     slide: bool,
@@ -7129,7 +7148,7 @@ async fn sidebar_resize(caller: WebviewWindow, width: f64, enabled: bool, revisi
 #[specta::specta]
 fn sidebar_resize_guide(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     width: Option<f64>,
 ) -> bool {
     if !authorize(&caller, CallerPolicy::Main, "sidebar_resize_guide")
@@ -7150,7 +7169,12 @@ fn sidebar_resize_guide(
 
 #[tauri::command]
 #[specta::specta]
-fn tab_drag_over(caller: WebviewWindow, shell: State<'_, Handle>, x: Option<f64>, y: Option<f64>) {
+fn tab_drag_over(
+    caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
+    x: Option<f64>,
+    y: Option<f64>,
+) {
     if !authorize(&caller, CallerPolicy::Main, "tab_drag_over") {
         return;
     }
@@ -7169,7 +7193,7 @@ fn tab_drag_over(caller: WebviewWindow, shell: State<'_, Handle>, x: Option<f64>
 #[specta::specta]
 fn tab_drop(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
     x: f64,
     y: f64,
@@ -7189,7 +7213,7 @@ fn tab_drop(
 
 #[tauri::command]
 #[specta::specta]
-fn divider_grab(caller: WebviewWindow, shell: State<'_, Handle>, x: f64, y: f64) {
+fn divider_grab(caller: WebviewWindow, shell: crate::caller::CallerShell, x: f64, y: f64) {
     if !authorize(&caller, CallerPolicy::Main, "divider_grab") {
         return;
     }
@@ -7201,7 +7225,7 @@ fn divider_grab(caller: WebviewWindow, shell: State<'_, Handle>, x: f64, y: f64)
 
 #[tauri::command]
 #[specta::specta]
-fn divider_drag(caller: WebviewWindow, shell: State<'_, Handle>, x: f64, y: f64) {
+fn divider_drag(caller: WebviewWindow, shell: crate::caller::CallerShell, x: f64, y: f64) {
     if !authorize(&caller, CallerPolicy::Main, "divider_drag") {
         return;
     }
@@ -7215,7 +7239,7 @@ fn divider_drag(caller: WebviewWindow, shell: State<'_, Handle>, x: f64, y: f64)
 #[specta::specta]
 fn divider_release(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     x: Option<f64>,
     y: Option<f64>,
 ) -> zephium_ipc::OperationAdmission {
@@ -9281,7 +9305,7 @@ fn finish_browser_setup(
         window.is_focused().unwrap_or(false),
     ));
 
-    let resize_shell = shell.clone();
+    let resize_shell = shell.for_window(zephium_core::windows::FIRST_WINDOW);
     let resize_window = window.clone();
     #[cfg(target_os = "windows")]
     let focus_engine = engine.clone();

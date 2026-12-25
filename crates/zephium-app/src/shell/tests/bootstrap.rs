@@ -8,7 +8,7 @@ fn first_run_profile_is_persisted_before_profile_scoped_management_is_exposed() 
     shell.handle(Command::Bootstrap);
 
     assert!(shell.bootstrapped);
-    let focused = shell.windows.focused().unwrap();
+    let focused = shell.windows.current().unwrap();
     let saved = store.saved.lock().unwrap().clone().unwrap();
     assert!(saved
         .profiles
@@ -90,7 +90,7 @@ fn new_tab_startup_at_the_item_limit_keeps_the_restored_active_tab() {
     shell.handle(Command::Bootstrap);
     let previous = active_id(&screen);
     navigate_and_commit(&mut shell, previous, "example.com");
-    let space = shell.windows.focused().unwrap().space;
+    let space = shell.windows.current().unwrap().space;
     for _ in 1..zephium_core::session::MAX_SESSION_ITEMS {
         assert!(shell.items.insert_unloaded_tab(
             ItemId::generate(),
@@ -386,7 +386,7 @@ fn qa_settings_tab_is_dropped_and_first_bootstrap_opens_a_usable_new_tab() {
     assert_eq!(shell.active_browser_page(), None);
     assert_eq!(
         shell.browser_page_projected,
-        Some((shell.windows.focused().unwrap().id, None)),
+        Some((shell.windows.current().unwrap().id, None)),
     );
     assert!(engine.last_layout().is_empty());
 }
@@ -476,7 +476,7 @@ fn bootstrap_never_creates_views_for_foreign_focus_or_split_references() {
     let (mut shell, engine, screen) = setup_with(store);
     shell.handle(Command::Bootstrap);
 
-    let win = shell.windows.focused().unwrap();
+    let win = shell.windows.current().unwrap();
     assert_eq!(win.profile, local_profile);
     assert_eq!(win.space, local_space);
     assert_eq!(win.active, Some(local));
@@ -531,7 +531,7 @@ fn restart_discards_oversized_split_before_creating_views() {
     let (mut restored, engine, _screen) = setup_with(store);
     restored.handle(Command::Bootstrap);
     assert_eq!(engine.last_layout(), vec![ids[0].to_string()]);
-    assert!(restored.windows.focused().unwrap().splits.is_none());
+    assert!(restored.windows.current().unwrap().splits.is_none());
     assert_eq!(
         engine
             .calls()
@@ -553,7 +553,7 @@ fn bootstrap_uses_the_latest_sidebar_geometry_published_before_window_creation()
     shell.handle(Command::SetSidebarWidth(330.0, false));
     shell.handle(Command::Bootstrap);
 
-    let metrics = shell.windows.focused().unwrap().metrics;
+    let metrics = shell.windows.current().unwrap().metrics;
     assert!(metrics.sidebar_hidden);
     assert_eq!(metrics.sidebar_width, 330.0);
 }
@@ -573,7 +573,7 @@ fn bootstrap_is_idempotent_across_chrome_reloads() {
         peek: true,
         slide: false,
     });
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     // chrome webview reloaded (dev HMR): same window, same stage, state kept
     shell.handle(Command::Bootstrap);
     assert_eq!(
@@ -631,7 +631,7 @@ fn failed_pending_profile_deletion_load_prevents_bootstrap_views_and_native_eras
     shell.handle(Command::Bootstrap);
 
     assert!(!shell.bootstrapped);
-    assert!(shell.windows.focused().is_none());
+    assert!(shell.windows.current().is_none());
     assert!(last(&screen).tabs.is_empty());
     let calls = engine.calls();
     assert!(!calls.iter().any(|call| call.starts_with("create ")));
@@ -648,7 +648,7 @@ fn failed_session_load_never_bootstraps_or_overwrites_storage() {
     shell.persist();
 
     assert!(!shell.bootstrapped);
-    assert!(shell.windows.focused().is_none());
+    assert!(shell.windows.current().is_none());
     assert!(last(&screen).tabs.is_empty());
     assert!(!store.events.lock().unwrap().contains(&"save"));
     assert!(engine.calls().is_empty());
@@ -673,7 +673,7 @@ fn an_unrestorable_session_is_set_aside_and_the_browser_opens_with_its_profile()
 
     assert!(shell.bootstrapped);
     assert!(shell.session_set_aside);
-    assert_eq!(shell.windows.focused().unwrap().profile, profile);
+    assert_eq!(shell.windows.current().unwrap().profile, profile);
 }
 
 #[test]
@@ -686,7 +686,7 @@ fn recovery_required_never_bootstraps_or_overwrites_storage_when_it_cannot_be_se
     shell.persist();
 
     assert!(!shell.bootstrapped);
-    assert!(shell.windows.focused().is_none());
+    assert!(shell.windows.current().is_none());
     assert!(last(&screen).tabs.is_empty());
     assert!(!store.events.lock().unwrap().contains(&"save"));
     assert!(engine.calls().is_empty());

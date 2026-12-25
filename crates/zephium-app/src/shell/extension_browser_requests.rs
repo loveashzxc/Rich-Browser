@@ -150,7 +150,7 @@ impl Shell {
     fn extension_open_page(&mut self, profile: ProfileId) -> ExtensionBrowserRequestSettlement {
         let Some(window) = self
             .windows
-            .focused()
+            .current()
             .filter(|window| window.profile == profile)
         else {
             return rejected(ExtensionBrowserRequestRejection::InvalidScope);
@@ -187,7 +187,7 @@ impl Shell {
         // profile and exposes no background-window focus primitive. Refuse an
         // ambiguous or inactive creation rather than mutating whichever
         // window happens to be focused.
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             return rejected(ExtensionBrowserRequestRejection::InvalidScope);
         };
         if window.profile != profile
@@ -391,7 +391,7 @@ impl Shell {
     ) -> ExtensionBrowserRequestSettlement {
         let Some(space) = self
             .windows
-            .focused()
+            .current()
             .filter(|window| window.profile == profile)
             .map(|window| window.space)
         else {

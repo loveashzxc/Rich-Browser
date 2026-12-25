@@ -1282,7 +1282,7 @@ impl Shell {
         for key in pending {
             if self
                 .windows
-                .focused()
+                .current()
                 .is_none_or(|window| window.profile != key.1)
             {
                 continue;
@@ -1321,7 +1321,7 @@ impl Shell {
     /// The chrome surface follows the focused window's profile even when no
     /// raster is due, so a returning profile reads its own icons.
     pub(super) fn announce_icon_owner(&self) {
-        let Some(profile) = self.windows.focused().map(|window| window.profile) else {
+        let Some(profile) = self.windows.current().map(|window| window.profile) else {
             return;
         };
         let mut announced = self.favicons.announced.borrow_mut();
@@ -1347,7 +1347,7 @@ impl Shell {
     ) -> Option<zephium_ipc::IconRef> {
         if self
             .windows
-            .focused()
+            .current()
             .is_none_or(|window| window.profile != profile)
         {
             return None;

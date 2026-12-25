@@ -18,7 +18,7 @@ impl crate::Shell {
         let selected = if pinned_owner {
             expected_owner
         } else {
-            self.windows.focused().map(|w| w.profile)
+            self.windows.current().map(|w| w.profile)
         };
         let profile = selected
             .and_then(|profile| self.profiles.get(profile))
@@ -374,8 +374,8 @@ mod tests {
             Box::new(|_| {}),
         );
         shell.handle(Command::Bootstrap);
-        let profile = shell.windows.focused().unwrap().profile;
-        let space = shell.windows.focused().unwrap().space;
+        let profile = shell.windows.current().unwrap().profile;
+        let space = shell.windows.current().unwrap().space;
         let submit = |shell: &Shell, call| {
             let (submission, receipt) = WorkDocumentSubmission::prepare_bound(
                 &crate::work_authoring::Pending::default(),
@@ -449,7 +449,7 @@ mod tests {
         );
         shell.handle(Command::Bootstrap);
         assert!(store.flush());
-        let profile = shell.windows.focused().unwrap().profile;
+        let profile = shell.windows.current().unwrap().profile;
         let other = zephium_core::ids::ProfileId::generate();
         assert!(shell.profiles.insert(zephium_core::profiles::Profile {
             id: other,
@@ -457,7 +457,7 @@ mod tests {
             kind: zephium_core::profiles::ProfileKind::Named,
         }));
         for switched in [false, true] {
-            shell.windows.focused_mut().unwrap().profile = profile;
+            shell.windows.current_mut().unwrap().profile = profile;
             let pending = crate::work_authoring::Pending::default();
             let media = WorkRecordMediaRefV1 {
                 profile,
@@ -487,7 +487,7 @@ mod tests {
             let command = Command::WorkDocument(WorkDocumentSubmission::resume(payload));
             assert!(receipt.try_recv().is_none());
             if switched {
-                shell.windows.focused_mut().unwrap().profile = other;
+                shell.windows.current_mut().unwrap().profile = other;
             }
             shell.handle(command.clone());
             shell.handle(command);
@@ -523,7 +523,7 @@ mod tests {
         );
         shell.handle(Command::Bootstrap);
         assert!(store.flush());
-        let profile = shell.windows.focused().unwrap().profile;
+        let profile = shell.windows.current().unwrap().profile;
         let queue = crate::actor::CommandQueue::new();
         let handle = crate::actor::Handle::new(queue.clone());
         let request = handle
@@ -590,7 +590,7 @@ mod tests {
         );
         shell.handle(Command::Bootstrap);
         assert!(store.flush());
-        let window = shell.windows.focused().unwrap();
+        let window = shell.windows.current().unwrap();
         let profile = window.profile;
         let space = window.space;
         let tab = window.active.unwrap();

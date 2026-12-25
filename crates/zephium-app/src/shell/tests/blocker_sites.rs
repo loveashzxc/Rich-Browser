@@ -15,7 +15,7 @@ fn command(operation: &str, context: BlockerSiteContext, paused: bool) -> Comman
 }
 
 fn visit(shell: &mut Shell, url: &str) {
-    let id = shell.windows.focused().unwrap().active.unwrap();
+    let id = shell.windows.current().unwrap().active.unwrap();
     shell.handle(Command::Navigate {
         id,
         input: url.into(),
@@ -76,7 +76,7 @@ fn unknown_site_write_reconciles_before_report_and_duplicate_is_rejected() {
     shell.handle(Command::Bootstrap);
     visit(&mut shell, "https://example.com/");
     let context = shell.focused_blocker_site_view().unwrap().context;
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     shell.handle(command("pause", context.clone(), true));
     assert!(operations.lock().unwrap().is_empty());
     assert!(shell.focused_blocker_site_view().unwrap().busy);
@@ -134,7 +134,7 @@ fn private_site_pause_never_dispatches_to_store() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, _, _, operations) = setup_with_operation_log(store.clone());
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     // The profile kind is Rust-owned; converting the test's active profile
     // exercises the exact mutation routing without persisting a private row.
     shell.profiles.remove(profile).unwrap();
@@ -229,7 +229,7 @@ fn navigation_during_selection_read_cannot_save_on_either_site() {
     let (mut shell, engine, _, operations) = setup_with_operation_log(store.clone());
     shell.handle(Command::Bootstrap);
     visit(&mut shell, "https://example.com/");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let (command, result) = selection_command(shell.focused_blocker_site_view().unwrap().context);
     engine.hold_picker.store(true, Ordering::Relaxed);
     shell.handle(command);
@@ -256,7 +256,7 @@ fn same_site_navigation_during_picker_read_does_not_save_a_stale_document_select
     let (mut shell, engine, _, operations) = setup_with_operation_log(store.clone());
     shell.handle(Command::Bootstrap);
     visit(&mut shell, "https://example.com/first");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let (command, result) = selection_command(shell.focused_blocker_site_view().unwrap().context);
     engine.hold_picker.store(true, Ordering::Relaxed);
     shell.handle(command);

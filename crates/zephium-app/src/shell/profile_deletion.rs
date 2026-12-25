@@ -182,7 +182,7 @@ impl Shell {
             || candidate.kind != ProfileKind::Named
             || self
                 .windows
-                .focused()
+                .current()
                 .is_some_and(|window| window.profile == profile)
             || self
                 .profiles
@@ -194,7 +194,7 @@ impl Shell {
             return None;
         }
 
-        let window = self.windows.focused();
+        let window = self.windows.current();
         let mut filtered = session::snapshot_with_recently_closed(
             &self.profiles,
             &self.spaces,

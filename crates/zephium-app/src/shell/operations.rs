@@ -113,7 +113,7 @@ impl Shell {
                 failed_generation,
             } => self.operation_retry_content_policy(profile, failed_generation),
             Command::RetryFocusedContentPolicy { failed_generation } => {
-                let Some(profile) = self.windows.focused().map(|window| window.profile) else {
+                let Some(profile) = self.windows.current().map(|window| window.profile) else {
                     return operation_result(
                         OperationOutcome::Rejected,
                         OperationReason::NoFocusedWindow,
@@ -163,7 +163,7 @@ impl Shell {
         if !self.item_in_focused_scope(id) {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         }
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         let placement = if essential {
@@ -194,7 +194,7 @@ impl Shell {
         if !self.item_in_focused_scope(id) {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         }
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         // A kept site stays kept: pinning is a Today tab's to take or leave,
@@ -223,7 +223,7 @@ impl Shell {
     }
 
     fn tab_folder_in_focused_scope(&self, id: ItemId, allow_essentials: bool) -> bool {
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             return false;
         };
         !self.profile_deletion_quarantines(window.profile)
@@ -390,7 +390,7 @@ impl Shell {
             || operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         let Some((space, active)) = self
             .windows
-            .focused()
+            .current()
             .map(|window| (window.space, window.active))
         else {
             return unchanged();
@@ -442,7 +442,7 @@ impl Shell {
                 OperationReason::InvalidInput,
             ));
         };
-        let Some(space) = self.windows.focused().map(|window| window.space) else {
+        let Some(space) = self.windows.current().map(|window| window.space) else {
             return Err(operation_result(
                 OperationOutcome::Rejected,
                 OperationReason::NoFocusedWindow,
@@ -472,7 +472,7 @@ impl Shell {
     fn operation_close_around(&mut self, id: ItemId, below: bool) -> OperationDisposition {
         let Some((space, active)) = self
             .windows
-            .focused()
+            .current()
             .map(|window| (window.space, window.active))
         else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
@@ -508,7 +508,7 @@ impl Shell {
         if !self.item_in_focused_scope(id) {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         }
-        let Some(win) = self.windows.focused_mut() else {
+        let Some(win) = self.windows.current_mut() else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         let Some(tree) = win.splits.take_if(|tree| tree.contains(id)) else {
@@ -572,7 +572,7 @@ impl Shell {
             return self.operation_show_browser_page(None);
         }
 
-        if self.windows.focused().is_none() {
+        if self.windows.current().is_none() {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         }
         let Some((_id, effects)) = self.open_new_tab_with_id() else {
@@ -607,7 +607,7 @@ impl Shell {
             self.browser_after_return = Some(Box::new(Command::OpenUrl { input, new_tab }));
             return self.operation_show_browser_page(None);
         }
-        let Some(active) = self.windows.focused().map(|window| window.active) else {
+        let Some(active) = self.windows.current().map(|window| window.active) else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         if let Some(id) = active.filter(|_| !new_tab) {
@@ -663,7 +663,7 @@ impl Shell {
     /// A window with no page in front, or no side left, opens the link in a
     /// tab of its own.
     fn open_link_beside(&mut self, url: String) -> OperationDisposition {
-        let page = self.windows.focused().and_then(|window| {
+        let page = self.windows.current().and_then(|window| {
             let tab = self.items.tab(window.active?)?;
             let free = tab.url.is_some()
                 && tab.content == zephium_core::item::TabContent::Web
@@ -714,7 +714,7 @@ impl Shell {
             }
         }
         // A private window just started has an empty tab for it.
-        match self.windows.focused().and_then(|window| window.active) {
+        match self.windows.current().and_then(|window| window.active) {
             Some(blank) if starting => self.operation_navigate(blank, url),
             _ => self.open_url_in_new_tab_at(url, self.tab_preferences.new_position),
         }
@@ -731,7 +731,7 @@ impl Shell {
         let page = if self.active_browser_page().is_some() {
             self.work_pane_tab()
         } else {
-            self.windows.focused().and_then(|window| window.active)
+            self.windows.current().and_then(|window| window.active)
         };
         if let Some(previous) = self
             .find_target
@@ -808,7 +808,7 @@ impl Shell {
         let mut pages = self.tab_preferences.startup_pages.clone().into_iter();
         let blank = self
             .windows
-            .focused()
+            .current()
             .and_then(|window| window.active)
             .filter(|id| self.items.tab(*id).is_some_and(|tab| tab.url.is_none()));
         let Some(first) = pages.next() else {
@@ -822,7 +822,7 @@ impl Shell {
             }
             None => {
                 let _ = self.open_url_in_new_tab_at(first, tabs::NewTabPosition::End);
-                self.windows.focused().and_then(|window| window.active)
+                self.windows.current().and_then(|window| window.active)
             }
         };
         for page in pages {
@@ -844,7 +844,7 @@ impl Shell {
         };
         let Some((profile, space)) = self
             .windows
-            .focused()
+            .current()
             .map(|window| (window.profile, window.space))
         else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
@@ -873,7 +873,7 @@ impl Shell {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         }
         self.keep_preview(id);
-        let active = self.windows.focused().and_then(|window| window.active);
+        let active = self.windows.current().and_then(|window| window.active);
         if active == Some(id)
             && self
                 .items
@@ -935,7 +935,7 @@ impl Shell {
         if !self.browser_return_ready
             && self
                 .windows
-                .focused()
+                .current()
                 .is_some_and(|window| window.active == Some(id))
             && self
                 .items
@@ -1112,7 +1112,7 @@ impl Shell {
     pub(super) fn operation_split(&mut self, other: ItemId, axis: Axis) -> OperationDisposition {
         let Some((active, profile, space)) = self
             .windows
-            .focused()
+            .current()
             .and_then(|win| win.active.map(|active| (active, win.profile, win.space)))
         else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
@@ -1167,7 +1167,7 @@ impl Shell {
         if !tree.split(active, other, axis, false) {
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         }
-        if let Some(win) = self.windows.focused_mut() {
+        if let Some(win) = self.windows.current_mut() {
             win.splits = Some(tree);
         }
         native.merge(self.commit(Vec::new()));
@@ -1194,7 +1194,7 @@ impl Shell {
         }
         let swapped = self
             .windows
-            .focused_mut()
+            .current_mut()
             .and_then(|window| window.splits.as_mut())
             .is_some_and(|tree| tree.swap_pair(first, second));
         if !swapped {
@@ -1210,7 +1210,7 @@ impl Shell {
         other: ItemId,
     ) -> OperationDisposition {
         use zephium_core::item::TabContent;
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         if window.active != Some(active)
@@ -1251,7 +1251,7 @@ impl Shell {
         if !self.item_in_focused_scope(id)
             || !self
                 .windows
-                .focused()
+                .current()
                 .and_then(|win| win.splits.as_ref())
                 .is_some_and(|tree| tree.contains(id))
         {
@@ -1261,7 +1261,7 @@ impl Shell {
     }
 
     pub(super) fn operation_unsplit(&mut self) -> OperationDisposition {
-        let Some(win) = self.windows.focused_mut() else {
+        let Some(win) = self.windows.current_mut() else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         if win.splits.take().is_none() {
@@ -1280,7 +1280,7 @@ impl Shell {
         if !self.item_in_focused_scope(id) {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         }
-        let Some(window) = self.windows.focused().map(|window| window.id) else {
+        let Some(window) = self.windows.current().map(|window| window.id) else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         let Some(drop) = self.resolve_drop(x, y) else {
@@ -1479,7 +1479,7 @@ impl Shell {
         // window page such as Settings or History stands over the active tab,
         // so it has no tab to act on; otherwise the active tab, including a
         // browser-owned one like Extensions.
-        let window_page = self.windows.focused().and_then(|window| {
+        let window_page = self.windows.current().and_then(|window| {
             self.browser_page
                 .filter(|(owner, _)| *owner == window.id)
                 .map(|(_, page)| page)
@@ -1488,7 +1488,7 @@ impl Shell {
         let active = match window_page {
             Some(crate::BrowserPage::Work) => self.work_pane_tab(),
             Some(_) => None,
-            None => self.windows.focused().and_then(|window| window.active),
+            None => self.windows.current().and_then(|window| window.active),
         };
         match id {
             "tab.new" => self.operation_open(),
@@ -1631,7 +1631,7 @@ impl Shell {
             self.browser_after_return = Some(Box::new(Command::Run(command)));
             return self.operation_show_browser_page(None);
         }
-        let Some(profile) = self.windows.focused().map(|window| window.profile) else {
+        let Some(profile) = self.windows.current().map(|window| window.profile) else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         match self.restore_recently_closed_tab(profile, named) {
@@ -1641,7 +1641,7 @@ impl Shell {
     }
 
     fn operation_cycle_tab(&mut self, step: isize) -> OperationDisposition {
-        let Some(win) = self.windows.focused() else {
+        let Some(win) = self.windows.current() else {
             return operation_result(OperationOutcome::NoOp, OperationReason::NoFocusedWindow);
         };
         let Some(active) = win.active else {
@@ -1661,7 +1661,7 @@ impl Shell {
     /// Selects by sidebar position, counting from one. `None` is the last tab,
     /// however many there are.
     fn operation_select_tab(&mut self, position: Option<usize>) -> OperationDisposition {
-        let Some(win) = self.windows.focused() else {
+        let Some(win) = self.windows.current() else {
             return operation_result(OperationOutcome::NoOp, OperationReason::NoFocusedWindow);
         };
         let tabs = self.keyboard_tabs(win.space);

@@ -77,7 +77,7 @@ pub(super) fn fixture(
     );
     shell.handle(Command::Bootstrap);
     assert!(store.flush());
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let queue = CommandQueue::new();
     let handle = Handle::new(queue.clone());
     (shell, queue, handle, profile)

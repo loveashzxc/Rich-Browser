@@ -6,7 +6,7 @@ use tauri::menu::{
     CheckMenuItemBuilder, IsMenuItem, Menu, MenuItemBuilder, PredefinedMenuItem, Submenu,
     SubmenuBuilder,
 };
-use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::menu_text;
 use zephium_app::{Command, Handle, SpaceCommand};
@@ -158,7 +158,7 @@ fn dispatch(app: &AppHandle, shell: &Handle, command: SpaceCommand) -> Operation
 #[specta::specta]
 pub(crate) fn spaces_create(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     name: String,
     look: SpaceLookInputV1,
 ) -> OperationAdmission {
@@ -180,7 +180,7 @@ pub(crate) fn spaces_create(
 #[specta::specta]
 pub(crate) fn spaces_update(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     space: String,
     name: String,
     look: SpaceLookInputV1,
@@ -203,7 +203,7 @@ pub(crate) fn spaces_update(
 #[specta::specta]
 pub(crate) fn spaces_delete(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     space: String,
 ) -> OperationAdmission {
     match space_of(&space).filter(|_| admitted(&caller, "spaces_delete")) {
@@ -216,7 +216,7 @@ pub(crate) fn spaces_delete(
 #[specta::specta]
 pub(crate) fn spaces_reorder(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     space: String,
     before: Option<String>,
 ) -> OperationAdmission {
@@ -239,7 +239,7 @@ pub(crate) fn spaces_reorder(
 #[specta::specta]
 pub(crate) fn spaces_switch(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     space: String,
 ) -> OperationAdmission {
     match space_of(&space).filter(|_| admitted(&caller, "spaces_switch")) {
@@ -253,7 +253,7 @@ pub(crate) fn spaces_switch(
 #[specta::specta]
 pub(crate) fn spaces_step(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     step: i8,
 ) -> OperationAdmission {
     if !admitted(&caller, "spaces_step") || !matches!(step, -1 | 1) {
@@ -266,7 +266,7 @@ pub(crate) fn spaces_step(
 #[specta::specta]
 pub(crate) fn spaces_move_tab(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     tab: String,
     space: String,
 ) -> OperationAdmission {

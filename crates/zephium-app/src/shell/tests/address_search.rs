@@ -27,7 +27,7 @@ fn browser(store: Arc<FakeStore>) -> (Shell, Arc<FakeEngine>, Seen) {
 }
 
 fn active(shell: &Shell) -> ItemId {
-    shell.windows.focused().unwrap().active.unwrap()
+    shell.windows.current().unwrap().active.unwrap()
 }
 
 fn visit(shell: &mut Shell, address: &str) -> ItemId {
@@ -42,7 +42,7 @@ fn visit(shell: &mut Shell, address: &str) -> ItemId {
 }
 
 fn context(shell: &Shell, session_id: String, request: &str) -> SearchContext {
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     SearchContext {
         window_id: window.id.to_string(),
         profile_id: window.profile.to_string(),
@@ -340,7 +340,7 @@ fn a_private_window_searches_itself_and_keeps_nothing() {
     assert_eq!(active(&shell), public);
     let outside = address(&shell, 1);
     shell.handle(Command::Run("window.newPrivate".into()));
-    assert!(shell.incognito_profile(shell.windows.focused().unwrap().profile));
+    assert!(shell.incognito_profile(shell.windows.current().unwrap().profile));
 
     let before = answers(&seen);
     search(&mut shell, "example", &outside);

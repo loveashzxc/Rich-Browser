@@ -683,7 +683,7 @@ fn profile_deletion_policy_rejects_default_active_private_and_last_profile() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, _engine, _screen, operations) = setup_with_operation_log(store);
     shell.handle(Command::Bootstrap);
-    let default = shell.windows.focused().unwrap().profile;
+    let default = shell.windows.current().unwrap().profile;
 
     shell.handle(delete_operation("delete-default", default));
     let private = ProfileId::from(26_000);

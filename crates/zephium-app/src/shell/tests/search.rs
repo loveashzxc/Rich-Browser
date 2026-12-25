@@ -30,7 +30,7 @@ fn search_ranks_tabs_primary_action_commands_and_history() {
     );
     shell.handle(Command::SetWindowSize(Size::new(1200.0, 800.0)));
     shell.handle(Command::Bootstrap);
-    let id = shell.windows.focused().and_then(|w| w.active).unwrap();
+    let id = shell.windows.current().and_then(|w| w.active).unwrap();
     shell.handle(Command::Navigate {
         id,
         input: "example.com".into(),
@@ -218,7 +218,7 @@ fn a_bookmark_that_does_not_match_the_typing_is_dropped() {
     let (seen, emit) = search_sink();
     let mut shell = shell_with_pages(Vec::new(), Vec::new(), emit);
     shell.store_reads = Some(StoreReadQueue::new());
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     shell.handle(Command::Search("zzz".into()));
     let generation = shell.search.pending.as_ref().unwrap().generation;
     shell.handle(Command::StoreRead(StoreReadResult::History {
@@ -247,7 +247,7 @@ fn stale_history_reply_cannot_replace_a_newer_launcher_query() {
     shell.handle(Command::SetWindowSize(Size::new(1200.0, 800.0)));
     shell.handle(Command::Bootstrap);
     shell.store_reads = Some(StoreReadQueue::new());
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     shell.handle(Command::Search("old".into()));
     let old_generation = shell.search.pending.as_ref().unwrap().generation;
@@ -306,7 +306,7 @@ fn newtab_search_cannot_execute_after_its_tab_has_navigated() {
     );
     shell.handle(Command::SetWindowSize(Size::new(1200.0, 800.0)));
     shell.handle(Command::Bootstrap);
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     let id = window.active.unwrap();
     let context = zephium_ipc::SearchContext {
         window_id: window.id.to_string(),
@@ -368,7 +368,7 @@ fn empty_local_scope_stays_pending_until_its_providers_finish() {
         emit,
     );
     shell.handle(Command::Bootstrap);
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     let context = zephium_ipc::SearchContext {
         window_id: window.id.to_string(),
         profile_id: window.profile.to_string(),
@@ -418,7 +418,7 @@ fn late_providers_extend_their_own_section_without_reordering_the_list() {
     );
     shell.handle(Command::SetWindowSize(Size::new(1200.0, 800.0)));
     shell.handle(Command::Bootstrap);
-    let id = shell.windows.focused().and_then(|w| w.active).unwrap();
+    let id = shell.windows.current().and_then(|w| w.active).unwrap();
     shell.handle(Command::Navigate {
         id,
         input: "example.com".into(),
@@ -427,7 +427,7 @@ fn late_providers_extend_their_own_section_without_reordering_the_list() {
         id,
         title: "Example Site".into(),
     }));
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     let context = zephium_ipc::SearchContext {
         window_id: window.id.to_string(),
         profile_id: window.profile.to_string(),
@@ -508,7 +508,7 @@ fn one_talkative_provider_cannot_starve_the_other_sections() {
     );
     shell.handle(Command::SetWindowSize(Size::new(1200.0, 800.0)));
     shell.handle(Command::Bootstrap);
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     let context = zephium_ipc::SearchContext {
         window_id: window.id.to_string(),
         profile_id: window.profile.to_string(),
@@ -558,7 +558,7 @@ fn new_tab_offers_places_to_go_and_leaves_commands_to_the_launcher() {
     );
     shell.handle(Command::SetWindowSize(Size::new(1200.0, 800.0)));
     shell.handle(Command::Bootstrap);
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     let id = window.active.unwrap();
     let newtab = zephium_ipc::SearchContext {
         window_id: window.id.to_string(),
@@ -614,7 +614,7 @@ fn history_reaches_the_field_through_the_real_store_and_read_queue() {
     );
     shell.handle(Command::SetWindowSize(Size::new(1200.0, 800.0)));
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     store.record_visit(
         profile,
         "https://www.notion.so/workspace".into(),
@@ -627,7 +627,7 @@ fn history_reaches_the_field_through_the_real_store_and_read_queue() {
     shell.store_reads = Some(queue.clone());
     // The scoped command is what both shipping surfaces send; `Search` is the
     // older unscoped entry point.
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     let id = window.active.unwrap();
     let context = zephium_ipc::SearchContext {
         window_id: window.id.to_string(),
@@ -827,7 +827,7 @@ fn a_new_profile_searches_with_google_and_a_stored_engine_stays() {
             .find(|row| row.kind == "search")
             .unwrap();
         assert_eq!(row.detail, name);
-        let id = shell.windows.focused().unwrap().active.unwrap();
+        let id = shell.windows.current().unwrap().active.unwrap();
         shell.handle(Command::Navigate {
             id,
             input: "hello world".into(),
@@ -866,7 +866,7 @@ fn shortcuts_drive_typed_navigation_and_search_answers_after_settings_reload() {
     );
     shell.handle(Command::SetWindowSize(Size::new(1200.0, 800.0)));
     shell.handle(Command::Bootstrap);
-    let id = shell.windows.focused().unwrap().active.unwrap();
+    let id = shell.windows.current().unwrap().active.unwrap();
     for (input, query) in [("video cats", "cats"), ("dogs !video", "dogs")] {
         shell.handle(Command::Navigate {
             id,

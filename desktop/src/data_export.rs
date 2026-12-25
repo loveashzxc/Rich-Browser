@@ -54,6 +54,7 @@ fn target(kind: ExportKindView) -> Target {
 #[specta::specta]
 pub(crate) async fn export_browser_data(
     caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
     app: tauri::AppHandle,
     kind: ExportKindView,
 ) -> ExportOutcomeView {
@@ -66,7 +67,7 @@ pub(crate) async fn export_browser_data(
     };
     let target = target(kind);
     let (send, receive) = tokio::sync::oneshot::channel();
-    let shell = app.state::<Handle>().inner().clone();
+    let shell = shell.clone();
     if !shell.dispatch(Command::Export {
         kind: target.kind,
         done: zephium_app::ExportCompletion::new(move |reply| {

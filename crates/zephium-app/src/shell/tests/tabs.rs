@@ -14,7 +14,7 @@ fn automatic_pip_follows_tab_selection_and_respects_split_visibility_and_prefere
         vec![(Some(second), true), (Some(first), false)]
     );
     engine.automatic_pip.lock().unwrap().clear();
-    shell.windows.focused_mut().unwrap().splits = Some(Pane::Branch {
+    shell.windows.current_mut().unwrap().splits = Some(Pane::Branch {
         axis: zephium_core::split::Axis::Row,
         ratio: 0.5,
         a: Box::new(Pane::leaf(first)),
@@ -31,7 +31,7 @@ fn automatic_pip_follows_tab_selection_and_respects_split_visibility_and_prefere
         Some(&(None, false))
     );
     engine.automatic_pip.lock().unwrap().clear();
-    shell.windows.focused_mut().unwrap().splits = None;
+    shell.windows.current_mut().unwrap().splits = None;
     shell.focus_tab(first);
     assert_eq!(
         *engine.automatic_pip.lock().unwrap(),
@@ -87,7 +87,7 @@ fn automatic_site_folders_start_off_and_group_only_on_first_presentation() {
         None,
         "does not move the manually detached tab"
     );
-    assert_eq!(shell.windows.focused().unwrap().active, Some(fourth));
+    assert_eq!(shell.windows.current().unwrap().active, Some(fourth));
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn recently_closed_tab_restores_with_a_fresh_identity_and_durable_metadata() {
     shell.items.set_title(closed, "Restorable title".into());
     shell.handle(Command::Close(closed));
     assert_eq!(shell.recently_closed.len(), 1);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let (restored, native) = shell
         .restore_recently_closed_tab(profile, None)
         .expect("recent tab must restore in its original focused space");
@@ -164,7 +164,7 @@ fn legacy_closed_tab_without_identity_still_reopens() {
     let tab = active_id(&screen);
     navigate_and_commit(&mut shell, tab, "legacy.example");
     shell.handle(Command::Close(tab));
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     shell.recently_closed[0].session_id = None;
     shell.recently_closed[0].closed_at_ms = None;
 
@@ -182,7 +182,7 @@ fn forged_runtime_ids_cannot_cross_the_focused_space_or_profile() {
     });
     let (profile, space, window) = shell
         .windows
-        .focused()
+        .current()
         .map(|win| (win.profile, win.space, win.id))
         .unwrap();
 
@@ -262,8 +262,8 @@ fn forged_runtime_ids_cannot_cross_the_focused_space_or_profile() {
         }));
         shell.handle(Command::Close(attacker));
 
-        assert_eq!(shell.windows.focused().unwrap().active, Some(local));
-        assert!(shell.windows.focused().unwrap().splits.is_none());
+        assert_eq!(shell.windows.current().unwrap().active, Some(local));
+        assert!(shell.windows.current().unwrap().splits.is_none());
         assert!(shell.items.get(attacker).is_some());
         assert!(shell.items.tab(attacker).unwrap().url.is_none());
         assert_eq!(
@@ -281,8 +281,8 @@ fn forged_runtime_ids_cannot_cross_the_focused_space_or_profile() {
     }
 
     assert_eq!(active_id(&screen), local);
-    assert_eq!(shell.windows.focused().unwrap().space, space);
-    assert_eq!(shell.windows.focused().unwrap().profile, profile);
+    assert_eq!(shell.windows.current().unwrap().space, space);
+    assert_eq!(shell.windows.current().unwrap().profile, profile);
 }
 
 #[test]
@@ -331,17 +331,17 @@ fn split_swap_actor_keeps_current_tab_and_refuses_a_stale_pair() {
         tabs: vec![first, second],
         action: crate::api::TabBatchAction::OpenSplit,
     });
-    let front = shell.windows.focused().unwrap().active;
+    let front = shell.windows.current().unwrap().active;
     let result = shell.handle_operation(Command::SwapSplitPair { first, second });
     assert!(matches!(
         result.outcome,
         OperationOutcome::Applied | OperationOutcome::Deferred
     ));
-    assert_eq!(shell.windows.focused().unwrap().active, front);
+    assert_eq!(shell.windows.current().unwrap().active, front);
     assert_eq!(
         shell
             .windows
-            .focused()
+            .current()
             .unwrap()
             .splits
             .as_ref()
@@ -354,7 +354,7 @@ fn split_swap_actor_keeps_current_tab_and_refuses_a_stale_pair() {
     assert_eq!(
         shell
             .windows
-            .focused()
+            .current()
             .unwrap()
             .splits
             .as_ref()
@@ -375,7 +375,7 @@ fn dragging_over_a_pane_edge_previews_the_split_and_dropping_clears_it() {
     navigate_and_commit(&mut shell, second, "github.com");
     shell.handle(Command::Activate(first));
 
-    let win = shell.windows.focused().unwrap();
+    let win = shell.windows.current().unwrap();
     let gap = win.metrics.gap;
     let region = layout::compute(win.size, win.mode, win.metrics, true)
         .content
@@ -441,7 +441,7 @@ fn open_url_at_item_limit_never_navigates_the_active_tab() {
     shell.handle(Command::Bootstrap);
     let active = active_id(&screen);
     navigate_and_commit(&mut shell, active, "kept.example");
-    let space = shell.windows.focused().unwrap().space;
+    let space = shell.windows.current().unwrap().space;
     for value in 0..(zephium_core::session::MAX_SESSION_ITEMS - 1) {
         assert!(shell.items.insert_tab(
             ItemId::from(100_000 + value as u128),
@@ -460,7 +460,7 @@ fn open_url_at_item_limit_never_navigates_the_active_tab() {
 
     assert_eq!(completion.outcome, OperationOutcome::Rejected);
     assert_eq!(completion.reason, OperationReason::ItemLimitReached);
-    assert_eq!(shell.windows.focused().unwrap().active, Some(active));
+    assert_eq!(shell.windows.current().unwrap().active, Some(active));
     assert_eq!(
         shell
             .items
@@ -631,14 +631,14 @@ fn native_download_cleanup_survives_a_space_switch() {
         adoption: zephium_core::ports::engine::NativeTabAdoption::new(|_| {}),
     }));
     let other = SpaceId::from(9001);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     assert!(shell.spaces.insert(Space {
         id: other,
         profile,
         name: "Other".into(),
         look: Default::default(),
     }));
-    let window = shell.windows.focused_mut().unwrap();
+    let window = shell.windows.current_mut().unwrap();
     window.space = other;
     window.active = None;
     shell.handle(Command::Open);
@@ -655,7 +655,7 @@ fn native_download_cleanup_survives_a_space_switch() {
 fn closing_an_essential_ends_its_page_and_keeps_it_in_place() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
-    let space = shell.windows.focused().unwrap().space;
+    let space = shell.windows.current().unwrap().space;
     let site = |url: &str| crate::ImportedSite {
         url: url.into(),
         title: url.into(),
@@ -715,7 +715,7 @@ fn a_background_tab_opens_right_after_its_source_and_takes_no_focus() {
     shell.handle(Command::Open);
     let third = active_id(&screen);
     shell.handle(Command::Activate(first));
-    shell.windows.focused_mut().unwrap().splits = Some(Pane::Branch {
+    shell.windows.current_mut().unwrap().splits = Some(Pane::Branch {
         axis: Axis::Row,
         ratio: 0.5,
         a: Box::new(Pane::leaf(first)),
@@ -723,13 +723,13 @@ fn a_background_tab_opens_right_after_its_source_and_takes_no_focus() {
     });
     let (profile, space) = shell
         .windows
-        .focused()
+        .current()
         .map(|win| (win.profile, win.space))
         .unwrap();
     let layout = engine.last_layout();
     let panes = shell
         .windows
-        .focused()
+        .current()
         .unwrap()
         .splits
         .clone()
@@ -747,7 +747,7 @@ fn a_background_tab_opens_right_after_its_source_and_takes_no_focus() {
         today_of(&shell, space),
         [first, opened, second, third, again]
     );
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     assert_eq!(window.active, Some(first));
     assert_eq!(window.splits.clone().unwrap().tabs(), panes);
     assert_eq!(active_id(&screen), first);
@@ -767,7 +767,7 @@ fn a_background_tab_without_a_source_in_today_goes_to_the_end() {
     let second = active_id(&screen);
     let (profile, space) = shell
         .windows
-        .focused()
+        .current()
         .map(|win| (win.profile, win.space))
         .unwrap();
     assert!(shell.items.move_tab_to_root(
@@ -785,7 +785,7 @@ fn a_background_tab_without_a_source_in_today_goes_to_the_end() {
             .expect("a background tab");
         assert_eq!(today_of(&shell, space).last(), Some(&opened));
     }
-    assert_eq!(shell.windows.focused().unwrap().active, Some(second));
+    assert_eq!(shell.windows.current().unwrap().active, Some(second));
 }
 
 #[test]
@@ -795,7 +795,7 @@ fn a_background_tab_is_refused_outside_the_persons_scope_or_for_other_addresses(
     let first = active_id(&screen);
     let (profile, space) = shell
         .windows
-        .focused()
+        .current()
         .map(|win| (win.profile, win.space))
         .unwrap();
     let foreign_profile = ProfileId::from(9_002);
@@ -872,7 +872,7 @@ fn a_background_tab_is_refused_at_the_item_limit() {
     let first = active_id(&screen);
     let (profile, space) = shell
         .windows
-        .focused()
+        .current()
         .map(|win| (win.profile, win.space))
         .unwrap();
     let today = Placement::Space {
@@ -896,7 +896,7 @@ fn a_background_tab_command_answers_through_its_completion() {
     let first = active_id(&screen);
     let (profile, space) = shell
         .windows
-        .focused()
+        .current()
         .map(|win| (win.profile, win.space))
         .unwrap();
     let answers = Arc::new(Mutex::new(Vec::new()));
@@ -953,14 +953,14 @@ fn a_tab_opened_in_front_is_shown_after_its_source() {
     shell.handle(Command::Activate(first));
     let (profile, space) = shell
         .windows
-        .focused()
+        .current()
         .map(|win| (win.profile, win.space))
         .unwrap();
     let opened = shell
         .open_page_tab(profile, space, Some(first), "https://example.test/", true)
         .expect("a tab in front");
     assert_eq!(today_of(&shell, space), [first, opened, second]);
-    assert_eq!(shell.windows.focused().unwrap().active, Some(opened));
+    assert_eq!(shell.windows.current().unwrap().active, Some(opened));
 }
 
 type RaiseLog = Arc<Mutex<usize>>;
@@ -1024,7 +1024,7 @@ fn picture_in_picture_return_brings_its_tab_and_the_window_forward() {
 #[test]
 fn picture_in_picture_return_opens_the_space_holding_its_tab_on_that_tab() {
     let (mut shell, _, screen, raises) = setup_with_raises();
-    let home = shell.windows.focused().unwrap().space;
+    let home = shell.windows.current().unwrap().space;
     let video = active_id(&screen);
     navigate_and_commit(&mut shell, video, "https://video.example/watch");
     shell.handle(Command::Open);
@@ -1035,10 +1035,10 @@ fn picture_in_picture_return_opens_the_space_holding_its_tab_on_that_tab() {
         look: Default::default(),
     })));
     assert_ne!(created.outcome, OperationOutcome::Rejected);
-    assert_ne!(shell.windows.focused().unwrap().space, home);
+    assert_ne!(shell.windows.current().unwrap().space, home);
 
     media_returns(&mut shell, video);
-    assert_eq!(shell.windows.focused().unwrap().space, home);
+    assert_eq!(shell.windows.current().unwrap().space, home);
     assert_eq!(active_id(&screen), video);
     assert_eq!(*raises.lock().unwrap(), 1);
 }
@@ -1062,7 +1062,7 @@ fn picture_in_picture_return_from_a_closed_tab_changes_nothing() {
 fn picture_in_picture_return_from_work_steps_back_to_browse_and_its_tab() {
     let (mut shell, _, chrome, screen) = setup_with_async_chrome();
     shell.handle(Command::Bootstrap);
-    let home = shell.windows.focused().unwrap().space;
+    let home = shell.windows.current().unwrap().space;
     let video = active_id(&screen);
     navigate_and_commit(&mut shell, video, "https://video.example/watch");
     let created = shell.handle_operation(Command::Space(Box::new(crate::SpaceCommand::Create {
@@ -1080,12 +1080,12 @@ fn picture_in_picture_return_from_work_steps_back_to_browse_and_its_tab() {
     let (revision, _) = chrome.complete_browser_return(true);
     shell.browser_chrome_restored(revision, true);
     assert_eq!(shell.active_browser_page(), None);
-    assert_eq!(shell.windows.focused().unwrap().space, home);
+    assert_eq!(shell.windows.current().unwrap().space, home);
     assert_eq!(active_id(&screen), video);
 }
 
 fn focused_scope(shell: &Shell) -> (ProfileId, SpaceId) {
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     (window.profile, window.space)
 }
 
@@ -1131,7 +1131,7 @@ fn closing_the_last_open_tab_opens_a_new_tab_in_the_same_space() {
     assert_ne!(fresh, only);
     assert_eq!(today_of(&shell, space), vec![fresh]);
     assert!(shell.items.tab(fresh).unwrap().url.is_none());
-    assert_eq!(shell.windows.focused().unwrap().space, space);
+    assert_eq!(shell.windows.current().unwrap().space, space);
 }
 
 #[test]
@@ -1410,7 +1410,7 @@ fn closing_a_split_pane_passes_its_successor_as_active_layout_target() {
         input: "https://c.example".into(),
     });
 
-    shell.windows.focused_mut().unwrap().splits = Some(Pane::Branch {
+    shell.windows.current_mut().unwrap().splits = Some(Pane::Branch {
         axis: Axis::Row,
         ratio: 0.33,
         a: Box::new(Pane::leaf(first)),

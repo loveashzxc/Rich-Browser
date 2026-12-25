@@ -18,7 +18,7 @@ impl Shell {
             if self.is_preview(id) {
                 let _ = self.operation_activate(id);
             }
-            let window = self.windows.focused().map(|window| window.id);
+            let window = self.windows.current().map(|window| window.id);
             let Some(window) = window.filter(|_| self.content_fullscreen_admits(id)) else {
                 // A page behind the browser's own surfaces, in another tab,
                 // or one the shell already took fullscreen away from.
@@ -50,7 +50,7 @@ impl Shell {
         let current = self.content_fullscreen.get()?;
         if self
             .windows
-            .focused()
+            .current()
             .is_some_and(|window| window.id == current.window)
             && self.content_fullscreen_admits(current.item)
         {
@@ -107,7 +107,7 @@ impl Shell {
     }
 
     fn content_fullscreen_admits(&self, id: ItemId) -> bool {
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             return false;
         };
         // A browser page or modal prompt covers content with chrome, and a

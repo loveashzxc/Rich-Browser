@@ -9,7 +9,7 @@ fn a_hung_capture_allows_healthy_tabs_to_progress_but_keeps_native_work_bounded(
     shell.handle(Command::Open);
     let second = active_id(&screen);
     navigate_and_commit(&mut shell, second, "second.example");
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     shell.self_queue = Some(crate::actor::CommandQueue::new());
     shell.queue_tab_preview(window, first, false);
     shell.capture_tab_preview();
@@ -43,7 +43,7 @@ fn an_earlier_shared_maintenance_wake_rearms_the_pending_capture_deadline() {
     shell.handle(Command::Bootstrap);
     let tab = active_id(&screen);
     navigate_and_commit(&mut shell, tab, "preview.example");
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     let queue = crate::actor::CommandQueue::new();
     shell.self_queue = Some(queue.clone());
     let early = std::time::Instant::now();

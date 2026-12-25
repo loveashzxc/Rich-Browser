@@ -52,7 +52,7 @@ fn unavailable(answer: &Answer) -> bool {
 fn notes_answer_only_the_focused_persistent_profile_once_attached() {
     let (mut shell, _engine, _screen) = setup();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     assert!(unavailable(&dispatch(&mut shell, profile)));
 

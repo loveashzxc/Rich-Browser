@@ -31,7 +31,7 @@ fn ready_shell(
     shell.handle(Command::SetWindowFocused(true));
     let item = active_id(&screen);
     navigate_and_commit(&mut shell, item, "https://media.example/call");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let queue = CommandQueue::new();
     shell.attach_queue(queue.clone());
     (shell, engine, screen, queue, profile, item)
@@ -1198,7 +1198,7 @@ fn ending_the_private_session_forgets_its_one_time_answers() {
     let (mut shell, engine, screen, _queue, _profile, _item) =
         ready_shell(Arc::new(FakeStore::default()));
     shell.handle(Command::Run("window.newPrivate".into()));
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     assert!(shell.incognito_profile(profile));
     let private = active_id(&screen);
     navigate_and_commit(&mut shell, private, "https://media.example/call");

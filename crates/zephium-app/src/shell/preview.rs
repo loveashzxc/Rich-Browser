@@ -96,7 +96,7 @@ impl Shell {
             && self.active_browser_page().is_none()
             && self
                 .windows
-                .focused()
+                .current()
                 .is_some_and(|window| window.active == Some(opener))
     }
 
@@ -104,7 +104,7 @@ impl Shell {
         if !self.may_look_from(opener) {
             return;
         }
-        let Some((window, space)) = self.windows.focused().map(|w| (w.id, w.space)) else {
+        let Some((window, space)) = self.windows.current().map(|w| (w.id, w.space)) else {
             return;
         };
         let today = Placement::Space {
@@ -160,7 +160,7 @@ impl Shell {
         let preview = self.preview.as_ref()?;
         let window = self
             .windows
-            .focused()
+            .current()
             .filter(|window| window.id == preview.window)?;
         if window.active != Some(preview.opener) {
             return None;
@@ -203,7 +203,7 @@ impl Shell {
         let (window, opener, tab) = (preview.window, preview.opener, preview.tab);
         let held = self
             .windows
-            .focused()
+            .current()
             .is_some_and(|w| w.id == window && w.active == Some(opener))
             && self.items.tab(tab).is_some()
             && self.active_browser_page().is_none();

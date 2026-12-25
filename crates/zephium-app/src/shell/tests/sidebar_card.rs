@@ -7,7 +7,7 @@ fn raise_hidden_card(shell: &mut Shell) {
         peek: true,
         slide: true,
     });
-    assert!(shell.windows.focused().unwrap().sidebar_peek);
+    assert!(shell.windows.current().unwrap().sidebar_peek);
 }
 
 #[test]
@@ -15,7 +15,7 @@ fn live_hidden_card_resize_uses_the_admitted_width_and_preserves_the_motion_targ
     let (mut shell, engine, _) = setup();
     shell.handle(Command::Bootstrap);
     raise_hidden_card(&mut shell);
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     engine.chrome_raises.lock().unwrap().clear();
 
     for width in [340.0, 180.0, 460.0] {
@@ -32,7 +32,7 @@ fn live_hidden_card_resize_uses_the_admitted_width_and_preserves_the_motion_targ
             }
         );
         assert_eq!(
-            shell.windows.focused().unwrap().metrics.sidebar_width,
+            shell.windows.current().unwrap().metrics.sidebar_width,
             width
         );
     }
@@ -59,7 +59,7 @@ fn lowering_pinning_reload_and_window_hide_retire_card_resize_replay() {
         shell.handle(Command::Bootstrap);
         raise_hidden_card(&mut shell);
         shell.handle(command);
-        assert!(!shell.windows.focused().unwrap().sidebar_peek);
+        assert!(!shell.windows.current().unwrap().sidebar_peek);
         assert!(!engine.chrome_raises.lock().unwrap().last().unwrap().raised);
         shell.handle(Command::SetWindowVisible(true));
         engine.chrome_raises.lock().unwrap().clear();
@@ -81,17 +81,17 @@ fn invalid_peek_cannot_arm_resize_replay() {
         peek: true,
         slide: true,
     });
-    assert!(!shell.windows.focused().unwrap().sidebar_peek);
+    assert!(!shell.windows.current().unwrap().sidebar_peek);
     assert!(engine.chrome_raises.lock().unwrap().is_empty());
 
     raise_hidden_card(&mut shell);
     // An invalid request cannot retain an earlier card target.
-    shell.windows.focused_mut().unwrap().metrics.sidebar_hidden = false;
+    shell.windows.current_mut().unwrap().metrics.sidebar_hidden = false;
     shell.handle(Command::PeekSidebar {
         peek: true,
         slide: true,
     });
-    assert!(!shell.windows.focused().unwrap().sidebar_peek);
+    assert!(!shell.windows.current().unwrap().sidebar_peek);
     assert!(!engine.chrome_raises.lock().unwrap().last().unwrap().raised);
 
     shell.handle(Command::SetWindowVisible(false));
@@ -101,7 +101,7 @@ fn invalid_peek_cannot_arm_resize_replay() {
         peek: true,
         slide: true,
     });
-    assert!(!shell.windows.focused().unwrap().sidebar_peek);
+    assert!(!shell.windows.current().unwrap().sidebar_peek);
     shell.handle(Command::SetWindowVisible(true));
     shell.handle(Command::SetSidebarWidth(320.0, false));
     assert!(engine.chrome_raises.lock().unwrap().is_empty());
@@ -133,7 +133,7 @@ fn rejected_and_unsupported_native_raise_do_not_arm_resize_replay() {
                 .dispatch,
             refusal
         );
-        assert!(!shell.windows.focused().unwrap().sidebar_peek);
+        assert!(!shell.windows.current().unwrap().sidebar_peek);
         engine
             .reject_native_dispatch
             .store(false, Ordering::Release);
@@ -163,7 +163,7 @@ fn refused_refresh_keeps_prior_intent_but_refused_lower_retires_it() {
             .dispatch,
         NativeDispatch::Rejected
     );
-    assert!(shell.windows.focused().unwrap().sidebar_peek);
+    assert!(shell.windows.current().unwrap().sidebar_peek);
     engine
         .reject_native_dispatch
         .store(false, Ordering::Release);
@@ -194,7 +194,7 @@ fn refused_refresh_keeps_prior_intent_but_refused_lower_retires_it() {
             .dispatch,
         NativeDispatch::Rejected
     );
-    assert!(!shell.windows.focused().unwrap().sidebar_peek);
+    assert!(!shell.windows.current().unwrap().sidebar_peek);
     engine
         .reject_native_dispatch
         .store(false, Ordering::Release);
@@ -208,12 +208,12 @@ fn peek_intent_belongs_to_its_window_and_shutdown_retires_every_window() {
     let (mut shell, engine, _) = setup();
     shell.handle(Command::Bootstrap);
     raise_hidden_card(&mut shell);
-    let first = shell.windows.focused().unwrap();
+    let first = shell.windows.current().unwrap();
     let (first_id, profile, space) = (first.id, first.profile, first.space);
     let second_id = shell
         .windows
         .create(WindowKind::Main, profile, space, Size::new(900.0, 700.0));
-    assert!(!shell.windows.focused().unwrap().sidebar_peek);
+    assert!(!shell.windows.current().unwrap().sidebar_peek);
     engine.chrome_raises.lock().unwrap().clear();
     shell.handle(Command::SetSidebarWidth(320.0, false));
     assert!(engine.chrome_raises.lock().unwrap().is_empty());
@@ -249,7 +249,7 @@ fn peek_intent_belongs_to_its_window_and_shutdown_retires_every_window() {
 fn a_panel_overlay_is_cut_for_the_focused_window_and_taken_away() {
     let (mut shell, engine, _) = setup();
     shell.handle(Command::Bootstrap);
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     let panel = Rect::new(2366.0, 61.0, 48.0, 340.0);
     shell.handle(Command::SetPanelOverlay {
         rect: Some(panel),
@@ -276,8 +276,8 @@ fn a_hidden_card_is_resized_from_a_guide_at_its_own_edge() {
     let (mut shell, engine, _) = setup();
     shell.handle(Command::Bootstrap);
     raise_hidden_card(&mut shell);
-    let window = shell.windows.focused().unwrap().id;
-    let width = shell.windows.focused().unwrap().metrics.sidebar_width;
+    let window = shell.windows.current().unwrap().id;
+    let width = shell.windows.current().unwrap().metrics.sidebar_width;
 
     // The guide stands where the card's edge will land, over the page; the
     // card itself keeps its width until release.
@@ -292,14 +292,14 @@ fn a_hidden_card_is_resized_from_a_guide_at_its_own_edge() {
         Some(format!("resize-guide@{window} {:?}", Some(guide)))
     );
     assert_eq!(
-        shell.windows.focused().unwrap().metrics.sidebar_width,
+        shell.windows.current().unwrap().metrics.sidebar_width,
         width
     );
 
     // Shown, the column is guided from its own edge as before.
     shell.handle(Command::SetSidebarHidden(false));
     shell.handle(Command::SidebarResizeGuide(Some(300.0)));
-    let padding = shell.windows.focused().unwrap().metrics.padding;
+    let padding = shell.windows.current().unwrap().metrics.padding;
     assert!(engine
         .calls()
         .into_iter()
@@ -311,7 +311,7 @@ fn a_hidden_card_is_resized_from_a_guide_at_its_own_edge() {
 fn a_menu_is_cut_beside_the_panel_it_came_from() {
     let (mut shell, engine, _) = setup();
     shell.handle(Command::Bootstrap);
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     let panel = Rect::new(900.0, 61.0, 364.0, 340.0);
     let menu = Rect::new(1000.0, 380.0, 200.0, 180.0);
     shell.handle(Command::SetPanelOverlay {

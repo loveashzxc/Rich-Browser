@@ -58,7 +58,7 @@ impl RecentTabs {
 
 impl Shell {
     pub(super) fn capture_departed_tab_preview(&mut self) {
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             return;
         };
         let Some(previous) = self.recent_tabs.active.get(&window.id).copied() else {
@@ -103,7 +103,7 @@ impl Shell {
         let Some(mut session) = self.recent_tabs.session.take() else {
             return;
         };
-        if !self.windows.focused().is_some_and(|window| {
+        if !self.windows.current().is_some_and(|window| {
             window.id == session.window
                 && window.profile == session.profile
                 && window.space == session.space
@@ -142,7 +142,7 @@ impl Shell {
     /// Where a step starts: on the active tab when it heads the order, else
     /// just before the order, so the first step forward lands on its head.
     fn first_step(&self, tabs: &[ItemId], reverse: bool) -> Option<usize> {
-        let current = self.windows.focused().and_then(|window| window.active);
+        let current = self.windows.current().and_then(|window| window.active);
         match (
             tabs.first().copied() == current && current.is_some(),
             reverse,
@@ -156,7 +156,7 @@ impl Shell {
     }
 
     pub(super) fn recent_tab_order(&self) -> Vec<ItemId> {
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             return Vec::new();
         };
         let mut order: Vec<_> = self
@@ -185,7 +185,7 @@ impl Shell {
     }
 
     pub(super) fn begin_tab_switcher(&mut self, id: u64, reverse: bool, keyboard: bool) {
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             (self.emit)(Projection::TabSwitcher {
                 session: id,
                 state: None,
@@ -243,7 +243,7 @@ impl Shell {
         let Some(mut session) = self.recent_tabs.session.take() else {
             return;
         };
-        if !self.windows.focused().is_some_and(|w| {
+        if !self.windows.current().is_some_and(|w| {
             w.id == session.window && w.profile == session.profile && w.space == session.space
         }) {
             (self.emit)(Projection::TabSwitcher {

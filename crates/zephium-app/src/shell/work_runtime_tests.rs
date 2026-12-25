@@ -481,7 +481,7 @@ async fn runtime_application_approves_exact_plan_settles_artifact_and_recovers_d
         name: "Private fixture".into(),
         kind: zephium_core::profiles::ProfileKind::Incognito
     }));
-    shell.windows.focused_mut().unwrap().profile = private;
+    shell.windows.current_mut().unwrap().profile = private;
     assert!(matches!(
         drive(
             &mut shell,
@@ -524,7 +524,7 @@ async fn runtime_application_approves_exact_plan_settles_artifact_and_recovers_d
     );
     assert_eq!(completed.work.profile, profile);
     assert!(observer.latest().is_none());
-    shell.windows.focused_mut().unwrap().profile = profile;
+    shell.windows.current_mut().unwrap().profile = profile;
     shell.profiles.remove(private);
     let successor = drive(
         &mut shell,

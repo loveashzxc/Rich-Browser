@@ -16,7 +16,7 @@ pub(super) struct GrabbedDivider {
 
 impl Shell {
     pub(super) fn peek_sidebar(&mut self, peek: bool, slide: bool) {
-        let Some(win) = self.windows.focused() else {
+        let Some(win) = self.windows.current() else {
             return;
         };
         if peek && (!win.metrics.sidebar_hidden || !self.window_visible) {
@@ -40,7 +40,7 @@ impl Shell {
     pub(super) fn refresh_sidebar_peek(&self) {
         if let Some(win) = self
             .windows
-            .focused()
+            .current()
             .filter(|win| win.sidebar_peek && win.metrics.sidebar_hidden && self.window_visible)
         {
             let card = layout::peek_card(win.size, win.mode, win.metrics);
@@ -54,7 +54,7 @@ impl Shell {
         if self.active_browser_page().is_some() {
             return None;
         }
-        let win = self.windows.focused()?;
+        let win = self.windows.current()?;
         let tree = self.pane_tree()?;
         let region =
             layout::compute(win.size, win.mode, win.metrics, self.present(&tree)).content?;
@@ -74,7 +74,7 @@ impl Shell {
 
     fn relayout_main_with(&self, travel: bool) -> NativeDispatch {
         let filling = self.window_filling_fullscreen();
-        let Some(win) = self.windows.focused() else {
+        let Some(win) = self.windows.current() else {
             return NativeDispatch::Rejected;
         };
         let browser_page_active = self.active_browser_page().is_some();
@@ -221,7 +221,7 @@ impl Shell {
         if self.active_browser_page().is_some() {
             return None;
         }
-        let win = self.windows.focused()?;
+        let win = self.windows.current()?;
         let tree = self.pane_tree()?;
         let region =
             layout::compute(win.size, win.mode, win.metrics, self.present(&tree)).content?;
@@ -257,7 +257,7 @@ impl Shell {
         };
         if let Some(ratio) = grabbed.ratio {
             let _ = self.engine.set_resize_guide(grabbed.window, None);
-            if let Some(win) = self.windows.focused_mut() {
+            if let Some(win) = self.windows.current_mut() {
                 if win.id == grabbed.window {
                     if let Some(tree) = win.splits.as_mut() {
                         tree.set_ratio(&grabbed.divider.path, ratio);
@@ -277,7 +277,7 @@ impl Shell {
         };
         let grabbed_window = grabbed.window;
         let grabbed_path = grabbed.divider.path.clone();
-        let Some(win) = self.windows.focused() else {
+        let Some(win) = self.windows.current() else {
             self.drop_divider();
             return;
         };
@@ -351,7 +351,7 @@ impl Shell {
     // The split group persists across tab switches (Arc model): members show
     // the whole group, other tabs show alone, the group is a tab away.
     pub(super) fn pane_tree(&self) -> Option<Pane> {
-        let win = self.windows.focused()?;
+        let win = self.windows.current()?;
         let active = win.active?;
         if !self.item_in_scope(active, win.profile, win.space) {
             return None;
@@ -376,7 +376,7 @@ impl Shell {
     }
 
     pub(super) fn content_region(&self) -> Rect {
-        let Some(win) = self.windows.focused() else {
+        let Some(win) = self.windows.current() else {
             return Rect::default();
         };
         layout::compute(win.size, win.mode, win.metrics, true)

@@ -14,7 +14,7 @@ impl Shell {
             || operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         let unchanged =
             || operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             return rejected();
         };
         let (space, active) = (window.space, window.active);
@@ -143,7 +143,7 @@ impl Shell {
         if self.active_browser_page().is_some()
             || self
                 .windows
-                .focused()
+                .current()
                 .is_none_or(|win| win.splits.is_some())
             || [first, second]
                 .iter()
@@ -165,7 +165,7 @@ impl Shell {
         {
             return mutation_result(native);
         }
-        self.windows.focused_mut().expect("checked window").splits = Some(tree);
+        self.windows.current_mut().expect("checked window").splits = Some(tree);
         let effects = self.focus_tab(first);
         native.merge(self.commit(effects));
         mutation_result(native)

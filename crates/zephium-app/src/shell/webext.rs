@@ -291,7 +291,7 @@ impl Shell {
         if !self.web_extension_profile_admitted(profile)
             || self
                 .windows
-                .focused()
+                .current()
                 .is_none_or(|window| window.profile != profile)
         {
             return;
@@ -400,7 +400,7 @@ impl Shell {
         if !self.bootstrapped {
             return None;
         }
-        let window = self.windows.focused()?;
+        let window = self.windows.current()?;
         if !self.web_extension_profile_admitted(window.profile) {
             return None;
         }

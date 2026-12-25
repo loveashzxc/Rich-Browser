@@ -88,7 +88,7 @@ fn a_history_page_carries_icon_references_for_addresses_chrome_already_holds() {
         page_url: "https://visited.example/".into(),
         rgba: vec![13; zephium_core::icon::RGBA32_BYTES],
     }));
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     let answer = dispatch(&mut shell, profile, page("", 50));
     drain_reads(&mut shell, store, queue);
@@ -112,7 +112,7 @@ fn a_full_page_offers_a_cursor_and_a_short_one_ends_the_list() {
     for index in 0..3 {
         visit(&mut shell, &screen, &format!("page-{index}.example"));
     }
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     let answer = dispatch(&mut shell, profile, page("", 2));
     drain_reads(&mut shell, store, queue);
@@ -155,7 +155,7 @@ fn forgetting_an_address_reports_what_it_removed() {
     let (mut shell, screen, queue) = browsed(store.clone());
     visit(&mut shell, &screen, "forget.example");
     visit(&mut shell, &screen, "keep.example");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     let answer = dispatch(
         &mut shell,
@@ -179,7 +179,7 @@ fn clearing_everything_empties_the_list() {
     let (mut shell, screen, queue) = browsed(store.clone());
     visit(&mut shell, &screen, "one.example");
     visit(&mut shell, &screen, "two.example");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     let answer = dispatch(
         &mut shell,
@@ -202,7 +202,7 @@ fn a_title_published_after_the_url_commits_reaches_recorded_history() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, screen, _queue) = browsed(store.clone());
     let id = visit(&mut shell, &screen, "article.example");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     // The visit was recorded when the URL committed, before the document had a
     // title of its own.
     assert_eq!(
@@ -228,7 +228,7 @@ fn a_shutting_down_shell_answers_history_calls_it_can_no_longer_serve() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, screen, _queue) = browsed(store);
     visit(&mut shell, &screen, "pending.example");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     let answer = dispatch(&mut shell, profile, page("", 50));
     assert!(
@@ -329,7 +329,7 @@ fn degraded_storage_reports_itself_rather_than_looking_empty() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, screen, _queue) = browsed(store);
     visit(&mut shell, &screen, "recorded.example");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     shell.degraded_storage_profiles.insert(profile);
 
     let answer = dispatch(&mut shell, profile, page("", 50));
@@ -350,7 +350,7 @@ fn the_range_the_reader_picks_narrows_the_list_it_is_looking_at() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, screen, queue) = browsed(store.clone());
     visit(&mut shell, &screen, "recent.example");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     // Every recorded visit is older than the window.
     let answer = dispatch(&mut shell, profile, scoped("", 50, HistoryRange::Hour));
@@ -370,7 +370,7 @@ fn a_failed_history_clear_completes_with_an_error_once() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, screen, queue) = browsed(store);
     visit(&mut shell, &screen, "kept.example");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let answer = dispatch(
         &mut shell,
         profile,
@@ -406,7 +406,7 @@ fn a_refused_time_clear_preserves_blocker_counters_and_skips_the_reader() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, screen, queue) = browsed(store.clone());
     visit(&mut shell, &screen, "kept.example");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let writes = store
         .statistics_writes
         .load(std::sync::atomic::Ordering::Acquire);
@@ -436,7 +436,7 @@ fn a_refused_time_clear_preserves_blocker_counters_and_skips_the_reader() {
 }
 
 fn current_space(shell: &Shell) -> SpaceId {
-    shell.windows.focused().unwrap().space
+    shell.windows.current().unwrap().space
 }
 
 fn new_space(shell: &mut Shell, name: &str) -> SpaceId {
@@ -628,7 +628,7 @@ fn tabs_closed_in_the_private_window_are_never_recorded_or_listed() {
     let (mut shell, screen, _queue) = browsed(store);
     visit(&mut shell, &screen, "regular.example");
     shell.handle(Command::Run("window.newPrivate".into()));
-    let private_profile = shell.windows.focused().unwrap().profile;
+    let private_profile = shell.windows.current().unwrap().profile;
     let first = active_id(&screen);
     navigate_and_commit(&mut shell, first, "secret.example");
     shell.handle(Command::Open);
@@ -653,7 +653,7 @@ fn tabs_closed_in_the_private_window_are_never_recorded_or_listed() {
 fn the_closed_tabs_list_is_newest_first_per_profile_and_reopens_by_id() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, screen, _queue) = browsed(store);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     visit(&mut shell, &screen, "keep.example");
     let older = visit(&mut shell, &screen, "older.example");
     let newer = visit(&mut shell, &screen, "newer.example");
@@ -715,7 +715,7 @@ fn the_closed_tabs_list_is_newest_first_per_profile_and_reopens_by_id() {
 fn closed_tab_list_answers_even_when_storage_is_degraded() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, screen, _queue) = browsed(store);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     visit(&mut shell, &screen, "keep.example");
     let closed = visit(&mut shell, &screen, "closed.example");
     shell.handle(Command::Close(closed));

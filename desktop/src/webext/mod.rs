@@ -325,7 +325,7 @@ fn take_pending_for_publication<'a>(
 #[specta::specta]
 pub(crate) async fn web_extension_prepare(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     extensions: State<'_, WebExtensions>,
     tab_id: String,
 ) -> Result<WebExtensionReview, String> {
@@ -357,7 +357,7 @@ pub(crate) enum WebExtensionStoreButtonState {
 #[specta::specta]
 pub(crate) fn web_extension_store_button(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     tab_id: String,
     extension_id: String,
     state: WebExtensionStoreButtonState,
@@ -396,7 +396,7 @@ pub(crate) fn web_extension_store_button(
 #[specta::specta]
 pub(crate) async fn web_extension_confirm(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     extensions: State<'_, WebExtensions>,
     id: String,
     review_id: String,
@@ -486,7 +486,7 @@ fn cancel_pending(extensions: &WebExtensions, review_id: &str) -> Option<Pending
 #[specta::specta]
 pub(crate) async fn web_extension_list(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     extensions: State<'_, WebExtensions>,
 ) -> Result<Vec<WebExtensionView>, String> {
     if !authorize(&caller, CallerPolicy::Main, "web_extension_list") {
@@ -505,7 +505,7 @@ pub(crate) async fn web_extension_list(
 #[specta::specta]
 pub(crate) async fn web_extension_set_enabled(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     extensions: State<'_, WebExtensions>,
     id: String,
     enabled: bool,
@@ -527,7 +527,7 @@ pub(crate) async fn web_extension_set_enabled(
 #[specta::specta]
 pub(crate) async fn web_extension_set_pinned(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     extensions: State<'_, WebExtensions>,
     id: String,
     pinned: bool,
@@ -549,7 +549,7 @@ pub(crate) async fn web_extension_set_pinned(
 #[specta::specta]
 pub(crate) async fn web_extension_retry(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     extensions: State<'_, WebExtensions>,
     profile_id: String,
     install_id: String,
@@ -604,7 +604,7 @@ pub(crate) fn access_removed(
 #[specta::specta]
 pub(crate) async fn web_extension_answer_access(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     request: zephium_ipc::WebExtensionAccessRequestView,
     allowed: bool,
 ) -> Result<(), String> {
@@ -639,7 +639,7 @@ pub(crate) async fn web_extension_answer_access(
 #[specta::specta]
 pub(crate) async fn web_extension_uninstall(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     extensions: State<'_, WebExtensions>,
     id: String,
 ) -> Result<(), String> {
@@ -661,7 +661,7 @@ pub(crate) async fn web_extension_uninstall(
 #[specta::specta]
 pub(crate) async fn web_extension_set_access(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     extensions: State<'_, WebExtensions>,
     id: String,
     mode: String,
@@ -683,7 +683,7 @@ pub(crate) async fn web_extension_set_access(
 #[specta::specta]
 pub(crate) async fn web_extension_open_options(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     id: String,
 ) -> Result<(), String> {
     if !authorize(&caller, CallerPolicy::Main, "web_extension_open_options") {
@@ -705,7 +705,7 @@ pub(crate) async fn web_extension_open_options(
 #[specta::specta]
 pub(crate) async fn web_extension_choose_file(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     extensions: State<'_, WebExtensions>,
     folder: bool,
 ) -> Result<Option<WebExtensionReview>, String> {
@@ -728,7 +728,7 @@ pub(crate) async fn web_extension_choose_file(
 #[specta::specta]
 pub(crate) async fn web_extension_prepare_file(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     extensions: State<'_, WebExtensions>,
     path: String,
 ) -> Result<WebExtensionReview, String> {
@@ -752,7 +752,7 @@ pub(crate) async fn web_extension_prepare_file(
 #[specta::specta]
 pub(crate) async fn web_extension_review_update(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     extensions: State<'_, WebExtensions>,
     id: String,
 ) -> Result<WebExtensionReview, String> {

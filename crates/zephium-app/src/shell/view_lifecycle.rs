@@ -977,7 +977,7 @@ impl Shell {
         if !self.discard_protected_leaves().contains(&id) {
             return false;
         }
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             return false;
         };
         let Some(profile) = self.profile_of_item(id) else {
@@ -1075,7 +1075,7 @@ impl Shell {
             {
                 continue;
             }
-            let same_scope = self.windows.focused().is_some_and(|window| {
+            let same_scope = self.windows.current().is_some_and(|window| {
                 window.id == request.window
                     && window.space == request.space
                     && window.profile == request.profile
@@ -1141,7 +1141,7 @@ impl Shell {
         self.zoom
             .pending
             .retain(|id, _| self.items.tab(*id).is_some_and(TabState::has_view));
-        if self.windows.focused().is_none() {
+        if self.windows.current().is_none() {
             return false;
         }
         self.prune_work_pane();
@@ -1159,7 +1159,7 @@ impl Shell {
             // at; its view must not go to sleep under it.
             shown.extend(
                 self.windows
-                    .focused()
+                    .current()
                     .and_then(|window| window.active)
                     .filter(|id| {
                         self.items
@@ -1523,7 +1523,7 @@ impl Shell {
                 protected.insert(id);
             }
         }
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             return protected;
         };
         if self.active_browser_page().is_some() {
@@ -1872,7 +1872,7 @@ impl Shell {
         if self.window_visible || self.background {
             return false;
         }
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             return false;
         };
         let active = if self.active_browser_page().is_some() {
@@ -1997,7 +1997,7 @@ impl Shell {
         // and revoked the exact native-view generation. Sending a second,
         // id-only close here could be reordered behind recovery and destroy
         // the replacement generation.
-        let active = self.windows.focused().and_then(|window| window.active);
+        let active = self.windows.current().and_then(|window| window.active);
         let visible = active == Some(id) || self.work_pane_shows(id);
         self.retire_crashed_view(id, visible);
         self.items.set_loading(id, false);
@@ -2055,7 +2055,7 @@ impl Shell {
         }
         if self
             .windows
-            .focused()
+            .current()
             .and_then(|window| window.active)
             .is_some_and(|active| suppressed_visible.contains(&active))
         {
@@ -2066,7 +2066,7 @@ impl Shell {
                 !suppressed_visible.contains(id)
                     && self.items.tab(*id).is_some_and(TabState::has_view)
             }) {
-                if let Some(window) = self.windows.focused_mut() {
+                if let Some(window) = self.windows.current_mut() {
                     window.active = Some(replacement);
                 }
                 self.items.set_lifecycle(replacement, Lifecycle::Active);

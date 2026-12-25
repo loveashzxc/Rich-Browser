@@ -70,7 +70,7 @@ fn browsed(
 }
 
 fn focused_profile(shell: &Shell) -> ProfileId {
-    shell.windows.focused().unwrap().profile
+    shell.windows.current().unwrap().profile
 }
 
 #[test]

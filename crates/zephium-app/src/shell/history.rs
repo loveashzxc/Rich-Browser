@@ -29,7 +29,7 @@ impl Shell {
     ) {
         let authorized = self
             .windows
-            .focused()
+            .current()
             .map(|window| window.profile)
             .is_some_and(|profile| profile == expected_profile);
         if !authorized || !call.validate() {
@@ -162,7 +162,7 @@ impl Shell {
     pub(super) fn project_recently_closed_if_changed(&mut self) {
         let profile = self
             .windows
-            .focused()
+            .current()
             .map(|window| window.profile)
             .filter(|profile| !self.incognito_profile(*profile));
         let now: Vec<_> = profile

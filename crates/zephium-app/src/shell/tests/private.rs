@@ -8,7 +8,7 @@ fn browsed() -> (Shell, Arc<FakeEngine>, Screen, Arc<FakeStore>) {
 }
 
 fn profile(shell: &Shell) -> ProfileId {
-    shell.windows.focused().unwrap().profile
+    shell.windows.current().unwrap().profile
 }
 
 #[test]

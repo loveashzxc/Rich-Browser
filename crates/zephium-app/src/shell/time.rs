@@ -154,7 +154,7 @@ impl Shell {
         if !time.enabled || !time.app_active || !time.awake || !self.window_visible {
             return None;
         }
-        let window = self.windows.focused()?;
+        let window = self.windows.front()?;
         let profile = window.profile;
         let counted = self
             .profiles
@@ -274,7 +274,7 @@ impl Shell {
     ) {
         let focused = self
             .windows
-            .focused()
+            .current()
             .is_some_and(|window| window.profile == expected_profile);
         if !focused || !call.validate() {
             done.finish(TimeResponse::Error {
@@ -633,7 +633,7 @@ impl Shell {
             return None;
         }
         let gate = self.focus_gate_now()?;
-        let id = self.windows.focused()?.active?;
+        let id = self.windows.front()?.active?;
         let tab = self.items.tab(id)?;
         let host = match tab.url.as_ref() {
             Some(url) if tab.content == zephium_core::item::TabContent::Web => {
@@ -772,7 +772,7 @@ impl Shell {
     /// A shut site's icon, as held for the site or its `www.` host. Anything
     /// missing is fetched, and arrives with the next projection.
     fn shut_site_views(&mut self) -> Vec<ShutSiteView> {
-        let Some(profile) = self.windows.focused().map(|window| window.profile) else {
+        let Some(profile) = self.windows.current().map(|window| window.profile) else {
             return Vec::new();
         };
         let pages = |site: &str| [format!("https://{site}/"), format!("https://www.{site}/")];

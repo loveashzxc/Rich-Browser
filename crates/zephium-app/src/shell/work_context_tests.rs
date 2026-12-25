@@ -80,8 +80,8 @@ impl zephium_core::ports::notes::Notes for OneNote {
 async fn context_admission_binds_digests_and_refuses_stale_or_private_public_reads() {
     let store = std::sync::Arc::new(zephium_store::SqliteStore::in_memory().unwrap());
     let (mut shell, queue, handle, profile) = fixture(store);
-    let space = shell.windows.focused().unwrap().space;
-    let tab = shell.windows.focused().unwrap().active.unwrap();
+    let space = shell.windows.current().unwrap().space;
+    let tab = shell.windows.current().unwrap().active.unwrap();
     shell.handle(Command::Navigate {
         id: tab,
         input: "https://docs.example/guide".into(),
@@ -331,7 +331,7 @@ async fn work_media_context_keeps_revision_privacy_and_existing_budget() {
     let dir = tempfile::tempdir().unwrap();
     let store = std::sync::Arc::new(zephium_store::SqliteStore::open(dir.path()).unwrap());
     let (mut shell, queue, handle, profile) = fixture(store);
-    let space = shell.windows.focused().unwrap().space;
+    let space = shell.windows.current().unwrap().space;
     let receiver = handle.import_media(
         profile,
         MediaImport {
@@ -431,8 +431,8 @@ async fn work_media_context_keeps_revision_privacy_and_existing_budget() {
 async fn open_tabs_join_context_only_with_consent_and_without_their_query() {
     let store = std::sync::Arc::new(zephium_store::SqliteStore::in_memory().unwrap());
     let (mut shell, queue, handle, profile) = fixture(store);
-    let space = shell.windows.focused().unwrap().space;
-    let tab = shell.windows.focused().unwrap().active.unwrap();
+    let space = shell.windows.current().unwrap().space;
+    let tab = shell.windows.current().unwrap().active.unwrap();
     shell.handle(Command::Navigate {
         id: tab,
         input: "https://mail.example.com/u/0/?search=inbox".into(),
@@ -506,8 +506,8 @@ async fn open_tabs_join_context_only_with_consent_and_without_their_query() {
 async fn a_tab_with_a_long_address_is_context_until_it_navigates() {
     let store = std::sync::Arc::new(zephium_store::SqliteStore::in_memory().unwrap());
     let (mut shell, queue, handle, profile) = fixture(store);
-    let space = shell.windows.focused().unwrap().space;
-    let tab = shell.windows.focused().unwrap().active.unwrap();
+    let space = shell.windows.current().unwrap().space;
+    let tab = shell.windows.current().unwrap().active.unwrap();
     let message = format!(
         "https://outlook.live.com/mail/0/inbox/id/{}",
         "AQQkADAwATM0MDAAMS1hYmQ5LTRiZWYtMDACLTAwCgAQ".repeat(4)

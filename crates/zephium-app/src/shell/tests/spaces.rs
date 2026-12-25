@@ -14,7 +14,7 @@ fn space_op(shell: &mut Shell, command: SpaceCommand) -> OperationDisposition {
 }
 
 fn current(shell: &Shell) -> SpaceId {
-    shell.windows.focused().unwrap().space
+    shell.windows.current().unwrap().space
 }
 
 fn studio() -> SpaceLook {
@@ -118,7 +118,7 @@ fn switching_returns_to_the_tab_each_space_left_and_drops_an_untouched_new_tab()
     // Into the now-empty space: a fresh tab, never the profile's other tabs.
     space_op(&mut shell, SpaceCommand::Switch(studio));
     let fresh = active_id(&screen);
-    assert!(shell.item_in_scope(fresh, shell.windows.focused().unwrap().profile, studio));
+    assert!(shell.item_in_scope(fresh, shell.windows.current().unwrap().profile, studio));
     navigate_and_commit(&mut shell, fresh, "studio.example");
     space_op(&mut shell, SpaceCommand::Switch(home));
     space_op(&mut shell, SpaceCommand::Switch(studio));
@@ -425,7 +425,7 @@ fn keys_and_steps_walk_the_spaces_in_order() {
 #[test]
 fn private_browsing_keeps_one_space_and_profiles_return_to_theirs() {
     let (mut shell, _engine, screen, _store) = browsed();
-    let personal = shell.windows.focused().unwrap().profile;
+    let personal = shell.windows.current().unwrap().profile;
     navigate_and_commit(&mut shell, active_id(&screen), "home.example");
     let studio = create(&mut shell, "Studio", SpaceLook::default());
     navigate_and_commit(&mut shell, active_id(&screen), "studio.example");
@@ -451,7 +451,7 @@ fn private_browsing_keeps_one_space_and_profiles_return_to_theirs() {
         switch: true,
     });
     assert_ne!(created.outcome, OperationOutcome::Rejected);
-    assert_ne!(shell.windows.focused().unwrap().profile, personal);
+    assert_ne!(shell.windows.current().unwrap().profile, personal);
     shell.handle(Command::SwitchProfile(personal));
     assert_eq!(current(&shell), studio);
 }

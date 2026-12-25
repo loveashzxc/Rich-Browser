@@ -81,7 +81,7 @@ impl Shell {
     fn loaded_page_in_front(&self) -> Result<ItemId, OperationDisposition> {
         let Some(id) = self
             .windows
-            .focused()
+            .current()
             .and_then(|window| window.active)
             .filter(|_| self.active_browser_page().is_none())
         else {
@@ -159,7 +159,7 @@ impl Shell {
     fn open_source_tab(&mut self, title: &str, document: Arc<PageSource>) -> OperationDisposition {
         let Some((profile, space)) = self
             .windows
-            .focused()
+            .current()
             .map(|window| (window.profile, window.space))
         else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
@@ -167,7 +167,7 @@ impl Shell {
         if self.profile_deletion_quarantines(profile) {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         }
-        let previous_active = self.windows.focused().and_then(|window| window.active);
+        let previous_active = self.windows.current().and_then(|window| window.active);
         let previous_page = self.browser_page;
         let previous_recent = self.residency.recent.clone();
         let id = ItemId::generate();
@@ -195,7 +195,7 @@ impl Shell {
         if native.rejected {
             let _ = self.items.remove(id);
             self.sources.documents.retain(|(held, _)| *held != id);
-            if let Some(window) = self.windows.focused_mut() {
+            if let Some(window) = self.windows.current_mut() {
                 window.active = previous_active;
             }
             if let Some(previous) = previous_active {

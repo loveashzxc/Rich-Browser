@@ -220,7 +220,7 @@ fn layout_and_zoom_report_rejection_and_roll_back_unapplied_zoom() {
 
     let unsplit = shell.handle_operation(Command::Unsplit);
     assert_eq!(unsplit.outcome, OperationOutcome::NativeAdmissionFailed);
-    assert!(shell.windows.focused().unwrap().splits.is_none());
+    assert!(shell.windows.current().unwrap().splits.is_none());
 }
 
 #[test]
@@ -230,7 +230,7 @@ fn browser_page_hides_native_content_and_restores_exact_tab() {
     shell.handle(Command::Bootstrap);
     let id = active_id(&screen);
     navigate_and_commit(&mut shell, id, "settings-return.example");
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     let opened = shell.handle_operation(Command::ShowBrowserPage(Some(page)));
     assert_eq!(opened.outcome, OperationOutcome::Deferred);
     assert_eq!(shell.active_browser_page(), Some(page));
@@ -267,7 +267,7 @@ fn settings_is_a_window_page_and_extensions_is_a_deduplicated_tab() {
     shell.handle(Command::Bootstrap);
     let web = active_id(&screen);
     navigate_and_commit(&mut shell, web, "browser-owned-return.example");
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
 
     assert_eq!(
         shell
@@ -339,7 +339,7 @@ fn a_new_tab_asked_for_from_settings_over_a_page_is_the_new_tab() {
     shell.handle(Command::Bootstrap);
     let web = active_id(&screen);
     navigate_and_commit(&mut shell, web, "settings-new-tab.example");
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     shell.handle_operation(Command::ShowBrowserPage(Some(crate::BrowserPage::Settings)));
     shell.handle_operation(Command::Open);
     let fresh = active_id(&screen);
@@ -435,7 +435,7 @@ fn trusted_extension_page_closure_removes_only_matching_typed_marker() {
     let web = active_id(&screen);
     let (profile, space) = shell
         .windows
-        .focused()
+        .current()
         .map(|window| (window.profile, window.space))
         .unwrap();
     let guest = ItemId::from(91);
@@ -533,7 +533,7 @@ fn extension_guest_activation_from_extensions_waits_for_chrome_restore_barrier()
     let extensions = active_id(&screen);
     let (space, window) = shell
         .windows
-        .focused()
+        .current()
         .map(|window| (window.space, window.id))
         .unwrap();
     let guest = ItemId::from(904);
@@ -588,7 +588,7 @@ fn native_guest_title_arriving_during_chrome_restore_keeps_exact_activation() {
     let extensions = active_id(&screen);
     let (profile, space, window) = shell
         .windows
-        .focused()
+        .current()
         .map(|window| (window.profile, window.space, window.id))
         .unwrap();
     let guest = ItemId::from(906);
@@ -652,7 +652,7 @@ fn closed_guest_during_chrome_restore_cannot_activate_a_missing_marker() {
     let extensions = active_id(&screen);
     let (profile, space) = shell
         .windows
-        .focused()
+        .current()
         .map(|window| (window.profile, window.space))
         .unwrap();
     let guest = ItemId::from(907);
@@ -685,7 +685,7 @@ fn closed_guest_during_chrome_restore_cannot_activate_a_missing_marker() {
 fn address_submission_on_extension_guest_opens_an_ordinary_tab() {
     let (mut shell, _engine, screen) = setup();
     shell.handle(Command::Bootstrap);
-    let space = shell.windows.focused().unwrap().space;
+    let space = shell.windows.current().unwrap().space;
     let guest = ItemId::from(905);
     assert!(shell.items.insert_extension_tab(
         guest,
@@ -807,7 +807,7 @@ fn browser_page_return_accepts_a_retained_single_leaf_split() {
     navigate_and_commit(&mut shell, id, "settings-return.example");
     // Removing one side of a split can retain its remaining leaf. The
     // projection correctly represents that as no visible split group.
-    shell.windows.focused_mut().unwrap().splits = Some(zephium_core::split::Pane::leaf(id));
+    shell.windows.current_mut().unwrap().splits = Some(zephium_core::split::Pane::leaf(id));
     shell.handle_operation(Command::ShowBrowserPage(Some(crate::BrowserPage::Settings)));
     shell.handle_operation(Command::ShowBrowserPage(None));
     assert_eq!(shell.active_browser_page(), None);
@@ -909,7 +909,7 @@ fn essential_move_preserves_the_active_native_tab_and_can_be_reversed() {
     shell.handle(Command::Bootstrap);
     let id = active_id(&screen);
     navigate_and_commit(&mut shell, id, "essential.example");
-    let space = shell.windows.focused().unwrap().space;
+    let space = shell.windows.current().unwrap().space;
     let original_url = shell.items.tab(id).unwrap().url.clone();
     let before = engine.calls().len();
     let result = shell.handle_operation(Command::SetTabEssential {
@@ -962,7 +962,7 @@ fn selection_batch_split_opens_exactly_the_two_selected_tabs() {
         action: crate::api::TabBatchAction::OpenSplit,
     });
     assert_eq!(refused.outcome, OperationOutcome::Rejected);
-    assert_eq!(shell.windows.focused().unwrap().active, Some(old_active));
+    assert_eq!(shell.windows.current().unwrap().active, Some(old_active));
     let opened = shell.handle_operation(Command::TabBatch {
         tabs: vec![first, second],
         action: crate::api::TabBatchAction::OpenSplit,
@@ -974,7 +974,7 @@ fn selection_batch_split_opens_exactly_the_two_selected_tabs() {
     assert_eq!(
         shell
             .windows
-            .focused()
+            .current()
             .unwrap()
             .splits
             .as_ref()
@@ -1004,7 +1004,7 @@ fn selection_batch_close_other_keeps_the_whole_selection() {
     assert!(shell.items.tab(first).is_some());
     assert!(shell.items.tab(second).is_some());
     assert!(shell.items.tab(outside).is_none());
-    assert_eq!(shell.windows.focused().unwrap().active, Some(first));
+    assert_eq!(shell.windows.current().unwrap().active, Some(first));
 }
 
 #[test]
@@ -1049,7 +1049,7 @@ fn selecting_sort_uses_personal_names_and_can_be_undone_in_the_same_space() {
     assert!(shell.items.set_title(a, "Alpha".into()));
     assert!(shell.items.set_title(c, "Zeta".into()));
     assert!(shell.items.set_custom_tab_title(c, Some("Aardvark")));
-    let space = shell.windows.focused().unwrap().space;
+    let space = shell.windows.current().unwrap().space;
     let place = Placement::Space {
         space,
         section: SpaceSection::Today,
@@ -1355,7 +1355,7 @@ fn tab_folder_command_projects_authoritative_state() {
 fn tab_folder_command_can_fold_a_legacy_essentials_folder() {
     let (mut shell, _, _) = setup();
     shell.handle(Command::Bootstrap);
-    let space = shell.windows.focused().unwrap().space;
+    let space = shell.windows.current().unwrap().space;
     let folder = ItemId::generate();
     assert!(shell.items.insert(zephium_core::item::Item {
         id: folder,
@@ -1555,7 +1555,7 @@ fn essential_move_survives_session_restore() {
     shell.handle(Command::Bootstrap);
     let id = active_id(&screen);
     navigate_and_commit(&mut shell, id, "saved-essential.example");
-    let space = shell.windows.focused().unwrap().space;
+    let space = shell.windows.current().unwrap().space;
     shell.handle_operation(Command::SetTabEssential {
         id,
         essential: true,
@@ -1585,7 +1585,7 @@ fn scoped_launcher_actions_reject_stale_requests_and_unoffered_actions() {
     let (mut shell, _, screen) = setup();
     shell.handle(Command::Bootstrap);
     let id = active_id(&screen);
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     let context = zephium_ipc::SearchContext {
         window_id: window.id.to_string(),
         session_id: "0000000000000001".into(),
@@ -1624,7 +1624,7 @@ fn a_background_launcher_open_keeps_the_current_tab_and_the_search() {
     let (mut shell, _, screen) = setup();
     shell.handle(Command::Bootstrap);
     let active = active_id(&screen);
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     let context = zephium_ipc::SearchContext {
         window_id: window.id.to_string(),
         session_id: "0000000000000001".into(),
@@ -1657,7 +1657,7 @@ fn a_background_launcher_open_keeps_the_current_tab_and_the_search() {
             OperationOutcome::Applied | OperationOutcome::Deferred
         ));
     }
-    assert_eq!(shell.windows.focused().unwrap().active, Some(active));
+    assert_eq!(shell.windows.current().unwrap().active, Some(active));
     assert_eq!(shell.items.view_ids().len(), before + 2);
     // The launcher is still showing these rows, so they must still admit.
     assert_eq!(shell.search.context.as_ref(), Some(&context));
@@ -1668,7 +1668,7 @@ fn an_address_chosen_while_editing_replaces_the_page_in_front() {
     let (mut shell, _, screen) = setup();
     shell.handle(Command::Bootstrap);
     let active = active_id(&screen);
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     let context = zephium_ipc::SearchContext {
         window_id: window.id.to_string(),
         session_id: "0000000000000001".into(),
@@ -1688,7 +1688,7 @@ fn an_address_chosen_while_editing_replaces_the_page_in_front() {
         .map(|result| result.action.clone())
         .expect("the typed address is offered");
     let today = |shell: &Shell| {
-        let window = shell.windows.focused().unwrap();
+        let window = shell.windows.current().unwrap();
         shell
             .items
             .roots(Placement::Space {
@@ -1708,7 +1708,7 @@ fn an_address_chosen_while_editing_replaces_the_page_in_front() {
         opened.outcome,
         OperationOutcome::Applied | OperationOutcome::Deferred
     ));
-    assert_eq!(shell.windows.focused().unwrap().active, Some(active));
+    assert_eq!(shell.windows.current().unwrap().active, Some(active));
     assert_eq!(today(&shell), before);
     assert!(shell.items.pending_navigation_request(active).is_some());
 }
@@ -1733,7 +1733,7 @@ fn sidebar_shape_slides_precede_layout() {
     shell.handle(Command::Bootstrap);
     let id = active_id(&screen);
     navigate_and_commit(&mut shell, id, "travel.example");
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     let motion = |engine: &FakeEngine| {
         engine
             .calls()
@@ -1769,7 +1769,7 @@ fn a_hidden_sidebar_gives_the_page_the_window_and_comes_over_it_on_request() {
     shell.handle(Command::Bootstrap);
     let id = active_id(&screen);
     navigate_and_commit(&mut shell, id, "hidden.example");
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     let raises = |engine: &FakeEngine| {
         engine
             .calls()
@@ -1833,7 +1833,7 @@ fn a_hidden_sidebar_gives_the_page_the_window_and_comes_over_it_on_request() {
 fn sidebar_resize_guide_does_not_mutate_width_or_layout() {
     let (mut shell, engine, _) = setup();
     shell.handle(Command::Bootstrap);
-    let width = shell.windows.focused().unwrap().metrics.sidebar_width;
+    let width = shell.windows.current().unwrap().metrics.sidebar_width;
     let layouts = engine
         .calls()
         .iter()
@@ -1842,7 +1842,7 @@ fn sidebar_resize_guide_does_not_mutate_width_or_layout() {
     shell.handle(Command::SidebarResizeGuide(Some(310.0)));
     shell.handle(Command::SidebarResizeGuide(None));
     assert_eq!(
-        shell.windows.focused().unwrap().metrics.sidebar_width,
+        shell.windows.current().unwrap().metrics.sidebar_width,
         width
     );
     assert_eq!(
@@ -1865,7 +1865,7 @@ fn returning_from_a_browser_page_brings_the_content_back_into_view() {
     shell.handle(Command::Bootstrap);
     let id = active_id(&screen);
     navigate_and_commit(&mut shell, id, "arrive.example");
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     shell.handle_operation(Command::ShowBrowserPage(Some(crate::BrowserPage::Settings)));
     assert!(
         !engine
@@ -2507,7 +2507,7 @@ fn a_tab_without_a_recorded_time_starts_its_clock_when_first_seen() {
     let (mut shell, _engine, screen) = setup_with(store);
     shell.handle(Command::Bootstrap);
     open_page(&mut shell, &screen, "https://front.example/");
-    let space = shell.windows.focused().unwrap().space;
+    let space = shell.windows.current().unwrap().space;
     let legacy = ItemId::generate();
     assert!(shell.items.insert_unloaded_tab(
         legacy,
@@ -2632,7 +2632,7 @@ fn private_new_tabs_keep_the_builtin_page_with_a_custom_destination() {
         value: "https://start.example/".into(),
     });
     shell.handle(Command::Run("window.newPrivate".into()));
-    assert!(shell.incognito_profile(shell.windows.focused().unwrap().profile));
+    assert!(shell.incognito_profile(shell.windows.current().unwrap().profile));
     shell.handle(Command::Open);
     assert!(shell.is_untouched_new_tab(active_id(&screen)));
     assert!(engine
@@ -2744,13 +2744,13 @@ fn an_https_upgraded_destination_stands_in_until_a_later_commit() {
 #[test]
 fn leaving_a_space_keeps_the_destination_tab_and_returning_focuses_it() {
     let (mut shell, engine, screen) = custom_new_tab(NEW_TAB_DESTINATION, NEW_TAB_DESTINATION);
-    let home = shell.windows.focused().unwrap().space;
+    let home = shell.windows.current().unwrap().space;
     let stand_in = active_id(&screen);
     shell.handle(Command::Space(Box::new(SpaceCommand::Create {
         name: "Studio".into(),
         look: Default::default(),
     })));
-    let studio = shell.windows.focused().unwrap().space;
+    let studio = shell.windows.current().unwrap().space;
     assert_ne!(studio, home);
     let studio_tab = active_id(&screen);
     commit_url(&mut shell, studio_tab, NEW_TAB_DESTINATION);
@@ -2760,7 +2760,7 @@ fn leaving_a_space_keeps_the_destination_tab_and_returning_focuses_it() {
 
     shell.handle(Command::Space(Box::new(SpaceCommand::Switch(home))));
 
-    assert_eq!(shell.windows.focused().unwrap().space, home);
+    assert_eq!(shell.windows.current().unwrap().space, home);
     assert_eq!(active_id(&screen), stand_in);
     assert_eq!(shell.regular_tabs(studio), [studio_tab]);
     assert!(shell.recently_closed.is_empty());
@@ -2781,7 +2781,7 @@ fn reopening_a_tab_keeps_the_destination_tab_beside_it() {
 
     let restored = active_id(&screen);
     assert_ne!(restored, stand_in);
-    let space = shell.windows.focused().unwrap().space;
+    let space = shell.windows.current().unwrap().space;
     let tabs = shell.regular_tabs(space);
     assert_eq!(tabs.len(), 2);
     assert!(tabs.contains(&stand_in) && tabs.contains(&restored));

@@ -65,7 +65,7 @@ impl Shell {
             return None;
         }
         let private = self.private_shown();
-        let current = self.windows.focused().map(|window| window.profile);
+        let current = self.windows.current().map(|window| window.profile);
         let current = if private {
             self.private
                 .as_ref()
@@ -245,7 +245,7 @@ impl Shell {
                 .private
                 .as_ref()
                 .map(|session| session.regular_profile()),
-            _ => self.windows.focused().map(|window| window.profile),
+            _ => self.windows.current().map(|window| window.profile),
         };
         let Some(current) = current else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
@@ -284,7 +284,7 @@ impl Shell {
         }
         let Some((leaving, active)) = self
             .windows
-            .focused()
+            .current()
             .map(|window| (window.profile, window.active))
         else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
@@ -312,7 +312,7 @@ impl Shell {
                 effects.extend(self.items.hibernate(id));
             }
         }
-        if let Some(window) = self.windows.focused_mut() {
+        if let Some(window) = self.windows.current_mut() {
             window.profile = profile;
             window.space = space;
             window.active = None;
@@ -339,7 +339,7 @@ impl Shell {
     }
 
     fn password_owner(&self, profile: ProfileId) -> Option<(WindowId, Option<ItemId>)> {
-        let window = self.windows.focused()?;
+        let window = self.windows.current()?;
         (self.bootstrapped
             && self.shutdown_result.is_none()
             && !self.private_shown()
@@ -365,7 +365,7 @@ impl Shell {
 
     /// Never a private tab, Work, or a page of the browser itself.
     fn password_page(&self) -> Option<(ProfileId, WindowId, ItemId)> {
-        let window = self.windows.focused()?;
+        let window = self.windows.current()?;
         let item = window.active?;
         (self.bootstrapped
             && self.shutdown_result.is_none()
@@ -412,7 +412,7 @@ impl Shell {
     ) {
         if !self.bootstrapped
             || self.private_shown()
-            || self.windows.focused().map(|window| window.profile) != Some(profile)
+            || self.windows.current().map(|window| window.profile) != Some(profile)
             || !self.rostered(profile)
             || self.restart_profiles.contains(&profile)
         {

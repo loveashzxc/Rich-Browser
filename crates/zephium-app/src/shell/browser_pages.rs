@@ -41,13 +41,13 @@ fn restored_tab_matches_snapshot(old: &TabView, tab: &TabState) -> bool {
 
 impl Shell {
     pub(super) fn active_browser_page(&self) -> Option<crate::BrowserPage> {
-        let window = self.windows.focused()?.id;
+        let window = self.windows.current()?.id;
         self.browser_page
             .filter(|(owner, _)| *owner == window)
             .map(|(_, page)| page)
             .or_else(|| {
                 self.windows
-                    .focused()
+                    .current()
                     .and_then(|focused| focused.active)
                     .and_then(|id| self.items.tab(id))
                     .and_then(|tab| match tab.content {
@@ -69,7 +69,7 @@ impl Shell {
     pub(super) fn project_browser_page(&mut self) {
         self.browser_page_projected = self
             .windows
-            .focused()
+            .current()
             .map(|window| (window.id, self.active_browser_page()));
         let id = self
             .active_browser_page()
@@ -80,7 +80,7 @@ impl Shell {
     pub(super) fn project_browser_page_if_changed(&mut self) {
         let current = self
             .windows
-            .focused()
+            .current()
             .map(|window| (window.id, self.active_browser_page()));
         if current != self.browser_page_projected {
             self.project_browser_page();
@@ -91,7 +91,7 @@ impl Shell {
         let page = zephium_core::item::BrowserOwnedTab::Extensions;
         let Some((profile, space)) = self
             .windows
-            .focused()
+            .current()
             .map(|window| (window.profile, window.space))
         else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
@@ -112,7 +112,7 @@ impl Shell {
                     tab.content == zephium_core::item::TabContent::BrowserOwned(page)
                 })
             });
-        let previous_active = self.windows.focused().and_then(|window| window.active);
+        let previous_active = self.windows.current().and_then(|window| window.active);
         let previous_page = self.browser_page;
         let previous_recent = self.residency.recent.clone();
         let created = existing.is_none();
@@ -146,7 +146,7 @@ impl Shell {
             } else {
                 self.items.set_lifecycle(id, Lifecycle::Inactive);
             }
-            if let Some(window) = self.windows.focused_mut() {
+            if let Some(window) = self.windows.current_mut() {
                 window.active = previous_active;
             }
             if let Some(previous) = previous_active {
@@ -186,14 +186,14 @@ impl Shell {
                 OperationReason::UnsupportedCommand,
             );
         }
-        let Some(window) = self.windows.focused().map(|window| window.id) else {
+        let Some(window) = self.windows.current().map(|window| window.id) else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         if page.is_none() && self.active_browser_page().is_some() {
             if self.browser_page.is_none()
                 && self
                     .windows
-                    .focused()
+                    .current()
                     .and_then(|window| window.active)
                     .and_then(|id| self.items.tab(id))
                     .is_some_and(|tab| {
@@ -216,7 +216,7 @@ impl Shell {
                             })
                     })
                     .or_else(|| {
-                        self.windows.focused().and_then(|window| {
+                        self.windows.current().and_then(|window| {
                             [SpaceSection::Today, SpaceSection::Pinned]
                                 .into_iter()
                                 .flat_map(|section| {
@@ -279,7 +279,7 @@ impl Shell {
         };
         // Chrome is handed this snapshot outside the ordinary projection.
         self.forget_offered_items();
-        let Some((window, splits)) = self.windows.focused().map(|w| (w.id, w.splits.clone()))
+        let Some((window, splits)) = self.windows.current().map(|w| (w.id, w.splits.clone()))
         else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
@@ -334,7 +334,7 @@ impl Shell {
         if *expected != revision {
             return;
         }
-        let exact = self.windows.focused().is_some_and(|current| {
+        let exact = self.windows.current().is_some_and(|current| {
             current.id == *window
                 && current.active.map(|id| id.to_string()) == items.active
                 && Some(current.space.to_string()) == items.active_space_id
@@ -364,7 +364,7 @@ impl Shell {
         let previous = self.browser_page.take();
         // The page the browser page covered comes back into view rather
         // than reappearing in a single frame.
-        if let Some(window) = self.windows.focused().map(|window| window.id) {
+        if let Some(window) = self.windows.current().map(|window| window.id) {
             let _ = self.engine.hint_stage_motion(window, StageMotion::Arrive);
         }
         let next = self.browser_after_return.take();

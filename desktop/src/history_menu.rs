@@ -69,6 +69,7 @@ fn label(entry: &HistoryEntry) -> String {
 #[specta::specta]
 pub(crate) async fn history_menu_popup(
     caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
     app: tauri::AppHandle,
     id: String,
     forward: bool,
@@ -100,7 +101,7 @@ pub(crate) async fn history_menu_popup(
         return false;
     };
     let (send, receive) = tokio::sync::oneshot::channel();
-    let shell = app.state::<Handle>().inner().clone();
+    let shell = shell.clone();
     if !shell.dispatch(Command::HistoryList {
         id: item,
         done: zephium_app::HistoryListCompletion::new(move |list| {

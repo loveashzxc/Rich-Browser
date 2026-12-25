@@ -1,5 +1,5 @@
 //! Trusted settings only. No account data is broadcast or sent to site content.
-use tauri::{Manager, State, WebviewWindow};
+use tauri::{Manager, WebviewWindow};
 use zephium_app::Handle;
 
 #[cfg(all(windows, feature = "work-product"))]
@@ -128,7 +128,7 @@ pub(crate) enum VaultReply {
 #[specta::specta]
 pub(crate) async fn password_settings(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     profile: String,
     scope: Option<String>,
     action: VaultAction,

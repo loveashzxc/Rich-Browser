@@ -75,7 +75,7 @@ fn bookmarks_leave_as_a_netscape_file_with_their_folders() {
     let (mut shell, store, queue, _directory) = shell_over_real_store();
     shell.persist();
     assert!(store.flush_until(std::time::Instant::now() + std::time::Duration::from_secs(30)));
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let BookmarkReply::Added(folder) = seeded(|| {
         store.bookmarks(
             profile,
@@ -112,7 +112,7 @@ fn bookmarks_leave_as_a_netscape_file_with_their_folders() {
 #[test]
 fn history_leaves_as_a_csv_with_every_visit_across_pages() {
     let (mut shell, store, queue, _directory) = shell_over_real_store();
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     for at in 0..450 {
         store.record_visit(
             profile,
@@ -179,7 +179,7 @@ fn a_history_read_failure_refuses_export_instead_of_claiming_an_empty_backup() {
         name: "Unavailable".into(),
         kind: ProfileKind::Named,
     });
-    shell.windows.focused_mut().unwrap().profile = removed;
+    shell.windows.current_mut().unwrap().profile = removed;
     let reply = exporting(&mut shell, ExportKind::History);
     drive(&mut shell, &store, &queue);
     assert_eq!(reply.recv().unwrap(), Err(ExportRefusal::Unavailable));

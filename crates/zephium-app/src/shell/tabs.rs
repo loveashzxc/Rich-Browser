@@ -213,7 +213,7 @@ impl Shell {
     pub(super) fn apply_new_tab_destination(&mut self, id: ItemId, effects: &mut Vec<Effect>) {
         if let Some(page) = self.tab_preferences.new_page.clone().filter(|_| {
             self.windows
-                .focused()
+                .current()
                 .is_some_and(|window| !self.incognito_profile(window.profile))
         }) {
             effects.extend(self.items.navigate(id, page.as_str()));
@@ -231,12 +231,12 @@ impl Shell {
     ) -> Option<(ItemId, Vec<Effect>)> {
         if self
             .windows
-            .focused()
+            .current()
             .is_some_and(|window| self.profile_deletion_quarantines(window.profile))
         {
             return None;
         }
-        let win = self.windows.focused_mut()?;
+        let win = self.windows.current_mut()?;
         let space = win.space;
         let current = win.active;
         let id = ItemId::generate();
@@ -261,7 +261,7 @@ impl Shell {
 
     /// Moves window focus to `id`: lifecycle bookkeeping plus a lazy view.
     pub(super) fn focus_tab(&mut self, id: ItemId) -> Vec<Effect> {
-        let Some((profile, space)) = self.windows.focused().map(|win| (win.profile, win.space))
+        let Some((profile, space)) = self.windows.current().map(|win| (win.profile, win.space))
         else {
             return Vec::new();
         };
@@ -274,7 +274,7 @@ impl Shell {
             opener.activate_when_presentable = false;
         }
         self.end_content_fullscreen_unless(id);
-        let Some(win) = self.windows.focused_mut() else {
+        let Some(win) = self.windows.current_mut() else {
             return Vec::new();
         };
         let prev = win.active.replace(id).filter(|p| *p != id);
@@ -306,7 +306,7 @@ impl Shell {
         self.touch(id);
         let panes = self
             .windows
-            .focused()
+            .current()
             .and_then(|window| window.splits.as_ref())
             .filter(|tree| tree.contains(id) && self.pane_in_scope(tree, profile, space))
             .map(|tree| tree.tabs())
@@ -323,7 +323,7 @@ impl Shell {
     /// comes to the front, from another space if need be, and so does the
     /// window, as the picture-in-picture return button does in Safari.
     pub(super) fn return_to_media(&mut self, id: ItemId) {
-        let focused = self.windows.focused().map(|window| window.profile);
+        let focused = self.windows.current().map(|window| window.profile);
         if focused.is_none() || self.profile_of_item(id) != focused || self.items.tab(id).is_none()
         {
             return;
@@ -387,7 +387,7 @@ impl Shell {
         } else {
             self.cancel_discard_probe(id);
         }
-        let Some(win) = self.windows.focused_mut() else {
+        let Some(win) = self.windows.current_mut() else {
             return NativeWork::default();
         };
         if let Some(tree) = win.splits.take() {
@@ -429,7 +429,7 @@ impl Shell {
         if !self.tab_preferences.auto_site_folders || !self.item_in_focused_scope(id) {
             return;
         }
-        let Some(win) = self.windows.focused() else {
+        let Some(win) = self.windows.current() else {
             return;
         };
         let split = win.splits.as_ref();
@@ -507,7 +507,7 @@ impl Shell {
             .position(|root| *root == folder)
             .and_then(|at| u32::try_from(at).ok());
         let profile = self.spaces.get(space)?.profile;
-        let active = self.windows.focused()?.active;
+        let active = self.windows.current()?.active;
         let keep = !self.incognito_profile(profile);
         let mut pending = vec![folder];
         let mut members = Vec::new();
@@ -697,7 +697,7 @@ impl Shell {
     /// The front tab is the only open tab of its space and still stands in
     /// for a page: closing it would only swap it for another new tab.
     pub(super) fn is_lone_new_tab(&self, id: ItemId) -> bool {
-        self.windows.focused().is_some_and(|window| {
+        self.windows.current().is_some_and(|window| {
             window.active == Some(id)
                 && !self.incognito_profile(window.profile)
                 && self.regular_tabs(window.space) == [id]
@@ -706,7 +706,7 @@ impl Shell {
 
     /// The tab in this space already showing exactly `url`, if any.
     pub(super) fn open_tab_for(&self, url: &str) -> Option<ItemId> {
-        let window = self.windows.focused()?;
+        let window = self.windows.current()?;
         self.keyboard_tabs(window.space).into_iter().find(|id| {
             self.items.tab(*id).is_some_and(|tab| {
                 tab.content == zephium_core::item::TabContent::Web
@@ -895,7 +895,7 @@ impl Shell {
     ) -> Option<(ItemId, NativeWork)> {
         let current = self
             .windows
-            .focused()
+            .current()
             .filter(|window| window.profile == profile)
             .map(|window| window.space)?;
         let position = self.recently_closed.iter().rposition(|entry| {
@@ -994,7 +994,7 @@ impl Shell {
     /// committed its optimistic topology; retaining that leaf would let a
     /// later single-tab retry silently resurrect the old group.
     pub(super) fn collapse_failed_split_leaf(&mut self, id: ItemId) -> bool {
-        let Some((tree, failed_was_active)) = self.windows.focused().and_then(|window| {
+        let Some((tree, failed_was_active)) = self.windows.current().and_then(|window| {
             window
                 .splits
                 .as_ref()
@@ -1015,7 +1015,7 @@ impl Shell {
                 })
             })
             .flatten();
-        if let Some(window) = self.windows.focused_mut() {
+        if let Some(window) = self.windows.current_mut() {
             window.splits = remaining;
             if replacement.is_some() {
                 // `focus_tab` owns lifecycle/recent bookkeeping below.
@@ -1038,7 +1038,7 @@ impl Shell {
         dropped: ItemId,
         edge: Edge,
     ) -> OperationDisposition {
-        let Some((profile, space)) = self.windows.focused().map(|win| (win.profile, win.space))
+        let Some((profile, space)) = self.windows.current().map(|win| (win.profile, win.space))
         else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
@@ -1086,7 +1086,7 @@ impl Shell {
         if !tree.split(target, dropped, edge.axis(), edge.before()) {
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         }
-        if let Some(win) = self.windows.focused_mut() {
+        if let Some(win) = self.windows.current_mut() {
             win.splits = Some(tree);
         }
         native.merge(self.commit(Vec::new()));
@@ -1100,7 +1100,7 @@ impl Shell {
         foreground: bool,
         adoption: zephium_core::ports::engine::NativeTabAdoption,
     ) {
-        let Some((profile, space)) = self.windows.focused().map(|win| (win.profile, win.space))
+        let Some((profile, space)) = self.windows.current().map(|win| (win.profile, win.space))
         else {
             return;
         };
@@ -1170,7 +1170,7 @@ impl Shell {
         });
         if shown.is_some_and(|shown| {
             self.windows
-                .focused()
+                .current()
                 .is_some_and(|window| window.active == Some(shown))
         }) {
             let effects = self.focus_tab(child);
@@ -1191,7 +1191,7 @@ impl Shell {
         if self.item_in_focused_scope(child) {
             if self
                 .windows
-                .focused()
+                .current()
                 .is_some_and(|window| window.active == Some(child))
             {
                 let effects = self.focus_tab(opener.source);
@@ -1225,7 +1225,7 @@ impl Shell {
     /// source, routed through the same navigation policy. The split group
     /// survives: the new tab shows alone, the group stays a tab away.
     pub(super) fn open_linked_tab(&mut self, source: ItemId, url: &str) {
-        let Some((profile, space)) = self.windows.focused().map(|win| (win.profile, win.space))
+        let Some((profile, space)) = self.windows.current().map(|win| (win.profile, win.space))
         else {
             return;
         };
@@ -1276,7 +1276,7 @@ impl Shell {
             || self.profile_deletion_quarantines(profile)
             || self
                 .windows
-                .focused()
+                .current()
                 .is_none_or(|win| win.profile != profile)
             || self
                 .spaces

@@ -194,7 +194,7 @@ impl Shell {
     /// The page in front of the chrome that presents `id`: the focused
     /// window's active tab.
     fn presentation_active(&self, _id: ItemId) -> Option<ItemId> {
-        self.windows.focused().and_then(|window| window.active)
+        self.windows.current().and_then(|window| window.active)
     }
 
     fn dispatch_chrome_presentation(
@@ -519,7 +519,7 @@ impl Shell {
         // lifecycle callback; either way this id cannot silently keep using
         // the hidden generation after the shell marks it failed.
         let _ = self.engine.close(id);
-        let shown = self.windows.focused().and_then(|window| window.active) == Some(id)
+        let shown = self.windows.current().and_then(|window| window.active) == Some(id)
             || self.work_pane_shows(id)
             || self
                 .visible_tree()

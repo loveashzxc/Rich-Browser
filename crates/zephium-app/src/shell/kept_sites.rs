@@ -57,7 +57,7 @@ impl Shell {
         };
         let Some((profile, space)) = self
             .windows
-            .focused()
+            .current()
             .map(|window| (window.profile, window.space))
         else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
@@ -93,7 +93,7 @@ impl Shell {
         let Some(site) = kept_site(id) else {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
         };
-        let Some(space) = self.windows.focused().map(|window| window.space) else {
+        let Some(space) = self.windows.current().map(|window| window.space) else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         let Ok(url) = url::Url::parse(site.url) else {
@@ -255,7 +255,7 @@ impl Shell {
 
     /// Names the focused profile, which is who the browser greets.
     pub(super) fn operation_rename_focused_profile(&mut self, name: &str) -> OperationDisposition {
-        let Some(profile) = self.windows.focused().map(|window| window.profile) else {
+        let Some(profile) = self.windows.current().map(|window| window.profile) else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         if !self.profiles.rename(profile, name) {

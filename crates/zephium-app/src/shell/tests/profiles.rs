@@ -9,7 +9,7 @@ fn browsed() -> (Shell, Arc<FakeEngine>, Screen, Arc<FakeStore>) {
 }
 
 fn window_profile(shell: &Shell) -> ProfileId {
-    shell.windows.focused().unwrap().profile
+    shell.windows.current().unwrap().profile
 }
 
 fn symbol(color: u8, symbol: u8) -> ProfileAvatar {
@@ -67,7 +67,7 @@ fn saved_passwords_belong_to_the_ordinary_tab_in_front_only() {
         shell.handle(Command::PasswordPageScope { reply });
         rx.try_recv().unwrap()
     };
-    let front = |shell: &Shell| shell.windows.focused().unwrap().active.unwrap();
+    let front = |shell: &Shell| shell.windows.current().unwrap().active.unwrap();
     shell.handle(Command::OpenUrl {
         input: "https://a.test/".into(),
         new_tab: true,

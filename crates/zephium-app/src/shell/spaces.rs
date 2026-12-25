@@ -127,7 +127,7 @@ impl Shell {
 
     /// Records where the focused window stands before it shows another scope.
     pub(super) fn remember_space_left(&mut self) {
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             return;
         };
         let (profile, space, active) = (window.profile, window.space, window.active);
@@ -149,7 +149,7 @@ impl Shell {
     /// The focused window's persistent profile and space. Private browsing
     /// keeps a single space, and a profile being deleted has none to change.
     fn space_scope(&self) -> Option<(ProfileId, SpaceId)> {
-        let window = self.windows.focused()?;
+        let window = self.windows.current()?;
         let persistent = self
             .profiles
             .get(window.profile)
@@ -214,7 +214,7 @@ impl Shell {
             }
             SpaceCommand::MoveTab { tab, space } => self.move_tab_to_space(profile, tab, space),
             SpaceCommand::MoveActive(space) => {
-                match self.windows.focused().and_then(|window| window.active) {
+                match self.windows.current().and_then(|window| window.active) {
                     Some(tab) => self.move_tab_to_space(profile, tab, space),
                     None => unchanged(),
                 }
@@ -279,7 +279,7 @@ impl Shell {
             }
             _ => {}
         }
-        if self.windows.focused().is_some_and(|w| w.space == space) {
+        if self.windows.current().is_some_and(|w| w.space == space) {
             self.schedule_persist();
             self.project_items();
             return unchanged();
@@ -307,7 +307,7 @@ impl Shell {
     fn show_space(&mut self, space: SpaceId) -> (Vec<Effect>, Option<ItemId>) {
         let Some((profile, leaving, active)) = self
             .windows
-            .focused()
+            .current()
             .map(|window| (window.profile, window.space, window.active))
         else {
             return (Vec::new(), None);
@@ -322,7 +322,7 @@ impl Shell {
                 |item| matches!(item.placement, Placement::Space { space, .. } if space == leaving),
             ) && self.is_untouched_new_tab(*id)
         });
-        if let Some(window) = self.windows.focused_mut() {
+        if let Some(window) = self.windows.current_mut() {
             window.space = space;
             window.splits = None;
         }
@@ -355,9 +355,9 @@ impl Shell {
             None => self.open_tab(),
         };
         let shown = returning.is_some()
-            || self.windows.focused().and_then(|window| window.active) != active;
+            || self.windows.current().and_then(|window| window.active) != active;
         if !shown {
-            if let Some(window) = self.windows.focused_mut() {
+            if let Some(window) = self.windows.current_mut() {
                 window.active = None;
             }
             if let Some(id) = active {
@@ -451,8 +451,8 @@ impl Shell {
         if !self.items.move_tab_to_root(tab, destination, None) {
             return rejected(OperationReason::InvalidInput);
         }
-        let was_active = self.windows.focused().and_then(|w| w.active) == Some(tab);
-        if let Some(window) = self.windows.focused_mut() {
+        let was_active = self.windows.current().and_then(|w| w.active) == Some(tab);
+        if let Some(window) = self.windows.current_mut() {
             if let Some(tree) = window.splits.take() {
                 window.splits = tree.remove(tab);
             }

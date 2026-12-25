@@ -58,7 +58,7 @@ impl Shell {
     pub(super) fn project_extension_actions(&self, profile: ProfileId) {
         let Some(window) = self
             .windows
-            .focused()
+            .current()
             .filter(|window| window.profile == profile)
         else {
             return;
@@ -100,7 +100,7 @@ impl Shell {
     ) {
         let Some(tab) = self
             .windows
-            .focused()
+            .current()
             .filter(|window| window.profile == profile)
             .and_then(|window| window.active)
             .filter(|tab| expected_tab.is_none_or(|expected| expected == *tab))
@@ -125,7 +125,7 @@ impl Shell {
     ) {
         let current = self
             .windows
-            .focused()
+            .current()
             .filter(|window| window.profile == runtime.profile() && window.active == Some(tab))
             .is_some();
         if !current {
@@ -178,7 +178,7 @@ impl Shell {
     }
 
     pub(super) fn project_items(&self) {
-        if let Some(window) = self.windows.focused() {
+        if let Some(window) = self.windows.current() {
             if let Some(profile) = self.profiles.get(window.profile) {
                 (self.emit)(Projection::PanelOwner(zephium_ipc::PanelOwner {
                     private: profile.kind == zephium_core::profiles::ProfileKind::Incognito,
@@ -235,7 +235,7 @@ impl Shell {
     }
 
     pub(super) fn items_snapshot(&self) -> Option<ItemsState> {
-        let win = self.windows.focused()?;
+        let win = self.windows.current()?;
         self.select_icon_profile(zephium_ipc::IconSurface::Chrome, win.profile);
         self.items_snapshot_from(
             &self.profiles,
@@ -415,7 +415,7 @@ impl Shell {
     pub(super) fn project_tab(&self, id: ItemId) {
         if self
             .windows
-            .focused()
+            .current()
             .is_some_and(|window| window.active == Some(id))
         {
             self.project_blocker_status();

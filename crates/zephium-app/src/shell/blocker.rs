@@ -1095,7 +1095,7 @@ impl Shell {
 
     fn focused_blocker_status(&self) -> FocusedBlockerStatus {
         let catalog = self.blocker.catalog;
-        let profile = self.windows.focused().and_then(|window| {
+        let profile = self.windows.current().and_then(|window| {
             let profile = window.profile;
             let status = self.blocker.status(profile)?;
             let preference = self.blocker.preference(profile)?;
@@ -1111,7 +1111,7 @@ impl Shell {
     }
 
     fn focused_runtime_policy_diagnostics(&self) -> Option<NetworkPolicyDiagnostics> {
-        let profile = self.windows.focused()?.profile;
+        let profile = self.windows.current()?.profile;
         self.blocker
             .profiles
             .get(&profile)?
@@ -1138,7 +1138,7 @@ impl Shell {
     /// profile's policy is installed.
     fn focused_view_degraded(&self) -> bool {
         self.windows
-            .focused()
+            .current()
             .and_then(|window| window.active)
             .is_some_and(|id| {
                 self.blocker.degraded_views.contains(&id)
@@ -1190,7 +1190,7 @@ impl Shell {
         use crate::{AgentWorkProfileBinding as Binding, AgentWorkProfileReadiness as Readiness};
         let Some(profile) = self
             .windows
-            .focused()
+            .current()
             .and_then(|window| self.profiles.get(window.profile))
         else {
             return Readiness::ProfileMissing;
@@ -1682,7 +1682,7 @@ impl Shell {
         // reject enablement before the store CAS, while disablement remains
         // available through the independent allow-all path.
         self.maintain_blocker_catalog();
-        let Some(profile) = self.windows.focused().map(|window| window.profile) else {
+        let Some(profile) = self.windows.current().map(|window| window.profile) else {
             return Some(operation_result(
                 OperationOutcome::Rejected,
                 OperationReason::NoFocusedWindow,

@@ -214,7 +214,7 @@ impl Shell {
     }
 
     fn search_context_current(&self, context: &zephium_ipc::SearchContext) -> bool {
-        self.windows.focused().is_some_and(|window| {
+        self.windows.current().is_some_and(|window| {
             if let Some(tab) = context.session_id.strip_prefix("newtab:") {
                 let Some(id) = tab.split_once(':').and_then(|(id, _)| ItemId::parse(id)) else {
                     return false;
@@ -340,7 +340,7 @@ impl Shell {
                 } else if let Some(id) = replace
                     .as_deref()
                     .and_then(ItemId::parse)
-                    .filter(|id| self.windows.focused().and_then(|w| w.active) == Some(*id))
+                    .filter(|id| self.windows.current().and_then(|w| w.active) == Some(*id))
                 {
                     // The launcher stood in for the page's own address field.
                     self.operation_navigate(id, url)
@@ -364,7 +364,7 @@ impl Shell {
     pub(super) fn search(&mut self, query: &str) {
         let Some((profile, space)) = self
             .windows
-            .focused()
+            .current()
             .map(|window| (window.profile, window.space))
         else {
             return;
@@ -630,7 +630,7 @@ impl Shell {
         };
         if self
             .windows
-            .focused()
+            .current()
             .is_none_or(|window| window.profile != profile)
         {
             return;

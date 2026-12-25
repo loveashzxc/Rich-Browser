@@ -49,7 +49,7 @@ impl Shell {
     }
 
     fn shown_media(&self) -> Option<(ItemId, &MediaSnapshot, std::time::Instant)> {
-        let profile = self.windows.focused()?.profile;
+        let profile = self.windows.current()?.profile;
         if self.profile_deletion_quarantines(profile) {
             return None;
         }

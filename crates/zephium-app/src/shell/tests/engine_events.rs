@@ -22,7 +22,7 @@ fn counted_shell() -> (Shell, Arc<Mutex<(usize, usize)>>) {
 #[test]
 fn a_page_repeating_its_title_costs_chrome_nothing() {
     let (mut shell, counts) = counted_shell();
-    let id = shell.windows.focused().unwrap().active.unwrap();
+    let id = shell.windows.current().unwrap().active.unwrap();
     let title = |shell: &mut Shell, title: &str| {
         shell.handle(Command::Engine(EngineEvent::TitleChanged {
             id,
@@ -41,7 +41,7 @@ fn a_page_repeating_its_title_costs_chrome_nothing() {
 #[test]
 fn a_committed_action_that_changes_no_row_sends_no_snapshot_but_a_reload_gets_one() {
     let (mut shell, counts) = counted_shell();
-    let id = shell.windows.focused().unwrap().active.unwrap();
+    let id = shell.windows.current().unwrap().active.unwrap();
     let before = counts.lock().unwrap().0;
     // Focusing the tab that is already focused commits, and changes nothing.
     shell.handle(Command::Activate(id));

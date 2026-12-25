@@ -22,7 +22,7 @@ use crate::{
     Command, ContentPolicyStatusQueryOutcome, EmitFn, SharedBlocker, SharedChrome, SharedEngine,
     SharedStore, ShellTerminalFailureCallback, ShutdownOutcome,
 };
-use zephium_core::ids::{ItemId, ProfileId, SpaceId};
+use zephium_core::ids::{ItemId, ProfileId, SpaceId, WindowId};
 use zephium_ipc::BlockerStatusView;
 
 const FAILED_SPAWN_CLEANUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
@@ -214,6 +214,7 @@ pub struct Handle {
     pub(super) workers: Arc<WorkerThreads>,
     startup: Arc<ActorStartupGate>,
     pub(super) counted: bool,
+    window: Option<WindowId>,
 }
 
 pub struct ShutdownRequest {
@@ -629,6 +630,7 @@ impl Clone for Handle {
             workers: self.workers.clone(),
             startup: self.startup.clone(),
             counted,
+            window: self.window,
         }
     }
 }
@@ -826,6 +828,25 @@ impl Handle {
             workers,
             startup,
             counted,
+            window: None,
+        }
+    }
+
+    /// This handle, sending on behalf of one window's chrome.
+    pub fn for_window(&self, window: WindowId) -> Self {
+        let mut handle = self.clone();
+        handle.window = Some(window);
+        handle
+    }
+
+    /// Marks a command with the window this handle speaks for.
+    fn own(&self, command: Command) -> Command {
+        match self.window {
+            Some(window) => Command::FromWindow {
+                window,
+                command: Box::new(command),
+            },
+            None => command,
         }
     }
 
@@ -859,7 +880,7 @@ impl Handle {
     /// backpressure there can deadlock an ordered shutdown that is waiting for
     /// main-thread destruction. Overload is therefore bounded and fail-closed.
     pub fn dispatch(&self, cmd: Command) -> bool {
-        self.queue.try_push(cmd).is_ok()
+        self.queue.try_push(self.own(cmd)).is_ok()
     }
 
     /// Admits a user mutation with a stable process-local identity. A `true`
@@ -890,7 +911,7 @@ impl Handle {
             TryPushError::Full(command)
             | TryPushError::Sealed(command)
             | TryPushError::Closed(command),
-        ) = self.queue.try_push(Command::Profiles { reply })
+        ) = self.queue.try_push(self.own(Command::Profiles { reply }))
         {
             finish_unprocessed_command(command, ShutdownOutcome::Unclean);
         }
@@ -906,7 +927,7 @@ impl Handle {
             | TryPushError::Closed(command),
         ) = self
             .queue
-            .try_push(Command::ProfileAvatarPhoto { profile, reply })
+            .try_push(self.own(Command::ProfileAvatarPhoto { profile, reply }))
         {
             finish_unprocessed_command(command, ShutdownOutcome::Unclean);
         }
@@ -916,7 +937,7 @@ impl Handle {
     pub fn content_policy_status(&self, profile: ProfileId) -> ContentPolicyStatusRequest {
         let (reply, receiver) = sync_channel(1);
         let command = Command::ContentPolicyStatus { profile, reply };
-        match self.queue.try_push(command) {
+        match self.queue.try_push(self.own(command)) {
             Ok(()) => {}
             Err(
                 TryPushError::Full(command)
@@ -946,7 +967,7 @@ impl Handle {
             TryPushError::Full(command)
             | TryPushError::Sealed(command)
             | TryPushError::Closed(command),
-        ) = self.queue.try_push(command)
+        ) = self.queue.try_push(self.own(command))
         {
             finish_unprocessed_command(command, ShutdownOutcome::Unclean);
         }
@@ -963,7 +984,7 @@ impl Handle {
             | TryPushError::Closed(command),
         ) = self
             .queue
-            .try_push(Command::BlockerStatistics { profile, reply })
+            .try_push(self.own(Command::BlockerStatistics { profile, reply }))
         {
             finish_unprocessed_command(command, ShutdownOutcome::Unclean);
         }
@@ -980,7 +1001,7 @@ impl Handle {
             | TryPushError::Closed(command),
         ) = self
             .queue
-            .try_push(Command::SitePermissions { origin, reply })
+            .try_push(self.own(Command::SitePermissions { origin, reply }))
         {
             finish_unprocessed_command(command, ShutdownOutcome::Unclean);
         }
@@ -989,7 +1010,7 @@ impl Handle {
     pub fn focused_content_policy_status(&self) -> FocusedContentPolicyStatusRequest {
         let (reply, receiver) = sync_channel(1);
         let command = Command::FocusedContentPolicyStatus { reply };
-        match self.queue.try_push(command) {
+        match self.queue.try_push(self.own(command)) {
             Ok(()) => {}
             Err(
                 TryPushError::Full(command)
@@ -1007,7 +1028,7 @@ impl Handle {
     pub fn work_profile_binding(&self) -> crate::AgentWorkProfileRequest {
         let (reply, receiver) = sync_channel(1);
         let command = Command::WorkProfileBinding { reply };
-        match self.queue.try_push(command) {
+        match self.queue.try_push(self.own(command)) {
             Ok(()) => {}
             Err(
                 TryPushError::Full(command)
@@ -1031,7 +1052,9 @@ impl Handle {
             TryPushError::Full(command)
             | TryPushError::Sealed(command)
             | TryPushError::Closed(command),
-        ) = self.queue.try_push(Command::WindowTabs { profile, reply })
+        ) = self
+            .queue
+            .try_push(self.own(Command::WindowTabs { profile, reply }))
         {
             finish_unprocessed_command(command, ShutdownOutcome::Unclean);
         }
@@ -1055,7 +1078,7 @@ impl Handle {
             TryPushError::Full(command)
             | TryPushError::Sealed(command)
             | TryPushError::Closed(command),
-        ) = self.queue.try_push(command)
+        ) = self.queue.try_push(self.own(command))
         {
             finish_unprocessed_command(command, ShutdownOutcome::Unclean);
         }
@@ -1088,14 +1111,14 @@ impl Handle {
     ) -> Option<ItemId> {
         let (replier, reply) = crate::reply::channel();
         // A refused command drops its completion, which resolves the reply.
-        let _ = self.queue.try_push(Command::OpenBackgroundTab {
+        let _ = self.queue.try_push(self.own(Command::OpenBackgroundTab {
             profile,
             space,
             after,
             url,
             focus,
             done: crate::TabCompletion::new(move |tab| replier.send(tab)),
-        });
+        }));
         reply.await.flatten()
     }
 
@@ -1118,7 +1141,7 @@ impl Handle {
             TryPushError::Full(command)
             | TryPushError::Sealed(command)
             | TryPushError::Closed(command),
-        ) = self.queue.try_push(command)
+        ) = self.queue.try_push(self.own(command))
         {
             finish_unprocessed_command(command, ShutdownOutcome::Unclean);
         }
@@ -1144,7 +1167,7 @@ impl Handle {
             TryPushError::Full(command)
             | TryPushError::Sealed(command)
             | TryPushError::Closed(command),
-        ) = self.queue.try_push(command)
+        ) = self.queue.try_push(self.own(command))
         {
             finish_unprocessed_command(command, ShutdownOutcome::Unclean);
         }
@@ -1170,7 +1193,7 @@ impl Handle {
             TryPushError::Full(command)
             | TryPushError::Sealed(command)
             | TryPushError::Closed(command),
-        ) = self.queue.try_push(command)
+        ) = self.queue.try_push(self.own(command))
         {
             finish_unprocessed_command(command, ShutdownOutcome::Unclean);
         }
@@ -1210,6 +1233,8 @@ impl Handle {
         // exact request without entering an external startup port.
         self.startup.cancel();
         let command = Command::Shutdown { deadline, ack };
+        // Shutdown is the process closing, never one window's command: the
+        // queue and the actor must recognise it without unwrapping.
         match self.queue.try_push(command) {
             Ok(()) => {}
             // Normal admission reserves one slot for this barrier, so Full is
@@ -1233,6 +1258,7 @@ impl Handle {
 
 fn finish_unprocessed_command(command: Command, outcome: ShutdownOutcome) {
     match command {
+        Command::FromWindow { command, .. } => finish_unprocessed_command(*command, outcome),
         Command::Shutdown { ack, .. } => {
             let _ = ack.send(outcome);
         }

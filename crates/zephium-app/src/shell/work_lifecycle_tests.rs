@@ -430,7 +430,7 @@ async fn request(
     state.work.revision.next().unwrap()
 }
 fn shell_profile(shell: &Shell) -> ProfileId {
-    shell.windows.focused().unwrap().profile
+    shell.windows.current().unwrap().profile
 }
 
 fn settled_with_notes(execution: &WorkExecutionFact) {

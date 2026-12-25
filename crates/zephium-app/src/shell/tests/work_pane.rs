@@ -69,7 +69,7 @@ fn a_space_tab_floats_in_the_pane_above_full_window_work_chrome() {
         (layout.x, layout.y, layout.width, layout.height),
         (300.0, 120.0, 720.0, 560.0)
     );
-    assert_eq!(shell.windows.focused().unwrap().active, Some(first));
+    assert_eq!(shell.windows.current().unwrap().active, Some(first));
     assert!(shell.discard_protected_leaves().contains(&first));
 
     // Geometry follows the chrome's measured hole, clamped into the window.
@@ -127,7 +127,7 @@ fn a_url_target_opens_an_unfocused_space_tab_in_the_pane() {
     let opened = ItemId::parse(&layout.tab).unwrap();
     assert_ne!(opened, first);
     assert_eq!(engine.last_layout(), vec![opened.to_string()]);
-    assert_eq!(shell.windows.focused().unwrap().active, Some(first));
+    assert_eq!(shell.windows.current().unwrap().active, Some(first));
     assert!(last(&screen).tabs.iter().any(|tab| tab.id == layout.tab));
     assert!(engine.calls().iter().any(|call| call
         == &format!("create {opened} https://docs.example/page")
@@ -208,7 +208,7 @@ fn the_pane_is_cleared_by_return_page_switch_and_tab_close() {
     );
     assert_eq!(shell.active_browser_page(), None);
     assert_eq!(pane(&layouts), None);
-    assert_eq!(shell.windows.focused().unwrap().active, Some(first));
+    assert_eq!(shell.windows.current().unwrap().active, Some(first));
     assert_eq!(engine.last_layout(), vec![first.to_string()]);
 
     enter_work(&mut shell);
@@ -310,7 +310,7 @@ fn work_shortcuts_address_the_pane_tab_instead_of_the_hidden_browse_tab() {
         OperationOutcome::Deferred
     );
     assert_eq!(shell.active_browser_page(), None);
-    assert_eq!(shell.windows.focused().unwrap().active, Some(first));
+    assert_eq!(shell.windows.current().unwrap().active, Some(first));
 }
 
 #[test]

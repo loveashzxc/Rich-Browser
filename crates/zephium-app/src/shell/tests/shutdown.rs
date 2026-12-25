@@ -99,7 +99,7 @@ fn assert_terminal_store_callback_cannot_reenter_store(
         .store(true, std::sync::atomic::Ordering::Release);
     let (mut shell, _engine, _screen, operations) = setup_with_operation_log(store.clone());
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let operation_id = format!("shutdown-late-store-result-{case}");
     shell.handle(Command::Operation {
         operation_id: operation_id.clone(),

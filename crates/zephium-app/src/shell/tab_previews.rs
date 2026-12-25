@@ -218,7 +218,7 @@ impl Shell {
         }
         let Some(window) = self
             .windows
-            .focused()
+            .current()
             .filter(|window| window.active == Some(tab))
             .map(|window| window.id)
         else {
@@ -328,7 +328,7 @@ impl Shell {
         tab: ItemId,
         revision: u64,
     ) -> Option<Vec<u8>> {
-        let focused = self.windows.focused()?;
+        let focused = self.windows.current()?;
         if focused.id != window || !self.item_in_focused_scope(tab) {
             return None;
         }

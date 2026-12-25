@@ -57,7 +57,7 @@ fn split_layout_enforces_native_renderer_ceiling() {
     assert_eq!(
         shell
             .windows
-            .focused()
+            .current()
             .and_then(|window| window.splits.as_ref())
             .map(|tree| tree.tabs().len()),
         Some(MAX_VISIBLE_PANES)
@@ -178,8 +178,8 @@ fn split_projection_includes_pinned_members_and_their_authoritative_rows() {
     let (mut shell, _engine, screen) = setup();
     shell.handle(Command::Bootstrap);
     let active = active_id(&screen);
-    let window = shell.windows.focused().unwrap().id;
-    let space = shell.windows.focused().unwrap().space;
+    let window = shell.windows.current().unwrap().id;
+    let space = shell.windows.current().unwrap().space;
     let pinned = ItemId::from(91_001);
     assert!(shell.items.insert_tab(
         pinned,
@@ -234,7 +234,7 @@ fn asynchronous_split_leaf_creation_failure_collapses_and_cannot_resurrect() {
         id: failed,
     }));
 
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     assert_eq!(window.active, Some(first));
     assert!(window
         .splits
@@ -260,7 +260,7 @@ fn asynchronous_split_leaf_creation_failure_collapses_and_cannot_resurrect() {
     assert_eq!(engine.last_layout(), vec![failed.to_string()]);
     assert!(shell
         .windows
-        .focused()
+        .current()
         .unwrap()
         .splits
         .as_ref()
@@ -284,12 +284,12 @@ fn synchronous_create_refusal_never_commits_split_or_drop_topology() {
 
     let split = shell.operation_split(failed, Axis::Row);
     assert_eq!(split.outcome, OperationOutcome::NativeAdmissionFailed);
-    assert!(shell.windows.focused().unwrap().splits.is_none());
+    assert!(shell.windows.current().unwrap().splits.is_none());
     assert_eq!(engine.last_layout(), vec![first.to_string()]);
 
     let drop = shell.apply_drop(first, failed, Edge::Right);
     assert_eq!(drop.outcome, OperationOutcome::NativeAdmissionFailed);
-    assert!(shell.windows.focused().unwrap().splits.is_none());
+    assert!(shell.windows.current().unwrap().splits.is_none());
     assert_eq!(engine.last_layout(), vec![first.to_string()]);
 }
 
@@ -388,7 +388,7 @@ fn topology_collapse_revokes_a_captured_divider_before_its_path_can_alias() {
     // The outer root is [second | (first | third)]. Removing `second`
     // promotes the nested branch to root, where the old empty path would
     // otherwise authorize a different divider.
-    let win = shell.windows.focused().unwrap();
+    let win = shell.windows.current().unwrap();
     let tree = shell.pane_tree().unwrap();
     let content = layout::compute(win.size, win.mode, win.metrics, true)
         .content
@@ -430,14 +430,14 @@ fn native_divider_event_changes_ratio_only_and_rejects_non_finite_state() {
         other: first,
         axis: Axis::Row,
     });
-    let window = shell.windows.focused().unwrap().id;
-    let mut changed = shell.windows.focused().unwrap().splits.clone().unwrap();
+    let window = shell.windows.current().unwrap().id;
+    let mut changed = shell.windows.current().unwrap().splits.clone().unwrap();
     changed.set_ratio(&[], 0.7);
     shell.handle(Command::Engine(EngineEvent::SplitChanged {
         window,
         tree: changed,
     }));
-    let Pane::Branch { ratio, .. } = shell.windows.focused().unwrap().splits.as_ref().unwrap()
+    let Pane::Branch { ratio, .. } = shell.windows.current().unwrap().splits.as_ref().unwrap()
     else {
         panic!("split remains a branch");
     };
@@ -456,7 +456,7 @@ fn native_divider_event_changes_ratio_only_and_rejects_non_finite_state() {
         Some(0.7)
     );
 
-    let mut invalid = shell.windows.focused().unwrap().splits.clone().unwrap();
+    let mut invalid = shell.windows.current().unwrap().splits.clone().unwrap();
     let Pane::Branch { ratio, .. } = &mut invalid else {
         unreachable!()
     };
@@ -465,7 +465,7 @@ fn native_divider_event_changes_ratio_only_and_rejects_non_finite_state() {
         window,
         tree: invalid,
     }));
-    let Pane::Branch { ratio, .. } = shell.windows.focused().unwrap().splits.as_ref().unwrap()
+    let Pane::Branch { ratio, .. } = shell.windows.current().unwrap().splits.as_ref().unwrap()
     else {
         unreachable!()
     };
@@ -483,7 +483,7 @@ fn native_split_update_cannot_ratify_a_cross_space_tree() {
     });
     let (window, profile) = shell
         .windows
-        .focused()
+        .current()
         .map(|win| (win.id, win.profile))
         .unwrap();
     let foreign_space = SpaceId::from(9200);
@@ -634,7 +634,7 @@ fn alt_click_only_toggles_the_exact_current_pair() {
     assert_eq!(
         shell
             .windows
-            .focused()
+            .current()
             .unwrap()
             .splits
             .as_ref()

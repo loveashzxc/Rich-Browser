@@ -211,7 +211,7 @@ impl Shell {
     }
 
     pub(super) fn query_blocker_statistics(&mut self, profile: ProfileId, reply: Reply) {
-        if self.windows.focused().is_none_or(|w| w.profile != profile) {
+        if self.windows.current().is_none_or(|w| w.profile != profile) {
             let _ = reply.try_send(None);
             return;
         }

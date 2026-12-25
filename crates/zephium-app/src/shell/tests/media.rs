@@ -187,13 +187,13 @@ fn a_page_that_went_away_takes_its_player_with_it() {
 #[test]
 fn the_player_follows_its_tab_across_spaces_and_goes_to_it() {
     let (mut shell, _engine, _screen, item) = ready();
-    let home = shell.windows.focused().unwrap().space;
+    let home = shell.windows.current().unwrap().space;
     report(&mut shell, item, Some(media("1", true)));
     shell.handle(Command::Space(Box::new(crate::SpaceCommand::Create {
         name: "Work".into(),
         look: Default::default(),
     })));
-    assert_ne!(shell.windows.focused().unwrap().space, home);
+    assert_ne!(shell.windows.current().unwrap().space, home);
     assert_eq!(player(&shell).unwrap().tab_id, item.to_string());
     let muted = shell.operation_set_tab_muted(item, true);
     assert_eq!(
@@ -203,7 +203,7 @@ fn the_player_follows_its_tab_across_spaces_and_goes_to_it() {
     );
     let shown = shell.operation_media_player(item, MediaPlayerAction::Show);
     assert_ne!(shown.outcome, OperationOutcome::Rejected);
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     assert_eq!((window.space, window.active), (home, Some(item)));
     assert_eq!(player(&shell), None);
 }

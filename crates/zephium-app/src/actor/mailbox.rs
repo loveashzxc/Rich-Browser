@@ -292,8 +292,23 @@ enum RecoveryKey {
     Split(zephium_core::ids::WindowId),
 }
 
-fn recovery_key(command: &Command) -> Option<RecoveryKey> {
+/// What a command says, whichever window it came from.
+fn said(command: &Command) -> &Command {
     match command {
+        Command::FromWindow { command, .. } => command,
+        command => command,
+    }
+}
+
+fn source_window(command: &Command) -> Option<zephium_core::ids::WindowId> {
+    match command {
+        Command::FromWindow { window, .. } => Some(*window),
+        _ => None,
+    }
+}
+
+fn recovery_key(command: &Command) -> Option<RecoveryKey> {
+    match said(command) {
         Command::TabPreviewReady { .. } => Some(RecoveryKey::TabPreview),
         Command::Engine(EngineEvent::MediaCaptureChanged { id, .. }) => {
             Some(RecoveryKey::MediaCapture(*id))
@@ -1285,14 +1300,15 @@ fn enqueue(
     }
     let coalesced_key = command_coalesced_key(&command);
     if let Some(key) = coalesced_key {
+        let window = source_window(&command);
         let burst_start = commands
             .iter()
             .rposition(|queued| command_coalesced_key(queued).is_none())
             .map_or(0, |index| index + 1);
-        if let Some(index) = (burst_start..commands.len())
-            .rev()
-            .find(|index| command_coalesced_key(&commands[*index]) == Some(key))
-        {
+        if let Some(index) = (burst_start..commands.len()).rev().find(|index| {
+            command_coalesced_key(&commands[*index]) == Some(key)
+                && source_window(&commands[*index]) == window
+        }) {
             commands.remove(index);
             commands.push_back(command);
             return Ok(());
@@ -1306,10 +1322,10 @@ fn enqueue(
         // source update with repeated callbacks for one tab.
         if critical {
             if let Some(key) = recovery_key(&command) {
-                if let Some(index) = commands
-                    .iter()
-                    .position(|queued| recovery_key(queued) == Some(key))
-                {
+                let window = source_window(&command);
+                if let Some(index) = commands.iter().position(|queued| {
+                    recovery_key(queued) == Some(key) && source_window(queued) == window
+                }) {
                     commands.remove(index);
                     commands.push_back(command);
                     return Ok(());
@@ -1335,6 +1351,7 @@ fn enqueue(
 /// or failed view is still live. They receive reserved admission and may
 /// displace older presentation facts at the absolute lifecycle ceiling.
 fn command_is_critical(command: &Command) -> bool {
+    let command = said(command);
     #[cfg(feature = "work-execution")]
     if matches!(command, Command::WorkWake) {
         return true;
@@ -1403,6 +1420,7 @@ fn command_is_critical(command: &Command) -> bool {
 }
 
 fn command_is_observational_query(command: &Command) -> bool {
+    let command = said(command);
     #[cfg(feature = "work-execution")]
     if matches!(command, Command::WorkProfileBinding { .. }) {
         return true;
@@ -1417,7 +1435,7 @@ fn command_is_observational_query(command: &Command) -> bool {
 }
 
 fn command_coalesced_key(command: &Command) -> Option<CoalescedKey> {
-    match command {
+    match said(command) {
         #[cfg(feature = "work-execution")]
         Command::WorkWake => Some(CoalescedKey::Work),
         Command::TabPreviewReady { .. } => Some(CoalescedKey::TabPreview),

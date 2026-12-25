@@ -81,7 +81,7 @@ impl Shell {
     ) {
         let focused = self
             .windows
-            .focused()
+            .current()
             .is_some_and(|window| window.profile == expected_profile);
         if !focused || !call.validate() {
             done.finish(BookmarkResponse::Error {
@@ -120,9 +120,9 @@ impl Shell {
         } else if self.active_browser_page().is_some() {
             self.work_pane_tab()
         } else {
-            self.windows.focused().and_then(|window| window.active)
+            self.windows.current().and_then(|window| window.active)
         };
-        let Some(profile) = self.windows.focused().map(|window| window.profile) else {
+        let Some(profile) = self.windows.current().map(|window| window.profile) else {
             return operation_result(OperationOutcome::NoOp, OperationReason::NoFocusedWindow);
         };
         let target = page.and_then(|id| self.items.tab(id)).and_then(|tab| {
@@ -231,7 +231,7 @@ impl Shell {
             self.bootstrap();
         }
         self.windows
-            .focused()
+            .current()
             .map(|window| crate::ImportDestination {
                 profile: window.profile,
                 space: window.space,
@@ -298,7 +298,7 @@ impl Shell {
         done: ExportCompletion,
     ) {
         use zephium_core::export::ExportRefusal;
-        let Some(profile) = self.windows.focused().map(|window| window.profile) else {
+        let Some(profile) = self.windows.current().map(|window| window.profile) else {
             done.finish(Err(ExportRefusal::Unavailable));
             return;
         };
@@ -344,7 +344,7 @@ impl Shell {
         if let Some(profile) = self.bookmarks.icon_imports.remove(&token) {
             if let Some(space) = self
                 .windows
-                .focused()
+                .current()
                 .filter(|window| window.profile == profile)
                 .map(|window| window.space)
             {

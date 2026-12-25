@@ -138,7 +138,7 @@ use zephium_core::profiles::{Profile, ProfileKind, Profiles};
 use zephium_core::session;
 use zephium_core::spaces::{Space, Spaces};
 use zephium_core::split::{self, Axis, Edge, Pane};
-use zephium_core::windows::{WindowKind, Windows};
+use zephium_core::windows::{Acting, WindowKind, Windows, FIRST_WINDOW};
 use zephium_core::{commands, navigation};
 use zephium_ipc::{
     BlockerFailure, BlockerPhase, BlockerPreferenceState, BlockerProtection, BlockerRuleCoverage,
@@ -161,6 +161,19 @@ pub(super) const MAINTENANCE_INTERVAL: std::time::Duration = std::time::Duration
 
 /// A person opening, switching, closing or navigating tabs, or a page
 /// changing address or loading: what keeps a warm spare worth holding.
+/// The tab a report or a timer is about; a user's command names its window.
+fn tab_reported(cmd: &Command) -> Option<ItemId> {
+    match cmd {
+        Command::Engine(event) => event.tab(),
+        Command::FaviconPoll { id, .. }
+        | Command::PresentationFallback { id, .. }
+        | Command::ChromePresentationApplied { id, .. }
+        | Command::DiscardProbeTimeout { id, .. } => Some(*id),
+        Command::ViewCapacityRetry(id) => Some(*id),
+        _ => None,
+    }
+}
+
 fn browsing_activity(cmd: &Command) -> bool {
     match cmd {
         Command::Open
@@ -694,9 +707,48 @@ impl Shell {
     }
 
     pub fn handle(&mut self, cmd: Command) {
+        let (acting, cmd) = match cmd {
+            Command::FromWindow { window, command } => match self.windows.act_for(window) {
+                Some(acting) => (Some(acting), *command),
+                // The first window's chrome can speak before it is restored.
+                None if window == FIRST_WINDOW && self.windows.front().is_none() => {
+                    (None, *command)
+                }
+                None => return self.refuse_from_closed_window(*command),
+            },
+            cmd => (self.act_where_reported(&cmd), cmd),
+        };
         self.handle_command(cmd);
+        if let Some(acting) = acting {
+            self.windows.restore(acting);
+        }
         self.revoke_password_scope();
         self.settle_page_menu();
+    }
+
+    /// What a page reports, or a timer set for it, happens in the window its
+    /// tab is in when the actor gets to it, not when it was queued.
+    fn act_where_reported(&mut self, cmd: &Command) -> Option<Acting> {
+        let tab = tab_reported(cmd)?;
+        // With one window everything happens in it.
+        self.windows.iter().nth(1)?;
+        if self.items.get(tab).is_none() {
+            return Some(self.windows.act_for_none());
+        }
+        let window = self.windows.window_of(tab)?;
+        self.windows.act_for(window)
+    }
+
+    /// The window that sent this closed while it waited in the queue. An
+    /// operation still gets its one terminal disposition; a reply channel
+    /// closes with the command.
+    fn refuse_from_closed_window(&mut self, cmd: Command) {
+        if let Command::Operation { operation_id, .. } = cmd {
+            let mut completion =
+                operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
+            completion.operation_id = operation_id;
+            (self.emit)(Projection::OperationProcessed(completion));
+        }
     }
 
     fn handle_command(&mut self, cmd: Command) {
@@ -733,7 +785,7 @@ impl Shell {
             }
             Command::WorkDocument(submission) => self.work_document(submission),
             Command::WorkEnvironmentChanged(change) => {
-                if self.windows.focused().is_some_and(|window| {
+                if self.windows.front().is_some_and(|window| {
                     window.profile.to_string() == change.profile
                         && !self.profile_deletion_quarantines(window.profile)
                 }) {
@@ -741,7 +793,7 @@ impl Shell {
                 }
             }
             Command::WorkChanged(change) => {
-                if self.windows.focused().is_some_and(|window| {
+                if self.windows.front().is_some_and(|window| {
                     window.profile.to_string() == change.profile
                         && !self.profile_deletion_quarantines(window.profile)
                 }) {
@@ -900,6 +952,8 @@ impl Shell {
                 completion.operation_id = operation_id;
                 (self.emit)(Projection::OperationProcessed(completion));
             }
+            // Unwrapped by `handle`; one never carries another.
+            Command::FromWindow { .. } => {}
             Command::Bootstrap => self.bootstrap(),
             Command::SetWebExtensions {
                 profile,
@@ -1083,7 +1137,7 @@ impl Shell {
             Command::Space(command) => {
                 let _ = self.operation_space(*command);
             }
-            Command::SetWindowSize(size) => match self.windows.focused_mut() {
+            Command::SetWindowSize(size) => match self.windows.current_mut() {
                 Some(win) => {
                     win.size = size;
                     self.refresh_sidebar_peek();
@@ -1121,13 +1175,13 @@ impl Shell {
                     // use when the window minimized. The ordinary idle grace
                     // still applies after every content view becomes hidden.
                     if !visible {
-                        if self.windows.focused().is_some_and(|win| win.sidebar_peek) {
+                        if self.windows.current().is_some_and(|win| win.sidebar_peek) {
                             self.peek_sidebar(false, false);
                         }
                         // OS pointer capture cannot remain authoritative while
                         // its window is hidden/minimized.
                         self.drop_divider();
-                        if let Some(active) = self.windows.focused().and_then(|w| w.active) {
+                        if let Some(active) = self.windows.current().and_then(|w| w.active) {
                             self.touch(active);
                         }
                         self.cancel_page_permission_if_not_foreground();
@@ -1148,21 +1202,21 @@ impl Shell {
             }
             Command::SetSidebarWidth(width, animate) => {
                 let width = layout::clamp_sidebar_width(width);
-                let Some(win) = self.windows.focused_mut() else {
+                let Some(win) = self.windows.current_mut() else {
                     self.pending_metrics.sidebar_width = width;
                     return;
                 };
                 win.metrics.sidebar_width = width;
                 self.refresh_sidebar_peek();
                 if animate {
-                    if let Some(win) = self.windows.focused() {
+                    if let Some(win) = self.windows.current() {
                         let _ = self.engine.hint_stage_motion(win.id, StageMotion::Slide);
                     }
                 }
                 let _ = self.relayout_with(animate);
             }
             Command::SetSidebarHidden(hidden) => {
-                let Some(win) = self.windows.focused_mut() else {
+                let Some(win) = self.windows.current_mut() else {
                     self.pending_metrics.sidebar_hidden = hidden;
                     return;
                 };
@@ -1192,7 +1246,7 @@ impl Shell {
                 } else {
                     layout::clamp_top_chrome_height(height)
                 };
-                let Some(win) = self.windows.focused_mut() else {
+                let Some(win) = self.windows.current_mut() else {
                     self.pending_mode = mode;
                     self.pending_metrics.chrome_top_height = height;
                     return;
@@ -1207,7 +1261,7 @@ impl Shell {
                 // travels with the chrome, as a sidebar toggle does. A mere
                 // remeasure of the band it already stands under just follows.
                 if animate {
-                    if let Some(win) = self.windows.focused() {
+                    if let Some(win) = self.windows.current() {
                         let _ = self.engine.hint_stage_motion(win.id, StageMotion::Slide);
                     }
                 }
@@ -1221,7 +1275,7 @@ impl Shell {
                 see_through,
                 radius,
             } => {
-                if let Some(win) = self.windows.focused() {
+                if let Some(win) = self.windows.current() {
                     let _ = self
                         .engine
                         .overlay_chrome(win.id, rect, see_through, radius);
@@ -1232,7 +1286,7 @@ impl Shell {
                 see_through,
                 radius,
             } => {
-                if let Some(win) = self.windows.focused() {
+                if let Some(win) = self.windows.current() {
                     let _ = self.engine.overlay_menu(win.id, rect, see_through, radius);
                 }
             }
@@ -1252,7 +1306,7 @@ impl Shell {
                 }
             }
             Command::SidebarResizeGuide(width) => {
-                if let Some(win) = self.windows.focused() {
+                if let Some(win) = self.windows.current() {
                     let zone = width.filter(|width| width.is_finite()).map(|width| {
                         // A hidden sidebar is resized from the card's edge.
                         if win.metrics.sidebar_hidden {
@@ -1283,7 +1337,7 @@ impl Shell {
                 use zephium_core::downloads::{DownloadError, DownloadResponse};
                 let authorized = self
                     .windows
-                    .focused()
+                    .current()
                     .is_some_and(|window| window.profile == expected_profile)
                     && !self.profile_deletion_quarantines(expected_profile)
                     && call.validate();
@@ -1367,7 +1421,7 @@ impl Shell {
                 // Private profiles keep nothing on disk, notes included.
                 let profile = self
                     .windows
-                    .focused()
+                    .current()
                     .map(|window| window.profile)
                     .filter(|profile| *profile == expected_profile)
                     .filter(|profile| {
@@ -1411,7 +1465,7 @@ impl Shell {
                 use zephium_core::resources::{ResourceError, ResourceReply, ResourceResponse};
                 if let Some(profile) = self
                     .windows
-                    .focused()
+                    .current()
                     .map(|window| window.profile)
                     .filter(|profile| *profile == expected_profile)
                     .filter(|profile| !self.incognito_profile(*profile))
@@ -1443,7 +1497,7 @@ impl Shell {
                 use zephium_core::resources::{ResourceError, ResourceReply, ResourceResponse};
                 if let Some(profile) = self
                     .windows
-                    .focused()
+                    .current()
                     .map(|window| window.profile)
                     .filter(|profile| *profile == expected_profile)
                     .filter(|profile| !self.incognito_profile(*profile))
@@ -1468,7 +1522,7 @@ impl Shell {
                 }
             }
             Command::DragOver { point } => {
-                if let Some(win) = self.windows.focused().map(|w| w.id) {
+                if let Some(win) = self.windows.current().map(|w| w.id) {
                     let preview = point
                         .and_then(|(x, y)| self.resolve_drop(x, y))
                         .map(|drop| zephium_core::ports::engine::DropPreview {
@@ -1568,7 +1622,7 @@ impl Shell {
             Command::OpenInProfile { profile, url } => {
                 if self
                     .windows
-                    .focused()
+                    .current()
                     .is_some_and(|window| window.profile == profile)
                 {
                     let _ = self.operation_open_url(url, true);

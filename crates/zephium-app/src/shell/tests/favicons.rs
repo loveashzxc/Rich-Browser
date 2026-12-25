@@ -71,7 +71,7 @@ fn favicon_pipeline_accepts_only_fixed_renderer_rasters_for_current_origin() {
         tab.icon.as_ref().map(|icon| icon.origin.as_str()),
         Some("https://example.com")
     );
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     assert!(shell
         .icon_ref_for_url(
             zephium_ipc::IconSurface::Chrome,
@@ -87,7 +87,7 @@ fn stale_favicon_store_reply_cannot_cross_a_navigation_generation() {
     shell.handle(Command::Bootstrap);
     shell.store_reads = Some(StoreReadQueue::new());
     let id = active_id(&screen);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     shell.handle(Command::Engine(EngineEvent::UrlChanged {
         id,
@@ -366,7 +366,7 @@ fn a_stored_icon_is_drawn_whatever_its_age_while_a_newer_one_is_fetched() {
     let id = active_id(&screen);
     navigate_and_commit(&mut shell, id, "ancient.example");
 
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     assert!(shell
         .icon_ref_for_url(
             zephium_ipc::IconSurface::Chrome,
@@ -444,7 +444,7 @@ fn returning_from_a_private_profile_resends_unchanged_favicons() {
     }));
     shell.handle(Command::Run("window.newPrivate".into()));
     let private = active_id(&screen);
-    let private_profile = shell.windows.focused().unwrap().profile;
+    let private_profile = shell.windows.current().unwrap().profile;
     assert!(icons
         .lock()
         .unwrap()
@@ -461,7 +461,7 @@ fn returning_from_a_private_profile_resends_unchanged_favicons() {
 fn a_background_profiles_favicon_does_not_replace_foreground_rasters() {
     let (mut shell, _engine, _screen, icons) = setup_with_icon_log(Arc::new(FakeStore::default()));
     shell.handle(Command::Bootstrap);
-    let regular_profile = shell.windows.focused().unwrap().profile;
+    let regular_profile = shell.windows.current().unwrap().profile;
     shell.handle(Command::Run("window.newPrivate".into()));
     icons.lock().unwrap().clear();
     shell.handle(Command::Engine(EngineEvent::WorkPageFavicon {
@@ -481,7 +481,7 @@ fn work_page_read_feeds_the_favicon_cache_by_origin() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, _engine, _screen, icons) = setup_with_icon_log(store.clone());
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     shell.handle(Command::Engine(EngineEvent::WorkPageFavicon {
         profile,
@@ -567,7 +567,7 @@ fn a_configured_proxy_uses_cached_and_native_icons_without_anonymous_requests() 
     let (mut shell, engine, screen, icons) = setup_with_icon_log(store);
     shell.handle(Command::Bootstrap);
     let (origins, pages) = attach_probers(&mut shell);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let request = Command::ProbeFavicons {
         profile,
         origins: vec![
@@ -622,7 +622,7 @@ fn a_probe_cancelled_by_a_proxy_is_not_remembered_as_failed_after_the_proxy_goes
     let (mut shell, _engine, _screen) = setup_with(store);
     shell.handle(Command::Bootstrap);
     let (origins, _pages) = attach_probers(&mut shell);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let origin = "https://origin.example".to_owned();
     let request = Command::ProbeFavicons {
         profile,
@@ -661,7 +661,7 @@ fn enabling_a_proxy_cancels_active_probes_and_refuses_queued_network_work() {
     let (origins, pages) = attach_probers_with_cancel(&mut shell, move || {
         cancellation.store(true, std::sync::atomic::Ordering::Relaxed);
     });
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let requested: Vec<String> = (0..5)
         .map(|i| format!("https://origin{i}.example"))
         .collect();
@@ -717,7 +717,7 @@ fn favicon_probe_delivers_held_icons_and_asks_four_origins_at_a_time() {
     ]);
     let (mut shell, _engine, _screen, icons) = setup_with_icon_log(store.clone());
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let probed = attach_prober(&mut shell);
 
     let origins = [
@@ -781,7 +781,7 @@ fn favicon_probe_delivers_held_icons_and_asks_four_origins_at_a_time() {
 fn a_failed_origin_is_not_probed_again_within_the_hour() {
     let (mut shell, _engine, _screen, _icons) = setup_with_icon_log(Arc::new(FakeStore::default()));
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let probed = attach_prober(&mut shell);
     let ask = |shell: &mut Shell| {
         shell.handle(Command::ProbeFavicons {
@@ -836,7 +836,7 @@ fn a_listed_address_without_an_icon_is_fetched_once_and_sent_to_the_surface_that
         .insert("https://stored.example".to_owned(), 60);
     let (mut shell, _engine, _screen, icons) = setup_with_icon_log(store);
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let probed = attach_prober(&mut shell);
     let panel_origins = |icons: &IconLog| -> Vec<String> {
         icons
@@ -893,7 +893,7 @@ fn the_launcher_is_sent_its_icons_again_only_after_its_page_loads_afresh() {
         .insert("https://stored.example".to_owned(), 60);
     let (mut shell, _engine, _screen, icons) = setup_with_icon_log(store);
     shell.handle(Command::Bootstrap);
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     let (profile, window_id, space) = (window.profile, window.id, window.space);
     let sent = |icons: &IconLog| {
         icons
@@ -950,7 +950,7 @@ fn an_essential_never_opened_is_given_its_icon_from_the_store_or_the_network() {
     ));
     let (mut shell, _engine, _screen, icons) = setup_with_icon_log(store);
     shell.handle(Command::Bootstrap);
-    let window = shell.windows.focused().unwrap();
+    let window = shell.windows.current().unwrap();
     let (profile, space) = (window.profile, window.space);
     let probed = attach_prober(&mut shell);
     let site = |url: &str| crate::ImportedSite {
@@ -1024,7 +1024,7 @@ fn paint(shell: &mut Shell, id: ItemId, host: &str, fill: u8) {
 fn icons_survive_switching_profiles_and_coming_back() {
     let (mut shell, _engine, screen, icons) = setup_with_icon_log(Arc::new(FakeStore::default()));
     shell.handle(Command::Bootstrap);
-    let personal = shell.windows.focused().unwrap().profile;
+    let personal = shell.windows.current().unwrap().profile;
     paint(&mut shell, active_id(&screen), "shared.example", 21);
 
     shell.handle_operation(Command::CreateProfile {
@@ -1064,7 +1064,7 @@ fn icons_survive_switching_profiles_and_coming_back() {
 fn a_returning_profile_is_announced_even_when_every_icon_is_already_held() {
     let (mut shell, _engine, screen, icons) = setup_with_icon_log(Arc::new(FakeStore::default()));
     shell.handle(Command::Bootstrap);
-    let personal = shell.windows.focused().unwrap().profile;
+    let personal = shell.windows.current().unwrap().profile;
     paint(&mut shell, active_id(&screen), "home.example", 5);
     let work = {
         shell.handle_operation(Command::CreateProfile {
@@ -1192,7 +1192,7 @@ fn a_page_declaring_its_origins_icon_costs_no_row_and_no_cache_entry() {
 fn an_icon_is_looked_up_by_page_then_origin_then_nothing_of_another_page() {
     let (mut shell, _engine, _screen) = setup();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let key = |value: &str| (profile, value.to_owned());
     assert!(shell.cache_icon(key("https://example.com"), &raster(1)));
     assert!(shell.cache_icon(key("https://example.com/sheets/"), &raster(2)));
@@ -1225,7 +1225,7 @@ fn a_page_never_borrows_another_pages_icon_as_its_sites() {
     let (mut shell, _engine, screen) = setup();
     shell.handle(Command::Bootstrap);
     let id = active_id(&screen);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     assert!(shell.cache_icon((profile, "https://example.com/sheets/".into()), &raster(2)));
 
     navigate_and_commit(&mut shell, id, "https://app.example.com/inbox");
@@ -1494,7 +1494,7 @@ fn replacing_an_origins_icon_keeps_it_for_the_open_pages_that_wore_it() {
     let (mut shell, _engine, screen) = setup_with(store.clone());
     shell.handle(Command::Bootstrap);
     let id = active_id(&screen);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let (docs, sheets) = (raster(10), raster(20));
     open_page(&mut shell, id, "https://example.com/docs/", &docs);
 
@@ -1527,7 +1527,7 @@ fn a_page_icon_that_leaves_the_cache_is_looked_up_again() {
     let (mut shell, _engine, screen) = setup();
     shell.handle(Command::Bootstrap);
     let id = active_id(&screen);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     open_page(&mut shell, id, "https://example.com/docs/", &raster(10));
     open_page(&mut shell, id, "https://example.com/sheets/", &raster(20));
     assert!(shell.favicons.settled.contains_key(&id));
@@ -1551,7 +1551,7 @@ fn deleting_a_profile_forgets_its_page_icons_and_settled_tabs() {
     let (mut shell, _engine, screen) = setup();
     shell.handle(Command::Bootstrap);
     let id = active_id(&screen);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     open_page(&mut shell, id, "https://example.com/docs/", &raster(10));
     open_page(&mut shell, id, "https://example.com/sheets/", &raster(20));
     assert!(shell.favicons.settled.contains_key(&id));
@@ -2503,7 +2503,7 @@ fn only_the_apex_and_www_of_one_host_stand_in_for_each_other() {
 fn many_sites_that_gave_nothing_never_keep_a_new_one_from_being_tried() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let now = std::time::Instant::now();
     for index in 0..5000 {
         let address = format!("https://gone-{index}.example/favicon.ico");

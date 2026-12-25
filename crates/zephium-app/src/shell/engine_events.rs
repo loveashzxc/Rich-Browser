@@ -888,60 +888,10 @@ impl Shell {
             EngineEvent::SplitChanged { window, .. } => {
                 self.windows.get(*window).map(|window| window.profile)
             }
-            EngineEvent::TitleChanged { id, .. }
-            | EngineEvent::UrlChanged { id, .. }
-            | EngineEvent::PresentationPending { id, .. }
-            | EngineEvent::PresentationReady { id, .. }
-            | EngineEvent::NavigationFailed { id, .. }
-            | EngineEvent::NavigationFailureReported { id, .. }
-            | EngineEvent::ZoomSettled { id, .. }
-            | EngineEvent::ZoomGesture { id, .. }
-            | EngineEvent::NativeActionFailed { id, .. }
-            | EngineEvent::LoadingChanged { id, .. }
-            | EngineEvent::ContentProtectionChanged { id, .. }
-            | EngineEvent::FaviconPixels { id, .. }
-            | EngineEvent::FaviconRasterFailed { id, .. }
-            | EngineEvent::FaviconCandidates { id, .. }
-            | EngineEvent::FaviconImage { id, .. }
-            | EngineEvent::DiscardSafety { id, .. }
-            | EngineEvent::NavState { id, .. }
-            | EngineEvent::NativeTabCloseRequested { id }
-            | EngineEvent::MediaReturnRequested { id }
-            | EngineEvent::PageOpenBlocked { id, .. }
-            | EngineEvent::NativeNavigationRefused { id, .. }
-            | EngineEvent::ExternalAppRequested { id, .. }
-            | EngineEvent::HttpAuthRequested { id, .. }
-            | EngineEvent::HttpAuthEnded { id, .. }
-            | EngineEvent::PageMenuRequested { id, .. }
-            | EngineEvent::PageMenuChosen { id, .. }
-            | EngineEvent::PageMenuEnded { id, .. }
-            | EngineEvent::DownloadPermissionRequested { id, .. }
-            | EngineEvent::DownloadPermissionEnded { id, .. }
-            | EngineEvent::InsecureAutofillRequested { id }
-            | EngineEvent::FocusBlocked { id, .. }
-            | EngineEvent::NavigationBlocked { id, .. }
-            | EngineEvent::NativeTabOpened { id, .. }
-            | EngineEvent::LinkedDownloadStarted { id }
-            | EngineEvent::NewWindowRequested { id, .. }
-            | EngineEvent::PreviewRequested { id, .. }
-            | EngineEvent::DownloadRequested { id, .. }
-            | EngineEvent::ViewCreationFailed { id }
-            | EngineEvent::Crashed { id }
-            | EngineEvent::Captured { id, .. }
-            | EngineEvent::HtmlExtracted { id, .. }
-            | EngineEvent::HistoryEntries { id, .. }
-            | EngineEvent::FindResult { id, .. }
-            | EngineEvent::StoreButtonClicked { id, .. } => self.profile_of_item(*id),
-            EngineEvent::MediaCaptureChanged { id, .. }
-            | EngineEvent::AudioChanged { id, .. }
-            | EngineEvent::VolumeReach { id, .. }
-            | EngineEvent::ImageText { id, .. }
-            | EngineEvent::MediaChanged { id, .. }
-            | EngineEvent::PageResponsiveness { id, .. }
-            | EngineEvent::FullscreenChanged { id, .. } => self.profile_of_item(*id),
             EngineEvent::PermissionRequested { profile, .. }
             | EngineEvent::WorkPageFavicon { profile, .. } => Some(*profile),
-            EngineEvent::ShortcutPressed { item, .. } => self.profile_of_item(*item),
+            // Every other report is about one tab.
+            event => event.tab().and_then(|id| self.profile_of_item(id)),
         };
         profile.is_some_and(|profile| self.profile_deletion_quarantines(profile))
     }

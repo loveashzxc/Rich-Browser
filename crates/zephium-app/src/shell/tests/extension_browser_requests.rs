@@ -25,7 +25,7 @@ fn auth_cleanup_closes_only_its_unchanged_committed_document() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
     let tab = active_id(&screen);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let provider = "https://provider.example/challenge";
     navigate_and_commit(&mut shell, tab, provider);
     activate_extensions(&mut shell, profile);
@@ -52,7 +52,7 @@ fn auth_cleanup_refuses_reused_or_navigating_tabs_when_the_close_is_processed() 
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
     let tab = active_id(&screen);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let provider = "https://provider.example/challenge";
     navigate_and_commit(&mut shell, tab, provider);
     activate_extensions(&mut shell, profile);
@@ -88,7 +88,7 @@ fn auth_cleanup_revoked_after_queueing_cannot_close_the_old_url_snapshot() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
     let tab = active_id(&screen);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let provider = "https://provider.example/login";
     navigate_and_commit(&mut shell, tab, provider);
     activate_extensions(&mut shell, profile);
@@ -120,7 +120,7 @@ fn expired_creation_cleanup_refuses_reserved_or_pending_navigation() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
     let tab = active_id(&screen);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     activate_extensions(&mut shell, profile);
     assert!(shell.items.reserve_deferred_navigation(tab).is_some());
     shell.handle(Command::Engine(request(
@@ -150,8 +150,8 @@ fn authenticated_browser_mutations_follow_shell_scope_and_settle_exactly_once() 
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
     let original = active_id(&screen);
-    let window = shell.windows.focused().unwrap().id;
-    let profile = shell.windows.focused().unwrap().profile;
+    let window = shell.windows.current().unwrap().id;
+    let profile = shell.windows.current().unwrap().profile;
     activate_extensions(&mut shell, profile);
 
     shell.handle(Command::Engine(request(
@@ -176,7 +176,7 @@ fn authenticated_browser_mutations_follow_shell_scope_and_settle_exactly_once() 
         panic!("create request was not applied: {settlements:?}")
     };
     assert_ne!(created, original);
-    assert_eq!(shell.windows.focused().unwrap().active, Some(created));
+    assert_eq!(shell.windows.current().unwrap().active, Some(created));
 
     {
         assert!(engine.extension_browser_first_urls()[0].is_none());
@@ -190,7 +190,7 @@ fn authenticated_browser_mutations_follow_shell_scope_and_settle_exactly_once() 
         2,
         ExtensionBrowserRequestAction::ActivateTab { tab: original },
     )));
-    assert_eq!(shell.windows.focused().unwrap().active, Some(original));
+    assert_eq!(shell.windows.current().unwrap().active, Some(original));
 
     shell.handle(Command::Engine(request(
         profile,
@@ -261,7 +261,7 @@ fn prebootstrap_browser_request_is_explicitly_rejected() {
 fn extension_page_authority_is_limited_to_the_active_profile() {
     let (mut shell, engine, _) = setup();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     activate_extensions(&mut shell, profile);
 
     shell.handle(Command::Engine(request(
@@ -282,7 +282,7 @@ fn extension_page_authority_is_limited_to_the_active_profile() {
     else {
         panic!("extension page was not admitted")
     };
-    assert_eq!(window, shell.windows.focused().unwrap().id);
+    assert_eq!(window, shell.windows.current().unwrap().id);
     let state = shell.items.tab(tab).unwrap();
     assert_eq!(
         state.content,
@@ -304,7 +304,7 @@ fn extension_navigation_controls_require_a_resident_tab_and_never_wake_a_discard
     shell.handle(Command::Bootstrap);
     let tab = active_id(&screen);
     navigate_and_commit(&mut shell, tab, "extension-controls.example");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     activate_extensions(&mut shell, profile);
     shell.handle(Command::Engine(EngineEvent::NavState {
         id: tab,
@@ -353,7 +353,7 @@ fn extensions_mute_zoom_and_duplicate_through_the_browser_model() {
     shell.handle(Command::Bootstrap);
     let tab = active_id(&screen);
     navigate_and_commit(&mut shell, tab, "https://media.example/watch");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     activate_extensions(&mut shell, profile);
     let settled = |index: usize| engine.extension_browser_settlements()[index].2;
     let complete =
@@ -428,8 +428,8 @@ fn extensions_reorder_only_the_days_tabs_of_the_focused_window() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
     let first = active_id(&screen);
-    let profile = shell.windows.focused().unwrap().profile;
-    let space = shell.windows.focused().unwrap().space;
+    let profile = shell.windows.current().unwrap().profile;
+    let space = shell.windows.current().unwrap().space;
     for _ in 0..2 {
         let (_, effects) = shell.open_tab_with_id().unwrap();
         shell.commit(effects);
@@ -496,7 +496,7 @@ fn extension_history_unavailable_is_not_reported_as_applied() {
     shell.handle(Command::Bootstrap);
     let tab = active_id(&screen);
     navigate_and_commit(&mut shell, tab, "extension-history.example");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     activate_extensions(&mut shell, profile);
 
     shell.handle(Command::Engine(request(
@@ -540,7 +540,7 @@ fn extension_requests_reach_tabs_in_spaces_no_window_shows() {
             },
         ));
     }
-    shell.windows.focused_mut().unwrap().active = Some(visible);
+    shell.windows.current_mut().unwrap().active = Some(visible);
 
     shell.handle(Command::Engine(request(
         profile,
@@ -565,7 +565,7 @@ fn extension_requests_reach_tabs_in_spaces_no_window_shows() {
         "{settlements:?}"
     );
     assert!(shell.items.tab(hidden).is_none());
-    assert_eq!(shell.windows.focused().unwrap().active, Some(visible));
+    assert_eq!(shell.windows.current().unwrap().active, Some(visible));
 }
 
 #[test]
@@ -574,7 +574,7 @@ fn extensions_cannot_query_or_mutate_work_owned_borrowed_or_agent_tabs() {
         let (mut shell, engine, screen) = setup();
         shell.handle(Command::Bootstrap);
         let tab = active_id(&screen);
-        let window = shell.windows.focused().unwrap();
+        let window = shell.windows.current().unwrap();
         let profile = window.profile;
         shell.work_pane = Some(crate::shell::work_pane::WorkPane {
             window: window.id,

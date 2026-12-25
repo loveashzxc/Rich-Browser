@@ -16,7 +16,7 @@ fn ready(store: Arc<FakeStore>) -> (Shell, Arc<FakeEngine>, Screen, OperationLog
 }
 
 fn make_private(shell: &mut Shell) -> ProfileId {
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let mut private = shell.profiles.remove(profile).unwrap();
     private.kind = ProfileKind::Incognito;
     assert!(shell.profiles.insert(private));
@@ -87,7 +87,7 @@ fn a_kind_this_platform_does_not_keep_is_refused() {
 fn allowing_pop_ups_from_a_blocked_card_is_saved_and_reaches_the_engine() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, engine, screen, operations, _queue) = ready(store.clone());
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let id = active_id(&screen);
     navigate_and_commit(&mut shell, id, "https://mail.example/inbox");
     shell.handle(Command::Engine(EngineEvent::PageOpenBlocked {
@@ -209,7 +209,7 @@ fn read_site_lists(shell: &mut Shell, profile: ProfileId) {
 fn a_deleted_profile_forgets_its_site_lists_and_never_reads_them_again() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, _engine, _screen, _operations, _queue) = ready(store.clone());
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     seed_site_lists(&store, profile);
     shell.app_link_sites.clear();
     shell.download_sites.clear();
@@ -326,7 +326,7 @@ mod catalog {
             )])),
         ]);
         let (mut shell, _engine, _screen, _operations, _queue) = ready(store.clone());
-        let profile = shell.windows.focused().unwrap().profile;
+        let profile = shell.windows.current().unwrap().profile;
         store
             .popup_sites
             .lock()
@@ -463,7 +463,7 @@ mod downloads {
     fn allowing_a_site_keeps_it_and_lets_the_download_continue() {
         let store = Arc::new(FakeStore::default());
         let (mut shell, engine, screen, _operations, _queue) = ready(store.clone());
-        let profile = shell.windows.focused().unwrap().profile;
+        let profile = shell.windows.current().unwrap().profile;
         let id = active_id(&screen);
         navigate_and_commit(&mut shell, id, "https://files.example/list");
         shell.handle(Command::Engine(EngineEvent::DownloadPermissionRequested {
@@ -505,7 +505,7 @@ mod downloads {
     fn an_allow_after_the_site_was_blocked_is_refused_and_keeps_nothing() {
         let store = Arc::new(FakeStore::default());
         let (mut shell, engine, screen, operations, _queue) = ready(store.clone());
-        let profile = shell.windows.focused().unwrap().profile;
+        let profile = shell.windows.current().unwrap().profile;
         let id = active_id(&screen);
         navigate_and_commit(&mut shell, id, "https://files.example/list");
         shell.handle(Command::Engine(EngineEvent::DownloadPermissionRequested {
@@ -547,7 +547,7 @@ mod downloads {
     fn not_now_refuses_this_download_only() {
         let store = Arc::new(FakeStore::default());
         let (mut shell, engine, screen, _operations, _queue) = ready(store.clone());
-        let profile = shell.windows.focused().unwrap().profile;
+        let profile = shell.windows.current().unwrap().profile;
         let id = active_id(&screen);
         navigate_and_commit(&mut shell, id, "https://files.example/list");
         shell.handle(Command::Engine(EngineEvent::DownloadPermissionRequested {
@@ -572,7 +572,7 @@ mod downloads {
         let store = Arc::new(FakeStore::default());
         let profile_sites = vec![(origin("https://files.example"), true)];
         let (mut shell, engine, screen, _operations, _queue) = ready(store.clone());
-        let profile = shell.windows.focused().unwrap().profile;
+        let profile = shell.windows.current().unwrap().profile;
         store
             .download_sites
             .lock()
@@ -710,7 +710,7 @@ mod downloads {
     fn site_settings_list_and_change_download_decisions() {
         let store = Arc::new(FakeStore::default());
         let (mut shell, engine, _screen, operations, _queue) = ready(store.clone());
-        let profile = shell.windows.focused().unwrap().profile;
+        let profile = shell.windows.current().unwrap().profile;
         let set = |shell: &mut Shell, site: &str, decision: Option<RememberedPagePermission>| {
             shell.handle(Command::Operation {
                 operation_id: site.into(),
@@ -835,7 +835,7 @@ mod app_links {
     }
 
     fn grant_meet(store: &FakeStore, shell: &mut Shell) {
-        let profile = shell.windows.focused().unwrap().profile;
+        let profile = shell.windows.current().unwrap().profile;
         store.app_link_sites.lock().unwrap().insert(
             profile,
             vec![(origin("https://meet.example"), "zoommtg".to_owned())],
@@ -876,7 +876,7 @@ mod app_links {
     fn a_revoke_the_store_could_not_confirm_is_read_back_before_the_next_link() {
         let store = Arc::new(FakeStore::default());
         let (mut shell, engine, screen, operations, _queue) = ready(store.clone());
-        let profile = shell.windows.focused().unwrap().profile;
+        let profile = shell.windows.current().unwrap().profile;
         grant_meet(&store, &mut shell);
         let id = active_id(&screen);
         navigate_and_commit(&mut shell, id, "https://meet.example/room");
@@ -1005,7 +1005,7 @@ mod app_links {
         let store = Arc::new(FakeStore::default());
         let (mut shell, engine, screen, _operations, _queue) = ready(store.clone());
         grant_meet(&store, &mut shell);
-        let profile = shell.windows.focused().unwrap().profile;
+        let profile = shell.windows.current().unwrap().profile;
         let id = active_id(&screen);
         navigate_and_commit(&mut shell, id, "https://meet.example/room");
         shell.handle(Command::Engine(EngineEvent::ExternalAppRequested {
@@ -1041,7 +1041,7 @@ mod app_links {
     fn always_allow_is_kept_per_site_and_kind_of_link() {
         let store = Arc::new(FakeStore::default());
         let (mut shell, engine, screen, _operations, _queue) = ready(store.clone());
-        let profile = shell.windows.focused().unwrap().profile;
+        let profile = shell.windows.current().unwrap().profile;
         let id = active_id(&screen);
         navigate_and_commit(&mut shell, id, "https://meet.example/room");
         ask(&mut shell, id, "zoommtg://zoom.us/join?confno=1", None);
@@ -1100,7 +1100,7 @@ mod app_links {
     fn a_frame_from_another_site_is_named_and_kept_apart_from_the_tab() {
         let store = Arc::new(FakeStore::default());
         let (mut shell, _engine, screen, _operations, _queue) = ready(store.clone());
-        let profile = shell.windows.focused().unwrap().profile;
+        let profile = shell.windows.current().unwrap().profile;
         let id = active_id(&screen);
         navigate_and_commit(&mut shell, id, "https://news.example/story");
         ask(

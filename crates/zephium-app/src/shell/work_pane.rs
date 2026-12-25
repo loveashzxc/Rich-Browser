@@ -28,7 +28,7 @@ impl Shell {
     /// The pane's leaf when the engine can lay it out right now.
     pub(super) fn work_pane_tree(&self) -> Option<Pane> {
         let pane = self.work_pane.as_ref()?;
-        let win = self.windows.focused()?;
+        let win = self.windows.current()?;
         (self.active_browser_page() == Some(crate::BrowserPage::Work)
             && pane.window == win.id
             && self.item_in_scope(pane.tab, win.profile, win.space)
@@ -47,7 +47,7 @@ impl Shell {
 
     pub(super) fn work_pane_layout(&self, presented: bool) -> Option<zephium_ipc::WorkPaneLayout> {
         let pane = self.work_pane.as_ref()?;
-        let win = self.windows.focused()?;
+        let win = self.windows.current()?;
         if pane.window != win.id || self.active_browser_page() != Some(crate::BrowserPage::Work) {
             return None;
         }
@@ -82,7 +82,7 @@ impl Shell {
             return false;
         };
         let valid = self.active_browser_page() == Some(crate::BrowserPage::Work)
-            && self.windows.focused().is_some_and(|win| {
+            && self.windows.current().is_some_and(|win| {
                 win.id == pane.window && self.item_in_scope(pane.tab, win.profile, win.space)
             });
         if valid {
@@ -115,7 +115,7 @@ impl Shell {
         }
         let Some((window, profile, space, size)) = self
             .windows
-            .focused()
+            .current()
             .map(|win| (win.id, win.profile, win.space, win.size))
         else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
@@ -207,7 +207,7 @@ impl Shell {
     }
 
     pub(super) fn work_pane_set_rect(&mut self, rect: Rect, generation: u32) {
-        let Some(size) = self.windows.focused().map(|win| win.size) else {
+        let Some(size) = self.windows.current().map(|win| win.size) else {
             return;
         };
         let Some(pane) = self

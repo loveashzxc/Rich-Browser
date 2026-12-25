@@ -3,7 +3,7 @@
 //! `PasswordDesk`'s. This joins them to the vault, Windows Hello and chrome.
 //! Chrome hears only that a tab has something to show, and asks for the rest.
 use super::{PasswordRefusal, WebviewWindow};
-use tauri::{Manager, State};
+use tauri::Manager;
 use zephium_app::Handle;
 
 /// A tab's saved passwords changed state. Never names an account or a site.
@@ -119,7 +119,7 @@ pub(crate) enum PagePasswordReply {
 #[specta::specta]
 pub(crate) async fn page_passwords(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     tab: String,
     action: PagePasswordAction,
 ) -> Result<PagePasswordReply, ()> {

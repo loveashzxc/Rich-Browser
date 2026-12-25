@@ -2,7 +2,7 @@
 //! serving of admitted images to privileged chrome, and OS open for the rest.
 use std::borrow::Cow;
 use std::time::Duration;
-use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use zephium_core::ids::{ProfileId, ResourceId};
 use zephium_core::resources::{
@@ -26,7 +26,7 @@ fn profile_of(value: &str) -> Option<ProfileId> {
 pub(crate) async fn media_import(
     caller: WebviewWindow,
     app: AppHandle,
-    shell: State<'_, zephium_app::Handle>,
+    shell: crate::caller::CallerShell,
     expected_profile: String,
 ) -> Result<MediaImportV1, ()> {
     let refused = |error| Ok(MediaImportV1::Refused { error });
@@ -145,7 +145,7 @@ async fn media_asset(
 pub(crate) async fn media_open(
     caller: WebviewWindow,
     app: AppHandle,
-    shell: State<'_, zephium_app::Handle>,
+    shell: crate::caller::CallerShell,
     expected_profile: String,
     id: String,
 ) -> Result<bool, ()> {
@@ -1041,7 +1041,7 @@ fn admit_folder(path: String) -> zephium_ipc::WorkFolderAdmitV1 {
 pub(crate) async fn media_admit_remote(
     caller: WebviewWindow,
     app: AppHandle,
-    shell: State<'_, zephium_app::Handle>,
+    shell: crate::caller::CallerShell,
     expected_profile: String,
     environment: String,
     element: String,
@@ -1086,7 +1086,7 @@ pub(crate) async fn media_admit_remote(
 pub(crate) async fn link_describe(
     caller: WebviewWindow,
     app: AppHandle,
-    shell: State<'_, zephium_app::Handle>,
+    shell: crate::caller::CallerShell,
     expected_profile: String,
     environment: String,
     element: String,

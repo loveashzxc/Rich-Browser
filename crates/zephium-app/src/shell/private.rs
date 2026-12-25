@@ -49,7 +49,7 @@ impl Shell {
                 session.other.splits.as_ref(),
             ),
             _ => {
-                let win = self.windows.focused();
+                let win = self.windows.current();
                 (
                     win.map(|w| w.space),
                     win.and_then(|w| w.active),
@@ -90,7 +90,7 @@ impl Shell {
         if let Some(deferred) = self.after_browser_return("window.newPrivate") {
             return deferred;
         }
-        if self.windows.focused().is_none() {
+        if self.windows.current().is_none() {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         }
         match self.private.as_ref().map(|session| session.shown) {
@@ -166,7 +166,7 @@ impl Shell {
     }
 
     fn begin_private_session(&mut self) -> OperationDisposition {
-        let Some(regular) = self.windows.focused().map(|win| Scope {
+        let Some(regular) = self.windows.current().map(|win| Scope {
             profile: win.profile,
             space: win.space,
             active: win.active,
@@ -214,7 +214,7 @@ impl Shell {
             self.engine.cancel_automatic_pip();
             self.items.set_lifecycle(active, Lifecycle::Inactive);
         }
-        if let Some(win) = self.windows.focused_mut() {
+        if let Some(win) = self.windows.current_mut() {
             win.profile = profile;
             win.space = space;
             win.active = None;
@@ -243,7 +243,7 @@ impl Shell {
         let Some(session) = self.private.as_mut() else {
             return Vec::new();
         };
-        let Some(win) = self.windows.focused_mut() else {
+        let Some(win) = self.windows.current_mut() else {
             return Vec::new();
         };
         let leaving = Scope {
@@ -285,7 +285,7 @@ impl Shell {
         };
         let mut effects = Vec::new();
         if session.shown {
-            if let Some(win) = self.windows.focused_mut() {
+            if let Some(win) = self.windows.current_mut() {
                 win.profile = session.other.profile;
                 win.space = session.other.space;
                 win.active = None;

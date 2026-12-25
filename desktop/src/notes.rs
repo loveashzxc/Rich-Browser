@@ -143,6 +143,7 @@ pub(crate) fn install(
 #[specta::specta]
 pub(crate) async fn note_call(
     caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
     app: tauri::AppHandle,
     expected_profile: String,
     call: NoteCall,
@@ -165,7 +166,7 @@ pub(crate) async fn note_call(
     else {
         return failed(NoteError::Invalid);
     };
-    let shell = app.state::<Handle>().inner().clone();
+    let shell = shell.clone();
     static NOTE_ADMISSION: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
     let Ok(permit) = NOTE_ADMISSION.try_acquire() else {
         return failed(NoteError::Capacity);

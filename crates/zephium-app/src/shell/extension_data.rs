@@ -190,7 +190,7 @@ impl Shell {
     ) -> ExtensionDataReply {
         let focused = self
             .windows
-            .focused()
+            .current()
             .is_some_and(|window| window.profile == profile);
         let named = match session {
             Some(id) => match zephium_core::ids::ClosedSessionId::parse(id) {

@@ -15,6 +15,7 @@ pub(crate) struct PageSourceView {
 #[specta::specta]
 pub(crate) async fn page_source(
     caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
     app: tauri::AppHandle,
     id: String,
 ) -> Option<PageSourceView> {
@@ -26,7 +27,7 @@ pub(crate) async fn page_source(
     }
     let id = ItemId::parse(&id)?;
     let (send, receive) = tokio::sync::oneshot::channel();
-    let shell = app.state::<Handle>().inner().clone();
+    let shell = shell.clone();
     if !shell.dispatch(Command::PageSource {
         id,
         done: zephium_app::SourceCompletion::new(move |document| {

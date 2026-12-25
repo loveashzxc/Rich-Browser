@@ -287,7 +287,7 @@ impl Shell {
 
 impl Shell {
     pub(super) fn focused_blocker_site_view(&self) -> Option<BlockerSiteView> {
-        let window = self.windows.focused()?;
+        let window = self.windows.current()?;
         let id = window.active?;
         if self.active_browser_page().is_some() || !self.item_in_focused_scope(id) {
             return None;
@@ -339,7 +339,7 @@ impl Shell {
         if matches!(action, BlockerSiteAction::Retry) && !view.busy {
             let profile = self
                 .windows
-                .focused()
+                .current()
                 .expect("site view has a focused window")
                 .profile;
             let state = &mut self
@@ -359,7 +359,7 @@ impl Shell {
         if !view.ready || view.busy {
             return reject(OperationReason::StoreWorkPending);
         }
-        let Some(profile) = self.windows.focused().map(|window| window.profile) else {
+        let Some(profile) = self.windows.current().map(|window| window.profile) else {
             return reject(OperationReason::InvalidScope);
         };
         let Ok(site) = BlockerSite::try_from(context.site.clone()) else {

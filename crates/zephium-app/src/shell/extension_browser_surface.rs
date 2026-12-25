@@ -328,7 +328,7 @@ impl Shell {
             .map_err(|_| "logical extension window failed validation")?;
         let focused = self
             .windows
-            .focused()
+            .front()
             .filter(|focused| focused.id == window.id)
             .map(|focused| focused.id);
         ExtensionBrowserSurface::new(profile, generation, focused, vec![logical])

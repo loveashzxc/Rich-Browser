@@ -58,7 +58,7 @@ fn listen(shell: &mut Shell, profile: ProfileId, interest: ExtensionDataInterest
 #[test]
 fn requests_the_profile_cannot_answer_are_refused_at_once() {
     let (mut shell, engine, _, _, _) = browsed();
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     ask(
         &mut shell,
         ProfileId::from(9_999),
@@ -84,7 +84,7 @@ fn requests_the_profile_cannot_answer_are_refused_at_once() {
 fn a_store_request_is_answered_from_the_reader() {
     let (mut shell, engine, screen, store, queue) = browsed();
     visit(&mut shell, &screen, "read.example");
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     ask(
         &mut shell,
         profile,
@@ -110,7 +110,7 @@ fn a_store_request_is_answered_from_the_reader() {
 #[test]
 fn visits_are_described_only_while_an_extension_listens() {
     let (mut shell, engine, screen, store, queue) = browsed();
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     visit(&mut shell, &screen, "unheard.example");
     listen(
         &mut shell,
@@ -136,7 +136,7 @@ fn visits_are_described_only_while_an_extension_listens() {
 #[test]
 fn closed_tabs_list_newest_first_and_reopen_in_the_focused_window() {
     let (mut shell, engine, screen, _, _) = browsed();
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     listen(
         &mut shell,
         profile,

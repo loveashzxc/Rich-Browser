@@ -138,7 +138,7 @@ fn new_tab_leaves_the_switcher_for_a_new_tab_in_its_window() {
 fn changing_space_cancels_selection_and_keeps_each_spaces_history() {
     let (mut shell, _, screen) = setup();
     shell.handle(Command::Bootstrap);
-    let first_space = shell.windows.focused().unwrap().space;
+    let first_space = shell.windows.current().unwrap().space;
     let first = loaded(&mut shell, &screen, "one");
     let second = loaded(&mut shell, &screen, "two");
     shell.handle(Command::BeginTabSwitcher {
@@ -168,7 +168,7 @@ fn preview_reads_refuse_unknown_tabs_revisions_and_other_windows() {
     let (mut shell, _, screen) = setup();
     shell.handle(Command::Bootstrap);
     let tab = loaded(&mut shell, &screen, "one");
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     assert!(shell.read_tab_preview(window, tab, 1).is_none());
     assert!(shell.read_tab_preview(window + 1, tab, 1).is_none());
     assert!(shell
@@ -183,7 +183,7 @@ fn essentials_and_pinned_tabs_participate_in_recency_without_sidebar_order() {
     let essential = loaded(&mut shell, &screen, "essential");
     let pinned = loaded(&mut shell, &screen, "pinned");
     let today = loaded(&mut shell, &screen, "today");
-    let space = shell.windows.focused().unwrap().space;
+    let space = shell.windows.current().unwrap().space;
     assert!(shell
         .items
         .move_tab_to_root(essential, Placement::Favorites { space }, None));
@@ -212,7 +212,7 @@ fn a_tab_is_captured_while_in_front_never_after_the_switch_hides_it() {
     shell.tab_previews = Default::default();
     let queue = CommandQueue::new();
     shell.self_queue = Some(queue.clone());
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     engine.calls.lock().unwrap().clear();
     let captures = |tab: ItemId| {
         engine
@@ -272,7 +272,7 @@ fn outgoing_preview_is_requested_before_the_switch_layout_and_cached_only_on_com
     shell.tab_previews = Default::default();
     let queue = CommandQueue::new();
     shell.self_queue = Some(queue.clone());
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     engine.calls.lock().unwrap().clear();
 
     shell.handle(Command::Activate(first));
@@ -321,7 +321,7 @@ fn rapid_switches_keep_one_capture_in_flight_and_refuse_stale_completion() {
     commit_url(&mut shell, second, "https://two.test/");
     shell.tab_previews = Default::default();
     shell.self_queue = Some(CommandQueue::new());
-    let window = shell.windows.focused().unwrap().id;
+    let window = shell.windows.current().unwrap().id;
     engine.calls.lock().unwrap().clear();
 
     shell.handle(Command::Activate(first));

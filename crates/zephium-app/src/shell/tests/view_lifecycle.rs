@@ -455,7 +455,7 @@ fn crash_presentation_never_overwrites_the_durable_document_title() {
         id,
         title: "Last real title".into(),
     }));
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     shell.handle(Command::Engine(EngineEvent::ProfileProcessExited {
         profile,
@@ -661,7 +661,7 @@ fn multi_leaf_process_recovery_accounts_for_the_whole_optimistic_batch() {
             a: Box::new(tree),
             b: Box::new(Pane::Leaf(*id)),
         });
-    shell.windows.focused_mut().unwrap().splits = Some(tree);
+    shell.windows.current_mut().unwrap().splits = Some(tree);
     let profile = shell.profile_of_item(first).unwrap();
     let creates_before = engine
         .calls()
@@ -715,11 +715,11 @@ fn repeated_crash_leaf_temporarily_collapses_to_a_live_split_sibling() {
         ids: vec![first, second],
     }));
 
-    assert_eq!(shell.windows.focused().unwrap().active, Some(first));
+    assert_eq!(shell.windows.current().unwrap().active, Some(first));
     assert!(shell.items.tab(first).unwrap().has_view());
     assert!(!shell.items.tab(second).unwrap().has_view());
     assert_eq!(engine.last_layout(), vec![first.to_string()]);
-    assert!(shell.windows.focused().unwrap().splits.is_some());
+    assert!(shell.windows.current().unwrap().splits.is_some());
 }
 
 #[test]
@@ -1555,7 +1555,7 @@ fn optimistic_multi_leaf_batch_admits_available_slots_in_effect_order() {
     }
     assert_eq!(shell.items.view_ids().len(), LIVE_VIEW_ABSOLUTE_LIMIT - 1);
 
-    let space = shell.windows.focused().unwrap().space;
+    let space = shell.windows.current().unwrap().space;
     let mut effects = Vec::new();
     let mut leaves = Vec::new();
     for index in 0..MAX_VISIBLE_PANES {
@@ -2174,7 +2174,7 @@ fn minimized_work_pane_keeps_the_presented_native_page_awake() {
         Rect::new(300.0, 120.0, 720.0, 560.0),
     );
     assert_eq!(shell.work_pane_tab(), Some(pane_tab));
-    assert_eq!(shell.windows.focused().unwrap().active, Some(browse_tab));
+    assert_eq!(shell.windows.current().unwrap().active, Some(browse_tab));
     assert_eq!(engine.last_layout(), [pane_tab.to_string()]);
     shell.residency.dormant_min = std::time::Duration::ZERO;
     shell.handle(Command::SetWindowVisible(false));

@@ -497,6 +497,14 @@ pub enum Command {
         operation_id: String,
         command: Box<Command>,
     },
+    /// A command the chrome of one window sent. It acts in that window, not
+    /// in the one in front; for a window that is gone it is refused. Minted by
+    /// [`crate::actor::Handle::for_window`] from the caller's webview, never
+    /// from anything a document says.
+    FromWindow {
+        window: WindowId,
+        command: Box<Command>,
+    },
     Bootstrap,
     Open,
     Activate(ItemId),

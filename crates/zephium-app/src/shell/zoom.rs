@@ -363,7 +363,7 @@ impl Shell {
     }
 
     pub(super) fn operation_adjust_zoom(&mut self, step: ZoomStep) -> OperationDisposition {
-        let Some(active) = self.windows.focused().and_then(|window| window.active) else {
+        let Some(active) = self.windows.current().and_then(|window| window.active) else {
             return operation_result(OperationOutcome::NoOp, OperationReason::NoFocusedWindow);
         };
         let Some(settled) = self.items.tab(active).map(|tab| tab.zoom) else {
@@ -420,7 +420,7 @@ impl Shell {
     ) {
         let authorized = self
             .windows
-            .focused()
+            .current()
             .is_some_and(|window| window.profile == expected_profile);
         if !authorized || !call.validate() {
             done.finish(ZoomResponse::Error {

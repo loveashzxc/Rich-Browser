@@ -717,3 +717,35 @@ fn visit_title_wakes_do_not_get_postponed_by_later_titles() {
     queue.schedule_visit_titles(now);
     assert!(matches!(queue.wait_for_timer(now), TimerWake::Stopped));
 }
+
+#[test]
+fn a_window_bound_handle_marks_what_it_sends_and_windows_never_coalesce() {
+    use zephium_core::geometry::Size;
+
+    let queue = CommandQueue::new();
+    let owner = Handle::new(queue.clone());
+    let second = owner.for_window(2);
+    for width in [400.0, 500.0] {
+        assert!(owner.dispatch(Command::SetWindowSize(Size::new(width, 300.0))));
+        assert!(second.dispatch(Command::SetWindowSize(Size::new(width, 300.0))));
+    }
+    assert!(owner.dispatch(Command::SetWindowSize(Size::new(700.0, 300.0))));
+
+    let mut sent = Vec::new();
+    while let Some(command) = queue.try_recv() {
+        sent.push(match command {
+            Command::SetWindowSize(size) => (None, size.width),
+            Command::FromWindow { window, command } => match *command {
+                Command::SetWindowSize(size) => (Some(window), size.width),
+                _ => panic!("unexpected command"),
+            },
+            _ => panic!("unexpected command"),
+        });
+    }
+    // A newer size replaces the older one of its own window only.
+    assert_eq!(sent, [(Some(2), 500.0), (None, 700.0)]);
+
+    // Shutdown is the process closing, not a window's command.
+    drop(second.shutdown_with_deadline(std::time::Instant::now()));
+    assert!(matches!(queue.try_recv(), Some(Command::Shutdown { .. })));
+}

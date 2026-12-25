@@ -2766,6 +2766,7 @@ mod profile_deletion;
 mod profiles;
 mod projections;
 mod search;
+mod several_windows;
 mod shutdown;
 mod sidebar_card;
 mod site_permissions;

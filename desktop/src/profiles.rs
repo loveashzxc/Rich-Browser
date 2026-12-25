@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use zephium_app::{Command, Handle};
 use zephium_core::ids::ProfileId;
@@ -89,7 +89,7 @@ pub(crate) enum OldPasswordsV1 {
 #[specta::specta]
 pub(crate) async fn old_passwords(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     profile: String,
     later: bool,
 ) -> Result<Option<OldPasswordsV1>, ()> {
@@ -124,7 +124,7 @@ pub(crate) async fn old_passwords(
 #[specta::specta]
 pub(crate) async fn profiles_get(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
 ) -> Result<Option<ProfilesView>, ()> {
     if !admitted(&caller, "profiles_get") {
         return Ok(None);
@@ -143,7 +143,7 @@ pub(crate) async fn profiles_get(
 #[specta::specta]
 pub(crate) fn profiles_create(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     name: String,
     avatar: ProfileAvatarInputV1,
     and_switch: bool,
@@ -172,7 +172,7 @@ pub(crate) fn profiles_create(
 #[specta::specta]
 pub(crate) fn profiles_switch(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     profile: String,
 ) -> OperationAdmission {
     let Some(profile) = profile_of(&profile).filter(|_| admitted(&caller, "profiles_switch"))
@@ -186,7 +186,7 @@ pub(crate) fn profiles_switch(
 #[specta::specta]
 pub(crate) fn profiles_rename(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     profile: String,
     name: String,
 ) -> OperationAdmission {
@@ -206,7 +206,7 @@ pub(crate) fn profiles_rename(
 #[specta::specta]
 pub(crate) fn profiles_set_avatar(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
+    shell: crate::caller::CallerShell,
     profile: String,
     avatar: ProfileAvatarInputV1,
 ) -> OperationAdmission {

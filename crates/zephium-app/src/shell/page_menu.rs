@@ -115,7 +115,7 @@ impl Shell {
         self.window_visible
             && !self.chrome_modal
             && !self.page_permission_modal()
-            && self.windows.focused().is_some_and(|window| {
+            && self.windows.current().is_some_and(|window| {
                 !self.profile_deletion_quarantines(window.profile)
                     && match self.active_browser_page() {
                         None => {

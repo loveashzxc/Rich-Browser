@@ -137,7 +137,7 @@ impl Shell {
     ) {
         let focused = self
             .windows
-            .focused()
+            .current()
             .is_some_and(|window| window.profile == expected_profile);
         if !focused || !call.validate() || self.profile_deletion_quarantines(expected_profile) {
             done.finish(error(BrowsingDataError::Invalid));

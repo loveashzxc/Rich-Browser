@@ -15,7 +15,7 @@ impl Shell {
             return false;
         };
         self.windows
-            .focused()
+            .current()
             .is_some_and(|window| undo.scope == (window.id, window.profile, window.space))
             && !undo.sections.is_empty()
             && undo
@@ -45,7 +45,7 @@ impl Shell {
         tabs: Vec<ItemId>,
         action: TabArrangementAction,
     ) -> OperationDisposition {
-        let Some(window) = self.windows.focused() else {
+        let Some(window) = self.windows.current() else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         let scope = (window.id, window.profile, window.space);

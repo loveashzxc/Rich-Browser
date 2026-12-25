@@ -148,6 +148,7 @@ pub(super) fn schedule(
                 tokio::time::sleep(NOTES_DELAY).await;
                 let reply = crate::notes::note_call(
                     caller,
+                    crate::caller::CallerShell::bound(shell.clone()),
                     app.clone(),
                     context.profile_id.clone(),
                     NoteCall::List {

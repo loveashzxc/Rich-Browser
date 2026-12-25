@@ -20,7 +20,7 @@ fn work_profile_binding_waits_for_native_policy_and_refuses_deletion_or_missing_
     let (mut shell, _engine, _compiler, _store, _screen) = controlled_shell();
     assert_eq!(shell.work_profile_binding(), Readiness::ProfileMissing);
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let Readiness::PolicyPending(binding) = shell.work_profile_binding() else {
         panic!("compile must remain pending");
     };
@@ -644,7 +644,7 @@ fn inline_compile_completion_has_one_prompt_wake_and_no_duplicate_native_effect(
     let queue = CommandQueue::new();
     shell.attach_queue(queue.clone());
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let initial = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -713,7 +713,7 @@ fn current_material_repair_keeps_fast_internal_settlement_polling() {
 fn exhausted_current_material_repair_blocks_enable_without_background_polling() {
     let (mut shell, _engine, compiler, _store, _operations) = controlled_shell_with_operation_log();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let initial = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -1022,7 +1022,7 @@ fn initial_or_advancing_installed_identity_must_equal_exact_current() {
 fn catalog_terminalization_settles_an_exact_native_mutation_operation() {
     let (mut shell, _engine, compiler, _store, operations) = controlled_shell_with_operation_log();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     let initial = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
@@ -1063,7 +1063,7 @@ fn catalog_terminalization_settles_an_exact_native_mutation_operation() {
 fn catalog_replacements_coalesce_without_displacing_an_inflight_native_generation() {
     let (mut shell, _engine, compiler, _store, _operations) = controlled_shell_with_operation_log();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     let initial = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
@@ -1146,7 +1146,7 @@ fn bundled_refresh_advice_does_not_degrade_an_exact_active_policy() {
     shell.handle(Command::SetWindowSize(Size::new(1200.0, 800.0)));
 
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let initial = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -1227,7 +1227,7 @@ fn enabled_policy_terminal_rejects_enable_before_durable_cas() {
 fn enabled_policy_terminal_short_circuits_only_enabled_compilation() {
     let (mut shell, _engine, compiler, _store, _screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let initial = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -1267,7 +1267,7 @@ fn enabled_policy_terminal_short_circuits_only_enabled_compilation() {
 fn racing_enabled_terminal_dispatch_does_not_seal_allow_all_compilation() {
     let (mut shell, _engine, compiler, _store, _screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let initial = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -1309,7 +1309,7 @@ fn durable_toggle_is_not_completed_or_projected_before_the_exact_store_callback(
         .store(true, std::sync::atomic::Ordering::Release);
     let (mut shell, _engine, _screen, operations) = setup_with_operation_log(store.clone());
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     shell.handle(blocker_operation("enable-1", true));
     assert!(operations.lock().unwrap().is_empty());
@@ -1365,7 +1365,7 @@ fn indeterminate_store_outcome_self_heals_without_guessing_the_preference() {
         .store(true, std::sync::atomic::Ordering::Release);
     let (mut shell, _engine, _screen, operations) = setup_with_operation_log(store.clone());
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     shell.handle(blocker_operation("enable-unknown", true));
     assert_eq!(
@@ -1401,7 +1401,7 @@ fn conflicting_toggle_reconciles_returned_authority_and_rejects_the_operation() 
     let store = opted_out_store();
     let (mut shell, _engine, _screen, operations) = setup_with_operation_log(store.clone());
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     store
         .blocker_update_outcomes
         .lock()
@@ -1439,7 +1439,7 @@ fn matching_store_conflict_completes_noop_only_after_native_reconciliation() {
     let store = opted_out_store();
     let (mut shell, _engine, _screen, operations) = setup_with_operation_log(store.clone());
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     store
         .blocker_update_outcomes
         .lock()
@@ -1470,7 +1470,7 @@ fn matching_store_conflict_completes_noop_only_after_native_reconciliation() {
 fn toggle_completion_waits_for_exact_native_settlement_and_reports_failure() {
     let (mut shell, _engine, compiler, _store, operations) = controlled_shell_with_operation_log();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let retained = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -1510,7 +1510,7 @@ fn disabling_does_not_wait_behind_an_enabled_compile_in_flight() {
     store.saved.lock().unwrap().take();
     store.blocker_configs.lock().unwrap().take();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let provisional = initial_installation(&shell, profile);
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
         profile,
@@ -1565,7 +1565,7 @@ fn disabling_does_not_wait_behind_an_enabled_compile_in_flight() {
 fn disabling_waits_for_the_exact_native_allow_all_settlement() {
     let (mut shell, _engine, compiler, _store, operations) = controlled_shell_with_operation_log();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     let initial = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
@@ -1646,7 +1646,7 @@ fn disabling_waits_for_the_exact_native_allow_all_settlement() {
 fn enabled_source_terminal_does_not_seal_the_allow_all_disable_path() {
     let (mut shell, _engine, compiler, _store, operations) = controlled_shell_with_operation_log();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     let initial = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
@@ -1716,7 +1716,7 @@ fn restored_enabled_profile_holds_views_for_its_enabled_policy() {
     let (mut original, _, _) = setup_with(saved.clone());
     original.handle(Command::Bootstrap);
     original.persist();
-    let profile = original.windows.focused().unwrap().profile;
+    let profile = original.windows.current().unwrap().profile;
 
     let (mut shell, engine, compiler, store, screen) = controlled_shell();
     *store.saved.lock().unwrap() = saved.saved.lock().unwrap().clone();
@@ -1812,7 +1812,7 @@ fn startup_deadline_opens_held_views_unprotected_and_counts_them() {
     store.saved.lock().unwrap().take();
     store.blocker_configs.lock().unwrap().take();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let provisional = initial_installation(&shell, profile);
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
         profile,
@@ -1887,7 +1887,7 @@ fn fresh_profile_defaults_on_and_its_first_page_waits_for_protection() {
     store.saved.lock().unwrap().take();
     store.blocker_configs.lock().unwrap().take();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     assert!(shell.blocker.profiles[&profile].config.config.enabled);
     let provisional = initial_installation(&shell, profile);
     assert!(compiler.requests.lock().unwrap().is_empty());
@@ -1941,7 +1941,7 @@ fn a_page_that_waits_for_protection_asks_nothing_of_its_engine_profile() {
         "https://link.example/".to_owned()
     ]));
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let id = active_id(&screen);
     let provisional = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
@@ -1982,7 +1982,7 @@ fn a_page_that_waits_for_protection_asks_nothing_of_its_engine_profile() {
 fn first_view_waits_for_exact_native_allow_all_settlement() {
     let (mut shell, engine, compiler, _store, screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let id = active_id(&screen);
     assert_eq!(
         engine.last_layout(),
@@ -2046,7 +2046,7 @@ fn first_view_waits_for_exact_native_allow_all_settlement() {
 fn close_of_a_materialized_view_is_not_consumed_by_its_held_navigation() {
     let (mut shell, engine, _compiler, _store, screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let initial = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -2106,7 +2106,7 @@ fn close_of_a_materialized_view_is_not_consumed_by_its_held_navigation() {
 fn an_inflight_policy_generation_cannot_be_displaced_before_exact_settlement() {
     let (mut shell, _engine, compiler, _store, _screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let first = initial_installation(&shell, profile);
 
     assert!(!shell
@@ -2159,7 +2159,7 @@ fn an_inflight_policy_generation_cannot_be_displaced_before_exact_settlement() {
 fn focused_status_reports_only_exact_applied_coverage_and_retained_protection() {
     let (mut shell, _engine, compiler, _store, _screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     let allow_all_generation = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
@@ -2255,7 +2255,7 @@ fn disabled_startup_bypasses_an_unavailable_compiler() {
         .terminal
         .store(true, std::sync::atomic::Ordering::Release);
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let generation = initial_installation(&shell, profile);
     assert!(compiler.requests.lock().unwrap().is_empty());
     shell.handle(Command::Navigate {
@@ -2282,7 +2282,7 @@ fn disabled_startup_bypasses_an_unavailable_compiler() {
 fn exact_explicit_retry_recovers_initial_native_failure_without_releasing_the_gate_early() {
     let (mut shell, engine, compiler, _store, screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     shell.handle(Command::Navigate {
         id: active_id(&screen),
         input: "held-until-policy.example".into(),
@@ -2404,7 +2404,7 @@ fn exact_explicit_retry_recovers_initial_native_failure_without_releasing_the_ga
 fn explicit_retry_budget_is_exact_and_never_loops_automatically() {
     let (mut shell, _engine, compiler, _store, _screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
 
     let mut failed = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
@@ -2449,7 +2449,7 @@ fn explicit_retry_budget_is_exact_and_never_loops_automatically() {
 fn source_unavailable_retry_waits_for_exact_material_epoch_advance() {
     let (mut shell, _engine, compiler, _store, _screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let initial = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -2499,7 +2499,7 @@ fn source_unavailable_retry_waits_for_exact_material_epoch_advance() {
 fn delayed_second_profile_source_failure_retries_after_existing_epoch_advance() {
     let (mut shell, _engine, compiler, _store, _screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
-    let first = shell.windows.focused().unwrap().profile;
+    let first = shell.windows.current().unwrap().profile;
     let first_initial = initial_installation(&shell, first);
     shell.handle(Command::BlockerReady(first));
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -2597,7 +2597,7 @@ fn rejected_compiler_admission_is_typed_and_can_be_explicitly_retried() {
 fn terminal_compiler_dispatch_is_global_typed_and_preserves_a_known_good_policy() {
     let (mut shell, _engine, compiler, _store, _screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let first = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -2718,7 +2718,7 @@ fn compiler_artifact_must_match_the_exact_enabled_preference() {
 fn a_stale_native_settlement_cannot_replace_the_desired_generation() {
     let (mut shell, _engine, compiler, _store, _screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let retired = initial_installation(&shell, profile);
     shell.consume_blocker_compile_result(profile);
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -2759,7 +2759,7 @@ fn a_stale_native_settlement_cannot_replace_the_desired_generation() {
 fn failed_replacement_retains_last_known_good_policy_and_view_admission() {
     let (mut shell, engine, compiler, _store, _screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let first = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -2806,7 +2806,7 @@ fn failed_replacement_retains_last_known_good_policy_and_view_admission() {
         .count();
     shell.handle(Command::Open);
     shell.handle(Command::Navigate {
-        id: shell.windows.focused().unwrap().active.unwrap(),
+        id: shell.windows.current().unwrap().active.unwrap(),
         input: "retained-policy.example".into(),
     });
     assert_eq!(
@@ -2825,7 +2825,7 @@ fn failed_replacement_retains_last_known_good_policy_and_view_admission() {
 fn native_cleanup_failure_never_treats_a_claimed_prior_generation_as_safe() {
     let (mut shell, _engine, compiler, _store, _screen) = controlled_shell();
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let first = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -2902,7 +2902,7 @@ fn bootstrap_never_invents_a_missing_durable_profile_policy() {
     restarted.handle(Command::Bootstrap);
 
     assert!(!restarted.bootstrapped);
-    assert!(restarted.windows.focused().is_none());
+    assert!(restarted.windows.current().is_none());
     assert!(last(&screen).tabs.is_empty());
     assert!(!engine
         .calls()
@@ -3062,7 +3062,7 @@ fn profile_deletion_wins_over_a_stale_explicit_policy_retry() {
     shell.handle(Command::Bootstrap);
     // Complete the focused profile so the controlled queue contains only the
     // independently managed profile used by this race.
-    let focused = shell.windows.focused().unwrap().profile;
+    let focused = shell.windows.current().unwrap().profile;
     let focused_generation = initial_installation(&shell, focused);
     shell.handle(Command::BlockerReady(focused));
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -3283,7 +3283,7 @@ fn a_view_its_filters_left_unprotected_shows_degraded_until_they_are_back() {
     let (mut shell, compiler) = shell_with_initial_catalog(bundled);
     shell.handle(Command::SetWindowSize(Size::new(1200.0, 800.0)));
     shell.handle(Command::Bootstrap);
-    let profile = shell.windows.focused().unwrap().profile;
+    let profile = shell.windows.current().unwrap().profile;
     let initial = initial_installation(&shell, profile);
     shell.handle(Command::BlockerReady(profile));
     shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
@@ -3303,7 +3303,7 @@ fn a_view_its_filters_left_unprotected_shows_degraded_until_they_are_back() {
             generation: enabled,
         },
     }));
-    let tab = shell.windows.focused().unwrap().active.unwrap();
+    let tab = shell.windows.current().unwrap().active.unwrap();
     shell.handle(Command::Navigate {
         id: tab,
         input: "https://news.example/".into(),

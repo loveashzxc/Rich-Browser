@@ -28,7 +28,7 @@ impl Shell {
             }
             return;
         }
-        let in_front = self.windows.focused().and_then(|window| window.active) == Some(id);
+        let in_front = self.windows.current().and_then(|window| window.active) == Some(id);
         let waiting = self
             .crash
             .unresponsive_waits
@@ -124,7 +124,7 @@ impl Shell {
     /// AutoFill on a page that is not encrypted waits for the person, on the
     /// tab in front only.
     pub(super) fn on_insecure_autofill_requested(&mut self, id: ItemId) {
-        let in_front = self.windows.focused().and_then(|window| window.active) == Some(id);
+        let in_front = self.windows.current().and_then(|window| window.active) == Some(id);
         if in_front
             && self
                 .items
@@ -269,7 +269,7 @@ impl Shell {
             && (self.active_browser_page().is_some()
                 || self
                     .windows
-                    .focused()
+                    .current()
                     .is_none_or(|window| window.active != Some(id)))
         {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
