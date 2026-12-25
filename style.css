@@ -9,7 +9,7 @@ a{color:#b9a6ff;text-underline-offset:3px}
 a:focus-visible{outline:2px solid #b9a6ff;outline-offset:3px;border-radius:4px}
 .hero{display:block;width:100%;height:auto;border-radius:16px;margin:4px 0 32px}
 h1,h2{color:#f4f1ff;line-height:1.25;text-wrap:balance}
-h1{font-size:34px;margin:28px 0 12px}
+h1{font-size:clamp(27px,7.2vw,34px);margin:28px 0 12px}
 h2{font-size:21px;margin:34px 0 8px}
 ul{padding-left:22px}
 li{margin:6px 0}
