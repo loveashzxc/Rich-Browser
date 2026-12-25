@@ -306,6 +306,34 @@ fn public_suspended_agentic_spawn_transfers_and_consumes_the_agent_lifecycle() {
 }
 
 #[test]
+fn every_operation_the_shell_handles_is_admitted() {
+    fn name(rest: &str) -> Option<&str> {
+        rest.split(|c: char| !c.is_alphanumeric()).next()
+    }
+    let admitted: Vec<&str> = include_str!("mod.rs")
+        .lines()
+        .skip_while(|line| !line.starts_with("fn tracked_operation_command"))
+        .take_while(|line| *line != "}")
+        .flat_map(|line| line.split("Command::").skip(1))
+        .filter_map(name)
+        .collect();
+    // Only the arms of the match itself, not the commands their bodies build.
+    let handled: Vec<&str> = include_str!("../shell/operations.rs")
+        .lines()
+        .skip_while(|line| !line.contains("fn handle_operation"))
+        .take_while(|line| *line != "    }")
+        .filter_map(|line| line.strip_prefix("            "))
+        .map(|line| line.strip_prefix("| ").unwrap_or(line))
+        .filter_map(|line| line.strip_prefix("Command::"))
+        .filter_map(name)
+        .collect();
+    assert!(handled.len() > 40, "{}", handled.len());
+    for name in handled {
+        assert!(admitted.contains(&name), "Command::{name} is never queued");
+    }
+}
+
+#[test]
 fn divider_release_is_a_tracked_operation() {
     assert!(tracked_operation_command(&Command::DividerRelease {
         x: None,

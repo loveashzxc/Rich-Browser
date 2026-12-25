@@ -1337,6 +1337,8 @@ fn tracked_operation_command(command: &Command) -> bool {
             | Command::TabAction { .. }
             | Command::Space(_)
             | Command::DropTab { .. }
+            | Command::MoveToNewWindow(_)
+            | Command::MoveToWindow { .. }
             | Command::DividerRelease { .. }
             | Command::Run(_)
             | Command::RunSearchAction { .. }
