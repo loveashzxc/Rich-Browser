@@ -34,6 +34,14 @@ impl Shell {
         }
     }
 
+    /// Work is shown by the first window only, whichever is in front.
+    pub(super) fn first_window_shows(&self, profile: &str) -> bool {
+        self.windows.get(FIRST_WINDOW).is_some_and(|window| {
+            window.profile.to_string() == profile
+                && !self.profile_deletion_quarantines(window.profile)
+        })
+    }
+
     /// Runs `each` once per window, as if that window had sent the command.
     pub(super) fn in_every_window(&self, mut each: impl FnMut(&Self)) {
         if self.windows.len() < 2 {
@@ -245,7 +253,6 @@ impl Shell {
                 self.claim_tabs_for(first);
             }
         }
-        let source = self.windows.front().map(|window| window.id);
         self.windows
             .open(id, WindowKind::Main, profile, space, size);
         if let Some(window) = self.windows.get_mut(id) {
@@ -254,6 +261,12 @@ impl Shell {
         }
         let tab = tab.filter(|tab| {
             self.items.tab(*tab).is_some() && self.item_in_scope(*tab, profile, space)
+        });
+        // Taken from where it is now: another window can have come forward,
+        // or taken the tab, while this one was being built.
+        let source = tab.and_then(|tab| {
+            let windows = &self.windows;
+            windows.showing(tab).or_else(|| windows.claimed(tab))
         });
         if let (Some(tab), Some(source)) = (tab, source) {
             self.take_tab_from(source, tab, id);
@@ -307,6 +320,23 @@ impl Shell {
     /// The person closed the window this command came from. The browser stays
     /// while another window does; the last one is the desktop's to close.
     pub(super) fn close_window(&mut self) {
+        self.leave_window(true);
+    }
+
+    /// A window asked for did not come up. What it had by then stays open and
+    /// returns to the first window.
+    pub(super) fn window_failed(&mut self, id: WindowId) {
+        if self.pending_windows.remove(&id).is_some() || id == FIRST_WINDOW {
+            return;
+        }
+        let Some(acting) = self.windows.act_for(id) else {
+            return;
+        };
+        self.leave_window(false);
+        self.windows.restore(acting);
+    }
+
+    fn leave_window(&mut self, close_tabs: bool) {
         if self.windows.len() < 2 {
             return;
         }
@@ -320,7 +350,9 @@ impl Shell {
         {
             let _ = self.end_private_session();
         }
-        self.close_window_tabs(closing);
+        if close_tabs {
+            self.close_window_tabs(closing);
+        }
         let Some(staying) = self
             .windows
             .iter()

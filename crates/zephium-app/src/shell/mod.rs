@@ -797,20 +797,15 @@ impl Shell {
                 let _ = done.send(bytes);
             }
             Command::WorkDocument(submission) => self.work_document(submission),
+            // Sent unwrapped, which is to the first window: Work lives there.
             Command::WorkEnvironmentChanged(change) => {
-                if self.windows.front().is_some_and(|window| {
-                    window.profile.to_string() == change.profile
-                        && !self.profile_deletion_quarantines(window.profile)
-                }) {
-                    self.emit(Projection::WorkEnvironmentChanged(change));
+                if self.first_window_shows(&change.profile) {
+                    (self.emit_port)(Projection::WorkEnvironmentChanged(change));
                 }
             }
             Command::WorkChanged(change) => {
-                if self.windows.front().is_some_and(|window| {
-                    window.profile.to_string() == change.profile
-                        && !self.profile_deletion_quarantines(window.profile)
-                }) {
-                    self.emit(Projection::WorkChanged(change));
+                if self.first_window_shows(&change.profile) {
+                    (self.emit_port)(Projection::WorkChanged(change));
                 }
             }
             #[cfg(feature = "work-execution")]
@@ -968,9 +963,7 @@ impl Shell {
             // Unwrapped by `handle`; one never carries another.
             Command::FromWindow { .. } => {}
             Command::WindowReady(window) => self.window_ready(window),
-            Command::WindowFailed(window) => {
-                self.pending_windows.remove(&window);
-            }
+            Command::WindowFailed(window) => self.window_failed(window),
             Command::CloseWindow => self.close_window(),
             Command::MoveToNewWindow(id) => {
                 let _ = self.operation_new_window(Some(id));

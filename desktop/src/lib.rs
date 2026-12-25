@@ -9054,14 +9054,15 @@ fn finish_browser_setup(
         let label = label.as_str();
         match projection {
             Projection::WorkEnvironmentChanged(change) => {
-                secondary_windows::broadcast(
+                emit_to_privileged(
                     &emit_handle,
+                    label,
                     "zephium:work-environment-changed",
                     &change,
                 );
             }
             Projection::WorkChanged(change) => {
-                secondary_windows::broadcast(&emit_handle, "zephium:work-changed", &change);
+                emit_to_privileged(&emit_handle, label, "zephium:work-changed", &change);
             }
             Projection::TabSwitcher { session, state } => {
                 tab_switcher::project(&emit_handle, session, state)
@@ -10536,8 +10537,9 @@ mod tests {
         assert!(started.contains(
             "reset_document_state(&shell.for_window(zephium_core::windows::FIRST_WINDOW))"
         ));
-        assert!(include_str!("secondary_windows.rs")
-            .contains("crate::reset_document_state(&shell.for_window(id))"));
+        let secondary = include_str!("secondary_windows.rs");
+        assert!(secondary.contains("crate::reset_document_state(&shell.for_window(id))"));
+        assert!(secondary.contains("crate::chrome_menu::reset(window.app_handle())"));
         let reset = source
             .split("fn reset_document_state(")
             .nth(1)

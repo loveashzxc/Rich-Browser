@@ -366,6 +366,25 @@ fn reports_about_gone_tabs_still_clean_up_and_a_divider_names_its_window() {
     ] {
         shell.handle(Command::Engine(event));
     }
+    let profile = shell.windows.front().unwrap().profile;
+    for event in [
+        EngineEvent::ExtensionPageClosed { profile, id: gone },
+        EngineEvent::ExtensionPageChanged {
+            profile,
+            id: gone,
+            title: "late".into(),
+            loading: true,
+            can_go_back: true,
+            can_go_forward: true,
+        },
+        EngineEvent::ViewDiscarded {
+            id: gone,
+            profile,
+            probe: zephium_core::ports::engine::DiscardProbeId(1),
+        },
+    ] {
+        shell.handle(Command::Engine(event));
+    }
     assert_eq!(shell.items.view_ids().len(), tabs);
     assert!(shell.items.get(first).is_some() && shell.items.get(second).is_some());
 
@@ -409,4 +428,93 @@ fn work_opens_in_the_first_window() {
     let acting = shell.windows.act_for(FIRST_WINDOW).unwrap();
     assert_eq!(shell.active_browser_page(), Some(crate::BrowserPage::Work));
     shell.windows.restore(acting);
+}
+
+#[test]
+fn a_window_that_never_comes_up_keeps_the_tab_moved_into_it() {
+    let (mut shell, _engine, screen, sent, first, second) = two_tabs();
+    shell.handle(Command::MoveToNewWindow(second));
+    let window = opened(&sent).unwrap();
+    shell.handle(Command::WindowReady(window));
+    assert_eq!(shell.windows.owner_of(second), Some(window));
+
+    shell.handle(Command::WindowFailed(window));
+
+    assert_eq!(shell.windows.len(), 1);
+    assert_eq!(shell.windows.front().unwrap().id, FIRST_WINDOW);
+    assert!(shell.items.get(first).is_some() && shell.items.get(second).is_some());
+    assert!(tab_ids(&screen.lock().unwrap()).contains(&second));
+}
+
+#[test]
+fn only_the_window_in_front_tells_the_launcher_who_it_is_for() {
+    let (mut shell, _engine, _screen, sent, ..) = two_tabs();
+    let window = new_window(&mut shell, &sent);
+    shell.handle(from(FIRST_WINDOW, Command::SetWindowFocused(true)));
+    // The windows the launcher was told it is for, since the last look.
+    let told = |sent: &Sent| {
+        let mut sent = sent.lock().unwrap();
+        let told: std::collections::BTreeSet<String> = sent
+            .iter()
+            .filter_map(|projection| match projection {
+                Projection::PanelOwner(owner) => Some(owner.window_id.clone()),
+                Projection::ForWindow { projection, .. } => match projection.as_ref() {
+                    Projection::PanelOwner(owner) => Some(owner.window_id.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        sent.clear();
+        told.into_iter().collect::<Vec<_>>()
+    };
+    told(&sent);
+
+    shell.handle(from(window, Command::Open));
+    assert_eq!(told(&sent), [FIRST_WINDOW.to_string()]);
+
+    shell.handle(from(window, Command::SetWindowFocused(true)));
+    assert_eq!(told(&sent), [window.to_string()]);
+}
+
+#[test]
+fn a_tab_is_taken_from_where_it_is_when_the_new_window_is_ready() {
+    let (mut shell, _engine, screen, sent, first, second) = two_tabs();
+    let other = new_window(&mut shell, &sent);
+    shell.handle(from(FIRST_WINDOW, Command::MoveToNewWindow(second)));
+    let window = opened(&sent).unwrap();
+    assert_ne!(window, other);
+    // Another window comes forward while the third is being built.
+    shell.handle(from(other, Command::SetWindowFocused(true)));
+
+    shell.handle(Command::WindowReady(window));
+
+    assert_eq!(active_of(&shell, window), Some(second));
+    assert_eq!(shell.windows.owner_of(second), Some(window));
+    assert_eq!(active_of(&shell, FIRST_WINDOW), Some(first));
+    assert!(!tab_ids(&screen.lock().unwrap()).contains(&second));
+    assert_ne!(active_of(&shell, other), Some(second));
+}
+
+#[test]
+fn work_hears_of_its_changes_while_another_window_is_in_front() {
+    let (mut shell, _engine, _screen, sent, ..) = two_tabs();
+    let window = new_window(&mut shell, &sent);
+    let profile = shell.windows.get(FIRST_WINDOW).unwrap().profile;
+    // The window in front shows another profile.
+    shell.windows.get_mut(window).unwrap().profile = ProfileId::from(77);
+    shell.windows.set_front(window);
+    sent.lock().unwrap().clear();
+
+    shell.handle(Command::WorkChanged(zephium_ipc::work::WorkChangedV1 {
+        profile: profile.to_string(),
+        work: zephium_core::ids::WorkId::from(1),
+    }));
+
+    // Unwrapped: for the first window.
+    assert!(sent
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|p| matches!(p, Projection::WorkChanged(_))));
 }

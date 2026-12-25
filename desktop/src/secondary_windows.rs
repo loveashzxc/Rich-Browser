@@ -130,6 +130,8 @@ mod native {
         ready: Mutex<BTreeSet<WindowId>>,
         reloads: Mutex<BTreeMap<WindowId, u8>>,
         unsaved: Mutex<BTreeSet<WindowId>>,
+        /// Opened from a maximized window, so maximized when first shown.
+        fill: Mutex<BTreeSet<WindowId>>,
     }
 
     fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -149,6 +151,7 @@ mod native {
             ready: Mutex::default(),
             reloads: Mutex::default(),
             unsaved: Mutex::default(),
+            fill: Mutex::default(),
         });
     }
 
@@ -163,14 +166,16 @@ mod native {
     }
 
     fn failed(app: &AppHandle, id: WindowId) {
-        destroy(app, id);
+        // Told first: the native window's end must not read as a person
+        // closing it, which would close its tabs.
         if let Some(shell) = shell(app) {
             let _ = shell.dispatch(Command::WindowFailed(id));
         }
+        destroy(app, id);
     }
 
-    /// The shell asked for a window. It hears back once the window's chrome
-    /// is ready, or that there is none.
+    /// The shell asked for a window. It hears back once the native window
+    /// exists, or that there is none.
     pub(crate) fn open(app: &AppHandle, id: WindowId) {
         let target = app.clone();
         let _ = app.run_on_main_thread(move || {
@@ -242,6 +247,10 @@ mod native {
                 let scale = front.scale_factor()?;
                 let at = front.outer_position()?.to_logical::<f64>(scale);
                 let size = front.inner_size()?.to_logical::<f64>(scale);
+                // Read now: the new window takes the front before it is shown.
+                if front.is_maximized()? {
+                    held(&windows.fill).insert(id);
+                }
                 builder
                     .position(at.x + 32.0, at.y + 32.0)
                     .inner_size(size.width, size.height)
@@ -256,6 +265,11 @@ mod native {
         windows.engine.attach_window(id, handle.hwnd.get());
         watch(app, &window, id, windows.engine.clone())?;
         crate::refresh_native_materials(app);
+        // The shell knows the window before its chrome loads, so what the
+        // chrome asks while starting is answered like any window's.
+        if let Some(shell) = shell(app) {
+            shell.dispatch(Command::WindowReady(id));
+        }
         window.navigate(windows.browser_url.clone())?;
         Ok(())
     }
@@ -342,10 +356,12 @@ mod native {
             return false;
         };
         let own = shell.for_window(id);
-        shell.dispatch(Command::WindowReady(id));
         own.dispatch(Command::SetWindowSize(
             platform::imp::content_size(window).unwrap_or_else(|| crate::inner_logical(window)),
         ));
+        if held(&windows.fill).remove(&id) {
+            let _ = window.maximize();
+        }
         if window.show().is_err() {
             failed(app, id);
             return false;
@@ -396,6 +412,7 @@ mod native {
         held(&windows.ready).remove(&id);
         held(&windows.reloads).remove(&id);
         held(&windows.unsaved).remove(&id);
+        held(&windows.fill).remove(&id);
         // Pages leave the window before it goes.
         windows.engine.detach_window(id);
         let target = app.clone();
