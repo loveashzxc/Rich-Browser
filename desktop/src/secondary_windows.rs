@@ -609,7 +609,17 @@ mod native {
             failed(app, id);
             return false;
         }
-        let _ = window.set_focus();
+        // One brought back from the last run has a place kept for it already.
+        // It comes up behind the first window, which stays in front.
+        let restored = held(&windows.frames).contains_key(&id);
+        match app.get_webview_window(MAIN_LABEL).filter(|_| restored) {
+            Some(first) => {
+                let _ = first.set_focus();
+            }
+            None => {
+                let _ = window.set_focus();
+            }
+        }
         keep_frame(window, id);
         true
     }
