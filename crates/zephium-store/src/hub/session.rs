@@ -2,11 +2,13 @@
 
 use super::*;
 
+const WINDOWS_KEY: &str = "session.windows";
 const MAX_SESSION_URL_BYTES: usize = zephium_core::navigation::MAX_URL_BYTES;
 
 pub(super) struct PreparedSession {
     pub(super) state: SessionState,
     snapshot: String,
+    windows: String,
     pub(super) registry: HashSet<ProfileId>,
 }
 
@@ -310,6 +312,7 @@ impl BoundedSessionState {
             items = essentials::spread(items, &spaces, &homes);
         }
         Some(SessionState {
+            windows: Vec::new(),
             profiles: self
                 .profiles
                 .into_iter()
@@ -628,6 +631,7 @@ mod qa_settings_recovery_tests {
         let profile = ProfileId::from(701);
         let space = SpaceId::from(702);
         SessionState {
+            windows: Vec::new(),
             profiles: vec![PersistedProfile {
                 id: profile,
                 name: "QA".into(),
@@ -739,6 +743,38 @@ mod qa_settings_recovery_tests {
         assert_eq!(repaired.items[1].parent, Some(folder));
         wire["items"][0]["kind"]["Folder"]["collapsed"] = serde_json::json!("true");
         assert!(decode_snapshot(&wire.to_string(), SESSION_SCHEMA_VERSION).is_none());
+    }
+
+    #[test]
+    fn other_windows_are_kept_beside_the_snapshot() {
+        let mut state = saved_qa_session();
+        state.windows = vec![core_session::PersistedWindow {
+            space: state.spaces[0].id,
+            tabs: Vec::new(),
+            active: None,
+            splits: None,
+            frame: Some("there".into()),
+        }];
+        let dir = tempfile::tempdir().unwrap();
+        let stored = |column: &str| -> String {
+            Connection::open(dir.path().join("meta.sqlite"))
+                .unwrap()
+                .query_row(column, [], |row| row.get(0))
+                .unwrap()
+        };
+        let mut hub = Hub::open(dir.path().to_path_buf()).unwrap();
+        hub.save(&state).unwrap();
+        assert!(!stored("SELECT data FROM session_snapshot WHERE id = 1").contains("there"));
+        // A window that only moved is written too.
+        state.windows[0].frame = Some("elsewhere".into());
+        hub.save(&state).unwrap();
+        drop(hub);
+
+        let mut hub = Hub::open(dir.path().to_path_buf()).unwrap();
+        assert_eq!(hub.load().unwrap(), Some(state));
+        // A damaged row costs the other windows, not the tabs.
+        stored("UPDATE settings SET value = '[{' WHERE key = 'session.windows' RETURNING value");
+        assert!(hub.load().unwrap().unwrap().windows.is_empty());
     }
 
     #[test]
@@ -2196,6 +2232,7 @@ impl Hub {
         if self.legacy_state_purged
             && prepared.registry == self.registry
             && self.committed_session.as_deref() == Some(prepared.snapshot.as_str())
+            && self.committed_windows == prepared.windows
         {
             return Ok(());
         }
@@ -2231,10 +2268,13 @@ impl Hub {
                 "session snapshot exceeds persistence limit".into(),
             ));
         }
+        let windows = serde_json::to_string(&s.windows)
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
         let registry: HashSet<ProfileId> = s.profiles.iter().map(|profile| profile.id).collect();
         Ok(PreparedSession {
             state: s,
             snapshot,
+            windows,
             registry,
         })
     }
@@ -2282,6 +2322,7 @@ impl Hub {
         let PreparedSession {
             state,
             snapshot,
+            windows,
             registry,
         } = prepared;
         let tx = self.meta.transaction()?;
@@ -2367,7 +2408,10 @@ impl Hub {
              ON CONFLICT(id) DO UPDATE SET schema_version = ?1, data = ?2",
             params![SESSION_SCHEMA_VERSION, snapshot],
         )?;
-        if !super::settings::write_settings(&tx, settings)? {
+        let windows_row = [(WINDOWS_KEY.to_owned(), windows.clone())];
+        if !super::settings::write_settings(&tx, settings)?
+            || !super::settings::write_settings(&tx, &windows_row)?
+        {
             return Err(invalid_data("settings cannot be kept"));
         }
         tx.commit()?;
@@ -2381,6 +2425,7 @@ impl Hub {
             });
         }
         self.committed_session = Some(snapshot);
+        self.committed_windows = windows;
         #[cfg(test)]
         if authorize_deletion.is_some()
             && std::mem::take(&mut self.ambiguous_profile_deletion_commit_once)
@@ -2501,7 +2546,13 @@ impl Hub {
                 .iter()
                 .map(|space| (space.profile, space.id))
                 .collect();
-            return Ok(Some(canonical));
+            let mut loaded = canonical;
+            // A damaged or oversized row costs the other windows, not the tabs.
+            loaded.windows = self
+                .app_setting(WINDOWS_KEY)
+                .and_then(|value| serde_json::from_str(&value).ok())
+                .unwrap_or_default();
+            return Ok(Some(loaded));
         }
 
         // One-time compatibility reader for databases created before the
@@ -3074,6 +3125,7 @@ mod essentials_per_space_tests {
             kind,
         };
         SessionState {
+            windows: Vec::new(),
             profiles: vec![
                 profile(PERSONAL, "Personal", ProfileKind::Default),
                 profile(WORK_PROFILE, "Work", ProfileKind::Named),

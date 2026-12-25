@@ -5,13 +5,14 @@
 use std::collections::HashSet;
 
 use zephium_core::item::ItemKind;
+use zephium_core::session::PersistedWindow;
 use zephium_core::split::Pane;
 use zephium_core::windows::Window;
 use zephium_ipc::WindowEntry;
 
 use super::*;
 
-pub(super) const MAX_WINDOWS: usize = 10;
+pub(super) const MAX_WINDOWS: usize = zephium_core::session::MAX_SESSION_WINDOWS;
 
 /// The last move between windows, kept to undo it if a page will not follow.
 pub(super) struct Move {
@@ -35,6 +36,8 @@ pub(super) struct PendingWindow {
     metrics: layout::Metrics,
     /// The tab to move there once it exists; a new tab otherwise.
     tab: Option<ItemId>,
+    /// The window of the last run this one brings back.
+    pub(super) saved: Option<PersistedWindow>,
 }
 
 impl Shell {
@@ -131,7 +134,7 @@ impl Shell {
 
     /// The Today root `id` sits under, itself included. None for a kept or
     /// pinned tab, which belongs to no window.
-    fn today_root(&self, id: ItemId) -> Option<ItemId> {
+    pub(super) fn today_root(&self, id: ItemId) -> Option<ItemId> {
         let mut item = self.items.get(id)?;
         let mut root = id;
         while let Some(parent) = item.parent {
@@ -251,6 +254,7 @@ impl Shell {
                 size,
                 metrics,
                 tab,
+                saved: None,
             },
         );
         (self.emit_port)(Projection::OpenWindow(id));
@@ -272,6 +276,7 @@ impl Shell {
             size,
             metrics,
             tab,
+            saved,
         } = pending;
         // The profile or space can have gone while the window was built.
         if self
@@ -294,6 +299,10 @@ impl Shell {
         if let Some(window) = self.windows.get_mut(id) {
             window.mode = mode;
             window.metrics = metrics;
+        }
+        if let Some(saved) = saved {
+            self.reopen_window(id, saved);
+            return;
         }
         let moved = tab.filter(|item| {
             // It can have closed, or changed windows, while this one was
@@ -747,6 +756,129 @@ impl Shell {
 
     /// A window asked for did not come up. What it had by then stays open and
     /// returns to the first window.
+    /// Asks for the windows the last run had beside the first.
+    pub(super) fn restore_windows(&mut self, saved: Vec<PersistedWindow>) {
+        for saved in saved.into_iter().take(MAX_WINDOWS - 1) {
+            let Some(profile) = self.spaces.get(saved.space).map(|space| space.profile) else {
+                continue;
+            };
+            let id = self.windows.reserve();
+            if let Some(frame) = saved.frame.clone() {
+                self.window_frames.insert(id, frame.clone());
+                (self.emit_port)(Projection::PlaceWindow { window: id, frame });
+            }
+            self.pending_windows.insert(
+                id,
+                PendingWindow {
+                    profile,
+                    space: saved.space,
+                    mode: self.pending_mode,
+                    size: self.pending_size,
+                    metrics: self.pending_metrics,
+                    tab: None,
+                    saved: Some(saved),
+                },
+            );
+            (self.emit_port)(Projection::OpenWindow(id));
+        }
+    }
+
+    fn reopen_window(&mut self, id: WindowId, saved: PersistedWindow) {
+        let Some((profile, space)) = self
+            .windows
+            .get(id)
+            .map(|window| (window.profile, window.space))
+        else {
+            return;
+        };
+        let _ = self.start_blocker_profile(profile);
+        for &root in &saved.tabs {
+            // One a person already took up in another window stays there.
+            if self.items.get(root).is_some() && self.windows.showing(root).is_none() {
+                self.windows.move_item(root, id);
+            }
+        }
+        // Folders' members follow their folder.
+        self.claim_tabs_for(FIRST_WINDOW);
+        let Some(acting) = self.windows.act_for(id) else {
+            return;
+        };
+        let active = saved.active.filter(|tab| {
+            self.item_in_scope(*tab, profile, space) && self.tab_elsewhere(*tab).is_none()
+        });
+        let active = active.or_else(|| {
+            self.today_tabs(space).into_iter().find(|tab| {
+                self.today_root(*tab)
+                    .is_some_and(|root| self.windows.claimed(root) == Some(id))
+            })
+        });
+        let splits = saved.splits.filter(|tree| {
+            tree.tabs().len() <= MAX_VISIBLE_PANES
+                && self.pane_in_scope(tree, profile, space)
+                && tree
+                    .tabs()
+                    .iter()
+                    .all(|tab| self.tab_elsewhere(*tab).is_none())
+        });
+        let mut effects = Vec::new();
+        if let Some(tree) = splits {
+            for leaf in tree.tabs() {
+                effects.extend(self.items.ensure_view(leaf));
+                self.touch(leaf);
+            }
+            if let Some(window) = self.windows.get_mut(id) {
+                window.splits = Some(tree);
+            }
+        }
+        match active {
+            Some(tab) => effects.extend(self.focus_tab(tab)),
+            None => effects.extend(self.open_tab()),
+        }
+        let _ = self.commit(effects);
+        self.windows.restore(acting);
+    }
+
+    /// The windows beside the first as they are now, those still on their way
+    /// back included.
+    pub(super) fn persisted_windows(&self) -> Vec<PersistedWindow> {
+        let roots: Vec<ItemId> = self
+            .spaces
+            .iter()
+            .flat_map(|space| {
+                self.items
+                    .roots(Placement::Space {
+                        space: space.id,
+                        section: SpaceSection::Today,
+                    })
+                    .iter()
+                    .copied()
+            })
+            .collect();
+        self.windows
+            .iter()
+            .filter(|window| window.id != FIRST_WINDOW)
+            .filter_map(|window| {
+                let (space, active, splits) = self.persisted_scope_of(window.id);
+                Some(PersistedWindow {
+                    space: space?,
+                    tabs: roots
+                        .iter()
+                        .copied()
+                        .filter(|root| self.windows.claimed(*root) == Some(window.id))
+                        .collect(),
+                    frame: self.window_frames.get(&window.id).cloned(),
+                    splits: splits.cloned(),
+                    active,
+                })
+            })
+            .chain(
+                self.pending_windows
+                    .values()
+                    .filter_map(|pending| pending.saved.clone()),
+            )
+            .collect()
+    }
+
     pub(super) fn window_failed(&mut self, id: WindowId) {
         if self.pending_windows.remove(&id).is_some() || id == FIRST_WINDOW {
             return;
@@ -875,6 +1007,7 @@ impl Shell {
         self.hidden_windows.remove(&id);
         self.modal_windows.remove(&id);
         self.browser_page.remove(&id);
+        self.window_frames.remove(&id);
         if self.host_fullscreen.get() == Some(id) {
             self.host_fullscreen.set(None);
         }

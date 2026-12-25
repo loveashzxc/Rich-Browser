@@ -126,6 +126,7 @@ pub struct Hub {
     legacy_state_purged: bool,
     /// The session this Hub last committed, to skip rewriting an identical one.
     committed_session: Option<String>,
+    committed_windows: String,
     /// Exact source bytes awaiting a backup before canonical state replaces them.
     pending_session_backup: Option<session::SessionBackupSource>,
     session_backup_checkpoint_pending: bool,
@@ -225,6 +226,7 @@ impl Hub {
             visits_since_prune: HashMap::new(),
             legacy_state_purged: false,
             committed_session: None,
+            committed_windows: String::new(),
             pending_session_backup: None,
             session_backup_checkpoint_pending: false,
             session_restoring: false,
@@ -349,6 +351,7 @@ impl Hub {
             visits_since_prune: HashMap::new(),
             legacy_state_purged: false,
             committed_session: None,
+            committed_windows: String::new(),
             pending_session_backup: None,
             session_backup_checkpoint_pending: false,
             session_restoring: false,

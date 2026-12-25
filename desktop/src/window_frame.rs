@@ -95,6 +95,31 @@ fn placement(
     })
 }
 
+/// Where a window beside the first stands, for the session to keep. A
+/// maximized one keeps the size it goes back to from `previous`.
+#[cfg(target_os = "windows")]
+pub(crate) fn describe(window: &WebviewWindow, previous: Option<&str>) -> Option<String> {
+    let mut frame = native::capture(window)?;
+    let previous = previous.and_then(|text| serde_json::from_str::<WindowFrame>(text).ok());
+    if let Some(previous) =
+        previous.filter(|previous| frame.maximized && frame.monitor == previous.monitor)
+    {
+        frame.bounds = previous.bounds;
+    }
+    serde_json::to_string(&frame).ok()
+}
+
+/// Puts such a window back, on a screen that is still there. True when it is
+/// to be maximized.
+#[cfg(target_os = "windows")]
+pub(crate) fn reapply(window: &WebviewWindow, saved: &str, minimum: (f64, f64)) -> Option<bool> {
+    let saved: WindowFrame = serde_json::from_str(saved).ok()?;
+    let (monitors, primary, current) = native::monitors(window).ok()?;
+    let plan = placement(Some(&saved), &monitors, primary, current, minimum, false)?;
+    native::apply(window, &plan, &monitors[plan.monitor]).ok()?;
+    Some(plan.maximized)
+}
+
 struct Pending {
     frame: Option<WindowFrame>,
     revision: u64,

@@ -77,6 +77,7 @@ impl Shell {
                 }
             }
         }
+        let mut saved_windows = Vec::new();
         match load {
             SessionLoad::Loaded {
                 state,
@@ -90,6 +91,7 @@ impl Shell {
                 active_item = restored.active_item;
                 active_space = restored.active_space;
                 splits = restored.splits;
+                saved_windows = restored.windows;
                 blocker_configs = Some(loaded_blocker_configs);
             }
             SessionLoad::LoadedWithDegradedProfiles {
@@ -127,6 +129,7 @@ impl Shell {
                 active_item = restored.active_item;
                 active_space = restored.active_space;
                 splits = restored.splits;
+                saved_windows = restored.windows;
                 blocker_configs = Some(loaded_blocker_configs);
             }
             SessionLoad::Absent => session_absent = true,
@@ -320,10 +323,20 @@ impl Shell {
                 win.splits = Some(tree);
             }
         }
+        // The first window takes up nothing another one is about to show.
+        let elsewhere: std::collections::HashSet<ItemId> = saved_windows
+            .iter()
+            .flat_map(|window| window.tabs.iter().copied())
+            .collect();
         let restored = if start_fresh {
             None
         } else {
-            active_item.or_else(|| self.today_tabs(space).first().copied())
+            active_item.or_else(|| {
+                self.today_tabs(space).into_iter().find(|tab| {
+                    self.today_root(*tab)
+                        .is_none_or(|root| !elsewhere.contains(&root))
+                })
+            })
         };
         match restored {
             Some(item) => fx.extend(self.focus_tab(item)),
@@ -352,6 +365,7 @@ impl Shell {
         self.project_items();
         self.project_browser_page();
         self.bootstrapped = true;
+        self.restore_windows(saved_windows);
         self.project_profiles();
         self.resume_focus();
         self.apply_deferred_web_extensions();

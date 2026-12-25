@@ -87,18 +87,24 @@ impl Shell {
     /// The regular scope the durable session should name, whichever scope
     /// the window shows: a private one is never restored.
     pub(super) fn persisted_scope(&self) -> (Option<SpaceId>, Option<ItemId>, Option<&Pane>) {
+        // The session on disk is the first window's.
+        self.persisted_scope_of(FIRST_WINDOW)
+    }
+
+    /// What is written for one window.
+    pub(super) fn persisted_scope_of(
+        &self,
+        id: WindowId,
+    ) -> (Option<SpaceId>, Option<ItemId>, Option<&Pane>) {
         match &self.private {
-            Some(session) if session.shown && session.window == FIRST_WINDOW => (
+            // A private side is never written; what it hides is.
+            Some(session) if session.shown && session.window == id => (
                 Some(session.other.space),
                 session.other.active,
                 session.other.splits.as_ref(),
             ),
             _ => {
-                // The session on disk is the first window's.
-                let win = self
-                    .windows
-                    .get(FIRST_WINDOW)
-                    .or_else(|| self.windows.current());
+                let win = self.windows.get(id).or_else(|| self.windows.current());
                 (
                     win.map(|w| w.space),
                     win.and_then(|w| w.active),

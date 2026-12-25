@@ -1071,3 +1071,55 @@ fn each_window_keeps_its_own_search() {
     assert!(answer(second, "one"));
     assert!(answer(theirs, "two"));
 }
+
+#[test]
+fn every_window_is_written_and_comes_back() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let kept = active_id(&screen);
+    let sent = record(&mut shell);
+    let window = new_window(&mut shell, &sent);
+    let theirs = active_of(&shell, window).unwrap();
+    for (tab, url) in [
+        (kept, "https://kept.example/"),
+        (theirs, "https://theirs.example/"),
+    ] {
+        navigate_and_commit(&mut shell, tab, url);
+    }
+    shell.handle(from(window, Command::SetWindowFrame("there".into())));
+    shell.persist();
+    let saved = store.saved.lock().unwrap().clone().unwrap();
+    assert_eq!(saved.windows.len(), 1);
+    assert_eq!(saved.windows[0].tabs, [theirs]);
+    assert_eq!(saved.windows[0].active, Some(theirs));
+    assert_eq!(saved.windows[0].frame.as_deref(), Some("there"));
+    assert_eq!(saved.active_item, Some(kept));
+
+    // The next start.
+    let store = Arc::new(FakeStore {
+        saved: Mutex::new(Some(saved)),
+        ..Default::default()
+    });
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    let sent = record(&mut shell);
+    shell.handle(Command::Bootstrap);
+    let window = opened(&sent).expect("the other window is asked for");
+    assert!(sent.lock().unwrap().iter().any(|projection| matches!(
+        projection,
+        Projection::PlaceWindow { frame, .. } if frame == "there"
+    )));
+    // Quitting before it is up does not lose it.
+    shell.persist();
+    let written = store.saved.lock().unwrap().clone().unwrap();
+    assert_eq!(written.windows.len(), 1);
+
+    shell.handle(Command::WindowReady(window));
+    assert_eq!(active_of(&shell, window), Some(theirs));
+    // The first one keeps its own tab, beside the new one it starts with.
+    let first = tab_ids(&screen.lock().unwrap());
+    assert!(
+        first.contains(&kept) && !first.contains(&theirs),
+        "{first:?}"
+    );
+}

@@ -101,6 +101,7 @@ fn register(hub: &mut Hub) {
         session::{PersistedProfile, PersistedSpace, SessionState},
     };
     hub.save(&SessionState {
+        windows: Vec::new(),
         profiles: vec![PersistedProfile {
             id: 1_u128.into(),
             name: "Fixture".into(),

@@ -83,7 +83,7 @@ impl Shell {
             return;
         }
         let (space, active, splits) = self.persisted_scope();
-        let state = session::snapshot_with_recently_closed(
+        let mut state = session::snapshot_with_recently_closed(
             &self.profiles,
             &self.spaces,
             &self.items,
@@ -92,6 +92,11 @@ impl Shell {
             splits,
             &self.recently_closed,
         );
+        state.windows = self.persisted_windows();
+        if !state.windows.is_empty() {
+            // Drops what the other windows name that is not written.
+            state = session::canonicalize(state);
+        }
         self.store.save_session(state);
     }
 }

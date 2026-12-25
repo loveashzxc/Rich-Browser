@@ -9,7 +9,7 @@ use url::Url;
 use crate::ids::{ClosedSessionId, ItemId, ProfileId, SpaceId};
 use crate::item::{
     sanitize_custom_tab_title, sanitize_page_title, BrowserOwnedTab, FolderAppearance, Item,
-    ItemKind, Placement, TabContent, TabState,
+    ItemKind, Placement, SpaceSection, TabContent, TabState,
 };
 use crate::items::Items;
 use crate::navigation;
@@ -38,6 +38,29 @@ pub struct SessionState {
     pub splits: Option<Pane>,
     #[serde(default)]
     pub recently_closed: Vec<PersistedClosedTab>,
+    /// The windows beside the first one. The store keeps them apart from the
+    /// snapshot, which earlier versions read and refuse to read with more in it.
+    #[serde(default, skip_serializing)]
+    pub windows: Vec<PersistedWindow>,
+}
+
+/// Browser windows at once, the first one included.
+pub const MAX_SESSION_WINDOWS: usize = 10;
+pub const MAX_WINDOW_FRAME_BYTES: usize = 512;
+
+/// A window beside the first, as it was left.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PersistedWindow {
+    pub space: SpaceId,
+    /// Today's tabs and folders that live in it.
+    pub tabs: Vec<ItemId>,
+    #[serde(default)]
+    pub active: Option<ItemId>,
+    #[serde(default)]
+    pub splits: Option<Pane>,
+    /// Where it stood, as the desktop wrote it.
+    #[serde(default)]
+    pub frame: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -542,6 +565,7 @@ pub struct Restored {
     pub active_item: Option<ItemId>,
     pub splits: Option<Pane>,
     pub recently_closed: Vec<PersistedClosedTab>,
+    pub windows: Vec<PersistedWindow>,
 }
 
 /// Rebuilds a persistence snapshot through the same validation path used at
@@ -549,7 +573,7 @@ pub struct Restored {
 /// dangerous URLs, and oversized legacy display data never land on disk.
 pub fn canonicalize(state: SessionState) -> SessionState {
     let restored = restore(state);
-    snapshot_with_recently_closed(
+    let mut canonical = snapshot_with_recently_closed(
         &restored.profiles,
         &restored.spaces,
         &restored.items,
@@ -557,7 +581,9 @@ pub fn canonicalize(state: SessionState) -> SessionState {
         restored.active_item,
         restored.splits.as_ref(),
         &restored.recently_closed,
-    )
+    );
+    canonical.windows = restored.windows;
+    canonical
 }
 
 pub fn restore(state: SessionState) -> Restored {
@@ -674,6 +700,36 @@ pub fn restore(state: SessionState) -> Restored {
                 .is_some_and(|space| space.profile == entry.profile)
     });
 
+    let mut claimed = HashSet::new();
+    let windows = state
+        .windows
+        .into_iter()
+        .filter(|window| spaces.get(window.space).is_some())
+        .take(MAX_SESSION_WINDOWS - 1)
+        .map(|mut window| {
+            window.tabs.retain(|&id| {
+                items.get(id).is_some_and(|item| {
+                    item.parent.is_none()
+                        && matches!(
+                            item.placement,
+                            Placement::Space {
+                                section: SpaceSection::Today,
+                                ..
+                            }
+                        )
+                }) && claimed.insert(id)
+            });
+            window.active = window.active.filter(|&id| items.tab(id).is_some());
+            window.splits = window
+                .splits
+                .filter(|tree| valid_split_tree(tree, &items, &spaces, window.space));
+            window.frame = window
+                .frame
+                .filter(|frame| frame.len() <= MAX_WINDOW_FRAME_BYTES);
+            window
+        })
+        .collect();
+
     Restored {
         profiles,
         spaces,
@@ -682,6 +738,7 @@ pub fn restore(state: SessionState) -> Restored {
         active_item,
         splits,
         recently_closed,
+        windows,
     }
 }
 
@@ -871,6 +928,77 @@ mod tests {
         assert!(!items.navigate(id, input).is_empty());
         let url = navigation::classify(input).expect("test URL must be valid");
         items.set_committed_url(id, url);
+    }
+
+    #[test]
+    fn other_windows_keep_only_what_exists_and_stay_out_of_the_snapshot() {
+        let (profile, space, gone) = (ProfileId::from(1), SpaceId::from(2), SpaceId::from(3));
+        let tab = ItemId::from(4);
+        let window = |space, tabs: &[u128]| PersistedWindow {
+            space,
+            tabs: tabs.iter().map(|&id| ItemId::from(id)).collect(),
+            active: Some(ItemId::from(99)),
+            splits: Some(Pane::leaf(ItemId::from(99))),
+            frame: Some("x".repeat(MAX_WINDOW_FRAME_BYTES + 1)),
+        };
+        let state = SessionState {
+            profiles: vec![PersistedProfile {
+                id: profile,
+                name: "Personal".into(),
+                kind: ProfileKind::Default,
+            }],
+            spaces: vec![PersistedSpace {
+                id: space,
+                profile,
+                name: "Today".into(),
+                look: Default::default(),
+            }],
+            items: vec![PersistedItem {
+                id: tab,
+                parent: None,
+                placement: Placement::Space {
+                    space,
+                    section: SpaceSection::Today,
+                },
+                kind: PersistedKind::Tab {
+                    url: "https://a.example/".into(),
+                    title: "A".into(),
+                    zoom: 1.0,
+                    last_active_ms: None,
+                    custom_title: None,
+                },
+            }],
+            windows: vec![
+                window(space, &[4, 4, 99]),
+                window(space, &[4]),
+                window(gone, &[4]),
+            ],
+            ..Default::default()
+        };
+
+        let canonical = canonicalize(state);
+
+        let empty = PersistedWindow {
+            space,
+            tabs: Vec::new(),
+            active: None,
+            splits: None,
+            frame: None,
+        };
+        assert_eq!(
+            canonical.windows,
+            [
+                PersistedWindow {
+                    tabs: vec![tab],
+                    ..empty.clone()
+                },
+                empty
+            ]
+        );
+        assert_eq!(canonicalize(canonical.clone()), canonical);
+        assert!(!serde_json::to_string(&canonical)
+            .unwrap()
+            .contains("windows"));
     }
 
     #[test]
@@ -1534,6 +1662,7 @@ mod tests {
     #[test]
     fn restore_drops_dangling_references() {
         let state = SessionState {
+            windows: Vec::new(),
             profiles: vec![],
             spaces: vec![PersistedSpace {
                 id: SpaceId::from(2),
@@ -1575,6 +1704,7 @@ mod tests {
         let dangerous = ItemId::from(11);
         let private_tab = ItemId::from(12);
         let state = SessionState {
+            windows: Vec::new(),
             profiles: vec![
                 PersistedProfile {
                     id: profile,

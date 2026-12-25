@@ -393,7 +393,9 @@ pub struct Shell {
     profile_cleanup: Option<Arc<dyn crate::profile_cleanup::ProfileCleanup>>,
     chrome: SharedChrome,
     emit_port: EmitFn,
-    pending_windows: std::collections::HashMap<WindowId, multi_window::PendingWindow>,
+    pending_windows: std::collections::BTreeMap<WindowId, multi_window::PendingWindow>,
+    /// Where each window beside the first stands, as the desktop wrote it.
+    window_frames: std::collections::BTreeMap<WindowId, String>,
     last_move: Option<multi_window::Move>,
     announced_windows: std::cell::RefCell<Vec<zephium_ipc::WindowEntry>>,
     #[cfg(test)]
@@ -691,6 +693,7 @@ impl Shell {
             chrome,
             emit_port: emit,
             pending_windows: Default::default(),
+            window_frames: Default::default(),
             last_move: None,
             announced_windows: Default::default(),
             #[cfg(test)]
@@ -1199,6 +1202,16 @@ impl Shell {
                 }
                 None => self.pending_size = size,
             },
+            Command::SetWindowFrame(frame) => {
+                let window = self.current_window_id();
+                if window != FIRST_WINDOW
+                    && frame.len() <= zephium_core::session::MAX_WINDOW_FRAME_BYTES
+                    && self.window_frames.get(&window) != Some(&frame)
+                {
+                    self.window_frames.insert(window, frame);
+                    self.schedule_persist();
+                }
+            }
             Command::SetWindowFocused(focused) => {
                 self.window_focused = focused;
                 if focused {

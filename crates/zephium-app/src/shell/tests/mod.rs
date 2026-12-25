@@ -2385,6 +2385,7 @@ fn apply_projection(view: &mut ItemsState, p: Projection) {
         Projection::WorkChanged(_) | Projection::WorkEnvironmentChanged(_) => {}
         // The screen is the first window's; other windows are asserted on their own.
         Projection::ForWindow { .. }
+        | Projection::PlaceWindow { .. }
         | Projection::OpenWindow(_)
         | Projection::CloseWindow(_)
         | Projection::AdoptWindow(_)

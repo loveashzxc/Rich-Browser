@@ -508,6 +508,8 @@ pub enum Command {
     /// `Projection::OpenWindow`, or could not.
     WindowReady(WindowId),
     WindowFailed(WindowId),
+    /// Where the sending window stands now, kept for the next start.
+    SetWindowFrame(String),
     /// The person closed the window this command came from.
     CloseWindow,
     /// Moves a tab into a window of its own.

@@ -283,6 +283,7 @@ fn sample() -> SessionState {
     let space = SpaceId::from(2);
     let folder = ItemId::from(20);
     SessionState {
+        windows: Vec::new(),
         profiles: vec![PersistedProfile {
             id: profile,
             name: "Personal".into(),
@@ -3360,6 +3361,7 @@ fn maximum_valid_session_fits_snapshot_budget() {
         })
         .collect();
     let state = zephium_core::session::canonicalize(SessionState {
+        windows: Vec::new(),
         profiles: vec![PersistedProfile {
             id: profile,
             name: "Personal".into(),
@@ -3818,6 +3820,7 @@ fn profile_deletion_rejects_a_hard_link_to_another_profile_database() {
     hub.record_visit(deleted, "https://deleted.example/", "Deleted");
     hub.record_visit(survivor, "https://survivor.example/", "Survivor");
     let filtered = SessionState {
+        windows: Vec::new(),
         profiles: vec![PersistedProfile {
             id: survivor,
             name: "Work".into(),

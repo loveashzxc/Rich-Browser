@@ -1939,6 +1939,7 @@ fn keyboard_selection_walks_the_sidebar_from_favorites_through_pinned_folders() 
     };
     let store = Arc::new(FakeStore {
         saved: Mutex::new(Some(SessionState {
+            windows: Vec::new(),
             profiles: vec![PersistedProfile {
                 id: profile,
                 name: "Personal".into(),

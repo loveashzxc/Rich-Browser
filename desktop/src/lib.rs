@@ -9321,6 +9321,12 @@ fn finish_browser_setup(
                 emit_to_privileged(&emit_handle, label, EVENT_MEDIA_PLAYER, &player)
             }
             Projection::ExternalTabsOpened => external_links::forward_pending(&emit_handle),
+            Projection::PlaceWindow { window, frame } => {
+                #[cfg(target_os = "windows")]
+                secondary_windows::place_at(&emit_handle, window, frame);
+                #[cfg(not(target_os = "windows"))]
+                let _ = (window, frame);
+            }
             Projection::OpenWindow(window) => {
                 #[cfg(target_os = "windows")]
                 secondary_windows::open(&emit_handle, window);

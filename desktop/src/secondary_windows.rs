@@ -184,7 +184,7 @@ pub(crate) fn tell_tab<T: Serialize>(app: &AppHandle, tab: &str, event: &str, pa
 #[cfg(target_os = "windows")]
 pub(crate) use native::{
     adopt, allowed, close, close_requested, install, move_targets, open, open_next_at, others_open,
-    ready, reload, remember, takers,
+    place_at, ready, reload, remember, takers,
 };
 
 #[cfg(target_os = "windows")]
@@ -219,6 +219,8 @@ mod native {
         /// Where a tab was just let go, for the window asked for there.
         next: Mutex<Option<(std::time::Instant, (i32, i32))>>,
         listed: Mutex<Vec<WindowEntry>>,
+        /// Where each window stands, or is to be put back.
+        frames: Mutex<BTreeMap<WindowId, String>>,
     }
 
     fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -241,6 +243,7 @@ mod native {
             fill: Mutex::default(),
             next: Mutex::default(),
             listed: Mutex::default(),
+            frames: Mutex::default(),
         });
     }
 
@@ -277,6 +280,37 @@ mod native {
     }
 
     /// The next window opens at this point of the desktop.
+    /// The window about to be opened as `id` goes where `frame` says.
+    pub(crate) fn place_at(app: &AppHandle, id: WindowId, frame: String) {
+        if let Some(windows) = app.try_state::<Windows>() {
+            held(&windows.frames).insert(id, frame);
+        }
+    }
+
+    fn keep_frame(window: &WebviewWindow, id: WindowId) {
+        let app = window.app_handle();
+        let Some(windows) = app.try_state::<Windows>() else {
+            return;
+        };
+        // Not before it is up: what it passes through on the way is not its place.
+        if crate::shutdown_started(app) || !held(&windows.ready).contains(&id) {
+            return;
+        }
+        let previous = held(&windows.frames).get(&id).cloned();
+        let Some(frame) = crate::window_frame::describe(window, previous.as_deref()) else {
+            return;
+        };
+        if previous.as_ref() == Some(&frame) {
+            return;
+        }
+        held(&windows.frames).insert(id, frame.clone());
+        if let Some(shell) = shell(app) {
+            shell
+                .for_window(id)
+                .dispatch(Command::SetWindowFrame(frame));
+        }
+    }
+
     pub(crate) fn open_next_at(app: &AppHandle, point: (i32, i32)) {
         if let Some(windows) = app.try_state::<Windows>() {
             *held(&windows.next) = Some((std::time::Instant::now(), point));
@@ -454,6 +488,17 @@ mod native {
         let RawWindowHandle::Win32(handle) = window.window_handle()?.as_raw() else {
             return Err("the window has no native parent".into());
         };
+        let saved = held(&windows.frames).get(&id).cloned();
+        if let Some(saved) = saved {
+            let minimum = (
+                config.min_width.unwrap_or(680.0),
+                config.min_height.unwrap_or(480.0),
+            );
+            match crate::window_frame::reapply(&window, &saved, minimum) {
+                Some(true) => held(&windows.fill).insert(id),
+                _ => held(&windows.fill).remove(&id),
+            };
+        }
         windows.engine.attach_window(id, handle.hwnd.get());
         watch(app, &window, id, windows.engine.clone())?;
         crate::refresh_native_materials(app);
@@ -488,6 +533,12 @@ mod native {
                 }
             }
             event => {
+                if matches!(
+                    event,
+                    tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
+                ) {
+                    keep_frame(&owned, id);
+                }
                 if matches!(event, tauri::WindowEvent::Focused(_)) {
                     let overlay = owned.app_handle().try_state::<crate::overlay::Overlay>();
                     if let Some(overlay) = overlay {
@@ -559,6 +610,7 @@ mod native {
             return false;
         }
         let _ = window.set_focus();
+        keep_frame(window, id);
         true
     }
 
@@ -603,6 +655,7 @@ mod native {
             return;
         };
         held(&windows.ready).remove(&id);
+        held(&windows.frames).remove(&id);
         held(&windows.reloads).remove(&id);
         held(&windows.unsaved).remove(&id);
         held(&windows.fill).remove(&id);

@@ -22,6 +22,18 @@ impl Shell {
                     .chain(window.splits.iter().flat_map(|tree| tree.tabs()))
             })
             .chain(self.work_pane.as_ref().map(|pane| pane.tab))
+            // Those a window of the last run is about to show again.
+            .chain(
+                self.pending_windows
+                    .values()
+                    .filter_map(|pending| pending.saved.as_ref())
+                    .flat_map(|saved| {
+                        saved
+                            .active
+                            .into_iter()
+                            .chain(saved.splits.iter().flat_map(|tree| tree.tabs()))
+                    }),
+            )
             .collect();
         let spaces: Vec<SpaceId> = self
             .spaces

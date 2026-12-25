@@ -2111,6 +2111,11 @@ pub enum Projection {
         window: zephium_core::ids::WindowId,
         projection: Box<Projection>,
     },
+    /// Where a window about to be opened stood the last time.
+    PlaceWindow {
+        window: zephium_core::ids::WindowId,
+        frame: String,
+    },
     /// Build a native window, then answer with `Command::WindowReady` or
     /// `Command::WindowFailed`.
     OpenWindow(zephium_core::ids::WindowId),
