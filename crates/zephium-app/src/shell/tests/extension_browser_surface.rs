@@ -308,18 +308,21 @@ fn reactivation_advances_past_the_empty_retirement_generation() {
 }
 
 #[test]
-fn ambiguous_multiwindow_ownership_still_opens_the_page() {
+fn a_surface_that_cannot_be_built_still_opens_the_page() {
     let (mut shell, engine, _) = setup();
     let profile = ProfileId::from(1);
     let space = SpaceId::from(10);
     install_profile(&mut shell, profile, &[space]);
+    let elsewhere = SpaceId::from(11);
+    install_profile(&mut shell, ProfileId::from(2), &[elsewhere]);
     engine.calls.lock().unwrap().clear();
-    shell
-        .windows
-        .create(WindowKind::Main, profile, space, Size::new(1200.0, 800.0));
-    shell
-        .windows
-        .create(WindowKind::Main, profile, space, Size::new(1200.0, 800.0));
+    // A window whose space belongs to another profile cannot be described.
+    shell.windows.create(
+        WindowKind::Main,
+        profile,
+        elsewhere,
+        Size::new(1200.0, 800.0),
+    );
     activate_profile(&mut shell, profile);
     let item = ItemId::from(1);
     assert!(shell.items.insert_tab(
@@ -333,11 +336,68 @@ fn ambiguous_multiwindow_ownership_still_opens_the_page() {
 
     shell.apply(effects);
 
-    // Extensions cannot see an ambiguous window, but browsing never waits on them.
+    // Extensions cannot see it, but browsing never waits on them.
     assert!(shell.items.tab(item).unwrap().has_view());
     assert!(engine.extension_browser_surfaces().is_empty());
     assert!(engine
         .calls()
         .iter()
         .any(|call| call.starts_with("create ")));
+}
+
+#[test]
+fn two_windows_of_a_profile_each_list_their_own_tabs() {
+    let (mut shell, engine, _) = setup();
+    let profile = ProfileId::from(1);
+    let space = SpaceId::from(10);
+    install_profile(&mut shell, profile, &[space]);
+    let first = shell
+        .windows
+        .create(WindowKind::Main, profile, space, Size::new(1200.0, 800.0));
+    let second = shell
+        .windows
+        .create(WindowKind::Main, profile, space, Size::new(1200.0, 800.0));
+    let today = Placement::Space {
+        space,
+        section: SpaceSection::Today,
+    };
+    let (kept, moved) = (ItemId::from(1), ItemId::from(2));
+    for (tab, window) in [(kept, first), (moved, second)] {
+        assert!(shell.items.insert_tab(tab, today));
+        shell.windows.claim(tab, window);
+        shell.windows.get_mut(window).unwrap().active = Some(tab);
+    }
+    assert!(shell.windows.set_front(second));
+    activate_profile(&mut shell, profile);
+
+    assert!(shell.sync_extension_browser_surfaces().native.scheduled);
+
+    let surfaces = engine.extension_browser_surfaces();
+    let surface = surfaces.last().unwrap();
+    let listed: Vec<_> = surface
+        .windows()
+        .iter()
+        .map(|window| {
+            let tabs: Vec<_> = window.tabs().iter().map(|tab| tab.id()).collect();
+            (window.id(), window.active(), tabs)
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (second, Some(moved), vec![moved]),
+            (first, Some(kept), vec![kept]),
+        ]
+    );
+    assert_eq!(surface.focused(), Some(second));
+
+    // The one that comes forward leads from then on.
+    shell.handle(Command::FromWindow {
+        window: first,
+        command: Box::new(Command::SetWindowFocused(true)),
+    });
+    let surfaces = engine.extension_browser_surfaces();
+    let surface = surfaces.last().unwrap();
+    assert_eq!(surface.windows()[0].id(), first);
+    assert_eq!(surface.focused(), Some(first));
 }

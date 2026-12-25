@@ -4,6 +4,25 @@ use super::*;
 
 impl Shell {
     pub(super) fn on_extension_browser_request(&mut self, request: ExtensionBrowserRequest) {
+        // It happens in the window it names, or the one its tab is in.
+        let window = match request.action() {
+            ExtensionBrowserRequestAction::CreateTab { window, .. } => *window,
+            ExtensionBrowserRequestAction::ActivateTab { tab }
+            | ExtensionBrowserRequestAction::CloseTab { tab }
+            | ExtensionBrowserRequestAction::CloseTabIfUnchanged { tab, .. }
+            | ExtensionBrowserRequestAction::CloseTabIfPristine { tab } => {
+                self.windows.window_of(*tab)
+            }
+            _ => None,
+        };
+        let acting = window.and_then(|window| self.windows.act_for(window));
+        self.settle_extension_browser_request(request);
+        if let Some(acting) = acting {
+            self.windows.restore(acting);
+        }
+    }
+
+    fn settle_extension_browser_request(&mut self, request: ExtensionBrowserRequest) {
         let profile = request.profile();
         let id = request.id();
         // Only macOS can revoke a created tab whose first navigation was lost.

@@ -270,32 +270,28 @@ impl Shell {
         profile: ProfileId,
         generation: ExtensionBrowserSurfaceGeneration,
     ) -> Result<ExtensionBrowserSurface, &'static str> {
-        let mut windows = self
+        let front = self.windows.front().map(|window| window.id);
+        let mut windows: Vec<_> = self
             .windows
             .iter()
-            .filter(|window| window.profile == profile);
-        let first = windows.next();
-        if windows.next().is_some() {
-            // Items are currently profile/space-owned rather than window-owned.
-            // Duplicating one ItemId across native windows would be an unsafe
-            // lie; keep this explicit until the product model gains ownership.
-            return Err("multiple windows share one profile without tab ownership");
-        }
-        let Some(window) = first else {
+            .filter(|window| window.profile == profile)
+            .collect();
+        // The front window leads: the toolbar's extension buttons follow the first one.
+        windows.sort_by_key(|window| Some(window.id) != front);
+        if windows.is_empty() {
             return ExtensionBrowserSurface::new(profile, generation, None, Vec::new())
                 .map_err(|_| "empty browser surface failed validation");
-        };
-        if self
-            .spaces
-            .get(window.space)
-            .is_none_or(|space| space.profile != profile)
-        {
+        }
+        if windows.iter().any(|window| {
+            self.spaces
+                .get(window.space)
+                .is_none_or(|space| space.profile != profile)
+        }) {
             return Err("window space crossed profile ownership");
         }
 
         let mut tabs = Vec::new();
-        // Current Zephium sessions expose at most one extension-visible window
-        // per profile. Reuse immutable metadata from the prior ordered surface
+        // Reuse immutable metadata from the prior ordered surface
         // on the common unchanged-order path, avoiding URL/title copies on
         // unrelated Shell commits.
         let previous_tabs = self
@@ -321,17 +317,27 @@ impl Shell {
             .ok_or("active extension profile is absent from the session")?
             .kind
             == ProfileKind::Incognito;
-        let active = window
-            .active
-            .filter(|id| self.extension_tab_in_scope(*id, profile));
-        let logical = ExtensionBrowserWindow::new(window.id, private, active, tabs)
+        // Every tab is in exactly one window; one kept by a window that now
+        // shows another profile is listed under the first.
+        let mut own: Vec<_> = windows.iter().map(|_| Vec::new()).collect();
+        for tab in tabs {
+            let home = self.windows.window_of(tab.id());
+            let at = windows.iter().position(|window| Some(window.id) == home);
+            own[at.unwrap_or(0)].push(tab);
+        }
+        let logical = windows
+            .iter()
+            .zip(own)
+            .map(|(window, tabs)| {
+                let active = window
+                    .active
+                    .filter(|id| self.extension_tab_in_scope(*id, profile));
+                ExtensionBrowserWindow::new(window.id, private, active, tabs)
+            })
+            .collect::<Result<Vec<_>, _>>()
             .map_err(|_| "logical extension window failed validation")?;
-        let focused = self
-            .windows
-            .front()
-            .filter(|focused| focused.id == window.id)
-            .map(|focused| focused.id);
-        ExtensionBrowserSurface::new(profile, generation, focused, vec![logical])
+        let focused = front.filter(|front| windows.iter().any(|window| window.id == *front));
+        ExtensionBrowserSurface::new(profile, generation, focused, logical)
             .map_err(|_| "logical extension surface failed validation")
     }
 

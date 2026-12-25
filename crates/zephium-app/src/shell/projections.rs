@@ -76,16 +76,21 @@ impl Shell {
         else {
             return;
         };
-        let surface = self
-            .extension_browser_surfaces
-            .published_surface(profile)
-            .filter(|surface| {
-                surface
-                    .windows()
-                    .first()
-                    .and_then(zephium_core::extensions::ExtensionBrowserWindow::active)
-                    == window.active
-            });
+        let published = self.extension_browser_surfaces.published_surface(profile);
+        // The buttons are read for the surface's first window; the others keep theirs.
+        if published.is_some_and(|surface| {
+            surface.windows().len() > 1
+                && surface.windows().first().map(|first| first.id()) != Some(window.id)
+        }) {
+            return;
+        }
+        let surface = published.filter(|surface| {
+            surface
+                .windows()
+                .first()
+                .and_then(zephium_core::extensions::ExtensionBrowserWindow::active)
+                == window.active
+        });
         let tab = surface.and_then(|surface| {
             surface
                 .windows()

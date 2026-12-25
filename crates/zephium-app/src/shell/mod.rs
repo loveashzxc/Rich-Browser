@@ -1210,6 +1210,7 @@ impl Shell {
                             self.forget_offered_to(window);
                             self.project_items();
                             self.project_profiles();
+                            let _ = self.sync_extension_browser_surfaces();
                         }
                     }
                 }

@@ -628,3 +628,38 @@ fn extensions_cannot_query_or_mutate_work_owned_borrowed_or_agent_tabs() {
             .any(|candidate| candidate.id() == tab));
     }
 }
+
+#[test]
+fn a_request_for_a_window_behind_the_front_one_happens_there() {
+    let (mut shell, engine, _screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let front = shell.windows.current().unwrap();
+    let (first, profile, space) = (front.id, front.profile, front.space);
+    let second = shell.windows.create(
+        zephium_core::windows::WindowKind::Main,
+        profile,
+        space,
+        zephium_core::geometry::Size::new(900.0, 700.0),
+    );
+    assert!(shell.windows.set_front(first));
+    activate_extensions(&mut shell, profile);
+
+    shell.handle(Command::Engine(request(
+        profile,
+        1,
+        ExtensionBrowserRequestAction::CreateTab {
+            window: Some(second),
+            url: None,
+            active: true,
+        },
+    )));
+
+    let settlements = engine.extension_browser_settlements();
+    let ExtensionBrowserRequestSettlement::Applied(ExtensionBrowserRequestResult::CreatedTab(tab)) =
+        settlements.last().unwrap().2
+    else {
+        panic!("the tab was not created: {settlements:?}");
+    };
+    assert_eq!(shell.windows.window_of(tab), Some(second));
+    assert_eq!(shell.windows.current().unwrap().id, first);
+}
