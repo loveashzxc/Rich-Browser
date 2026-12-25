@@ -21,7 +21,10 @@ use super::EngineHost;
 use super::{ObservedView, ParentHandle};
 
 #[cfg(target_os = "windows")]
-use {crate::platform::imp::Stage, windows::Win32::Foundation::HWND};
+use {
+    crate::platform::imp::Stage,
+    windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::GetParent},
+};
 
 const GAP: f64 = 8.0;
 
@@ -467,13 +470,21 @@ impl EngineHost {
         }
     }
 
-    /// The window a page is natively under.
-    fn window_holding(&self, view: &ObservedView) -> Option<WindowId> {
+    /// The window a page's container is under. The controller's own parent is
+    /// that container, never a browser window.
+    fn native_window(view: &ObservedView) -> Option<HWND> {
         use wry::WebViewExtWindows;
-        let mut parent = HWND::default();
+        let mut container = HWND::default();
         // SAFETY: the controller belongs to this live view and this runs on
         // its UI thread.
-        unsafe { view.controller().ParentWindow(&mut parent) }.ok()?;
+        unsafe { view.controller().ParentWindow(&mut container) }.ok()?;
+        // SAFETY: plain query of a window of this thread.
+        unsafe { GetParent(container) }.ok()
+    }
+
+    /// The window a page is natively under.
+    fn window_holding(&self, view: &ObservedView) -> Option<WindowId> {
+        let parent = Self::native_window(view)?;
         self.stages
             .iter()
             .find(|(_, stage)| stage.parent_window() == Some(parent))
@@ -505,10 +516,7 @@ impl EngineHost {
         };
         // A page already under this window, as every main-window tab is,
         // is left alone: only a page crossing windows is reparented.
-        let mut current = HWND::default();
-        // SAFETY: the controller belongs to this live view and this runs on
-        // its UI thread.
-        if unsafe { view.controller().ParentWindow(&mut current) }.is_ok() && current == parent {
+        if Self::native_window(view) == Some(parent) {
             leave();
             view.owner_window
                 .store(parent.0 as isize, Ordering::Release);

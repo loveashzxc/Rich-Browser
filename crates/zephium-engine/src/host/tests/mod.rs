@@ -837,6 +837,8 @@ fn raw_native_media_surfaces_are_deny_only_or_exactly_brokered_per_view() {
         .contains("permission_window_is_foreground(permission_window.load(Ordering::Acquire),)"));
     assert!(source.contains("let permission_window = owner_window.clone();"));
     assert!(include_str!("../stages.rs").contains("view.owner_window"));
+    // The controller's parent is a container, so a page's window is its parent.
+    assert!(include_str!("../stages.rs").contains("unsafe { GetParent(container) }"));
     // A hidden or background page is refused before the kind is considered.
     let handler = raw_policy
         .split_once("with_permission_handler(move |kind|")
