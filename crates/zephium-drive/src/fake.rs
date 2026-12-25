@@ -32,6 +32,10 @@ pub enum Trouble {
     Unticked,
     /// The person presses "Cancel" on the consent page.
     Declined,
+    /// An upload is answered this many milliseconds late.
+    Slow(u64),
+    /// Another computer's key header lands just before the next one here.
+    Rival,
 }
 
 #[derive(Clone)]
@@ -215,13 +219,20 @@ async fn serve(mut stream: TcpStream, state: Arc<Mutex<State>>, port: u16) {
     let Some(request) = read(&mut stream, port).await else {
         return;
     };
-    let answer = {
+    let (answer, late) = {
         let mut state = lock(&state);
         state
             .seen
             .push(format!("{} {}", request.method, request.path));
-        route(&mut state, &request, port)
+        let late = state.troubles.iter().find_map(|trouble| match trouble {
+            Trouble::Slow(late) if request.method == "PUT" => Some(*late),
+            _ => None,
+        });
+        (route(&mut state, &request, port), late)
     };
+    if let Some(late) = late {
+        tokio::time::sleep(std::time::Duration::from_millis(late)).await;
+    }
     let location = answer
         .location
         .map(|to| format!("Location: {to}\r\n"))
@@ -395,6 +406,13 @@ fn route(state: &mut State, request: &Request, port: u16) -> Answer {
                 if let Some(byte) = file.bytes.first_mut() {
                     *byte ^= 1;
                 }
+            }
+            if file.name == "rich-vault-1" && state.has(Trouble::Rival) {
+                let mut rival = file.clone();
+                rival.id = state.next("file");
+                rival.bytes = b"another computer's header".to_vec();
+                state.files.push(rival);
+                state.troubles.retain(|t| *t != Trouble::Rival);
             }
             let described = described(&file);
             state.files.push(file);

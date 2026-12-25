@@ -59,7 +59,11 @@ async fn a_sealed_copy_goes_up_and_another_computer_reads_it() {
     assert_eq!(cloud.vault().await.unwrap(), None);
 
     let vault = create_vault("correct horse battery").unwrap();
-    cloud.put_vault(&vault.header).await.unwrap();
+    cloud
+        .create_vault_file(&vault.header)
+        .await
+        .unwrap()
+        .unwrap();
     let sealed = seal_backup(&vault.key, id(1), b"everything").unwrap();
     cloud
         .put_copy(id(1), 1_000, &sealed, b"name")
@@ -69,7 +73,7 @@ async fn a_sealed_copy_goes_up_and_another_computer_reads_it() {
     // A clean computer: the same person, the same password.
     let second = sign_in(&fake).await.unwrap();
     let cloud = Cloud::new(&second);
-    let header = cloud.vault().await.unwrap().unwrap();
+    let header = cloud.vault().await.unwrap().unwrap().header;
     let key = open_with_password(&header, "correct horse battery").unwrap();
     let copies = cloud.copies().await.unwrap();
     assert_eq!(copies.len(), 1);
@@ -93,14 +97,37 @@ async fn a_sealed_copy_goes_up_and_another_computer_reads_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_new_key_header_replaces_the_old_and_old_copies_expire() {
+async fn a_key_header_is_stored_once_and_only_the_read_one_is_replaced() {
     let fake = Fake::start(0).await.unwrap();
     let session = sign_in(&fake).await.unwrap();
     let cloud = Cloud::new(&session);
-    cloud.put_vault(b"old header").await.unwrap();
-    cloud.put_vault(b"new header").await.unwrap();
-    assert_eq!(cloud.vault().await.unwrap().unwrap(), b"new header");
+    let first = cloud.create_vault_file(b"first").await.unwrap().unwrap();
+    assert_eq!(cloud.create_vault_file(b"second").await.unwrap(), None);
+    assert_eq!(cloud.vault().await.unwrap().unwrap().header, b"first");
+    cloud.replace_vault(&first, b"new password").await.unwrap();
+    assert_eq!(
+        cloud.vault().await.unwrap().unwrap().header,
+        b"new password"
+    );
     assert_eq!(fake.files().len(), 1);
+
+    // One that lands while ours is on its way wins, and ours is taken back.
+    cloud.delete_all().await.unwrap();
+    fake.trouble(Trouble::Rival);
+    assert_eq!(cloud.create_vault_file(b"ours").await.unwrap(), None);
+    assert_eq!(
+        cloud.vault().await.unwrap().unwrap().header,
+        b"another computer's header"
+    );
+    assert_eq!(fake.files().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_computer_expires_its_own_copies_and_the_header_goes_last() {
+    let fake = Fake::start(0).await.unwrap();
+    let session = sign_in(&fake).await.unwrap();
+    let cloud = Cloud::new(&session);
+    let header = cloud.create_vault_file(b"header").await.unwrap().unwrap();
 
     let now = 100 * 86_400;
     for (n, taken) in [
@@ -110,9 +137,42 @@ async fn a_new_key_header_replaces_the_old_and_old_copies_expire() {
     ] {
         cloud.put_copy(id(n), taken, b"sealed", b"").await.unwrap();
     }
-    assert_eq!(cloud.prune(now).await.unwrap(), 2);
+    // Another computer, last seen long ago, on the same day as one of ours.
+    let other = BackupId {
+        computer: [2; 16],
+        backup: [4; 16],
+    };
+    cloud
+        .put_copy(other, now - 40 * 86_400, b"sealed", b"")
+        .await
+        .unwrap();
+    assert_eq!(cloud.prune([1; 16], now).await.unwrap(), 2);
     let left = cloud.copies().await.unwrap();
-    assert_eq!((left.len(), left[0].id.backup), (1, [3; 16]));
+    let left: Vec<_> = left.iter().map(|copy| copy.id.backup).collect();
+    assert_eq!(left, [[3; 16], [4; 16]]);
+
+    cloud.delete_all().await.unwrap();
+    assert!(fake.files().is_empty());
+    let last = fake.requests().pop().unwrap();
+    assert_eq!(last, format!("DELETE /drive/v3/files/{header}"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_large_upload_is_not_cut_off_by_the_limit_on_silence() {
+    let fake = Fake::start(0).await.unwrap();
+    let quiet = std::time::Duration::from_millis(200);
+    let signed = sign_in(&fake).await.unwrap();
+    let slow = Session::resume(
+        Endpoints::loopback(fake.port()).impatient(quiet),
+        app(),
+        Zeroizing::new(signed.refresh_token().to_owned()),
+    )
+    .unwrap();
+    fake.trouble(Trouble::Slow(600));
+    Cloud::new(&slow)
+        .put_copy(id(1), 5, b"sealed", b"")
+        .await
+        .unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -263,6 +323,12 @@ mod account {
             Some(Trouble::UnusablePassword)
         );
         let code = first.create("correct horse battery").await.unwrap();
+        // Going back and typing another password takes our own header's place.
+        let code = {
+            assert_ne!(code.as_str(), "");
+            first.create("correct horse battery").await.unwrap()
+        };
+        assert_eq!(fake.files().len(), 1);
         assert!(!first.view().on, "not before the code is saved");
         first.confirm().await.unwrap();
         assert_eq!(first.view().email, "person@example.com");
@@ -274,8 +340,9 @@ mod account {
         assert_eq!(login(&second).await, Ok(Found::Existing));
         assert_eq!(
             second.create("another password").await.err(),
-            Some(Trouble::Failed)
+            Some(Trouble::Exists)
         );
+        assert_eq!(fake.files().len(), 2);
         assert_eq!(
             second.unlock("wrong password here", false).await,
             Err(Trouble::WrongPassword)
@@ -346,5 +413,52 @@ mod account {
         rich.sign_out().await.unwrap();
         assert!(!rich.view().on);
         assert_eq!(rich.copies().await.err(), Some(Trouble::SignedOut));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn nothing_is_sent_under_a_key_the_drive_no_longer_has() {
+        let fake = Fake::start(0).await.unwrap();
+        let (one, two) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let first = computer(&fake, one.path());
+        login(&first).await.unwrap();
+        first.create("correct horse battery").await.unwrap();
+        first.confirm().await.unwrap();
+        first.put(&content(1, "x"), "Desk").await.unwrap();
+
+        // What tells the last content apart is not kept in the open.
+        let print = Rich::<Plainly>::mark(&content(1, "x")).unwrap();
+        let file = std::fs::read_to_string(one.path().join("account.json")).unwrap();
+        assert!(!file.contains(&print));
+
+        // Another computer changes the password: the same key, so copies go on.
+        let second = computer(&fake, two.path());
+        login(&second).await.unwrap();
+        second.unlock("correct horse battery", false).await.unwrap();
+        second.change_password("a better password").await.unwrap();
+        first.put(&content(2, "y"), "Desk").await.unwrap();
+
+        // Removed from elsewhere, without ending this computer's sign-in.
+        let elsewhere = sign_in(&fake).await.unwrap();
+        let cloud = Cloud::new(&elsewhere);
+        cloud.delete_all().await.unwrap();
+        assert_eq!(
+            first.put(&content(3, "z"), "Desk").await.err(),
+            Some(Trouble::KeyGone)
+        );
+        assert_eq!(first.view().trouble, Some(Trouble::KeyGone));
+        assert!(fake.files().is_empty());
+
+        // Started over there: another key, and still nothing is sent.
+        let other = create_vault("a whole new password").unwrap();
+        cloud.create_vault_file(&other.header).await.unwrap();
+        assert_eq!(
+            first.put(&content(4, "z"), "Desk").await.err(),
+            Some(Trouble::KeyGone)
+        );
+        assert_eq!(
+            first.change_password("yet another password").await,
+            Err(Trouble::KeyGone)
+        );
+        assert_eq!(fake.files().len(), 1);
     }
 }

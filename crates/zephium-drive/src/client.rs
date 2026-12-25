@@ -40,7 +40,13 @@ pub struct Endpoints {
     pub(crate) revoke: String,
     pub(crate) api: String,
     pub(crate) secure: bool,
+    /// The longest an answer may stay silent, uploads apart.
+    pub(crate) quiet: Duration,
 }
+
+/// An upload is silent until all of it has arrived, so only this bounds it.
+const UPLOAD: Duration = Duration::from_secs(60 * 60);
+const QUIET: Duration = Duration::from_secs(60);
 
 impl Endpoints {
     /// Google.
@@ -51,6 +57,7 @@ impl Endpoints {
             revoke: "https://oauth2.googleapis.com/revoke".into(),
             api: "https://www.googleapis.com".into(),
             secure: true,
+            quiet: QUIET,
         }
     }
 
@@ -64,16 +71,36 @@ impl Endpoints {
             revoke: format!("{base}/revoke"),
             api: base,
             secure: false,
+            quiet: QUIET,
         }
     }
 
-    pub(crate) fn http(&self) -> Result<reqwest::Client, DriveError> {
+    #[cfg(test)]
+    pub(crate) fn impatient(mut self, quiet: Duration) -> Self {
+        self.quiet = quiet;
+        self
+    }
+
+    fn builder(&self) -> reqwest::ClientBuilder {
         reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .https_only(self.secure)
             .connect_timeout(Duration::from_secs(15))
-            .read_timeout(Duration::from_secs(60))
+    }
+
+    pub(crate) fn http(&self) -> Result<reqwest::Client, DriveError> {
+        self.builder()
+            .read_timeout(self.quiet)
             .timeout(Duration::from_secs(15 * 60))
+            .build()
+            .map_err(|_| DriveError::Offline)
+    }
+
+    /// For sending a body: `read_timeout` counts from the start of a request
+    /// until its answer, so it would cut off a large one on a slow line.
+    fn sending(&self) -> Result<reqwest::Client, DriveError> {
+        self.builder()
+            .timeout(UPLOAD)
             .build()
             .map_err(|_| DriveError::Offline)
     }
@@ -159,13 +186,16 @@ pub(crate) async fn token_request(
     app: &App,
     grant: &[(&str, &str)],
 ) -> Result<Tokens, DriveError> {
-    let mut form = url::form_urlencoded::Serializer::new(String::new());
-    form.append_pair("client_id", &app.client_id);
-    if let Some(secret) = &app.client_secret {
-        form.append_pair("client_secret", secret);
-    }
-    form.extend_pairs(grant);
-    let body = Zeroizing::new(form.finish());
+    // In a block: the builder cannot cross the await below.
+    let body = {
+        let mut form = url::form_urlencoded::Serializer::new(String::new());
+        form.append_pair("client_id", &app.client_id);
+        if let Some(secret) = &app.client_secret {
+            form.append_pair("client_secret", secret);
+        }
+        form.extend_pairs(grant);
+        Zeroizing::new(form.finish())
+    };
     let response = http
         .post(&ends.token)
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
@@ -194,6 +224,7 @@ pub(crate) async fn token_request(
 /// A signed-in connection to the person's Drive.
 pub struct Session {
     pub(crate) http: reqwest::Client,
+    pub(crate) upload: reqwest::Client,
     pub(crate) ends: Endpoints,
     app: App,
     refresh: Zeroizing<String>,
@@ -210,6 +241,7 @@ impl Session {
     ) -> Result<Self, DriveError> {
         Ok(Self {
             http: ends.http()?,
+            upload: ends.sending()?,
             ends,
             app,
             refresh,
@@ -287,6 +319,14 @@ impl Session {
         &self,
         request: impl Fn(&reqwest::Client) -> RequestBuilder,
     ) -> Result<Response, DriveError> {
+        self.call_with(&self.http, request).await
+    }
+
+    pub(crate) async fn call_with(
+        &self,
+        client: &reqwest::Client,
+        request: impl Fn(&reqwest::Client) -> RequestBuilder,
+    ) -> Result<Response, DriveError> {
         let mut renewed = false;
         let mut attempt = 0;
         loop {
@@ -297,7 +337,7 @@ impl Session {
                 }
                 other => other?,
             };
-            let response = request(&self.http)
+            let response = request(client)
                 .bearer_auth(token.as_str())
                 .send()
                 .await

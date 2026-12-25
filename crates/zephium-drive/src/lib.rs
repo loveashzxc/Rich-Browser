@@ -14,10 +14,18 @@ pub mod rich;
 #[cfg(any(test, feature = "fake-server"))]
 pub mod fake;
 
+// The stand-in's addresses are plain HTTP on this computer: a build that ships
+// cannot hold them by mistake.
+#[cfg(all(feature = "fake-server", not(debug_assertions)))]
+const _: () = assert!(
+    option_env!("RICH_TEST_BUILD").is_some(),
+    "fake-server is for test builds: set RICH_TEST_BUILD to build one"
+);
+
 #[cfg(test)]
 mod tests;
 
-pub use account::{Cloud, CopyEntry};
+pub use account::{Cloud, CopyEntry, Vault};
 pub use client::{App, Endpoints, Session};
 pub use files::{Account, Entry};
 pub use oauth::{SignIn, SIGN_IN_TIME};

@@ -16,7 +16,7 @@ use zephium_backup::{
 };
 use zeroize::Zeroizing;
 
-use crate::{App, Cloud, CopyEntry, DriveError, Endpoints, Session, SignIn};
+use crate::{App, Cloud, CopyEntry, DriveError, Endpoints, Session, SignIn, Vault};
 
 /// The shortest encryption password the account takes.
 pub const MIN_PASSWORD: usize = 10;
@@ -57,6 +57,12 @@ pub enum Trouble {
     UnusablePassword,
     /// A copy or the key header is damaged.
     Damaged,
+    /// The Drive already holds an account: its password is asked, not a new
+    /// one made.
+    Exists,
+    /// The key header on the Drive is gone or another one: nothing more is
+    /// sent until the person signs in again.
+    KeyGone,
     /// Written by a newer Rich Browser.
     Newer,
     /// Anything else.
@@ -116,7 +122,11 @@ struct Kept {
     keep: Categories,
     permit: String,
     last: Option<Last>,
+    /// Of the content last sent; sealed, as it is a digest of passwords too.
     fingerprint: String,
+    /// Extensions of a restored copy that are not installed here, as id and
+    /// name.
+    offered: Vec<(String, String)>,
 }
 
 /// The account as the interface shows it.
@@ -165,8 +175,9 @@ struct Live {
     session: Option<Arc<Session>>,
     /// Signed in, not yet unlocked: the address to remember once it is.
     email: String,
-    /// Made and shown, waiting for "the code is saved".
-    pending: Option<DataKey>,
+    /// Made and shown, waiting for "the code is saved": the key and the file
+    /// of its header.
+    pending: Option<(DataKey, String)>,
 }
 
 /// The account.
@@ -306,7 +317,7 @@ impl<K: Keeper> Rich<K> {
     pub async fn finish_sign_in(&self, sign_in: SignIn, page: &str) -> Result<Found, Trouble> {
         let session = Arc::new(sign_in.finish(page).await?);
         let email = session.account().await?.email;
-        let header = Cloud::new(&session).vault().await?;
+        let header = Cloud::new(&session).vault().await?.map(|v| v.header);
         let mut live = self.live.lock().await;
         live.pending = None;
         live.email = email.clone();
@@ -345,21 +356,23 @@ impl<K: Keeper> Rich<K> {
         let mut live = self.live.lock().await;
         let session = live.session.clone().ok_or(Trouble::SignedOut)?;
         let cloud = Cloud::new(&session);
-        // Another computer may have made one since the sign-in; replacing it
-        // would lock its copies away.
-        if cloud.vault().await?.is_some() && live.pending.is_none() {
-            return Err(Trouble::Failed);
-        }
         let vault = create_vault(password)?;
-        cloud.put_vault(&vault.header).await?;
-        live.pending = Some(vault.key);
+        let file = match live.pending.as_ref() {
+            // Our own, not yet confirmed: the new one takes its place.
+            Some((_, own)) => cloud.replace_vault(own, &vault.header).await?,
+            None => cloud
+                .create_vault_file(&vault.header)
+                .await?
+                .ok_or(Trouble::Exists)?,
+        };
+        live.pending = Some((vault.key, file));
         Ok(vault.code)
     }
 
     /// The person has the code: the account is on.
     pub async fn confirm(&self) -> Result<(), Trouble> {
         let mut live = self.live.lock().await;
-        let key = live.pending.take().ok_or(Trouble::Failed)?;
+        let (key, _) = live.pending.take().ok_or(Trouble::Failed)?;
         self.turn_on(&live, &key)
     }
 
@@ -371,7 +384,8 @@ impl<K: Keeper> Rich<K> {
         let header = Cloud::new(&session)
             .vault()
             .await?
-            .ok_or(Trouble::Damaged)?;
+            .ok_or(Trouble::Damaged)?
+            .header;
         let key = if code {
             open_with_code(&header, secret)?
         } else {
@@ -427,7 +441,19 @@ impl<K: Keeper> Rich<K> {
 
     /// What tells the content of the last copy from any other.
     pub fn sent(&self) -> Option<String> {
-        Some(guard(&self.kept).fingerprint.clone()).filter(|print| !print.is_empty())
+        let sealed = guard(&self.kept).fingerprint.clone();
+        let print = self.unsealed("fingerprint", &sealed)?;
+        String::from_utf8(print.to_vec()).ok()
+    }
+
+    /// The extensions still to be offered after a restore.
+    pub fn offered(&self) -> Vec<(String, String)> {
+        guard(&self.kept).offered.clone()
+    }
+
+    /// Remembers which extensions to offer; an empty list forgets them.
+    pub fn set_offered(&self, offered: Vec<(String, String)>) -> Result<(), Trouble> {
+        self.write(|kept| kept.offered = offered)
     }
 
     /// The same mark for some content.
@@ -453,6 +479,9 @@ impl<K: Keeper> Rich<K> {
         let session = self.session(live)?;
         let key = self.key()?;
         let computer = self.computer()?;
+        let cloud = Cloud::new(&session);
+        // A copy under a key no header opens is a copy nobody can read.
+        Self::own_vault(&cloud, &key).await?;
         let id = BackupId {
             computer,
             backup: random()?,
@@ -467,7 +496,6 @@ impl<K: Keeper> Rich<K> {
             },
             name.as_bytes(),
         )?;
-        let cloud = Cloud::new(&session);
         let entry = cloud
             .put_copy(id, content.taken_at, &sealed, &named)
             .await?;
@@ -475,15 +503,27 @@ impl<K: Keeper> Rich<K> {
             taken: entry.taken,
             size: entry.size,
         };
-        let print = Self::mark(content)?;
+        let print = self
+            .keeper
+            .seal("fingerprint", Self::mark(content)?.as_bytes())
+            .ok_or(Trouble::Failed)?;
         self.write(|kept| {
             kept.last = Some(last);
-            kept.fingerprint = print;
+            kept.fingerprint = text(&print);
         })?;
         // Old copies go only now that a new one is there; one that would not
         // go can go next time.
-        let _ = cloud.prune(content.taken_at).await;
+        let _ = cloud.prune(computer, content.taken_at).await;
         Ok(last)
+    }
+
+    /// The header on the Drive, if it is still the one of the kept key.
+    async fn own_vault(cloud: &Cloud<'_>, key: &DataKey) -> Result<Vault, Trouble> {
+        cloud
+            .vault()
+            .await?
+            .filter(|vault| zephium_backup::belongs(&vault.header, key))
+            .ok_or(Trouble::KeyGone)
     }
 
     fn listed(key: &DataKey, here: [u8; 16], copy: &CopyEntry) -> Listed {
@@ -539,9 +579,12 @@ impl<K: Keeper> Rich<K> {
         let session = self.session(&mut live)?;
         let key = self.key()?;
         let cloud = Cloud::new(&session);
-        let header = cloud.vault().await?.ok_or(Trouble::Damaged)?;
+        let vault = Self::own_vault(&cloud, &key).await?;
         cloud
-            .put_vault(&change_password(&header, &key, password)?)
+            .replace_vault(
+                &vault.file,
+                &change_password(&vault.header, &key, password)?,
+            )
             .await?;
         Ok(())
     }
@@ -552,9 +595,9 @@ impl<K: Keeper> Rich<K> {
         let session = self.session(&mut live)?;
         let key = self.key()?;
         let cloud = Cloud::new(&session);
-        let header = cloud.vault().await?.ok_or(Trouble::Damaged)?;
-        let (header, code) = new_recovery_code(&header, &key)?;
-        cloud.put_vault(&header).await?;
+        let vault = Self::own_vault(&cloud, &key).await?;
+        let (header, code) = new_recovery_code(&vault.header, &key)?;
+        cloud.replace_vault(&vault.file, &header).await?;
         Ok(code)
     }
 

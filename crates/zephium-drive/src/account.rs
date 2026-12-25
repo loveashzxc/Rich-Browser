@@ -56,6 +56,15 @@ fn copy(entry: &Entry) -> Option<CopyEntry> {
     })
 }
 
+/// The key header, and the file that holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Vault {
+    /// Drive's id of the file.
+    pub file: String,
+    /// The header's bytes.
+    pub header: Vec<u8>,
+}
+
 /// The account's folder.
 pub struct Cloud<'a> {
     session: &'a Session,
@@ -68,31 +77,61 @@ impl<'a> Cloud<'a> {
     }
 
     /// The newest key header, `None` for a person who has none yet.
-    pub async fn vault(&self) -> Result<Option<Vec<u8>>, DriveError> {
+    pub async fn vault(&self) -> Result<Option<Vault>, DriveError> {
         let files = self.session.list().await?;
         let newest = files
-            .iter()
+            .into_iter()
             .filter(|file| file.name == VAULT)
             .max_by(|a, b| a.created_time.cmp(&b.created_time));
-        match newest {
-            Some(file) => self.session.download(&file.id, MAX_VAULT).await.map(Some),
-            None => Ok(None),
-        }
+        let Some(file) = newest else {
+            return Ok(None);
+        };
+        let header = self.session.download(&file.id, MAX_VAULT).await?;
+        Ok(Some(Vault {
+            file: file.id,
+            header,
+        }))
     }
 
-    /// Stores a key header in place of any before it. The old one is removed
-    /// only once the new one is verified there.
-    pub async fn put_vault(&self, header: &[u8]) -> Result<(), DriveError> {
-        let new = self
+    async fn headers(&self) -> Result<Vec<String>, DriveError> {
+        let files = self.session.list().await?;
+        Ok(files
+            .into_iter()
+            .filter(|file| file.name == VAULT)
+            .map(|file| file.id)
+            .collect())
+    }
+
+    async fn upload_vault(&self, header: &[u8]) -> Result<String, DriveError> {
+        let entry = self
             .session
             .upload(VAULT, &BTreeMap::new(), "", header)
             .await?;
-        for file in self.session.list().await? {
-            if file.name == VAULT && file.id != new.id {
-                self.session.delete(&file.id).await?;
-            }
+        Ok(entry.id)
+    }
+
+    /// Stores the account's first key header and says which file it is.
+    /// `None` when the account already has one, also one that another computer
+    /// stored while this one was on its way: replacing it would lock that
+    /// computer's copies away.
+    pub async fn create_vault_file(&self, header: &[u8]) -> Result<Option<String>, DriveError> {
+        if !self.headers().await?.is_empty() {
+            return Ok(None);
         }
-        Ok(())
+        let new = self.upload_vault(header).await?;
+        if self.headers().await?.iter().any(|file| *file != new) {
+            self.session.delete(&new).await?;
+            return Ok(None);
+        }
+        Ok(Some(new))
+    }
+
+    /// Stores a header in place of the one in `old`, which is the only file
+    /// removed, and only once the new one is verified there.
+    pub async fn replace_vault(&self, old: &str, header: &[u8]) -> Result<String, DriveError> {
+        let new = self.upload_vault(header).await?;
+        self.session.delete(old).await?;
+        Ok(new)
     }
 
     /// The copies, newest first.
@@ -144,13 +183,15 @@ impl<'a> Cloud<'a> {
         self.session.download(&copy.file, MAX_COPY).await
     }
 
-    /// Removes the copies that have run out their time. Call after a copy got
-    /// through, so there is always a good one left.
-    pub async fn prune(&self, now: u64) -> Result<u32, DriveError> {
+    /// Removes this computer's copies that have run out their time; another
+    /// computer's are its own to remove. Call after a copy got through, so
+    /// there is always a good one left.
+    pub async fn prune(&self, computer: [u8; 16], now: u64) -> Result<u32, DriveError> {
         let aged: Vec<_> = self
             .copies()
             .await?
             .into_iter()
+            .filter(|copy| copy.id.computer == computer)
             .map(|copy| (copy.file, copy.taken))
             .collect();
         let mut removed = 0;
@@ -161,9 +202,12 @@ impl<'a> Cloud<'a> {
         Ok(removed)
     }
 
-    /// Removes everything the account keeps: the copies and the key header.
+    /// Removes everything the account keeps: the copies, then the key header,
+    /// so that nothing is ever left without the key that opens it.
     pub async fn delete_all(&self) -> Result<(), DriveError> {
-        for file in self.session.list().await? {
+        let mut files = self.session.list().await?;
+        files.sort_by_key(|file| file.name == VAULT);
+        for file in files {
             self.session.delete(&file.id).await?;
         }
         Ok(())
