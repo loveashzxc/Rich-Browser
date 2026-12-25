@@ -60,6 +60,11 @@ pub struct DataKey {
 }
 
 impl DataKey {
+    /// Which vault this key belongs to.
+    pub fn vault(&self) -> [u8; ID_BYTES] {
+        self.vault
+    }
+
     /// Vault id and key, for the caller to protect before it is stored.
     pub fn to_bytes(&self) -> Zeroizing<Vec<u8>> {
         let mut out = Zeroizing::new(Vec::with_capacity(ID_BYTES + KEY_BYTES));
@@ -117,6 +122,11 @@ pub fn open_with_code(header: &[u8], code: &str) -> Result<DataKey, BackupError>
     let salt = &body[CODE_SALT_AT..CODE_WRAP_AT];
     let wrapping = crypt::derived_key(secret.as_slice(), salt, CODE_PURPOSE)?;
     unwrap_key(body, &wrapping, &code_aad(body), CODE_WRAP_AT).ok_or(BackupError::WrongCode)
+}
+
+/// Whether `key` is the key of the vault this header opens.
+pub fn belongs(header: &[u8], key: &DataKey) -> bool {
+    header_of(header, key).is_ok()
 }
 
 /// A header with the same data key and recovery code under a new password. The

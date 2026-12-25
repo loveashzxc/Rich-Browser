@@ -7523,10 +7523,12 @@ dependencies = [
  "ring",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.18",
  "tokio",
  "url",
  "zephium-backup",
+ "zephium-core",
  "zeroize",
 ]
 

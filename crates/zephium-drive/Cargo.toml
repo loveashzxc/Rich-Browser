@@ -25,3 +25,7 @@ zeroize = "=1.9.2"
 [[example]]
 name = "fake_google"
 required-features = ["fake-server"]
+
+[dev-dependencies]
+tempfile.workspace = true
+zephium-core.workspace = true

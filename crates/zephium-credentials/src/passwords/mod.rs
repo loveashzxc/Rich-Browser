@@ -14,6 +14,8 @@ mod generator;
 mod hello;
 #[cfg(windows)]
 mod import;
+#[cfg(windows)]
+mod keep;
 mod origin;
 #[cfg(windows)]
 mod record;
@@ -42,6 +44,8 @@ pub use hello::{
 };
 #[cfg(windows)]
 pub use import::{prepare_csv, ImportCounts, ImportError, ImportPlan};
+#[cfg(windows)]
+pub use keep::{keep, kept};
 #[cfg(windows)]
 pub use record::{PasswordKey, PasswordMetadata};
 

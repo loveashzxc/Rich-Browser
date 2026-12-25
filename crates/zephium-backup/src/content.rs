@@ -195,6 +195,9 @@ pub struct Bookmark {
 pub struct Note {
     /// The note's id.
     pub id: String,
+    /// Folder-relative, so its folders come back.
+    #[serde(default)]
+    pub path: String,
     /// The file's Markdown.
     pub markdown: String,
     /// Whether it is pinned.

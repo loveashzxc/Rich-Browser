@@ -1,3 +1,4 @@
+use super::fake::Trouble as Trouble_;
 use super::fake::{Fake, Trouble};
 use super::*;
 use zephium_backup::{create_vault, open_backup, open_with_password, seal_backup, BackupId};
@@ -186,4 +187,164 @@ fn a_release_talks_to_google_alone_and_over_tls() {
         ));
     }
     assert!(ends.secure);
+}
+
+mod account {
+    use super::*;
+    use crate::rich::{Found, Keeper, Rich, Trouble};
+    use zephium_backup::content::{Categories, Content, Note, Profile};
+    use zephium_core::profiles::ProfileKind;
+
+    /// Stands in for the system's protection: reversible, and bound to a name.
+    struct Plainly;
+
+    impl Keeper for Plainly {
+        fn seal(&self, name: &str, secret: &[u8]) -> Option<Vec<u8>> {
+            Some([name.as_bytes(), b":", secret].concat())
+        }
+        fn unseal(&self, name: &str, sealed: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+            sealed
+                .strip_prefix(format!("{name}:").as_bytes())
+                .map(|secret| Zeroizing::new(secret.to_vec()))
+        }
+    }
+
+    fn computer(fake: &Fake, dir: &std::path::Path) -> Rich<Plainly> {
+        Rich::open(
+            dir.join("account.json"),
+            Plainly,
+            Endpoints::loopback(fake.port()),
+            Some(app()),
+        )
+    }
+
+    async fn login(rich: &Rich<Plainly>) -> Result<Found, Trouble> {
+        let sign_in = rich.start_sign_in().await?;
+        let person = tokio::spawn(approve(sign_in.url().to_owned()));
+        let found = rich.finish_sign_in(sign_in, "<p>done</p>").await;
+        person.await.unwrap();
+        found
+    }
+
+    fn content(taken_at: u64, note: &str) -> Content {
+        let mut profile = Profile::named(
+            zephium_core::ids::ProfileId::generate(),
+            "Home".into(),
+            ProfileKind::Default,
+        );
+        profile.notes.push(Note {
+            id: "n".into(),
+            path: "Folder/n.md".into(),
+            markdown: note.into(),
+            pinned: true,
+            trashed: false,
+            modified: 1,
+        });
+        Content {
+            version: zephium_backup::content::CONTENT_VERSION,
+            taken_at,
+            categories: Categories::default(),
+            session: None,
+            profiles: vec![profile],
+            settings: [("appearance.theme".to_owned(), "dark".to_owned())].into(),
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_second_computer_gets_back_what_the_first_one_saved() {
+        let fake = Fake::start(0).await.unwrap();
+        let (one, two) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+
+        let first = computer(&fake, one.path());
+        assert!(!first.view().on);
+        assert_eq!(login(&first).await, Ok(Found::New));
+        assert_eq!(
+            first.create("short").await.err(),
+            Some(Trouble::UnusablePassword)
+        );
+        let code = first.create("correct horse battery").await.unwrap();
+        assert!(!first.view().on, "not before the code is saved");
+        first.confirm().await.unwrap();
+        assert_eq!(first.view().email, "person@example.com");
+        let saved = content(1_000, "a note");
+        first.put(&saved, "Desk").await.unwrap();
+        assert_eq!(first.sent(), Some(Rich::<Plainly>::mark(&saved).unwrap()));
+
+        let second = computer(&fake, two.path());
+        assert_eq!(login(&second).await, Ok(Found::Existing));
+        assert_eq!(
+            second.create("another password").await.err(),
+            Some(Trouble::Failed)
+        );
+        assert_eq!(
+            second.unlock("wrong password here", false).await,
+            Err(Trouble::WrongPassword)
+        );
+        second.unlock(code.as_str(), true).await.unwrap();
+        let copies = second.copies().await.unwrap();
+        assert_eq!(
+            (copies.len(), copies[0].computer.as_str(), copies[0].here),
+            (1, "Desk", false)
+        );
+        let back = second.read(&copies[0].file).await.unwrap();
+        assert_eq!(back.encode().unwrap(), saved.encode().unwrap());
+
+        // The account is remembered between runs, secrets sealed.
+        let again = computer(&fake, two.path());
+        assert!(again.view().on);
+        assert_eq!(again.copies().await.unwrap().len(), 1);
+
+        again.change_password("a better password").await.unwrap();
+        let fresh = again.new_code().await.unwrap();
+        assert_ne!(fresh.as_str(), code.as_str());
+        let three = tempfile::tempdir().unwrap();
+        let third = computer(&fake, three.path());
+        login(&third).await.unwrap();
+        assert_eq!(
+            third.unlock(code.as_str(), true).await,
+            Err(Trouble::WrongCode)
+        );
+        assert_eq!(
+            third.unlock("correct horse battery", false).await,
+            Err(Trouble::WrongPassword)
+        );
+        third.unlock("a better password", false).await.unwrap();
+
+        third.delete_all().await.unwrap();
+        assert!(fake.files().is_empty());
+        assert!(!third.view().on);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_withdrawn_access_is_shown_and_signing_in_again_mends_it() {
+        let fake = Fake::start(0).await.unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let rich = computer(&fake, dir.path());
+        login(&rich).await.unwrap();
+        rich.create("correct horse battery").await.unwrap();
+        rich.confirm().await.unwrap();
+
+        fake.trouble(Trouble_::Revoked);
+        assert_eq!(
+            rich.put(&content(5, "x"), "Desk").await.err(),
+            Some(Trouble::SignedOut)
+        );
+        assert_eq!(rich.view().trouble, Some(Trouble::SignedOut));
+        assert_eq!(login(&rich).await, Ok(Found::Resumed));
+        assert_eq!(rich.view().trouble, None);
+        rich.put(&content(6, "x"), "Desk").await.unwrap();
+
+        fake.trouble(Trouble_::Full);
+        assert_eq!(
+            rich.put(&content(7, "y"), "Desk").await.err(),
+            Some(Trouble::Full)
+        );
+        // The copy that was there stays, and stays shown.
+        assert_eq!(rich.view().last.unwrap().taken, 6);
+        assert_eq!(rich.copies().await.unwrap().len(), 1);
+
+        rich.sign_out().await.unwrap();
+        assert!(!rich.view().on);
+        assert_eq!(rich.copies().await.err(), Some(Trouble::SignedOut));
+    }
 }

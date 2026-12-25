@@ -42,8 +42,8 @@ mod tests;
 pub use backup::{open_backup, seal_backup, BackupId, MAX_CONTENT_BYTES};
 pub use code::RecoveryCode;
 pub use vault::{
-    change_password, create_vault, new_recovery_code, open_with_code, open_with_password, DataKey,
-    NewVault, MAX_PASSWORD_BYTES,
+    belongs, change_password, create_vault, new_recovery_code, open_with_code, open_with_password,
+    DataKey, NewVault, MAX_PASSWORD_BYTES,
 };
 
 /// Why a vault or a backup was refused. Carries nothing from the file or the

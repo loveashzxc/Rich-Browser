@@ -9,6 +9,7 @@ mod account;
 mod client;
 mod files;
 mod oauth;
+pub mod rich;
 
 #[cfg(any(test, feature = "fake-server"))]
 pub mod fake;
