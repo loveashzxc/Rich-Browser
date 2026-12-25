@@ -560,6 +560,57 @@ impl SqliteStore {
             .is_ok()
     }
 
+    /// One piece of backup work against the stores, after queued changes.
+    #[cfg(all(windows, feature = "work-execution"))]
+    fn on_hub(&self, job: impl FnOnce(Option<&mut Hub>) + Send + 'static) -> bool {
+        let Ok(lifecycle) = self.lifecycle.try_read() else {
+            return false;
+        };
+        if lifecycle.terminal_admitted || self.shutdown_clean.load(Ordering::Acquire) {
+            return false;
+        }
+        self.tx.try_send(Cmd::Vault(Box::new(job))).is_ok()
+    }
+
+    /// What a backup takes from the stores; `None` when any of it cannot be
+    /// read. Passwords need the permit.
+    #[cfg(all(windows, feature = "work-execution"))]
+    pub fn backup_collect(
+        &self,
+        categories: zephium_backup::content::Categories,
+        permit: Option<zephium_credentials::passwords::BackupPermit>,
+        done: impl FnOnce(Option<zephium_backup::content::Content>) + Send + 'static,
+    ) -> bool {
+        self.on_hub(move |hub| {
+            done(hub.and_then(|hub| hub.backup_collect(categories, permit.as_ref())));
+        })
+    }
+
+    /// Where each profile of a backup goes here; registers those missing.
+    #[cfg(all(windows, feature = "work-execution"))]
+    pub fn backup_profiles(
+        &self,
+        content: std::sync::Arc<zephium_backup::content::Content>,
+        done: impl FnOnce(Option<crate::BackupProfiles>) + Send + 'static,
+    ) -> bool {
+        self.on_hub(move |hub| done(hub.and_then(|hub| hub.backup_profiles(&content))))
+    }
+
+    /// Puts a backup's chosen rows back. The shell must have stopped saving
+    /// its session before this, and the browser starts again after it.
+    #[cfg(all(windows, feature = "work-execution"))]
+    pub fn backup_restore(
+        &self,
+        content: zephium_backup::content::Content,
+        chosen: zephium_backup::content::Categories,
+        profiles: crate::BackupProfiles,
+        done: impl FnOnce(Option<crate::BackupRestored>) + Send + 'static,
+    ) -> bool {
+        self.on_hub(move |hub| {
+            done(hub.and_then(|hub| hub.backup_restore(content, chosen, &profiles)));
+        })
+    }
+
     /// Synthetic Windows validation only. Run after pending profile changes and
     /// close the connection inside the operation, before the next queued deletion.
     #[cfg(all(windows, debug_assertions, feature = "windows-namespace-validation"))]

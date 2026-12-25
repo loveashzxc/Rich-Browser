@@ -339,6 +339,12 @@ pub enum PageRequestDecision {
 
 #[derive(Clone, Debug)]
 pub enum Command {
+    /// A backup is about to be restored over the stored session: save what
+    /// there is now, then save nothing until [`Command::ResumeSession`] or the
+    /// next start. Answers once the store has the last snapshot queued.
+    HoldSession(SyncSender<()>),
+    /// The restore did not happen: saving goes on.
+    ResumeSession,
     BeginTabSwitcher {
         session: u64,
         reverse: bool,

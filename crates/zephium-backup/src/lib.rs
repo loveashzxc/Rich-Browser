@@ -1,5 +1,6 @@
 //! Encrypted backups for a Rich account: the key vault and the backup file,
-//! format 1. No network, no interface, no access to a profile.
+//! format 1, and what goes inside it. No network, no interface, no access to a
+//! profile.
 //!
 //! A random 256-bit data key protects every backup. The vault header holds it
 //! twice: under a key from the password (PBKDF2-HMAC-SHA512) and under a key
@@ -29,7 +30,10 @@
 
 mod backup;
 mod code;
+pub mod content;
 mod crypt;
+pub mod schedule;
+pub mod tabs;
 mod vault;
 
 #[cfg(test)]

@@ -16,6 +16,8 @@ mod windows_file_identity;
 
 pub use actor::SqliteStore;
 #[cfg(all(windows, feature = "work-execution"))]
+pub use hub::backup::{BackupProfiles, BackupRestored};
+#[cfg(all(windows, feature = "work-execution"))]
 pub use hub::WindowsWorkStorage;
 
 mod work_frames;

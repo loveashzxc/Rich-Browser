@@ -1682,6 +1682,15 @@ impl Shell {
             }
             Command::StoreRead(result) => self.on_store_read(result),
             Command::Persist => self.persist(),
+            Command::HoldSession(saved) => {
+                self.persist();
+                self.persistence.held = true;
+                let _ = saved.try_send(());
+            }
+            Command::ResumeSession => {
+                self.persistence.held = false;
+                self.persist();
+            }
             Command::Tick => {
                 if !self.bootstrapped {
                     self.bootstrap();

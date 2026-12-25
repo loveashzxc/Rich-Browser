@@ -42,6 +42,19 @@ pub struct NoteRecord {
     pub markdown: String,
 }
 
+/// A note as a backup carries it. Never crosses IPC.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredNote {
+    pub id: String,
+    /// Folder-relative, as it stood on the computer it came from.
+    pub path: String,
+    pub markdown: String,
+    pub pinned: bool,
+    pub trashed: bool,
+    /// Milliseconds since the Unix epoch.
+    pub modified: i64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(deny_unknown_fields)]
 pub struct NoteQuery {

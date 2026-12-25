@@ -2783,3 +2783,19 @@ mod webext;
 mod recent_tabs;
 #[cfg(target_os = "windows")]
 mod webext_windows;
+
+#[test]
+fn a_session_held_for_a_restore_is_not_written_over() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _, _) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let (held, holding) = std::sync::mpsc::sync_channel(1);
+    shell.handle(Command::HoldSession(held));
+    assert!(holding.try_recv().is_ok());
+    assert!(store.saved.lock().unwrap().take().is_some());
+    shell.handle(Command::Persist);
+    shell.handle(Command::Persist);
+    assert!(store.saved.lock().unwrap().is_none());
+    shell.handle(Command::ResumeSession);
+    assert!(store.saved.lock().unwrap().is_some());
+}

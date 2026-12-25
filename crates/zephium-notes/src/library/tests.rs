@@ -495,3 +495,43 @@ fn wiki_links_resolve_and_report_backlinks() {
         other => panic!("expected a page, got {other:?}"),
     }
 }
+
+#[test]
+fn notes_go_into_a_backup_and_come_back_beside_what_is_there() {
+    let (_first_dir, mut first) = library();
+    let kept = create(&mut first, 1, "# Kept\n\ntext");
+    let gone = create(&mut first, 2, "# Gone\n\nsoon");
+    first.call(
+        NoteCall::SetPinned {
+            id: kept.id.clone(),
+            pinned: true,
+        },
+        10,
+    );
+    first.call(
+        NoteCall::Trash {
+            id: gone.id.clone(),
+        },
+        11,
+    );
+    let (mut notes, _) = first.export(12).unwrap();
+    notes.sort_by(|a, b| a.markdown.cmp(&b.markdown));
+    assert_eq!(notes.len(), 2);
+    assert_eq!((notes[0].trashed, notes[1].pinned), (true, true));
+
+    let (_second_dir, mut second) = library();
+    let own = create(&mut second, 3, "# Kept\n\nalready here");
+    for note in &notes {
+        for _twice in 0..2 {
+            second.import(note, 20).unwrap();
+        }
+    }
+    assert_eq!(markdown(&mut second, &kept.id), "# Kept\n\ntext");
+    assert_eq!(markdown(&mut second, &own.id), "# Kept\n\nalready here");
+    assert_eq!(list(&mut second, "", false).len(), 2);
+    let trashed = list(&mut second, "", true);
+    assert_eq!(
+        (trashed.len(), trashed[0].id.as_str()),
+        (1, gone.id.as_str())
+    );
+}

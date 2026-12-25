@@ -38,6 +38,10 @@ pub struct ImportPlan {
 }
 
 impl ImportPlan {
+    pub(super) fn of(counts: ImportCounts, drafts: Vec<Draft>) -> Self {
+        Self { counts, drafts }
+    }
+
     /// Counts for the preview.
     pub fn counts(&self) -> ImportCounts {
         self.counts

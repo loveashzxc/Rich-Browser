@@ -405,6 +405,31 @@ fn preserve_artifact(
     })
 }
 
+/// The row of a resource whose draft has passed every check.
+fn write(
+    tx: &Connection,
+    id: &str,
+    draft: &ResourceDraft,
+    revision: i64,
+    created: i64,
+    updated: i64,
+    trashed: bool,
+) -> rusqlite::Result<()> {
+    let body = serde_json::to_string(draft).map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let task = project(draft);
+    tx.execute("INSERT INTO user_resources(id,kind,revision,title,pinned,trashed,created_at,updated_at,body,search_text,completed,due_date,status,assignee,origin,context_url,context_title,sort_key,work,due_time) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,title=excluded.title,pinned=excluded.pinned,trashed=excluded.trashed,updated_at=excluded.updated_at,body=excluded.body,search_text=excluded.search_text,completed=excluded.completed,due_date=excluded.due_date,status=excluded.status,assignee=excluded.assignee,origin=excluded.origin,context_url=excluded.context_url,context_title=excluded.context_title,sort_key=excluded.sort_key,work=excluded.work,due_time=excluded.due_time",params![id,kind(draft.kind()),revision,draft.title,draft.pinned,trashed,created,updated,body,search_text(draft),task.completed,task.due_date,task.status,task.assignee,task.origin,task.context_url,task.context_title,task.sort_key,task.work,task.due_time])?;
+    if let ResourceContent::Task { details, .. } = &draft.content {
+        let priority = match details.priority {
+            TaskPriority::None => "none",
+            TaskPriority::Low => "low",
+            TaskPriority::Medium => "medium",
+            TaskPriority::High => "high",
+        };
+        tx.execute("UPDATE user_resources SET task_list=?2,task_inbox=?3,task_priority=?4,task_steps=?5,task_steps_done=?6,task_completed_at=?7,task_deadline=?8,task_duration=?9 WHERE id=?1", params![id,details.list,details.inbox,priority,details.steps.len(),details.steps.iter().filter(|step| step.completed).count(),details.completed_at,details.deadline,details.duration])?;
+    }
+    Ok(())
+}
+
 pub(super) fn mutate(
     conn: &mut Connection,
     profile: ProfileId,
@@ -623,17 +648,7 @@ pub(super) fn mutate_before_commit(
     if retained + body.len() as i64 > 64 * 1024 * 1024 {
         return Ok(error(ResourceError::Capacity));
     }
-    let task = project(&draft);
-    tx.execute("INSERT INTO user_resources(id,kind,revision,title,pinned,trashed,created_at,updated_at,body,search_text,completed,due_date,status,assignee,origin,context_url,context_title,sort_key,work,due_time) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,title=excluded.title,pinned=excluded.pinned,trashed=excluded.trashed,updated_at=excluded.updated_at,body=excluded.body,search_text=excluded.search_text,completed=excluded.completed,due_date=excluded.due_date,status=excluded.status,assignee=excluded.assignee,origin=excluded.origin,context_url=excluded.context_url,context_title=excluded.context_title,sort_key=excluded.sort_key,work=excluded.work,due_time=excluded.due_time",params![id,kind(draft.kind()),revision,draft.title,draft.pinned,trashed,created,now,body,search_text(&draft),task.completed,task.due_date,task.status,task.assignee,task.origin,task.context_url,task.context_title,task.sort_key,task.work,task.due_time])?;
-    if let ResourceContent::Task { details, .. } = &draft.content {
-        let priority = match details.priority {
-            TaskPriority::None => "none",
-            TaskPriority::Low => "low",
-            TaskPriority::Medium => "medium",
-            TaskPriority::High => "high",
-        };
-        tx.execute("UPDATE user_resources SET task_list=?2,task_inbox=?3,task_priority=?4,task_steps=?5,task_steps_done=?6,task_completed_at=?7,task_deadline=?8,task_duration=?9 WHERE id=?1", params![id,details.list,details.inbox,priority,details.steps.len(),details.steps.iter().filter(|step| step.completed).count(),details.completed_at,details.deadline,details.duration])?;
-    }
+    write(&tx, &id, &draft, revision, created, now, trashed)?;
     tx.execute("INSERT INTO user_resource_receipts(request_id,digest,resource_id,revision,retained) VALUES(?1,?2,?3,?4,?5)",params![command.request_id,digest,id,revision,retained_receipt])?;
     publish()?;
     tx.commit()?;
@@ -649,6 +664,119 @@ pub(super) fn mutate_before_commit(
             draft,
         },
     })
+}
+
+/// The task lists and tasks, as a backup keeps them.
+#[cfg(all(windows, feature = "work-execution"))]
+pub(super) fn backup_tasks(
+    conn: &Connection,
+) -> rusqlite::Result<(Vec<TaskList>, Vec<ResourceRecord>)> {
+    let ids = conn
+        .prepare("SELECT id FROM user_resources WHERE kind='task' ORDER BY created_at,id")?
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut tasks = Vec::with_capacity(ids.len());
+    for id in ids {
+        tasks.extend(get(conn, &id)?);
+    }
+    Ok((task_lists::lists(conn)?, tasks))
+}
+
+/// Adds the lists and tasks this profile does not have, under their own ids.
+/// What it has stays as it is. Says how many tasks were added.
+#[cfg(all(windows, feature = "work-execution"))]
+pub(super) fn restore_tasks(
+    conn: &mut Connection,
+    lists: &[(String, String)],
+    tasks: &[ResourceRecord],
+) -> rusqlite::Result<u32> {
+    let tx = conn.transaction()?;
+    let exists = |tx: &Connection, table: &str, id: &str| {
+        tx.query_row(
+            &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id=?1)"),
+            [id],
+            |row| row.get::<_, bool>(0),
+        )
+    };
+    for (id, title) in lists {
+        let title = title.trim();
+        let kept: i64 = tx.query_row(
+            "SELECT count(*) FROM task_lists WHERE deleted=0",
+            [],
+            |row| row.get(0),
+        )?;
+        if kept < 256 && valid_list(id, title) && !exists(&tx, "task_lists", id)? {
+            tx.execute(
+                "INSERT INTO task_lists(id,title,revision,deleted) VALUES(?1,?2,1,0)",
+                params![id, title],
+            )?;
+        }
+    }
+    let coming: std::collections::HashSet<&str> = tasks.iter().map(|task| &*task.id).collect();
+    let mut added = 0;
+    for task in tasks {
+        let mut draft = task.draft.clone();
+        if draft.kind() != ResourceKind::Task
+            || !draft.validate()
+            || ResourceId::parse(&task.id).is_none()
+            || exists(&tx, "user_resources", &task.id)?
+        {
+            continue;
+        }
+        let mut related = Vec::new();
+        for other in std::mem::take(&mut draft.related) {
+            if coming.contains(other.as_str()) || exists(&tx, "user_resources", &other)? {
+                related.push(other);
+            }
+        }
+        draft.related = related;
+        if let ResourceContent::Task { details, .. } = &mut draft.content {
+            if let Some(list) = &details.list {
+                if !exists(&tx, "task_lists", list)? {
+                    details.list = None;
+                    details.inbox = true;
+                }
+            }
+        }
+        let count: i64 = tx.query_row("SELECT count(*) FROM user_resources", [], |r| r.get(0))?;
+        let held: i64 = tx.query_row(
+            "SELECT bytes FROM user_resource_usage WHERE id=1",
+            [],
+            |r| r.get(0),
+        )?;
+        let size = serde_json::to_string(&draft).map_or(0, |body| body.len() as i64);
+        if count >= MAX_RESOURCES as i64 || held + size > 64 * 1024 * 1024 {
+            break;
+        }
+        let at = |text: &str| text.parse::<i64>().unwrap_or(0).max(0);
+        write(
+            &tx,
+            &task.id,
+            &draft,
+            1,
+            at(&task.created_at),
+            at(&task.updated_at),
+            task.trashed,
+        )?;
+        added += 1;
+    }
+    tx.commit()?;
+    Ok(added)
+}
+
+/// What a list made in the interface would pass.
+#[cfg(all(windows, feature = "work-execution"))]
+fn valid_list(id: &str, title: &str) -> bool {
+    let request = ResourceCall::Mutate {
+        command: Box::new(ResourceCommand {
+            version: 1,
+            request_id: "backup-restore-list".into(),
+            intent: ResourceIntent::CreateTaskList {
+                title: title.into(),
+            },
+        }),
+    };
+    ResourceId::parse(id).is_some() && request.validate()
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 //! Native approval for one specific Rich Browser vault record.
 
-use super::{EntryRevision, PasswordKey, StoreIdentity};
+use super::{dpapi, EntryRevision, PasswordKey, StoreIdentity};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use windows::core::{factory, HSTRING};
@@ -183,6 +183,55 @@ impl VerifiedExport {
 
     pub(super) fn authorize(self, scope: &StoreIdentity, now: Instant) -> bool {
         &self.scope == scope && fresh(self.verified_at, now)
+    }
+}
+
+const BACKUP_PURPOSE: &[u8] = b"rich-backup passwords v1";
+
+/// A Windows Hello request for putting passwords into the backup.
+pub struct PendingBackupGrant {
+    request: Request,
+    vault: [u8; 16],
+}
+
+impl PendingBackupGrant {
+    /// Must be started on the owning foreground thread. `vault` is the backup
+    /// the passwords may go into and no other.
+    pub fn begin(owner: HWND, vault: [u8; 16], message: &str) -> Result<Self, HelloError> {
+        Request::begin(owner, message).map(|request| Self { request, vault })
+    }
+
+    /// As [`PendingHello::complete`].
+    pub async fn complete(self) -> Result<BackupPermit, HelloError> {
+        self.request.complete().await?;
+        Ok(BackupPermit { vault: self.vault })
+    }
+}
+
+/// The person's standing permission to copy passwords into one backup, given
+/// once through Windows Hello. It opens no other way to read them. It is kept
+/// sealed to this Windows user and forgotten when the person turns passwords
+/// off or signs out.
+pub struct BackupPermit {
+    vault: [u8; 16],
+}
+
+impl BackupPermit {
+    /// Stands in for Windows Hello in another crate's tests.
+    #[cfg(any(test, all(debug_assertions, feature = "approval-for-tests")))]
+    pub fn approved_for_tests(vault: [u8; 16]) -> Self {
+        Self { vault }
+    }
+
+    /// The bytes to keep on this computer.
+    pub fn sealed(&self) -> Result<Vec<u8>, super::StoreError> {
+        dpapi::seal(&self.vault, BACKUP_PURPOSE)
+    }
+
+    /// A kept permission, if it is this Windows user's and for this backup.
+    pub fn unseal(sealed: &[u8], vault: [u8; 16]) -> Option<Self> {
+        let kept = dpapi::unseal(sealed, BACKUP_PURPOSE).ok()?;
+        (kept.as_slice() == vault).then_some(Self { vault })
     }
 }
 

@@ -3,11 +3,13 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 use zephium_core::ids::ResourceId;
 use zephium_core::notes::{
-    NoteCall, NoteError, NoteRecord, NoteResponse, NoteTarget, MAX_NOTES, MAX_NOTE_BYTES,
+    NoteCall, NoteError, NoteRecord, NoteResponse, NoteTarget, StoredNote, MAX_NOTES,
+    MAX_NOTE_BYTES,
 };
 
 use crate::folder::{Contents, Entry, FileMeta, Folder};
@@ -764,21 +766,56 @@ impl Library {
         })
     }
 
-    /// Writes an imported note under a known identity, keeping its dates.
-    pub fn import(
-        &mut self,
-        id: &str,
-        markdown: &str,
-        pinned: bool,
-        trashed: bool,
-        modified: std::time::SystemTime,
-        now: i64,
-    ) -> Result<()> {
+    /// Every note with its text, as the folder stands now. A file that is too
+    /// large or not text is left where it is and out of the list.
+    pub fn export(&mut self, now: i64) -> Result<(Vec<StoredNote>, Changes)> {
+        let changes = self.reconcile(now)?;
+        let mut notes = Vec::new();
+        for row in self.index.rows()? {
+            let contents = self.folder.read(&row.path)?;
+            if !contents.complete() || !row.editable {
+                continue;
+            }
+            notes.push(StoredNote {
+                id: row.id.clone(),
+                path: row.path.clone(),
+                markdown: decode(&contents.bytes).markdown,
+                pinned: row.pinned,
+                trashed: row.trashed(),
+                modified: row.modified,
+            });
+        }
+        Ok((notes, changes))
+    }
+
+    /// Writes an imported note under a known identity, keeping its date and,
+    /// where its path is a usable one, its place. A known identity is left
+    /// alone.
+    pub fn import(&mut self, note: &StoredNote, now: i64) -> Result<()> {
+        let StoredNote {
+            id,
+            path,
+            markdown,
+            pinned,
+            trashed,
+            modified,
+        } = note;
+        let (pinned, trashed) = (*pinned, *trashed);
         if self.index.get(id)?.is_some() {
             return Ok(());
         }
-        let stem = stem_for(outline(markdown).heading.as_deref().unwrap_or("Untitled"));
-        let directory = if trashed { TRASH } else { "" };
+        let modified = UNIX_EPOCH + Duration::from_millis((*modified).max(0) as u64);
+        let path = Some(path.as_str()).filter(|path| names::valid_path(path));
+        let stem = match path {
+            Some(path) => stem_of(path).to_string(),
+            None => stem_for(outline(markdown).heading.as_deref().unwrap_or("Untitled")),
+        };
+        let inside = path.map_or("", directory_of);
+        let directory = match (trashed, inside.starts_with(TRASH)) {
+            (true, _) => TRASH,
+            (false, true) => "",
+            (false, false) => inside,
+        };
         let Some(path) = unique_path(directory, &stem, |candidate| self.taken(candidate, None))
         else {
             return Err(io::Error::from(io::ErrorKind::AlreadyExists).into());

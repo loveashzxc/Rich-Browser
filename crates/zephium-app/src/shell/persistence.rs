@@ -18,6 +18,8 @@ pub(super) struct PersistenceState {
     /// in release builds while preserving a fail-safe practical bound.
     pub(super) session_revision: u128,
     pub(super) persist_first_dirty: Option<std::time::Instant>,
+    /// A backup restore owns the stored session: nothing is written over it.
+    pub(super) held: bool,
 }
 
 impl Shell {
@@ -77,7 +79,7 @@ impl Shell {
         // The durable session is loaded by Bootstrap. Before that ordered
         // point, an empty in-memory shell is not authoritative: persisting it
         // during an immediate quit would erase a valid previous session.
-        if !self.bootstrapped {
+        if !self.bootstrapped || self.persistence.held {
             return;
         }
         let (space, active, splits) = self.persisted_scope();

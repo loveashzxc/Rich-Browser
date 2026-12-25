@@ -8,6 +8,8 @@ mod agent_audit;
 #[cfg(feature = "work-execution")]
 mod agent_work;
 mod app_link_sites;
+#[cfg(all(windows, feature = "work-execution"))]
+pub(crate) mod backup;
 mod blocker;
 mod bookmarks;
 mod chats;

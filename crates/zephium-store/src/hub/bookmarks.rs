@@ -4,6 +4,8 @@
 
 use super::*;
 
+#[cfg(all(windows, feature = "work-execution"))]
+use zephium_backup::content::Bookmark;
 use zephium_core::bookmarks::{
     clean_title, BookmarkChange, BookmarkEntry, BookmarkFailure, BookmarkNode, BookmarkReply,
     BookmarkRequest, ImportNode, MAX_BOOKMARKS, MAX_DEPTH, MAX_ENTRIES, MAX_LISTING,
@@ -618,6 +620,105 @@ fn numbered(mut entries: Vec<BookmarkEntry>) -> Vec<BookmarkEntry> {
 /// Merges an imported tree in one transaction, counting against what the
 /// profile may still hold. Depth is tracked as it descends, so each row costs
 /// one insert rather than a walk of its ancestors.
+/// One row on its way into a backup: id, address, title, when added.
+#[cfg(all(windows, feature = "work-execution"))]
+type Kept = (i64, Option<String>, String, i64);
+
+/// Every bookmark and folder as a backup keeps them: a folder before what is
+/// in it, siblings in their order.
+#[cfg(all(windows, feature = "work-execution"))]
+pub(super) fn backup_bookmarks(conn: &Connection) -> rusqlite::Result<Vec<Bookmark>> {
+    let mut below: HashMap<Option<i64>, Vec<Kept>> = HashMap::new();
+    let mut rows = conn.prepare(
+        "SELECT id, parent_id, url, title, added_at FROM bookmarks ORDER BY position, id LIMIT ?1",
+    )?;
+    let mut rows = rows.query([MAX_BOOKMARKS])?;
+    while let Some(row) = rows.next()? {
+        below.entry(row.get(1)?).or_default().push((
+            row.get(0)?,
+            row.get(2)?,
+            row.get(3)?,
+            row.get(4)?,
+        ));
+    }
+    let mut list = Vec::new();
+    let mut open = std::collections::VecDeque::from([(None, None)]);
+    while let Some((folder, place)) = open.pop_front() {
+        for (id, url, title, added_at) in below.remove(&folder).unwrap_or_default() {
+            if url.is_none() {
+                open.push_back((Some(id), Some(list.len() as u32)));
+            }
+            list.push(Bookmark {
+                parent: place,
+                title,
+                url,
+                added_at,
+            });
+        }
+    }
+    Ok(list)
+}
+
+#[cfg(all(windows, feature = "work-execution"))]
+/// Adds what this profile does not have: a folder of the same name is used as
+/// it is, an address already in its folder is left alone. Says how many links
+/// were added.
+pub(super) fn restore_bookmarks(conn: &mut Connection, list: &[Bookmark]) -> rusqlite::Result<u32> {
+    let tx = conn.transaction()?;
+    // Where each folder of the list is here; a link has no place of its own.
+    let mut here: Vec<Option<i64>> = Vec::with_capacity(list.len());
+    let mut added = 0;
+    for bookmark in list {
+        here.push(None);
+        let parent = match bookmark.parent {
+            None => None,
+            Some(place) => match here.get(place as usize).copied().flatten() {
+                Some(folder) => Some(folder),
+                None => continue,
+            },
+        };
+        let title = clean_title(&bookmark.title);
+        let same: Option<i64> = match &bookmark.url {
+            None => tx
+                .query_row(
+                    "SELECT id FROM bookmarks WHERE parent_id IS ?1 AND url IS NULL AND title = ?2",
+                    params![parent, title],
+                    |row| row.get(0),
+                )
+                .optional()?,
+            Some(url) if !navigation::is_allowed_str(url) => continue,
+            Some(url) => tx
+                .query_row(
+                    "SELECT id FROM bookmarks WHERE parent_id IS ?1 AND url = ?2",
+                    params![parent, url],
+                    |row| row.get(0),
+                )
+                .optional()?,
+        };
+        let id = match same {
+            Some(id) => id,
+            // A full profile or a tree too deep: the rest is left out.
+            None => match insert(&tx, parent, &title, bookmark.url.as_deref())? {
+                Ok(id) => {
+                    tx.execute(
+                        "UPDATE bookmarks SET added_at = ?2 WHERE id = ?1",
+                        params![id, bookmark.added_at],
+                    )?;
+                    added += u32::from(bookmark.url.is_some());
+                    id
+                }
+                Err(_) => continue,
+            },
+        };
+        if bookmark.url.is_none() {
+            here.pop();
+            here.push(Some(id));
+        }
+    }
+    tx.commit()?;
+    Ok(added)
+}
+
 struct Import<'a> {
     tx: &'a rusqlite::Transaction<'a>,
     known_as: &'a HashMap<String, Vec<String>>,

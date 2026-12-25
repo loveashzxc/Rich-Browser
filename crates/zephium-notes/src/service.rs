@@ -9,7 +9,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use notify::{RecursiveMode, Watcher};
 use zephium_core::ids::ProfileId;
-use zephium_core::notes::{ChangedNote, NoteCall, NoteChanges, NoteDone, NoteError, NoteResponse};
+use zephium_core::notes::{
+    ChangedNote, NoteCall, NoteChanges, NoteDone, NoteError, NoteResponse, StoredNote,
+};
 
 use crate::legacy::{to_markdown, LegacyNote};
 use crate::library::{Changes, Library};
@@ -33,7 +35,14 @@ pub trait Host: Send + Sync + 'static {
     fn retire_legacy_notes(&self, profile: ProfileId, ids: Vec<String>) -> bool;
 }
 
+type Job = Box<dyn FnOnce(Option<&mut Library>) -> Changes + Send>;
+
 enum Command {
+    /// Work on a whole library; `None` when the profile's cannot be opened.
+    Whole {
+        profile: ProfileId,
+        job: Job,
+    },
     Call {
         profile: ProfileId,
         call: NoteCall,
@@ -151,6 +160,56 @@ impl NoteService {
         }
     }
 
+    /// Every note of a profile, for a backup. `None` when they cannot be read.
+    pub fn export(
+        &self,
+        profile: ProfileId,
+        done: impl FnOnce(Option<Vec<StoredNote>>) + Send + 'static,
+    ) {
+        self.whole(
+            profile,
+            Box::new(move |library| {
+                let read = library.and_then(|library| library.export(now()).ok());
+                let (notes, changes) = read.unzip();
+                done(notes);
+                changes.unwrap_or_default()
+            }),
+        );
+    }
+
+    /// Adds a backup's notes beside those already there; a note this profile
+    /// has keeps its own text. Says how many were added.
+    pub fn restore(
+        &self,
+        profile: ProfileId,
+        notes: Vec<StoredNote>,
+        done: impl FnOnce(Option<u32>) + Send + 'static,
+    ) {
+        self.whole(
+            profile,
+            Box::new(move |library| {
+                let Some(library) = library else {
+                    done(None);
+                    return Changes::default();
+                };
+                let (added, changes) = add(library, &notes, now());
+                done(added);
+                changes
+            }),
+        );
+    }
+
+    fn whole(&self, profile: ProfileId, job: Job) {
+        match self.sender.try_send(Command::Whole { profile, job }) {
+            Ok(()) => {}
+            Err(TrySendError::Full(Command::Whole { job, .. }))
+            | Err(TrySendError::Disconnected(Command::Whole { job, .. })) => {
+                job(None);
+            }
+            Err(_) => {}
+        }
+    }
+
     /// Closes a profile's notes for good in this process, before its data is
     /// erased. Later calls for it fail as unavailable.
     pub fn release(&self, profile: ProfileId, done: Box<dyn FnOnce() + Send>) -> bool {
@@ -189,6 +248,28 @@ impl Drop for NoteService {
             let _ = thread.join();
         }
     }
+}
+
+/// Puts the notes this library does not have yet into it. One that is not a
+/// note's identity is skipped; a write that fails ends the restore.
+fn add(library: &mut Library, notes: &[StoredNote], instant: i64) -> (Option<u32>, Changes) {
+    let mut changes = Changes::default();
+    let mut added = 0;
+    for note in notes {
+        let known = NoteCall::Get {
+            id: note.id.clone(),
+        };
+        if !known.validate() || matches!(library.index().get(&note.id), Ok(Some(_))) {
+            continue;
+        }
+        if library.import(note, instant).is_err() {
+            return (None, changes);
+        }
+        added += 1;
+        changes.ids.push(note.id.clone());
+        changes.reset = true;
+    }
+    (Some(added), changes)
 }
 
 /// Reports what changed, with each note's revision now on disk.
@@ -288,6 +369,17 @@ impl Worker {
                         open.due.get_or_insert_with(|| Instant::now() + SETTLE);
                     }
                 }
+                Ok(Command::Whole { profile, job }) => match self.library(profile) {
+                    Some(library) => {
+                        let changes = job(Some(library));
+                        if let Some(open) = self.open.get(&profile) {
+                            emit(self.host.as_ref(), profile, &open.library, changes);
+                        }
+                    }
+                    None => {
+                        job(None);
+                    }
+                },
                 Ok(Command::Wake) => {}
                 Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => self.settle(),
@@ -321,23 +413,24 @@ impl Worker {
         }
     }
 
-    fn call(&mut self, profile: ProfileId, call: NoteCall) -> NoteResponse {
+    /// The profile's library, opened on first use. `None` for one erased in
+    /// this process or one that cannot be opened.
+    fn library(&mut self, profile: ProfileId) -> Option<&mut Library> {
         if self.retired.contains(&profile) {
+            return None;
+        }
+        if !self.open.contains_key(&profile) {
+            let open = self.open_library(profile)?;
+            self.open.insert(profile, open);
+        }
+        self.open.get_mut(&profile).map(|open| &mut open.library)
+    }
+
+    fn call(&mut self, profile: ProfileId, call: NoteCall) -> NoteResponse {
+        if self.library(profile).is_none() {
             return NoteResponse::Error {
                 error: NoteError::Unavailable,
             };
-        }
-        if !self.open.contains_key(&profile) {
-            match self.open_library(profile) {
-                Some(open) => {
-                    self.open.insert(profile, open);
-                }
-                None => {
-                    return NoteResponse::Error {
-                        error: NoteError::Unavailable,
-                    }
-                }
-            }
         }
         let Some(open) = self.open.get_mut(&profile) else {
             return NoteResponse::Error {
@@ -459,15 +552,15 @@ impl Worker {
             .collect();
         let mut imported = Vec::new();
         for note in &notes {
-            let modified = UNIX_EPOCH + Duration::from_secs(note.updated_at.max(0) as u64);
-            match library.import(
-                &note.id,
-                &to_markdown(note, &titles),
-                note.pinned,
-                note.trashed,
-                modified,
-                instant,
-            ) {
+            let coming = StoredNote {
+                id: note.id.clone(),
+                path: String::new(),
+                markdown: to_markdown(note, &titles),
+                pinned: note.pinned,
+                trashed: note.trashed,
+                modified: note.updated_at.max(0).saturating_mul(1000),
+            };
+            match library.import(&coming, instant) {
                 Ok(()) => imported.push(note.id.clone()),
                 Err(error) => {
                     tracing::warn!(?error, "legacy note not imported");

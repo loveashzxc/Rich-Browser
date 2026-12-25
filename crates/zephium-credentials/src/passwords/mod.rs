@@ -1,6 +1,8 @@
 //! The local website password manager. Its records and navigation scope
 //! are unrelated to Work tokens and passkey authorization.
 #[cfg(windows)]
+mod backup;
+#[cfg(windows)]
 mod desk;
 #[cfg(windows)]
 mod dpapi;
@@ -23,6 +25,8 @@ mod strength;
 pub use origin::SiteOrigin;
 
 #[cfg(windows)]
+pub use backup::BackupRecord;
+#[cfg(windows)]
 pub use desk::{Approved, PasswordDesk, Place, Submitted, OFFER_LIFE};
 
 #[cfg(windows)]
@@ -33,8 +37,8 @@ pub use zeroize::Zeroizing;
 
 #[cfg(windows)]
 pub use hello::{
-    ChangeAction, HelloError, PendingChange, PendingExport, PendingHello, VerifiedChange,
-    VerifiedExport, VerifiedReveal, HELLO_TIMEOUT,
+    BackupPermit, ChangeAction, HelloError, PendingBackupGrant, PendingChange, PendingExport,
+    PendingHello, VerifiedChange, VerifiedExport, VerifiedReveal, HELLO_TIMEOUT,
 };
 #[cfg(windows)]
 pub use import::{prepare_csv, ImportCounts, ImportError, ImportPlan};

@@ -146,6 +146,10 @@ pub struct ScopedPreview {
 }
 
 impl ScopedPreview {
+    pub(super) fn of(scope: StoreIdentity, plan: ImportPlan) -> Self {
+        Self { scope, plan }
+    }
+
     /// Safe preview counts for trusted Chrome.
     pub fn counts(&self) -> ImportCounts {
         self.plan.counts()

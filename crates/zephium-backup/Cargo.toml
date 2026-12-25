@@ -7,6 +7,9 @@ publish = false
 
 [dependencies]
 ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 unicode-normalization = "=0.1.26"
+zephium-core.workspace = true
 zeroize = "=1.9.2"

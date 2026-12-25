@@ -7351,8 +7351,11 @@ name = "zephium-backup"
 version = "0.1.0"
 dependencies = [
  "ring",
+ "serde",
+ "serde_json",
  "thiserror 2.0.18",
  "unicode-normalization",
+ "zephium-core",
  "zeroize",
 ]
 
@@ -7675,6 +7678,7 @@ dependencies = [
  "url",
  "windows",
  "zephium-agentic",
+ "zephium-backup",
  "zephium-core",
  "zephium-credentials",
  "zephium-private-fs",
