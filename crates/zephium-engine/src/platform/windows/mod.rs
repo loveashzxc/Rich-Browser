@@ -2265,10 +2265,7 @@ pub fn install_accelerators(
             && !ctrl
             && !shift
             && !alt
-            && controller
-                .as_ref()
-                .and_then(|controller| unsafe { controller.CoreWebView2() }.ok())
-                .is_some_and(|core| fullscreen::exit_core(&core))
+            && controller.as_ref().is_some_and(fullscreen::exit_by_key)
         {
             return Ok(());
         }

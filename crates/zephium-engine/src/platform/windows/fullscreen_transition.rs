@@ -1,6 +1,6 @@
 //! Conceals intermediate host/controller geometry during element fullscreen:
-//! the window's last picture is stretched over it, or, where none could be
-//! taken, the window dims for a moment.
+//! the screen's last picture is held over it and then dissolves into the new
+//! one, or, where none could be taken, the window dims for a moment.
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
@@ -11,7 +11,7 @@ use webview2_com::ExecuteScriptCompletedHandler;
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller;
 
 use windows::core::{BOOL, PCWSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, ClientToScreen, EndPaint, GetStockObject, InvalidateRect, UpdateWindow,
     BLACK_BRUSH, HBRUSH, PAINTSTRUCT,
@@ -22,11 +22,13 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-use super::fullscreen_frame::{monitor, screen_rect, Frame, CLEAR};
+use super::fullscreen_frame::{monitor, screen_rect, Frame};
 use crate::fullscreen::{window_settled, ScreenRect, WindowPlacement};
 
 thread_local! {
     static TIMERS: RefCell<HashMap<usize, Weak<RefCell<State>>>> = RefCell::new(HashMap::new());
+    /// Put up before a page was asked to leave, until the exit brings its own.
+    static AHEAD: RefCell<Option<FullscreenTransition>> = const { RefCell::new(None) };
 }
 
 struct State {
@@ -53,10 +55,10 @@ struct State {
 }
 
 const MAX_HOLD: Duration = Duration::from_secs(4);
-const FADE: Duration = Duration::from_millis(110);
+const FADE: Duration = Duration::from_millis(150);
 /// How long the window takes to darken when there is no picture to show.
 const DIM: Duration = Duration::from_millis(120);
-const SAMPLE_INTERVAL: Duration = Duration::from_millis(64);
+const SAMPLE_INTERVAL: Duration = Duration::from_millis(32);
 const PAGE_SETTLE: Duration = SAMPLE_INTERVAL;
 // A visual hint only. No page data is returned and this cannot grant a view
 // permission to display. Native geometry and the stage's admission remain owners.
@@ -122,6 +124,15 @@ impl FullscreenTransition {
         entering: bool,
         restore: Option<ScreenRect>,
     ) -> Option<Self> {
+        // An exit a key announced has its cover up already. A second one would
+        // replace it before the screen had shown it.
+        if let Some(ahead) = AHEAD
+            .take()
+            .filter(|ahead| !entering && ahead.stands_on(parent))
+        {
+            ahead.hand_over(controller, restore);
+            return Some(ahead);
+        }
         let placement = placement(parent)?;
         // Owned popups support native alpha without the compatibility-manifest
         // and hit-testing problems of layered child windows. Follow owner resize
@@ -156,11 +167,10 @@ impl FullscreenTransition {
         .is_ok()
             && animation.as_bool();
         let frame = unsafe { IsWindowVisible(parent).as_bool() && !IsIconic(parent).as_bool() }
-            .then(|| Frame::take(parent, placement.client, !entering))
+            .then(|| Frame::take(parent, placement.client))
             .flatten();
         let alpha = if frame.is_none() && animate { 0 } else { 255 };
-        if unsafe { SetLayeredWindowAttributes(cover, CLEAR, alpha, look(frame.as_ref())) }.is_err()
-        {
+        if unsafe { SetLayeredWindowAttributes(cover, COLORREF(0), alpha, LWA_ALPHA) }.is_err() {
             let _ = unsafe { DestroyWindow(cover) };
             return None;
         }
@@ -198,6 +208,30 @@ impl FullscreenTransition {
         let transition = Self(state);
         transition.raise();
         Some(transition)
+    }
+
+    /// Covers the screen before a page is asked to leave it, so the picture
+    /// held is the one from before the exit. Should the exit never come, the
+    /// cover goes at its own deadline.
+    pub(super) fn cover_ahead(window: HWND) {
+        // SAFETY: plain query of a handle value.
+        let root = unsafe { GetAncestor(window, GA_ROOT) };
+        AHEAD.set(Self::new(root, None, false, None));
+    }
+
+    fn stands_on(&self, parent: HWND) -> bool {
+        let state = self.0.borrow();
+        state.cover.is_some() && state.parent == parent
+    }
+
+    /// Gives a cover put ahead what the exit knows; its deadline starts anew.
+    fn hand_over(&self, controller: Option<ICoreWebView2Controller>, restore: Option<ScreenRect>) {
+        let mut state = self.0.borrow_mut();
+        state.controller = controller;
+        state.restore = restore;
+        state.began = Instant::now();
+        state.changed = state.began;
+        state.fading = None;
     }
 
     pub(super) fn raise(&self) {
@@ -383,11 +417,8 @@ unsafe extern "system" fn cover_proc(
             unsafe {
                 let target = BeginPaint(hwnd, &mut paint);
                 with_state(hwnd, |state| {
-                    let now = Instant::now();
-                    let client = placement(state.parent).map(|placed| placed.client);
-                    if let (Some(frame), Some(client)) = (&mut state.frame, client) {
-                        frame.follow(client, now);
-                        frame.paint(target, client, frame.progress(now, state.animate));
+                    if let Some(frame) = &state.frame {
+                        frame.paint(target);
                     }
                 });
                 let _ = EndPaint(hwnd, &paint);
@@ -413,14 +444,6 @@ fn with_state<R>(cover: HWND, use_it: impl FnOnce(&mut State) -> R) -> Option<R>
     })?;
     let mut state = found.try_borrow_mut().ok()?;
     Some(use_it(&mut state))
-}
-
-fn look(frame: Option<&Frame>) -> LAYERED_WINDOW_ATTRIBUTES_FLAGS {
-    if frame.is_some_and(|frame| frame.leaving) {
-        LWA_ALPHA | LWA_COLORKEY
-    } else {
-        LWA_ALPHA
-    }
 }
 
 fn redraw(cover: HWND) {
@@ -503,7 +526,7 @@ unsafe extern "system" fn tick(_: HWND, _: u32, timer: usize, _: u32) {
     let parent = current.parent;
     drop(current);
     let current = placement(parent);
-    let (cover, alpha, moving, flags) = {
+    let (cover, alpha) = {
         let Ok(mut state) = owner.try_borrow_mut() else {
             return;
         };
@@ -529,10 +552,7 @@ unsafe extern "system" fn tick(_: HWND, _: u32, timer: usize, _: u32) {
             close(&owner);
             return;
         }
-        let settled = match &state.frame {
-            Some(frame) => frame.settled(now, state.animate),
-            None => !state.animate || elapsed >= DIM,
-        };
+        let settled = state.frame.is_some() || !state.animate || elapsed >= DIM;
         if state.fading.is_none()
             && (elapsed >= MAX_HOLD
                 || (settled
@@ -560,14 +580,10 @@ unsafe extern "system" fn tick(_: HWND, _: u32, timer: usize, _: u32) {
             close(&owner);
             return;
         }
-        let moving = state.fading.is_none() && !settled && state.frame.is_some();
-        (state.cover, alpha, moving, look(state.frame.as_ref()))
+        (state.cover, alpha)
     };
     if let Some(cover) = cover {
-        if moving {
-            redraw(cover);
-        }
-        let _ = unsafe { SetLayeredWindowAttributes(cover, CLEAR, alpha, flags) };
+        let _ = unsafe { SetLayeredWindowAttributes(cover, COLORREF(0), alpha, LWA_ALPHA) };
     }
     sample_page(&owner);
 }
@@ -629,6 +645,25 @@ mod tests {
         assert!(transition.0.borrow().frame.is_some());
         let cover = transition.0.borrow().cover.unwrap();
         assert_eq!(alpha(cover), 255, "the picture replaces the window at once");
+        unsafe {
+            SetWindowPos(
+                shown,
+                None,
+                120,
+                90,
+                200,
+                150,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+        }
+        .unwrap();
+        let mut stands = RECT::default();
+        unsafe { GetWindowRect(cover, &mut stands) }.unwrap();
+        assert_eq!(
+            Some(screen_rect(stands)),
+            monitor(shown),
+            "the old picture does not travel with the window"
+        );
         close(&transition.0);
         assert!(transition.0.borrow().frame.is_none(), "gone with its cover");
         let _ = unsafe { DestroyWindow(shown) };
@@ -653,6 +688,28 @@ mod tests {
         let mut alpha = 0;
         unsafe { GetLayeredWindowAttributes(cover, None, Some(&mut alpha), None) }.unwrap();
         alpha
+    }
+
+    #[test]
+    fn the_cover_put_up_before_an_exit_is_taken_over_by_the_exit_s_own() {
+        let shown = host(WS_POPUP | WS_VISIBLE, 0);
+        FullscreenTransition::cover_ahead(shown);
+        let ahead = AHEAD.with_borrow(|ahead| ahead.as_ref().unwrap().0.borrow().cover.unwrap());
+        assert_eq!(alpha(ahead), 255);
+        let exit = FullscreenTransition::new(shown, None, false, None).unwrap();
+        assert_eq!(exit.0.borrow().cover, Some(ahead), "the same cover goes on");
+        assert!(AHEAD.with_borrow(Option::is_none));
+        drop(exit);
+        assert!(!unsafe { IsWindow(Some(ahead)) }.as_bool());
+
+        // An entry has no use for a cover put ahead of an exit.
+        FullscreenTransition::cover_ahead(shown);
+        let stale = AHEAD.with_borrow(|ahead| ahead.as_ref().unwrap().0.borrow().cover.unwrap());
+        let entry = FullscreenTransition::new(shown, None, true, None).unwrap();
+        assert!(!unsafe { IsWindow(Some(stale)) }.as_bool());
+        assert_ne!(entry.0.borrow().cover, Some(stale));
+        drop(entry);
+        let _ = unsafe { DestroyWindow(shown) };
     }
 
     #[test]
