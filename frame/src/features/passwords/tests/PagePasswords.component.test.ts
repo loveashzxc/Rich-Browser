@@ -10,7 +10,11 @@ import PagePasswords from "../components/PagePasswords.svelte";
 const native = vi.hoisted(() => ({ page: vi.fn() }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
-  return mockBindings({ pagePasswords: native.page, panelOverlaySet: async () => {} });
+  return mockBindings({
+    surfaceRimSet: async () => {},
+    pagePasswords: native.page,
+    panelOverlaySet: async () => {},
+  });
 });
 
 const offer = {

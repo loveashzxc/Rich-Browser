@@ -25,6 +25,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsOpen: openTab.mockImplementation(ok),
     tabsFolder: changeFolder.mockImplementation(ok),
     sidebarSetHidden: async () => {},
+    surfaceRimSet: async () => {},
     sidebarPeek: async () => {},
     sidebarSetWidth: async () => {},
     settingSet: ok,

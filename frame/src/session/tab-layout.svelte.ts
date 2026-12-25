@@ -3,6 +3,7 @@ import { commands } from "$shared/ipc/bindings";
 import { preferences } from "$domain/preferences";
 import { overlayCut, solidBeneath } from "./overlay-cut";
 import { holdLayoutAway } from "./sidebar-mode.svelte";
+import { onRimChange, rim } from "./surface-rim";
 
 /** The tab layout, and the height of the chrome band it stands in.
  *
@@ -53,6 +54,7 @@ let overlaySent: {
   width: number;
   height: number;
   cut: ReturnType<typeof overlayCut>;
+  radius: number;
 } | null = null;
 // The cut shows the chrome, so one taken before the panel is painted is an
 // empty box over the page: a panel's first cut waits for a frame with it.
@@ -235,24 +237,32 @@ function measurePanel() {
   const rect = panelRect();
   if (!rect) return;
   const cut = overlayCut(panelElement!);
+  const radius = rim(panelElement!);
   if (
     overlaySent &&
     overlaySent.x === rect.x &&
     overlaySent.y === rect.y &&
     overlaySent.width === rect.width &&
     overlaySent.height === rect.height &&
-    overlaySent.cut === cut
+    overlaySent.cut === cut &&
+    overlaySent.radius === radius
   ) {
     return;
   }
-  const raise = { ...rect, cut };
+  const raise = { ...rect, cut, radius };
   overlaySent = raise;
   // Admission is not durable success: a refused raise must not wedge the
   // next measurement behind a cut this session only hoped native took.
-  void commands.panelOverlaySet(cut, rect.x, rect.y, rect.width, rect.height).catch(() => {
+  void commands.panelOverlaySet(cut, rect.x, rect.y, rect.width, rect.height, radius).catch(() => {
     if (overlaySent === raise) overlaySent = null;
   });
 }
+
+onRimChange(() => {
+  if (!overlaySent) return;
+  const { cut, x, y, width, height, radius } = overlaySent;
+  void commands.panelOverlaySet(cut, x, y, width, height, radius).catch(() => {});
+});
 
 function lowerPanel() {
   if (panelSettle !== null) {
@@ -261,7 +271,7 @@ function lowerPanel() {
   }
   if (!overlaySent) return;
   overlaySent = null;
-  void commands.panelOverlaySet("closed", 0, 0, 0, 0).catch(() => {});
+  void commands.panelOverlaySet("closed", 0, 0, 0, 0, 0).catch(() => {});
 }
 
 /** Raises a panel hanging from the band over the page, for as long as its

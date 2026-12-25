@@ -27,6 +27,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     settingGet: async () => null,
     keymapEntries: async () => [],
     tabLayoutSet: async () => {},
+    surfaceRimSet: async () => {},
     panelOverlaySet: async () => {},
     oldPasswords: old,
     chromeModal: async () => {},

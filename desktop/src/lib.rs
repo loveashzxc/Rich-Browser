@@ -2134,6 +2134,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             tab_layout_set,
             panel_overlay_set,
             menu_overlay_set,
+            surface_rim_set,
             sidebar_peek,
             sidebar_resize,
             sidebar_resize_guide,
@@ -6973,9 +6974,9 @@ fn tab_layout_set(
     });
 }
 
-/// Whether a panel or menu is open over the page, and how chrome draws it:
-/// under a see-through one the page is cut away too, so the window's material
-/// shows through.
+/// Whether a panel or menu is open over the page, and whether the page is cut
+/// away under it: under a window material it is, so what chrome draws there
+/// shows the material and not the page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 enum OverlayCut {
@@ -6992,22 +6993,24 @@ enum OverlayCut {
 #[specta::specta]
 fn panel_overlay_set(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
     cut: OverlayCut,
     x: f64,
     y: f64,
     width: f64,
     height: f64,
+    radius: f64,
 ) {
     if !authorize(&caller, CallerPolicy::Main, "panel_overlay_set") {
         return;
     }
+    let shell = caller.state::<Handle>();
     let rect = (cut != OverlayCut::Closed)
         .then(|| Rect::new(x, y, width, height))
         .filter(overlay_rect_valid);
     shell.dispatch(Command::SetPanelOverlay {
         rect,
         see_through: cut == OverlayCut::SeeThrough,
+        radius: corner_radius(radius),
     });
 }
 
@@ -7025,16 +7028,17 @@ fn overlay_rect_valid(rect: &Rect) -> bool {
 #[specta::specta]
 fn menu_overlay_set(
     caller: WebviewWindow,
-    shell: State<'_, Handle>,
     cut: OverlayCut,
     x: f64,
     y: f64,
     width: f64,
     height: f64,
+    radius: f64,
 ) {
     if !authorize(&caller, CallerPolicy::Main, "menu_overlay_set") {
         return;
     }
+    let shell = caller.state::<Handle>();
     chrome_menu::raised(cut != OverlayCut::Closed);
     let rect = (cut != OverlayCut::Closed)
         .then(|| Rect::new(x, y, width, height))
@@ -7042,7 +7046,27 @@ fn menu_overlay_set(
     shell.dispatch(Command::SetMenuOverlay {
         rect,
         see_through: cut == OverlayCut::SeeThrough,
+        radius: corner_radius(radius),
     });
+}
+
+/// A corner radius from the frame, within what a card can wear.
+fn corner_radius(radius: f64) -> f64 {
+    if radius.is_finite() {
+        radius.clamp(0.0, 48.0)
+    } else {
+        0.0
+    }
+}
+
+/// The colour, 0xRRGGBB, of the smooth rim native draws round a surface cut
+/// over the page, as the theme draws it.
+#[tauri::command]
+#[specta::specta]
+fn surface_rim_set(caller: WebviewWindow, rim: u32) {
+    if authorize(&caller, CallerPolicy::Main, "surface_rim_set") {
+        zephium_engine::set_surface_rim(rim);
+    }
 }
 
 /// Puts the sidebar away, the page taking the window, or brings it back.
@@ -8565,10 +8589,12 @@ fn finish_browser_setup(
                     shell.dispatch(Command::SetPanelOverlay {
                         rect: None,
                         see_through: false,
+                        radius: 0.0,
                     });
                     shell.dispatch(Command::SetMenuOverlay {
                         rect: None,
                         see_through: false,
+                        radius: 0.0,
                     });
                 }
                 chrome_menu::reset(window.app_handle());
@@ -10381,8 +10407,12 @@ mod tests {
                 < reset.find("Command::SetChromeModal").unwrap()
         );
         // Nothing the gone document drew stays cut out of a page or open.
-        assert!(compact.contains("Command::SetPanelOverlay{rect:None,see_through:false,}"));
-        assert!(compact.contains("Command::SetMenuOverlay{rect:None,see_through:false,}"));
+        assert!(
+            compact.contains("Command::SetPanelOverlay{rect:None,see_through:false,radius:0.0,}")
+        );
+        assert!(
+            compact.contains("Command::SetMenuOverlay{rect:None,see_through:false,radius:0.0,}")
+        );
         assert!(compact.contains("chrome_menu::reset(window.app_handle())"));
     }
 

@@ -50,6 +50,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     runCommand: async () => ({ accepted: true, operation_id: null }),
     blockerStats: native.stats,
     tabLayoutSet: async () => {},
+    surfaceRimSet: async () => {},
     panelOverlaySet: async () => {},
   });
 });

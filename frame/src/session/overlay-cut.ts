@@ -4,14 +4,18 @@ import type { OverlayCut } from "$shared/ipc/bindings";
  *  under a surface. */
 const GROUND = "html, body, #root, .shell, .body-row, .stage-column";
 
-/** Where the window wears a material and only the page lies under a panel or
- *  menu, it is drawn see-through, and native cuts the page away under it so
- *  the material shows. Over anything chrome draws itself, under the flat look,
- *  forced colours or reduced transparency it stays solid and the page whole. */
+/** Where the window wears a material, native cuts the page away under every
+ *  panel and menu ("see_through"): the region has the page beneath chrome show
+ *  through a wash unblurred, and cut away it leaves the surface as it looks on
+ *  the new tab. Under the flat look, forced colours or reduced transparency
+ *  surfaces are opaque and the page stays whole.
+ *
+ *  The surface is drawn see-through itself only when nothing chrome paints
+ *  lies under it. */
 export function overlayCut(surface: HTMLElement): Exclude<OverlayCut, "closed"> {
-  const through = wearsMaterial() && alone(surface) && overBareGround(surface);
-  surface.toggleAttribute?.("data-through", through);
-  return through ? "see_through" : "solid";
+  const material = wearsMaterial();
+  surface.toggleAttribute?.("data-through", material && alone(surface) && overBareGround(surface));
+  return material ? "see_through" : "solid";
 }
 
 /** A surface raised beside others must not be read through, whichever came
@@ -26,6 +30,8 @@ function alone(surface: HTMLElement) {
   const box = surface.getBoundingClientRect();
   return [...document.querySelectorAll("[data-surface]")].every((other) => {
     if (surface.contains(other) || other.contains(surface)) return true;
+    // A card waiting unseen under this one is not drawn over the page.
+    if (other.closest?.("[data-covered]")) return true;
     const at = other.getBoundingClientRect();
     const apart =
       at.right <= box.left || at.left >= box.right || at.bottom <= box.top || at.top >= box.bottom;
@@ -46,10 +52,20 @@ function overBareGround(surface: HTMLElement) {
   const inset = 12;
   const xs = [box.left + inset, box.left + box.width / 2, box.right - inset];
   const ys = [box.top + inset, box.top + box.height / 2, box.bottom - inset];
-  return xs.every((x) =>
+  // An open menu leaves the body taking no pointer, which would hide all of
+  // chrome from the hit test and read every menu as over bare ground.
+  const style = document.body?.style;
+  const taken = style?.pointerEvents ?? "";
+  if (style) style.pointerEvents = "auto";
+  const bare = xs.every((x) =>
     ys.every((y) => {
-      const under = document.elementsFromPoint(x, y).find((element) => !surface.contains(element));
+      const under = document
+        .elementsFromPoint(x, y)
+        // A menu's own frame paints nothing.
+        .find((element) => !surface.contains(element) && !element.matches(".ui-menu-point"));
       return !under || under.matches(GROUND);
     }),
   );
+  if (style) style.pointerEvents = taken;
+  return bare;
 }

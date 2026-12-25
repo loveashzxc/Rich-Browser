@@ -75,6 +75,7 @@ mod semantic_action;
 #[allow(dead_code)]
 mod semantic_runtime;
 mod sidebar_card;
+pub(crate) use sidebar_card::set_rim_colour as set_surface_rim;
 // The bounded native capture adapter is compiled now, but the Windows host
 // keeps screenshot dispatch closed with semantic support until qualification.
 mod apps;

@@ -1216,14 +1216,24 @@ impl Shell {
             Command::PeekSidebar { peek, slide } => {
                 self.peek_sidebar(peek, slide);
             }
-            Command::SetPanelOverlay { rect, see_through } => {
+            Command::SetPanelOverlay {
+                rect,
+                see_through,
+                radius,
+            } => {
                 if let Some(win) = self.windows.focused() {
-                    let _ = self.engine.overlay_chrome(win.id, rect, see_through);
+                    let _ = self
+                        .engine
+                        .overlay_chrome(win.id, rect, see_through, radius);
                 }
             }
-            Command::SetMenuOverlay { rect, see_through } => {
+            Command::SetMenuOverlay {
+                rect,
+                see_through,
+                radius,
+            } => {
                 if let Some(win) = self.windows.focused() {
-                    let _ = self.engine.overlay_menu(win.id, rect, see_through);
+                    let _ = self.engine.overlay_menu(win.id, rect, see_through, radius);
                 }
             }
             Command::SetPagePermissionCardHost(available) => {

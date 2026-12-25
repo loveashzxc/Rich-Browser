@@ -254,6 +254,7 @@ fn a_panel_overlay_is_cut_for_the_focused_window_and_taken_away() {
     shell.handle(Command::SetPanelOverlay {
         rect: Some(panel),
         see_through: false,
+        radius: 18.0,
     });
     assert_eq!(
         engine.panel_overlays.lock().unwrap().as_slice(),
@@ -262,6 +263,7 @@ fn a_panel_overlay_is_cut_for_the_focused_window_and_taken_away() {
     shell.handle(Command::SetPanelOverlay {
         rect: None,
         see_through: false,
+        radius: 18.0,
     });
     assert_eq!(
         engine.panel_overlays.lock().unwrap().last().unwrap(),
@@ -315,14 +317,17 @@ fn a_menu_is_cut_beside_the_panel_it_came_from() {
     shell.handle(Command::SetPanelOverlay {
         rect: Some(panel),
         see_through: false,
+        radius: 18.0,
     });
     shell.handle(Command::SetMenuOverlay {
         rect: Some(menu),
         see_through: false,
+        radius: 18.0,
     });
     shell.handle(Command::SetMenuOverlay {
         rect: None,
         see_through: false,
+        radius: 18.0,
     });
     assert_eq!(
         engine.menu_overlays.lock().unwrap().as_slice(),

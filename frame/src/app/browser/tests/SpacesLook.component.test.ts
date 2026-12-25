@@ -22,6 +22,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   const ok = async () => ({ accepted: true, operation_id: null });
   return mockBindings({
+    surfaceRimSet: async () => {},
     panelOverlaySet: async () => {},
     tabLayoutSet: async () => {},
     pagePermissionCardHost: async () => {},

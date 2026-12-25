@@ -46,6 +46,7 @@ vi.mock("$shared/ipc/bindings", async () => {
       },
     ],
     tabsBootstrap: async () => {},
+    surfaceRimSet: async () => {},
     panelOverlaySet: async () => {},
     runCommand: native.run,
     launcherEdit: native.edit,

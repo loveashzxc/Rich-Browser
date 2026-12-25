@@ -12,6 +12,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   return mockBindings({
     pageMenuHost: native.host,
     pageMenuAnswer: native.answer,
+    surfaceRimSet: async () => {},
     menuOverlaySet: native.overlay,
   });
 });
@@ -104,10 +105,10 @@ test("the panel stands at the click, and the page is cut to exactly that", async
   expect([box.left, box.top]).toEqual([60, 80]);
   await expect
     .poll(() => native.overlay.mock.lastCall)
-    .toEqual(["solid", 60, 80, Math.round(box.width), Math.round(box.height)]);
+    .toEqual(["solid", 60, 80, Math.round(box.width), Math.round(box.height), 22]);
   emitNativeEvent("pageMenu", null);
   await expect.element(menu()).not.toBeInTheDocument();
-  expect(native.overlay.mock.lastCall).toEqual(["closed", 0, 0, 0, 0]);
+  expect(native.overlay.mock.lastCall).toEqual(["closed", 0, 0, 0, 0, 0]);
   expect(native.answer).not.toHaveBeenCalled();
 });
 
@@ -251,6 +252,7 @@ test("extensions open under their own row and stay in the window", async () => {
       Math.round(panel().top),
       Math.round(panel().width),
       Math.round(panel().height),
+      22,
     ]);
   await userEvent.keyboard("{ArrowDown}{ArrowRight}{ArrowDown}");
   await expect.poll(focused).toBe("Clip page");

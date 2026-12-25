@@ -23,6 +23,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   return mockBindings({
     tabLayoutSet: host.tabLayoutSet,
     panelOverlaySet: host.panelOverlaySet,
+    surfaceRimSet: async () => {},
     sidebarSetWidth: host.sidebarSetWidth,
     sidebarSetHidden: host.sidebarSetHidden,
   });
@@ -88,7 +89,7 @@ it("cuts a panel over the page and lowers it on close, never resizing the band",
   await tick();
   // The panel stands over the page at its own rect; the band's published
   // height — and with it the page's rect — does not move for it.
-  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 2366, 61, 48, 340);
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 2366, 61, 48, 340, 0);
   expect(host.tabLayoutSet).toHaveBeenLastCalledWith(true, 56, null, false);
   const raises = host.panelOverlaySet.mock.calls.length;
   layout.showPanel(owner, panel);
@@ -102,7 +103,7 @@ it("cuts a panel over the page and lowers it on close, never resizing the band",
   layout.hidePanel(owner);
   expect(host.panelOverlaySet).toHaveBeenCalledTimes(raises);
   layout.hidePanel(newer);
-  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("closed", 0, 0, 0, 0);
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("closed", 0, 0, 0, 0, 0);
 });
 
 it("cuts the page under a panel only once the panel has its content", async () => {
@@ -122,7 +123,7 @@ it("cuts the page under a panel only once the panel has its content", async () =
   loading = false;
   layout.showPanel(owner, panel);
   await tick();
-  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 900, 61, 364, 200);
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 900, 61, 364, 200, 0);
   layout.hidePanel(owner);
 });
 
@@ -143,7 +144,7 @@ it("cuts the page for a panel only after a frame has painted it", async () => {
   frames.shift()?.(0);
   expect(host.panelOverlaySet).not.toHaveBeenCalled();
   frames.shift()?.(16);
-  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 900, 61, 364, 200);
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 900, 61, 364, 200, 0);
   layout.hidePanel(owner);
 
   // A panel that takes over between the two frames waits for its own.
@@ -164,7 +165,7 @@ it("cuts the page for a panel only after a frame has painted it", async () => {
   expect(host.panelOverlaySet).not.toHaveBeenCalled();
   frames.shift()?.(64);
   frames.shift()?.(80);
-  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 8, 61, 310, 200);
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 8, 61, 310, 200, 0);
   layout.hidePanel(other);
   vi.unstubAllGlobals();
 });
@@ -182,15 +183,15 @@ it("restores a waiting request when the foreground menu closes, unless withdrawn
   layout.showRequestPanel(request, rect(364));
   layout.showPanel(menu, rect(310));
   await tick();
-  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 8, 60, 310, 110);
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 8, 60, 310, 110, 0);
   layout.hidePanel(menu);
   await tick();
-  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 8, 60, 364, 110);
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 8, 60, 364, 110, 0);
   layout.showPanel(menu, rect(310));
   layout.hidePanel(request);
   layout.hidePanel(menu);
   await tick();
-  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("closed", 0, 0, 0, 0);
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("closed", 0, 0, 0, 0, 0);
 });
 
 it("follows a raised panel when the window's width moves it", async () => {
@@ -218,10 +219,10 @@ it("follows a raised panel when the window's width moves it", async () => {
     getBoundingClientRect: () => ({ left, top: 60, width: 310, height: 200 }),
   } as unknown as HTMLElement);
   await tick();
-  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 900, 60, 310, 200);
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 900, 60, 310, 200, 0);
   left = 500;
   observed.forEach((callback) => callback());
-  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 500, 60, 310, 200);
+  expect(host.panelOverlaySet).toHaveBeenLastCalledWith("solid", 500, 60, 310, 200, 0);
   vi.unstubAllGlobals();
 });
 

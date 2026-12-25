@@ -1078,28 +1078,28 @@ fn a_see_through_surface_cuts_the_page_and_closing_it_gives_the_page_back() {
     let panel = Rect::new(100.0, 100.0, 120.0, 80.0);
     let menu = Rect::new(260.0, 100.0, 80.0, 80.0);
 
-    stage.overlay_panel(Some(panel), true);
+    stage.overlay_panel(Some(panel), true, 18.0);
     assert!(!shows(160.0, 140.0), "under the panel");
     assert!(shows(300.0, 140.0), "beside it");
-    stage.overlay_menu(Some(menu), true);
+    stage.overlay_menu(Some(menu), true, 22.0);
     assert!(!shows(160.0, 140.0) && !shows(300.0, 140.0), "both at once");
-    stage.overlay_menu(None, false);
+    stage.overlay_menu(None, false, 0.0);
     assert!(!shows(160.0, 140.0) && shows(300.0, 140.0), "menu closed");
-    stage.overlay_panel(None, false);
+    stage.overlay_panel(None, false, 0.0);
     assert!(shows(160.0, 140.0), "panel closed");
 
     // A solid surface leaves the page whole.
-    stage.overlay_panel(Some(panel), false);
+    stage.overlay_panel(Some(panel), false, 18.0);
     assert!(shows(160.0, 140.0), "solid panel");
-    stage.overlay_panel(Some(panel), true);
+    stage.overlay_panel(Some(panel), true, 18.0);
     assert!(!shows(160.0, 140.0));
 
     // A fullscreen page is above all chrome: nothing is cut from it.
     stage.state.borrow_mut().fullscreen = Some(id);
-    stage.overlay_panel(Some(panel), true);
+    stage.overlay_panel(Some(panel), true, 18.0);
     assert!(shows(160.0, 140.0), "fullscreen");
     stage.state.borrow_mut().fullscreen = None;
-    stage.overlay_panel(Some(panel), true);
+    stage.overlay_panel(Some(panel), true, 18.0);
     assert!(!shows(160.0, 140.0));
 
     // A page that is no longer shown is given back whole.
@@ -1111,12 +1111,12 @@ fn a_see_through_surface_cuts_the_page_and_closing_it_gives_the_page_back() {
         view.applied.set(applied);
     };
     view_applied(false);
-    stage.overlay_panel(Some(panel), true);
+    stage.overlay_panel(Some(panel), true, 18.0);
     assert!(shows(160.0, 140.0), "hidden page");
 
     // A region Windows refuses is not remembered as cut away or given back.
     view_applied(true);
-    stage.overlay_panel(Some(panel), true);
+    stage.overlay_panel(Some(panel), true, 18.0);
     assert!(!shows(160.0, 140.0));
     let remembered = || stage.state.borrow().views.get(&id).unwrap().cut.get().holes;
     let cut = remembered();
@@ -1127,7 +1127,7 @@ fn a_see_through_surface_cuts_the_page_and_closing_it_gives_the_page_back() {
         .get_mut(&id)
         .unwrap()
         .container = HWND(std::ptr::dangling_mut());
-    stage.overlay_panel(None, false);
+    stage.overlay_panel(None, false, 0.0);
     assert_eq!(remembered(), cut, "still owed");
     stage
         .state
@@ -1136,6 +1136,6 @@ fn a_see_through_surface_cuts_the_page_and_closing_it_gives_the_page_back() {
         .get_mut(&id)
         .unwrap()
         .container = page;
-    stage.overlay_panel(None, false);
+    stage.overlay_panel(None, false, 0.0);
     assert!(shows(160.0, 140.0), "asked for again, and given back");
 }

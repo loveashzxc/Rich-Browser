@@ -8,6 +8,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use windows::core::HSTRING;
@@ -22,7 +23,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GW_HWNDNEXT, HWND_BOTTOM, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
 };
 use windows::UI::Color;
-use windows::UI::Composition::{ContainerVisual, DropShadow, SpriteVisual};
+use windows::UI::Composition::{
+    CompositionColorBrush, CompositionRoundedRectangleGeometry, CompositionSpriteShape,
+    ContainerVisual, DropShadow, ShapeVisual, SpriteVisual,
+};
 use windows_numerics::{Vector2, Vector3};
 
 use super::page_layer::PageLayer;
@@ -37,6 +41,29 @@ const FADE: Duration = Duration::from_millis(200);
 /// How far in from the card's edge the shadow's own fill stays: past the
 /// curve of the card's corners, and far too little to show in the shadow.
 const FILL_INSET: f32 = 8.0;
+/// Surfaces a page's layer can rim at once: the card, a panel and a menu.
+const RIMS: usize = 3;
+/// The rim's colour, 0xRRGGBB, as the frame draws it inside a card's edge;
+/// unset until the frame has said.
+static RIM_COLOUR: AtomicU32 = AtomicU32::new(u32::MAX);
+
+pub(crate) fn set_rim_colour(rgb: u32) {
+    RIM_COLOUR.store(rgb & 0x00ff_ffff, Ordering::Relaxed);
+}
+
+fn rim_colour(dark: bool) -> Color {
+    let mut rgb = RIM_COLOUR.load(Ordering::Relaxed);
+    if rgb == u32::MAX {
+        rgb = if dark { 0x0046_464a } else { 0x00dc_dbda };
+    }
+    let [_, r, g, b] = rgb.to_be_bytes();
+    Color {
+        A: 255,
+        R: r,
+        G: g,
+        B: b,
+    }
+}
 /// The class wry gives every WebView2 host window.
 const HOST_CLASS: &str = "WRY_WEBVIEW";
 
@@ -190,6 +217,10 @@ struct Shadow {
     layer: Rc<PageLayer>,
     root: ContainerVisual,
     sprite: SpriteVisual,
+    /// The smooth rims of the surfaces over this page, above the shadow.
+    rims: ShapeVisual,
+    brush: CompositionColorBrush,
+    shapes: Vec<(CompositionSpriteShape, CompositionRoundedRectangleGeometry)>,
     scale: f32,
     dark: bool,
     shown: Cell<bool>,
@@ -206,8 +237,8 @@ impl Shadow {
         let compositor = super::page_layer::compositor()?;
         let layer = super::page_layer::layer(container)?;
         let root = compositor.CreateContainerVisual().ok()?;
-        root.SetOpacity(0.0).ok()?;
         let sprite = compositor.CreateSpriteVisual().ok()?;
+        sprite.SetOpacity(0.0).ok()?;
         let shadow: DropShadow = compositor.CreateDropShadow().ok()?;
         shadow.SetBlurRadius(SHADOW_BLUR * scale).ok()?;
         shadow
@@ -247,16 +278,74 @@ impl Shadow {
         sprite.SetBrush(&fill).ok()?;
         sprite.SetShadow(&shadow).ok()?;
         root.Children().ok()?.InsertAtTop(&sprite).ok()?;
+        let rims = compositor.CreateShapeVisual().ok()?;
+        let brush = compositor
+            .CreateColorBrushWithColor(rim_colour(dark))
+            .ok()?;
+        let mut shapes = Vec::with_capacity(RIMS);
+        for _ in 0..RIMS {
+            let geometry = compositor.CreateRoundedRectangleGeometry().ok()?;
+            let shape = compositor.CreateSpriteShapeWithGeometry(&geometry).ok()?;
+            shape.SetStrokeBrush(&brush).ok()?;
+            shape.SetStrokeThickness(0.0).ok()?;
+            rims.Shapes().ok()?.Append(&shape).ok()?;
+            shapes.push((shape, geometry));
+        }
+        root.Children().ok()?.InsertAtTop(&rims).ok()?;
         Some(Self {
             layer,
             root,
             sprite,
+            rims,
+            brush,
+            shapes,
             scale,
             dark,
             shown: Cell::new(false),
             generation: Rc::new(Cell::new(0)),
             removal: RefCell::new(None),
         })
+    }
+
+    /// Lies a smooth rim just inside each surface's edge, where the page's
+    /// window shows it, up to the chrome's and the hole's cuts.
+    fn rim(&self, page: PixelRect, surfaces: &[(PixelRect, i32)]) -> Option<()> {
+        let width = (super::page_cut::rim_pixels(f64::from(self.scale)) + 1) as f32;
+        self.brush.SetColor(rim_colour(self.dark)).ok()?;
+        self.rims
+            .SetSize(Vector2 {
+                X: page.2 as f32,
+                Y: page.3 as f32,
+            })
+            .ok()?;
+        for (index, (shape, geometry)) in self.shapes.iter().enumerate() {
+            let Some(&(surface, diameter)) = surfaces.get(index) else {
+                shape.SetStrokeThickness(0.0).ok()?;
+                continue;
+            };
+            let (offset, size) = crate::card_geometry::in_container(surface, page);
+            geometry
+                .SetOffset(Vector2 {
+                    X: offset.0 as f32 + width / 2.0,
+                    Y: offset.1 as f32 + width / 2.0,
+                })
+                .ok()?;
+            geometry
+                .SetSize(Vector2 {
+                    X: (size.0 as f32 - width).max(0.0),
+                    Y: (size.1 as f32 - width).max(0.0),
+                })
+                .ok()?;
+            let radius = (diameter as f32 / 2.0 - width / 2.0).max(0.0);
+            geometry
+                .SetCornerRadius(Vector2 {
+                    X: radius,
+                    Y: radius,
+                })
+                .ok()?;
+            shape.SetStrokeThickness(width).ok()?;
+        }
+        self.rims.SetIsVisible(true).ok()
     }
 
     /// Lies the shadow where the card does, and brings it in if it is not.
@@ -279,8 +368,10 @@ impl Shadow {
         }
     }
 
-    /// Fades the shadow out, then takes it off the page.
+    /// Takes the rims off at once, fades the shadow out, then takes it off
+    /// the page.
     fn hide(&self) {
+        let _ = self.rims.SetIsVisible(false);
         if !self.shown.replace(false) {
             return;
         }
@@ -302,7 +393,7 @@ impl Shadow {
         let animation = compositor.CreateScalarKeyFrameAnimation().ok()?;
         animation.InsertKeyFrame(1.0, to).ok()?;
         animation.SetDuration(TimeSpan::from(FADE)).ok()?;
-        self.root
+        self.sprite
             .StartAnimation(&HSTRING::from("Opacity"), &animation)
             .ok()
     }
@@ -314,9 +405,15 @@ impl Drop for Shadow {
     }
 }
 
-/// Casts the card's shadow on each of `pages` and takes it off every other
-/// page window.
-pub(super) fn cast(pages: &[Placement], card: PixelRect, scale: f64, dark: bool) {
+/// Casts the card's shadow on each of `pages`, rims the `surfaces` over them
+/// and takes both off every other page window.
+pub(super) fn cast(
+    pages: &[Placement],
+    card: PixelRect,
+    surfaces: &[(PixelRect, i32)],
+    scale: f64,
+    dark: bool,
+) {
     let scale = scale as f32;
     SHADOWS.with(|shadows| {
         let mut shadows = shadows.borrow_mut();
@@ -342,6 +439,7 @@ pub(super) fn cast(pages: &[Placement], card: PixelRect, scale: f64, dark: bool)
             if let Some(shadow) = shadows.get(&key) {
                 let (offset, size) = crate::card_geometry::in_container(card, page.rect);
                 shadow.show(offset, size);
+                let _ = shadow.rim(page.rect, surfaces);
             }
         }
     });

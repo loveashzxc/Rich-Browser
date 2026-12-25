@@ -17,6 +17,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsBootstrap: async () => {},
     searchShortcutDefaults: async () => [],
     settingGet: async () => null,
+    surfaceRimSet: async () => {},
     menuOverlaySet: async () => {},
     panelOverlaySet: async () => {},
     chromeMenuHost: async () => {},

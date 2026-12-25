@@ -930,6 +930,7 @@ impl Engine for FakeEngine {
         window: WindowId,
         rect: Option<Rect>,
         _see_through: bool,
+        _radius: f64,
     ) -> NativeDispatch {
         self.log(format!("panel@{window} {rect:?}"));
         self.panel_overlays.lock().unwrap().push((window, rect));
@@ -940,6 +941,7 @@ impl Engine for FakeEngine {
         window: WindowId,
         rect: Option<Rect>,
         _see_through: bool,
+        _radius: f64,
     ) -> NativeDispatch {
         self.log(format!("menu@{window} {rect:?}"));
         self.menu_overlays.lock().unwrap().push((window, rect));

@@ -18,6 +18,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsBootstrap: async () => {},
     tabLayoutSet: async () => {},
     sidebarSetHidden: async () => {},
+    surfaceRimSet: async () => {},
     sidebarPeek: async () => {},
     sidebarSetWidth: async () => {},
     sidebarResize: async () => false,

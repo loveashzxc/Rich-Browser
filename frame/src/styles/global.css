@@ -287,3 +287,17 @@ kbd {
     --color-row-current: color-mix(in srgb, var(--seed-fg) 84%, transparent);
   }
 }
+
+/* A card cut over the page (see session/surface-rim). The cut and its rim
+   stand at once, so the card neither travels nor fades into them; closing,
+   it holds until the cut closes. */
+[data-rim] {
+  outline: 2.5px solid var(--color-rim) !important;
+  outline-offset: -2.5px !important;
+  animation-duration: 0s !important;
+}
+
+[data-rim].leaving,
+[data-rim][data-state="closed"] {
+  animation: none !important;
+}

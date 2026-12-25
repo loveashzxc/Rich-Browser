@@ -205,10 +205,12 @@ struct State {
     panel: Option<Rect>,
     /// The menu chrome has open, cut beside or over the panel it came from.
     menu: Option<Rect>,
-    /// Whether each of the two is drawn see-through, so the page under it is
-    /// cut away too.
+    /// Whether the page is cut away under each of the two.
     panel_through: bool,
     menu_through: bool,
+    /// The corner radius chrome draws each of the two with.
+    panel_radius: f64,
+    menu_radius: f64,
     /// The card on its way in or out, and the timer that steps the cut.
     card_motion: Option<CardMotion>,
     card_tick: Option<super::ContentPolicyTimeout>,
@@ -524,6 +526,8 @@ impl Stage {
             menu: None,
             panel_through: false,
             menu_through: false,
+            panel_radius: 0.0,
+            menu_radius: 0.0,
             card_motion: None,
             card_tick: None,
             active: None,
@@ -860,24 +864,26 @@ impl Stage {
     /// Cuts a transient band panel over the pages beside the card, or takes
     /// its cut away. The panel's rect is where the frame drew it, in window
     /// coordinates; no pane moves for it.
-    pub fn overlay_panel(&self, panel: Option<Rect>, see_through: bool) {
+    pub fn overlay_panel(&self, panel: Option<Rect>, see_through: bool, radius: f64) {
         let Ok(mut state) = self.state.try_borrow_mut() else {
             return;
         };
         state.panel = panel;
         state.panel_through = see_through;
+        state.panel_radius = radius;
         drop(state);
         settle_card(&self.state);
     }
 
     /// Cuts the menu chrome has open over the pages, or takes its cut away.
     /// A panel it was opened from stays cut as it was.
-    pub fn overlay_menu(&self, menu: Option<Rect>, see_through: bool) {
+    pub fn overlay_menu(&self, menu: Option<Rect>, see_through: bool, radius: f64) {
         let Ok(mut state) = self.state.try_borrow_mut() else {
             return;
         };
         state.menu = menu;
         state.menu_through = see_through;
+        state.menu_radius = radius;
         drop(state);
         settle_card(&self.state);
     }
@@ -1980,7 +1986,7 @@ fn sync(state: &Rc<RefCell<State>>) {
 /// the card's shadow on the pages, for as long as the card is out; and puts
 /// it back as it was when it is not. A fullscreen page stays above all.
 fn settle_card(state: &Rc<RefCell<State>>) {
-    let (parent, card, panel, menu, through, chrome, clip, pages, away, moving) = {
+    let (parent, card, panel, menu, through, radii, chrome, clip, pages, away, moving) = {
         let Ok(mut state) = state.try_borrow_mut() else {
             return;
         };
@@ -2012,6 +2018,7 @@ fn settle_card(state: &Rc<RefCell<State>>) {
             state.panel.filter(|_| state.fullscreen.is_none()),
             state.menu.filter(|_| state.fullscreen.is_none()),
             (state.panel_through, state.menu_through),
+            (state.panel_radius, state.menu_radius),
             state.chrome,
             state.card_clip.clone(),
             pages,
@@ -2024,8 +2031,8 @@ fn settle_card(state: &Rc<RefCell<State>>) {
     }
     let surfaces = see_through_surfaces(
         parent,
-        panel.filter(|_| through.0),
-        menu.filter(|_| through.1),
+        panel.filter(|_| through.0).map(|rect| (rect, radii.0)),
+        menu.filter(|_| through.1).map(|rect| (rect, radii.1)),
     );
     cut_pages(state, &surfaces, false);
     if card.is_none() && panel.is_none() && menu.is_none() {
@@ -2066,7 +2073,7 @@ fn settle_card(state: &Rc<RefCell<State>>) {
             crate::card_geometry::rect_pixels(panel, (client.right, client.bottom), scale)
         {
             shadow = Some(placed);
-            rects.push((placed, corners(page_cut::SURFACE_RADII[0])));
+            rects.push((placed, corners(radii.0)));
         }
     }
     if let Some(menu) = menu {
@@ -2075,7 +2082,7 @@ fn settle_card(state: &Rc<RefCell<State>>) {
         {
             // One shadow is cast: the surface the menu came from keeps it.
             shadow.get_or_insert(placed);
-            rects.push((placed, corners(page_cut::SURFACE_RADII[1])));
+            rects.push((placed, corners(radii.1)));
         }
     }
     if rects.is_empty() {
@@ -2107,10 +2114,28 @@ fn settle_card(state: &Rc<RefCell<State>>) {
         }
     };
     let shown: Vec<PhysicalRect> = pages.iter().filter_map(|(_, rect)| *rect).collect();
+    let placements: Vec<super::sidebar_card::Placement> = pages
+        .iter()
+        .filter_map(|&(container, rect)| {
+            Some(super::sidebar_card::Placement {
+                container,
+                rect: rect?,
+            })
+        })
+        .collect();
     let key = (rects.clone(), shown);
     let mut raised = clip.as_ref() == Some(&key);
+    // The smooth rim goes on the page before the chrome is cut inside it.
+    if let Some(shadow) = shadow {
+        super::sidebar_card::cast(&placements, shadow, &rects, scale, dark_theme(parent));
+    }
+    let rim = page_cut::rim_pixels(scale);
+    let inside: Vec<(PhysicalRect, i32)> = rects
+        .iter()
+        .map(|&(rect, diameter)| page_cut::inside(rect, diameter, rim))
+        .collect();
     if !raised
-        && super::sidebar_card::clip_chrome(parent, chrome, (client.right, client.bottom), &rects)
+        && super::sidebar_card::clip_chrome(parent, chrome, (client.right, client.bottom), &inside)
     {
         raised = true;
         if let Ok(mut state) = state.try_borrow_mut() {
@@ -2119,18 +2144,6 @@ fn settle_card(state: &Rc<RefCell<State>>) {
     }
     if !super::sidebar_card::is_on_top(parent, chrome) {
         super::sidebar_card::stack_chrome(chrome, true);
-    }
-    let placements: Vec<super::sidebar_card::Placement> = pages
-        .into_iter()
-        .filter_map(|(container, rect)| {
-            Some(super::sidebar_card::Placement {
-                container,
-                rect: rect?,
-            })
-        })
-        .collect();
-    if let Some(shadow) = shadow {
-        super::sidebar_card::cast(&placements, shadow, scale, dark_theme(parent));
     }
     if raised {
         cut_pages(state, &surfaces, true);
@@ -2141,20 +2154,19 @@ fn settle_card(state: &Rc<RefCell<State>>) {
 /// corner diameter of its hole.
 fn see_through_surfaces(
     parent: HWND,
-    panel: Option<Rect>,
-    menu: Option<Rect>,
+    panel: Option<(Rect, f64)>,
+    menu: Option<(Rect, f64)>,
 ) -> [Option<(PhysicalRect, i32)>; 2] {
     let scale = scale_of(parent);
     let mut client = RECT::default();
     if unsafe { GetClientRect(parent, &mut client) }.is_err() {
         return [None; 2];
     }
-    let inset = (page_cut::HOLE_INSET * scale).round() as i32;
-    let mut surfaces = [panel, menu].into_iter().zip(page_cut::SURFACE_RADII);
-    std::array::from_fn(|_| {
-        let (surface, radius) = surfaces.next()?;
+    let inset = page_cut::rim_pixels(scale);
+    [panel, menu].map(|surface| {
+        let (surface, radius) = surface?;
         let placed =
-            crate::card_geometry::rect_pixels(surface?, (client.right, client.bottom), scale)?;
+            crate::card_geometry::rect_pixels(surface, (client.right, client.bottom), scale)?;
         let diameter = ((radius * scale * 2.0).round() as i32 - 2 * inset).max(0);
         Some((placed, diameter))
     })
@@ -2196,7 +2208,7 @@ fn cut_pages(state: &Rc<RefCell<State>>, surfaces: &[Option<(PhysicalRect, i32)>
         let Ok(state) = state.try_borrow() else {
             return;
         };
-        let inset = (page_cut::HOLE_INSET * scale_of(state.parent)).round() as i32;
+        let inset = page_cut::rim_pixels(scale_of(state.parent));
         state
             .views
             .iter()

@@ -10,6 +10,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
     clipboardText: native.clipboard,
+    surfaceRimSet: async () => {},
     menuOverlaySet: native.overlay,
     chromeMenuHost: async () => {},
   });

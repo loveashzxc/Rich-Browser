@@ -187,17 +187,24 @@ impl EngineHost {
         window: WindowId,
         rect: Option<Rect>,
         see_through: bool,
+        radius: f64,
     ) {
         if let Some(stage) = self.stages.get(&window) {
             #[cfg(target_os = "windows")]
-            stage.overlay_panel(rect, see_through);
+            stage.overlay_panel(rect, see_through, radius);
         }
     }
 
-    pub(crate) fn overlay_menu(&mut self, window: WindowId, rect: Option<Rect>, see_through: bool) {
+    pub(crate) fn overlay_menu(
+        &mut self,
+        window: WindowId,
+        rect: Option<Rect>,
+        see_through: bool,
+        radius: f64,
+    ) {
         if let Some(stage) = self.stages.get(&window) {
             #[cfg(target_os = "windows")]
-            stage.overlay_menu(rect, see_through);
+            stage.overlay_menu(rect, see_through, radius);
         }
     }
 

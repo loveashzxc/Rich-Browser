@@ -539,12 +539,17 @@ export const commands = {
 	 *  the engine stacks the chrome over the content there. No pane geometry
 	 *  changes for it, so the page keeps its rect behind the panel.
 	 */
-	panelOverlaySet: (cut: OverlayCut, x: number | null, y: number | null, width: number | null, height: number | null) => __TAURI_INVOKE<void>("panel_overlay_set", { cut, x, y, width, height }),
+	panelOverlaySet: (cut: OverlayCut, x: number | null, y: number | null, width: number | null, height: number | null, radius: number | null) => __TAURI_INVOKE<void>("panel_overlay_set", { cut, x, y, width, height, radius }),
 	/**
 	 *  The same for the menu chrome has open: it may stand over a panel, which
 	 *  keeps its own cut beside the menu's.
 	 */
-	menuOverlaySet: (cut: OverlayCut, x: number | null, y: number | null, width: number | null, height: number | null) => __TAURI_INVOKE<void>("menu_overlay_set", { cut, x, y, width, height }),
+	menuOverlaySet: (cut: OverlayCut, x: number | null, y: number | null, width: number | null, height: number | null, radius: number | null) => __TAURI_INVOKE<void>("menu_overlay_set", { cut, x, y, width, height, radius }),
+	/**
+	 *  The colour, 0xRRGGBB, of the smooth rim native draws round a surface cut
+	 *  over the page, as the theme draws it.
+	 */
+	surfaceRimSet: (rim: number) => __TAURI_INVOKE<void>("surface_rim_set", { rim }),
 	/**
 	 *  Brings a hidden sidebar over the page while the pointer wants it, or puts
 	 *  it back beneath. The window controls show with the card, and leave the
@@ -2056,9 +2061,9 @@ export type OperationReason = "mutation_applied" | "state_unchanged" | "invalid_
 export type OperationStatus = { state: "unknown" } | { state: "pending" } | { state: "processed"; disposition: OperationDisposition };
 
 /**
- *  Whether a panel or menu is open over the page, and how chrome draws it:
- *  under a see-through one the page is cut away too, so the window's material
- *  shows through.
+ *  Whether a panel or menu is open over the page, and whether the page is cut
+ *  away under it: under a window material it is, so what chrome draws there
+ *  shows the material and not the page.
  */
 export type OverlayCut = "closed" | "solid" | "see_through";
 

@@ -20,6 +20,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   return mockBindings({
     chromeMenuHost: native.host,
     chromeMenuAnswer: native.answer,
+    surfaceRimSet: async () => {},
     menuOverlaySet: native.overlay,
     tabsFolder: native.folder,
   });
@@ -120,10 +121,11 @@ test("it stands at its point and the page is cut to exactly that", async () => {
     80,
     Math.round(box.width),
     Math.round(box.height),
+    22,
   ]);
   emitNativeEvent("chromeMenu", { request, menu: null });
   await expect.element(menu()).not.toBeInTheDocument();
-  expect(native.overlay.mock.lastCall).toEqual(["closed", 0, 0, 0, 0]);
+  expect(native.overlay.mock.lastCall).toEqual(["closed", 0, 0, 0, 0, 0]);
   expect(native.answer).not.toHaveBeenCalled();
 });
 

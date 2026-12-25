@@ -12,13 +12,32 @@ use windows::Win32::Graphics::Gdi::{
 
 use crate::card_geometry::PixelRect;
 
-/// How far inside a surface's edge its hole stays, so no ragged rim shows.
-pub(super) const HOLE_INSET: f64 = 1.0;
-/// The corner radii chrome draws a panel and a menu with (`--radius-aside` and
-/// `--radius-panel`), in logical pixels. The chrome is raised over the page
-/// with them and the holes follow: rounded any less, its own ground shows as a
-/// dark sliver at each corner.
-pub(super) const SURFACE_RADII: [f64; 2] = [18.0, 22.0];
+/// A region has no anti-aliasing, so chrome over the page is cut this far
+/// inside a surface's edge, the hole under it too, and the rim between the two
+/// cuts and the edge is drawn smooth on the page's layer. In logical pixels.
+pub(super) const RIM: f64 = 1.0;
+
+/// The rim in the window's pixels.
+pub(super) fn rim_pixels(scale: f64) -> i32 {
+    ((RIM * scale).round() as i32).max(1)
+}
+
+/// Where chrome is cut for a surface with corner `diameter`: inside the rim,
+/// its corners concentric with the surface's own.
+pub(super) fn inside(
+    (x, y, width, height): PixelRect,
+    diameter: i32,
+    rim: i32,
+) -> (PixelRect, i32) {
+    let twice = rim.saturating_mul(2);
+    let rect = (
+        x.saturating_add(rim),
+        y.saturating_add(rim),
+        width.saturating_sub(twice),
+        height.saturating_sub(twice),
+    );
+    (rect, diameter.saturating_sub(twice).max(1))
+}
 
 /// A page's cut beyond its rounded corners. Holes are in the page's own
 /// pixels, each with its corner diameter: one for a panel, one for a menu.
@@ -124,6 +143,18 @@ mod tests {
         // Beside the page, or too thin to have an inside: no hole.
         assert_eq!(hole(page, (0, 0, 90, 700), 2), None);
         assert_eq!(hole(page, (300, 100, 4, 80), 2), None);
+    }
+
+    #[test]
+    fn chrome_and_the_hole_under_it_are_cut_on_one_line_inside_the_rim() {
+        // 100, 125, 150 and 200 percent.
+        assert_eq!([1.0, 1.25, 1.5, 2.0].map(rim_pixels), [1, 1, 2, 2]);
+        let surface = (300, 100, 364, 200);
+        let (rect, diameter) = inside(surface, 36, 1);
+        assert_eq!((rect, diameter), ((301, 101, 362, 198), 34));
+        assert_eq!(hole((0, 0, 800, 600), surface, 1), Some(rect));
+        // A square surface keeps a diameter a region accepts.
+        assert_eq!(inside(surface, 1, 1).1, 1);
     }
 
     #[test]

@@ -19,6 +19,7 @@ const native = vi.hoisted(() => ({
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
+    surfaceRimSet: async () => {},
     panelOverlaySet: async () => {},
     tabLayoutSet: async () => {},
     pagePermissionCardHost: async () => {},

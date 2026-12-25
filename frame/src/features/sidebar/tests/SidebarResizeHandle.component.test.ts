@@ -18,6 +18,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     sidebarResize: native.resize,
     sidebarResizeGuide: native.guide,
     sidebarSetHidden: async () => {},
+    surfaceRimSet: async () => {},
     sidebarPeek: async () => {},
     sidebarSetWidth: native.width,
     settingSet: native.set,

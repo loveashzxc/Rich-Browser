@@ -14,7 +14,11 @@ vi.mock("$domain/webext", () => ({
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
-  return mockBindings({ panelOverlaySet: async () => {}, chromeModal: store.modal });
+  return mockBindings({
+    surfaceRimSet: async () => {},
+    panelOverlaySet: async () => {},
+    chromeModal: store.modal,
+  });
 });
 
 test("a failure is shown in a dialog over the page and can be closed", async () => {

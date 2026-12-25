@@ -34,6 +34,9 @@
   --color-float: color-mix(in srgb, var(--folio-tint, transparent) var(--folio-share, 0%), #2e2e33);
   --color-menu: color-mix(in srgb, var(--color-float) var(--wash-popup), transparent);
 
+  /* The smooth edge of a card cut over the page (see session/surface-rim). */
+  --color-rim: color-mix(in srgb, var(--color-text) 14%, var(--color-float));
+
   /* The menu layer. Rows here are taller than anywhere else in the product:
      a menu is a thing you point at once, not a list you scan, and the air is
      most of what separates a native menu from a web one. The item inset is

@@ -7,7 +7,10 @@ import RowMenu from "../components/RowMenu.svelte";
 
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
-  return mockBindings({ menuOverlaySet: vi.fn(async () => {}) as never });
+  return mockBindings({
+    surfaceRimSet: async () => {},
+    menuOverlaySet: vi.fn(async () => {}) as never,
+  });
 });
 
 const chosen = vi.fn();

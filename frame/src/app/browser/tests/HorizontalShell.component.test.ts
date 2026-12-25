@@ -43,6 +43,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     sidebarSetHidden: native.setHidden,
     sidebarPeek: native.peek,
     tabLayoutSet: native.setLayout,
+    surfaceRimSet: async () => {},
     panelOverlaySet: native.panelOverlay,
     historyCall: (async (_profile: string, call: { kind: string }) =>
       call.kind === "page"

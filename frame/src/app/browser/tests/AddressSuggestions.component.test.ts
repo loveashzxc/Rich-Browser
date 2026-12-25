@@ -44,6 +44,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     newtabCancel: async () => true,
     tabsNavigate: native.navigate,
     clipboardText: native.clipboard,
+    surfaceRimSet: async () => {},
     panelOverlaySet: native.panel,
     menuOverlaySet: native.menu,
     chromeMenuHost: async () => {},
@@ -573,6 +574,7 @@ for (const layout of ["horizontal", "vertical"] as const)
         expect(native.panel.mock.calls.at(-1)).toEqual([
           "solid",
           ...[at.left, at.top, at.width, at.height].map(Math.round),
+          19,
         ]);
         await page.screenshot({
           path: `../../../../../target/look/premium/address-${layout}-${width}-${url ? "site" : "newtab"}.png`,

@@ -34,6 +34,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
     pagePermissionCardHost: async () => {},
+    surfaceRimSet: async () => {},
     panelOverlaySet: native.overlay,
     tabLayoutSet: async () => {},
     tabsBootstrap: async () => {},
@@ -125,6 +126,7 @@ test.each(["light", "dark"])(
           Math.round(box.top),
           364,
           Math.round(box.height),
+          18,
         ]);
       const allow = card.getByRole("button", { name: "Allow" }).element();
       const rect = allow.getBoundingClientRect();

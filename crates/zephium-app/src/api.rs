@@ -692,13 +692,16 @@ pub enum Command {
     /// stacking and region change.
     SetPanelOverlay {
         rect: Option<Rect>,
-        /// Drawn see-through: the page under it is cut away too.
+        /// The page under it is cut away too.
         see_through: bool,
+        /// The corner radius chrome draws it with.
+        radius: f64,
     },
     /// The same for the menu chrome has open, which may stand over a panel.
     SetMenuOverlay {
         rect: Option<Rect>,
         see_through: bool,
+        radius: f64,
     },
     /// Transient Windows resize feedback only; no width or layout mutation.
     SidebarResizeGuide(Option<f64>),

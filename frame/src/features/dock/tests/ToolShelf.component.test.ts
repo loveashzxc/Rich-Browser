@@ -45,6 +45,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     profilesSwitch: native.switchTo,
     settingGet: async () => null,
     sidebarSetHidden: async () => {},
+    surfaceRimSet: async () => {},
     sidebarPeek: async () => {},
     sidebarSetWidth: vi.fn(async () => undefined),
   });

@@ -21,6 +21,15 @@ pub use color_scheme::{
     PageColorScheme,
 };
 
+/// The colour, 0xRRGGBB, of the smooth rim round surfaces cut over a page.
+/// Only Windows cuts with a region, so only Windows draws it.
+pub fn set_surface_rim(rgb: u32) {
+    #[cfg(target_os = "windows")]
+    platform::windows::set_surface_rim(rgb);
+    #[cfg(not(target_os = "windows"))]
+    let _ = rgb;
+}
+
 mod erasure;
 #[cfg(any(target_os = "windows", test))]
 mod extension_navigation;
@@ -2700,6 +2709,7 @@ impl Engine for WebviewEngine {
         window: WindowId,
         rect: Option<Rect>,
         see_through: bool,
+        radius: f64,
     ) -> NativeDispatch {
         #[cfg(target_os = "windows")]
         {
@@ -2707,7 +2717,9 @@ impl Engine for WebviewEngine {
             let queued_delivery = self.event_delivery.clone();
             let queued_fatal = self.fatal_security_failure.clone();
             NativeDispatch::from_scheduled(self.run(move || {
-                if !host::try_with(move |host| host.overlay_chrome(window, rect, see_through)) {
+                if !host::try_with(move |host| {
+                    host.overlay_chrome(window, rect, see_through, radius)
+                }) {
                     fail_native_host_admission(
                         &queued_delivery,
                         &queued_retirement,
@@ -2719,7 +2731,7 @@ impl Engine for WebviewEngine {
         }
         #[cfg(not(target_os = "windows"))]
         {
-            let _ = (window, rect, see_through);
+            let _ = (window, rect, see_through, radius);
             NativeDispatch::Unsupported
         }
     }
@@ -2729,6 +2741,7 @@ impl Engine for WebviewEngine {
         window: WindowId,
         rect: Option<Rect>,
         see_through: bool,
+        radius: f64,
     ) -> NativeDispatch {
         #[cfg(target_os = "windows")]
         {
@@ -2736,7 +2749,8 @@ impl Engine for WebviewEngine {
             let queued_delivery = self.event_delivery.clone();
             let queued_fatal = self.fatal_security_failure.clone();
             NativeDispatch::from_scheduled(self.run(move || {
-                if !host::try_with(move |host| host.overlay_menu(window, rect, see_through)) {
+                if !host::try_with(move |host| host.overlay_menu(window, rect, see_through, radius))
+                {
                     fail_native_host_admission(
                         &queued_delivery,
                         &queued_retirement,
@@ -2748,7 +2762,7 @@ impl Engine for WebviewEngine {
         }
         #[cfg(not(target_os = "windows"))]
         {
-            let _ = (window, rect, see_through);
+            let _ = (window, rect, see_through, radius);
             NativeDispatch::Unsupported
         }
     }

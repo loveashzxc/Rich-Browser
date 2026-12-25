@@ -34,6 +34,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
     tabsBootstrap: async () => {},
+    surfaceRimSet: async () => {},
     panelOverlaySet: async () => {},
     chromeModal: store.modal,
     searchShortcutDefaults: async () => [],

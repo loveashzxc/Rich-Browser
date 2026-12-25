@@ -7,6 +7,7 @@
   import { surface as browserPage } from "$domain/surface";
   import { tabs } from "$domain/tabs";
   import * as tools from "$session/tools.svelte";
+  import { sayRim } from "$session/surface-rim";
   import { tick, untrack } from "svelte";
   import {
     compactWidth,
@@ -264,6 +265,7 @@
     peeking = false;
   }
   function peek() {
+    if (IS_WINDOWS && aside) sayRim(aside);
     const generation = ++peekGeneration;
     clearTimeout(linger);
     clearTimeout(lowered);
@@ -544,6 +546,7 @@
   data-peek={(away && peeking) || undefined}
   data-armed={(away && armed) || undefined}
   data-cut={CUT_TO_CARD || undefined}
+  data-rim={(IS_WINDOWS && away) || undefined}
   data-leaving={leaving ? true : undefined}
   style:left={leaving ? `${leaving.left}px` : undefined}
   style:top={leaving ? `${leaving.top}px` : undefined}

@@ -23,6 +23,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   return mockBindings({
     settingGet: async (key) => (key === "sidebar.mode" ? "hidden" : null),
     settingSet: native.set,
+    surfaceRimSet: async () => {},
     sidebarPeek: async () => {},
     sidebarSetWidth: async () => {},
     sidebarSetHidden: async () => {},
