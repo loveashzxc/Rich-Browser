@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex as Plain, MutexGuard, PoisonError};
 use base64::Engine;
 use ring::rand::SecureRandom;
 use serde::{Deserialize, Serialize};
-use tokio::sync::Mutex;
+use tokio::sync::{watch, Mutex};
 use zephium_backup::content::{Categories, Content};
 use zephium_backup::{
     change_password, create_vault, new_recovery_code, open_backup, open_with_code,
@@ -179,9 +179,11 @@ pub struct Listed {
 
 #[derive(Default)]
 struct Live {
+    /// The sign-in of the standing account.
     session: Option<Arc<Session>>,
-    /// Signed in, not yet unlocked: the address to remember once it is.
-    email: String,
+    /// A sign-in that is not the account yet, and its address: it becomes it
+    /// only once unlocked or confirmed.
+    joining: Option<(Arc<Session>, String)>,
     /// Made and shown, waiting for "the code is saved": the key and the file
     /// of its header.
     pending: Option<(DataKey, String)>,
@@ -196,6 +198,11 @@ pub struct Rich<K> {
     kept: Plain<Kept>,
     trouble: Plain<Option<Trouble>>,
     live: Mutex<Live>,
+    /// Held by the one upload under way.
+    sending: Mutex<()>,
+    /// Signalled, with `live` held or before removing everything, when the
+    /// account an upload was started for ends.
+    ended: watch::Sender<()>,
 }
 
 fn guard<T>(mutex: &Plain<T>) -> MutexGuard<'_, T> {
@@ -243,6 +250,8 @@ impl<K: Keeper> Rich<K> {
             kept: Plain::new(kept),
             trouble: Plain::new(None),
             live: Mutex::new(Live::default()),
+            sending: Mutex::new(()),
+            ended: watch::Sender::new(()),
         }
     }
 
@@ -332,8 +341,7 @@ impl<K: Keeper> Rich<K> {
         let header = Cloud::new(&session).vault().await?.map(|v| v.header);
         let mut live = self.live.lock().await;
         live.pending = None;
-        live.email = email.clone();
-        live.session = Some(session.clone());
+        live.joining = None;
         // The same person signing in again keeps their key.
         let same = guard(&self.kept).email == email
             && self.key().is_ok_and(|key| {
@@ -343,9 +351,11 @@ impl<K: Keeper> Rich<K> {
             });
         if same {
             self.remember_sign_in(&session)?;
+            live.session = Some(session);
             *guard(&self.trouble) = None;
             return Ok(Found::Resumed);
         }
+        live.joining = Some((session, email));
         Ok(if header.is_some() {
             Found::Existing
         } else {
@@ -366,7 +376,7 @@ impl<K: Keeper> Rich<K> {
     pub async fn create(&self, password: &str) -> Result<RecoveryCode, Trouble> {
         usable(password)?;
         let mut live = self.live.lock().await;
-        let session = live.session.clone().ok_or(Trouble::SignedOut)?;
+        let (session, _) = live.joining.clone().ok_or(Trouble::SignedOut)?;
         let cloud = Cloud::new(&session);
         let vault = create_vault(password)?;
         let file = match live.pending.as_ref() {
@@ -385,14 +395,14 @@ impl<K: Keeper> Rich<K> {
     pub async fn confirm(&self) -> Result<(), Trouble> {
         let mut live = self.live.lock().await;
         let (key, _) = live.pending.take().ok_or(Trouble::Failed)?;
-        self.turn_on(&live, &key)
+        self.turn_on(&mut live, &key)
     }
 
     /// Opens the account found on the Drive with its password or, with `code`,
     /// its recovery code.
     pub async fn unlock(&self, secret: &str, code: bool) -> Result<(), Trouble> {
-        let live = self.live.lock().await;
-        let session = live.session.clone().ok_or(Trouble::SignedOut)?;
+        let mut live = self.live.lock().await;
+        let (session, _) = live.joining.clone().ok_or(Trouble::SignedOut)?;
         let header = Cloud::new(&session)
             .vault()
             .await?
@@ -403,18 +413,17 @@ impl<K: Keeper> Rich<K> {
         } else {
             open_with_password(&header, secret)?
         };
-        self.turn_on(&live, &key)
+        self.turn_on(&mut live, &key)
     }
 
-    fn turn_on(&self, live: &Live, key: &DataKey) -> Result<(), Trouble> {
-        let session = live.session.as_ref().ok_or(Trouble::SignedOut)?;
+    fn turn_on(&self, live: &mut Live, key: &DataKey) -> Result<(), Trouble> {
+        let (session, email) = live.joining.clone().ok_or(Trouble::SignedOut)?;
         let sealed_key = self
             .keeper
             .seal("key", &key.to_bytes())
             .ok_or(Trouble::Failed)?;
         let computer = hex(&random()?);
-        let email = live.email.clone();
-        self.remember_sign_in(session)?;
+        self.remember_sign_in(&session)?;
         self.write(|kept| {
             kept.email = email;
             kept.key = text(&sealed_key);
@@ -425,6 +434,9 @@ impl<K: Keeper> Rich<K> {
             kept.last = None;
             kept.fingerprint.clear();
         })?;
+        live.session = Some(session);
+        live.joining = None;
+        self.ended.send_replace(());
         *guard(&self.trouble) = None;
         Ok(())
     }
@@ -480,28 +492,55 @@ impl<K: Keeper> Rich<K> {
             .map_err(|_| Trouble::Failed)
     }
 
-    /// Sends a copy made from `content` on a computer called `name`.
+    /// Sends a copy made from `content` on a computer called `name`. The
+    /// account stays usable meanwhile; signing out or removing everything ends
+    /// the upload, and nothing of it is recorded.
     pub async fn put(&self, content: &Content, name: &str) -> Result<Last, Trouble> {
-        let mut live = self.live.lock().await;
-        let result = self.send(&mut live, content, name).await;
-        self.settle(result)
+        // Listening before queueing: an end met while waiting counts too.
+        let mut ended = self.ended.subscribe();
+        let _one = tokio::select! {
+            one = self.sending.lock() => one,
+            _ = ended.changed() => return Err(Trouble::Cancelled),
+        };
+        let started = {
+            let mut live = self.live.lock().await;
+            self.session(&mut live)
+                .and_then(|session| Ok((session, self.key()?, self.computer()?)))
+        };
+        let sent = match started {
+            Ok((session, key, computer)) => tokio::select! {
+                sent = Self::send(&session, &key, computer, content, name) => sent,
+                // Returned at once: `changed` marks the signal as seen.
+                _ = ended.changed() => return Err(Trouble::Cancelled),
+            },
+            Err(error) => Err(error),
+        };
+        // Whoever ends the account holds this while doing it.
+        let _live = self.live.lock().await;
+        if ended.has_changed().unwrap_or(true) {
+            return Err(Trouble::Cancelled);
+        }
+        self.settle(sent.and_then(|last| self.record(last, content).map(|()| last)))
     }
 
-    async fn send(&self, live: &mut Live, content: &Content, name: &str) -> Result<Last, Trouble> {
-        let session = self.session(live)?;
-        let key = self.key()?;
-        let computer = self.computer()?;
-        let cloud = Cloud::new(&session);
+    async fn send(
+        session: &Session,
+        key: &DataKey,
+        computer: [u8; 16],
+        content: &Content,
+        name: &str,
+    ) -> Result<Last, Trouble> {
+        let cloud = Cloud::new(session);
         // A copy under a key no header opens is a copy nobody can read.
-        Self::own_vault(&cloud, &key).await?;
+        let vault = Self::own_vault(&cloud, key).await?;
         let id = BackupId {
             computer,
             backup: random()?,
         };
-        let sealed = seal_backup(&key, id, &content.encode()?)?;
+        let sealed = seal_backup(key, id, &content.encode()?)?;
         // Under an id no copy can have.
         let named = seal_backup(
-            &key,
+            key,
             BackupId {
                 computer,
                 backup: [0; 16],
@@ -511,10 +550,17 @@ impl<K: Keeper> Rich<K> {
         let entry = cloud
             .put_copy(id, content.taken_at, &sealed, &named)
             .await?;
-        let last = Last {
+        // Old copies, and headers an earlier change could not remove, go only
+        // now that a new copy is there; one that would not go can go next time.
+        let _ = cloud.prune(computer, content.taken_at).await;
+        let _ = cloud.drop_old_vaults(&vault.file, key).await;
+        Ok(Last {
             taken: entry.taken,
             size: entry.size,
-        };
+        })
+    }
+
+    fn record(&self, last: Last, content: &Content) -> Result<(), Trouble> {
         let print = self
             .keeper
             .seal("fingerprint", Self::mark(content)?.as_bytes())
@@ -522,11 +568,7 @@ impl<K: Keeper> Rich<K> {
         self.write(|kept| {
             kept.last = Some(last);
             kept.fingerprint = text(&print);
-        })?;
-        // Old copies go only now that a new one is there; one that would not
-        // go can go next time.
-        let _ = cloud.prune(computer, content.taken_at).await;
-        Ok(last)
+        })
     }
 
     /// The header on the Drive, if it is still the one of the kept key.
@@ -554,11 +596,15 @@ impl<K: Keeper> Rich<K> {
         }
     }
 
+    /// The sign-in and the key, without holding the account while they are used.
+    async fn opened(&self) -> Result<(Arc<Session>, DataKey), Trouble> {
+        let mut live = self.live.lock().await;
+        Ok((self.session(&mut live)?, self.key()?))
+    }
+
     /// The copies of every computer, newest first.
     pub async fn copies(&self) -> Result<Vec<Listed>, Trouble> {
-        let mut live = self.live.lock().await;
-        let session = self.session(&mut live)?;
-        let key = self.key()?;
+        let (session, key) = self.opened().await?;
         let here = self.computer()?;
         Ok(Cloud::new(&session)
             .copies()
@@ -570,9 +616,7 @@ impl<K: Keeper> Rich<K> {
 
     /// Fetches and opens one copy. Nothing of a damaged one comes back.
     pub async fn read(&self, file: &str) -> Result<Content, Trouble> {
-        let mut live = self.live.lock().await;
-        let session = self.session(&mut live)?;
-        let key = self.key()?;
+        let (session, key) = self.opened().await?;
         let cloud = Cloud::new(&session);
         let copy = cloud
             .copies()
@@ -592,12 +636,9 @@ impl<K: Keeper> Rich<K> {
         let key = self.key()?;
         let cloud = Cloud::new(&session);
         let vault = Self::own_vault(&cloud, &key).await?;
-        cloud
-            .replace_vault(
-                &vault.file,
-                &change_password(&vault.header, &key, password)?,
-            )
-            .await?;
+        let header = change_password(&vault.header, &key, password)?;
+        let new = cloud.replace_vault(&vault.file, &header).await?;
+        let _ = cloud.drop_old_vaults(&new, &key).await;
         Ok(())
     }
 
@@ -609,27 +650,33 @@ impl<K: Keeper> Rich<K> {
         let cloud = Cloud::new(&session);
         let vault = Self::own_vault(&cloud, &key).await?;
         let (header, code) = new_recovery_code(&vault.header, &key)?;
-        cloud.replace_vault(&vault.file, &header).await?;
+        let new = cloud.replace_vault(&vault.file, &header).await?;
+        let _ = cloud.drop_old_vaults(&new, &key).await;
         Ok(code)
     }
 
-    /// Removes every copy and the key from the Drive, then signs out.
+    /// Removes every copy and the key from the Drive, then ends the access at
+    /// Google, which signs every computer out.
     pub async fn delete_all(&self) -> Result<(), Trouble> {
-        {
-            let mut live = self.live.lock().await;
-            let session = self.session(&mut live)?;
-            Cloud::new(&session).delete_all().await?;
-        }
-        self.sign_out().await
+        // An upload under way ends first, so that nothing lands afterwards.
+        self.ended.send_replace(());
+        let _one = self.sending.lock().await;
+        let mut live = self.live.lock().await;
+        let session = self.session(&mut live)?;
+        Cloud::new(&session).delete_all().await?;
+        let _ = session.sign_out().await;
+        self.forget(&mut live)
     }
 
-    /// Forgets the account on this computer. Without a network Google is not
-    /// told, and the sign-in still ends here.
+    /// Forgets the account on this computer alone: the copies and the other
+    /// computers are not touched, and nothing is sent.
     pub async fn sign_out(&self) -> Result<(), Trouble> {
         let mut live = self.live.lock().await;
-        if let Ok(session) = self.session(&mut live) {
-            let _ = session.sign_out().await;
-        }
+        self.forget(&mut live)
+    }
+
+    fn forget(&self, live: &mut Live) -> Result<(), Trouble> {
+        self.ended.send_replace(());
         *live = Live::default();
         *guard(&self.trouble) = None;
         self.write(|kept| {

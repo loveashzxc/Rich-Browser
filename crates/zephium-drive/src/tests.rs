@@ -461,6 +461,115 @@ mod account {
         );
         assert_eq!(fake.files().len(), 1);
     }
+
+    fn headers(fake: &Fake) -> usize {
+        fake.files()
+            .iter()
+            .filter(|(name, _)| name == "rich-vault-1")
+            .count()
+    }
+
+    async fn turned_on(fake: &Fake, dir: &std::path::Path) -> Rich<Plainly> {
+        let rich = computer(fake, dir);
+        login(&rich).await.unwrap();
+        rich.create("correct horse battery").await.unwrap();
+        rich.confirm().await.unwrap();
+        rich
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_header_that_will_not_go_now_goes_with_the_next_copy() {
+        let fake = Fake::start(0).await.unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let rich = turned_on(&fake, dir.path()).await;
+
+        fake.trouble(Trouble_::KeepsFiles);
+        rich.change_password("a better password").await.unwrap();
+        assert_eq!(headers(&fake), 2);
+
+        fake.mend();
+        rich.put(&content(1, "x"), "Desk").await.unwrap();
+        assert_eq!(headers(&fake), 1);
+        rich.new_code().await.unwrap();
+        assert_eq!(headers(&fake), 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn signing_out_or_removing_ends_an_upload_at_once() {
+        let fake = Fake::start(0).await.unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let rich = std::sync::Arc::new(turned_on(&fake, dir.path()).await);
+        let slow = |rich: &std::sync::Arc<Rich<Plainly>>, taken| {
+            let rich = rich.clone();
+            tokio::spawn(async move { rich.put(&content(taken, "x"), "Desk").await })
+        };
+        let under_way = || tokio::time::sleep(std::time::Duration::from_millis(400));
+        let soon = std::time::Duration::from_secs(2);
+
+        fake.trouble(Trouble_::Slow(20_000));
+        let (first, queued) = (slow(&rich, 1), slow(&rich, 2));
+        under_way().await;
+        tokio::time::timeout(soon, rich.sign_out())
+            .await
+            .unwrap()
+            .unwrap();
+        for put in [first, queued] {
+            let ended = tokio::time::timeout(soon, put).await.unwrap().unwrap();
+            assert_eq!(ended.err(), Some(Trouble::Cancelled));
+        }
+        assert!(!rich.view().on);
+        assert_eq!(rich.view().trouble, None);
+        assert!(!computer(&fake, dir.path()).view().on);
+
+        // Signed in again, then everything removed while a copy goes up.
+        fake.mend();
+        login(&rich).await.unwrap();
+        rich.unlock("correct horse battery", false).await.unwrap();
+        fake.trouble(Trouble_::Slow(20_000));
+        let put = slow(&rich, 3);
+        under_way().await;
+        tokio::time::timeout(soon, rich.delete_all())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(put.await.unwrap().is_err());
+        assert!(fake.files().is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn signing_out_tells_google_nothing() {
+        let fake = Fake::start(0).await.unwrap();
+        let (one, two) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let first = turned_on(&fake, one.path()).await;
+        let second = computer(&fake, two.path());
+        login(&second).await.unwrap();
+        second.unlock("correct horse battery", false).await.unwrap();
+        let asked = fake.requests().len();
+        first.sign_out().await.unwrap();
+        assert_eq!(fake.requests().len(), asked);
+        second.put(&content(1, "x"), "Desk").await.unwrap();
+
+        // Removing everything is what ends the access everywhere.
+        let third = computer(&fake, one.path());
+        login(&third).await.unwrap();
+        third.unlock("correct horse battery", false).await.unwrap();
+        third.delete_all().await.unwrap();
+        assert_eq!(second.copies().await.err(), Some(Trouble::SignedOut));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_sign_in_left_at_the_password_changes_nothing() {
+        let fake = Fake::start(0).await.unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let rich = turned_on(&fake, dir.path()).await;
+
+        fake.trouble(Trouble_::Stranger);
+        assert_eq!(login(&rich).await, Ok(Found::New));
+        assert_eq!(rich.view().email, "person@example.com");
+        rich.put(&content(1, "x"), "Desk").await.unwrap();
+        assert_eq!(rich.view().trouble, None);
+        assert_eq!(rich.copies().await.unwrap().len(), 1);
+    }
 }
 
 #[tokio::test]

@@ -34,6 +34,7 @@
     </li>{/if}
 </ul>
 {#if !restored.partial}<p>{m.account_ready_sites()}</p>{/if}
+<p role="status">{m.account_restarting()}</p>
 <footer>
   <Button variant="primary" onclick={() => void commands.appRelaunch()}>
     {m.account_open_browser()}

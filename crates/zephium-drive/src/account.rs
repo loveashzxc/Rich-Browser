@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use base64::Engine;
-use zephium_backup::{schedule, BackupId, MAX_CONTENT_BYTES};
+use zephium_backup::{schedule, BackupId, DataKey, MAX_CONTENT_BYTES};
 
 use crate::{DriveError, Entry, Session};
 
@@ -126,12 +126,34 @@ impl<'a> Cloud<'a> {
         Ok(Some(new))
     }
 
-    /// Stores a header in place of the one in `old`, which is the only file
-    /// removed, and only once the new one is verified there.
+    /// Stores a header in place of the one in `old`, which is removed only
+    /// once the new one is verified there. The new one is in force from then
+    /// on, so an old file that will not go is no failure.
     pub async fn replace_vault(&self, old: &str, header: &[u8]) -> Result<String, DriveError> {
         let new = self.upload_vault(header).await?;
-        self.session.delete(old).await?;
+        let _ = self.session.delete(old).await;
         Ok(new)
+    }
+
+    /// Removes the headers of `key` older than the one in `keep`, so that no
+    /// old password or code goes on opening it. Another key's header is left
+    /// alone, and so is one another computer stored since.
+    pub async fn drop_old_vaults(&self, keep: &str, key: &DataKey) -> Result<(), DriveError> {
+        let mut headers = self.session.list().await?;
+        headers.retain(|file| file.name == VAULT);
+        let Some(kept) = headers.iter().find(|file| file.id == keep) else {
+            return Ok(());
+        };
+        for file in headers
+            .iter()
+            .filter(|file| file.id != keep && file.created_time <= kept.created_time)
+        {
+            let header = self.session.download(&file.id, MAX_VAULT).await?;
+            if zephium_backup::belongs(&header, key) {
+                self.session.delete(&file.id).await?;
+            }
+        }
+        Ok(())
     }
 
     /// The copies, newest first.

@@ -36,6 +36,10 @@ pub enum Trouble {
     Slow(u64),
     /// Another computer's key header lands just before the next one here.
     Rival,
+    /// Removing a file is refused.
+    KeepsFiles,
+    /// The next sign-ins are another person's, whose folder is empty.
+    Stranger,
 }
 
 #[derive(Clone)]
@@ -56,6 +60,8 @@ struct State {
     codes: HashMap<String, String>,
     refresh: HashSet<String>,
     access: HashSet<String>,
+    /// Tokens of the other person.
+    strangers: HashSet<String>,
     troubles: Vec<Trouble>,
     seen: Vec<String>,
     counter: u64,
@@ -288,6 +294,9 @@ fn token(state: &mut State, request: &Request) -> Answer {
                 return invalid();
             }
             let refresh = state.next("refresh");
+            if state.has(Trouble::Stranger) {
+                state.strangers.insert(refresh.clone());
+            }
             state.refresh.insert(refresh.clone());
             body["refresh_token"] = json!(refresh);
             body["scope"] = json!(if state.has(Trouble::Unticked) {
@@ -304,6 +313,12 @@ fn token(state: &mut State, request: &Request) -> Answer {
         _ => return invalid(),
     }
     let access = state.next("access");
+    let refresh = body["refresh_token"]
+        .as_str()
+        .map_or_else(|| field("refresh_token"), str::to_owned);
+    if state.strangers.contains(&refresh) {
+        state.strangers.insert(access.clone());
+    }
     state.access.insert(access.clone());
     body["access_token"] = json!(access);
     answer(200, body)
@@ -358,7 +373,15 @@ fn route(state: &mut State, request: &Request, port: u16) -> Answer {
             _ => {}
         }
     }
+    let stranger = request
+        .bearer
+        .as_ref()
+        .is_some_and(|token| state.strangers.contains(token));
     match (request.method.as_str(), path) {
+        ("GET", "/drive/v3/about") if stranger => {
+            answer(200, json!({"user": {"emailAddress": "other@example.com"}}))
+        }
+        ("GET", "/drive/v3/files") if stranger => answer(200, json!({"files": []})),
         ("GET", "/drive/v3/about") => {
             answer(200, json!({"user": {"emailAddress": "person@example.com"}}))
         }
@@ -429,6 +452,8 @@ fn route(state: &mut State, request: &Request, port: u16) -> Answer {
                     location: None,
                     body: state.files[at].bytes.clone(),
                 }
+            } else if state.has(Trouble::KeepsFiles) {
+                refused(403, "forbidden")
             } else {
                 state.files.remove(at);
                 answer(204, json!({}))
