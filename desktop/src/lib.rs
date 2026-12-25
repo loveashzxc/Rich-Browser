@@ -8253,6 +8253,16 @@ fn build_tools_menu(
     )
 }
 
+/// Ends the app: open documents settle, the account gets its last copy, then shutdown.
+fn quit_when_settled(app: &tauri::AppHandle, quit: impl FnOnce() + Send + 'static) {
+    #[cfg(all(windows, feature = "work-product"))]
+    let quit = {
+        let app = app.clone();
+        move || account::before_quit(&app, quit)
+    };
+    resource_close::request(app.clone(), quit);
+}
+
 fn build_profile_menu(
     handle: &tauri::AppHandle,
     overrides: &std::collections::HashMap<String, String>,
@@ -8369,13 +8379,7 @@ fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
         let owner = coordinator.inner().clone();
         let exit_app = app.clone();
         let handle = shell.inner().clone();
-        let quit = move || owner.request(exit_app, handle);
-        #[cfg(all(windows, feature = "work-product"))]
-        let quit = {
-            let app = app.clone();
-            move || account::before_quit(&app, quit)
-        };
-        resource_close::request(app.clone(), quit);
+        quit_when_settled(app, move || owner.request(exit_app, handle));
     } else {
         write_diagnostic(format_args!("shutdown: exit requested before shell setup"));
         let engine_owner = app
@@ -9325,7 +9329,7 @@ fn finish_browser_setup(
                         let owner=window_shutdown.clone();
                         let app=exit_handle.clone();
                         let shell=resize_shell.clone();
-                        resource_close::request(exit_handle.clone(),move ||owner.request(app,shell));
+                        quit_when_settled(&exit_handle,move ||owner.request(app,shell));
                     }
                     // Fallback for platform/programmatic destruction paths
                     // that do not emit a preventable close request first.
@@ -10389,6 +10393,15 @@ mod tests {
         assert!(!source.contains("PredefinedMenuItem::quit"));
         assert!(source.contains("if id == \"browser.quit\""));
         assert!(source.contains("app.exit(0)"));
+    }
+
+    #[test]
+    fn the_close_button_and_an_exit_request_leave_the_same_way() {
+        let source = production_source().split_whitespace().collect::<String>();
+        // The only direct call is the one inside it, so neither path skips the last copy.
+        assert_eq!(source.matches("resource_close::request(").count(), 1);
+        assert!(source.matches("quit_when_settled(").count() >= 3);
+        assert!(source.contains("account::before_quit(&app,quit)"));
     }
 
     #[test]
