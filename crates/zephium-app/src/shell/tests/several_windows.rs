@@ -905,6 +905,142 @@ fn split_of(shell: &Shell, window: zephium_core::ids::WindowId) -> Vec<ItemId> {
     split.map_or_else(Vec::new, Pane::tabs)
 }
 
+fn different_spaces() -> (Shell, Sent, ItemId, zephium_core::ids::WindowId, ItemId) {
+    let (mut shell, _engine, _screen, sent, first, second) = two_tabs();
+    navigate_and_commit(&mut shell, first, "https://a.test");
+    navigate_and_commit(&mut shell, second, "https://b.test");
+    let window = new_window(&mut shell, &sent);
+    shell.handle(from(
+        window,
+        Command::Space(Box::new(crate::SpaceCommand::Create {
+            name: "Studio".into(),
+            look: Default::default(),
+        })),
+    ));
+    assert_ne!(
+        shell.windows.get(FIRST_WINDOW).unwrap().space,
+        shell.windows.get(window).unwrap().space
+    );
+    let own = active_of(&shell, window).unwrap();
+    navigate_and_commit(&mut shell, own, "https://c.test");
+    sent.lock().unwrap().clear();
+    (shell, sent, second, window, own)
+}
+
+#[test]
+fn across_spaces_the_middle_opens_the_tabs_own_space() {
+    let (mut shell, sent, tab, window, own) = different_spaces();
+    let home = shell.windows.get(FIRST_WINDOW).unwrap().space;
+    let (x, y) = over_page(&shell, window, 0.5);
+    shell.handle(from(window, dropped(tab, x, y)));
+    let third = opened(&sent).expect("a new window");
+    shell.handle(Command::WindowReady(third));
+    assert_eq!(shell.windows.get(third).unwrap().space, home);
+    assert_eq!(active_of(&shell, third), Some(tab));
+    assert_eq!(active_of(&shell, window), Some(own));
+}
+
+#[test]
+fn across_spaces_the_edge_splits_in_the_receiving_space() {
+    let (mut shell, _sent, tab, window, own) = different_spaces();
+    let target = shell.items.get(own).unwrap().placement;
+    let (x, y) = over_page(&shell, window, 0.01);
+    shell.handle(from(window, dropped(tab, x, y)));
+    assert_eq!(split_of(&shell, window), [tab, own]);
+    assert_eq!(shell.items.get(tab).unwrap().placement, target);
+    assert_eq!(shell.windows.claimed(tab), Some(window));
+}
+
+#[test]
+fn across_spaces_a_refused_split_returns_only_the_moved_tab() {
+    let (mut shell, _sent, tab, window, own) = different_spaces();
+    let origin = shell.items.get(tab).unwrap().placement;
+    let (x, y) = over_page(&shell, window, 0.01);
+    shell.handle(from(window, dropped(tab, x, y)));
+    assert_eq!(split_of(&shell, window), [tab, own]);
+    shell.handle(refused(tab, FIRST_WINDOW));
+    assert_eq!(shell.items.get(tab).unwrap().placement, origin);
+    assert_eq!(active_of(&shell, FIRST_WINDOW), Some(tab));
+    assert_eq!(active_of(&shell, window), Some(own));
+    assert_eq!(shell.windows.claimed(own), Some(window));
+    assert!(split_of(&shell, window).is_empty());
+}
+
+#[test]
+fn across_spaces_an_unheard_window_appends_to_its_list() {
+    let (mut shell, sent, tab, window, own) = different_spaces();
+    shell.handle(from(
+        window,
+        Command::DropInto {
+            item: tab,
+            x: 1.0,
+            y: 1.0,
+            unheard: true,
+        },
+    ));
+    assert_eq!(tab_ids(&sidebar_of(&sent, window)), [own, tab]);
+    assert_eq!(active_of(&shell, window), Some(tab));
+}
+
+#[test]
+fn across_spaces_a_folder_keeps_its_members_on_drop_and_refusal() {
+    let (mut shell, _sent, tab, window, own) = different_spaces();
+    let origin = shell.items.get(tab).unwrap().placement;
+    let target = shell.items.get(own).unwrap().placement;
+    let acting = shell.windows.act_for(FIRST_WINDOW).unwrap();
+    let folder = group(&mut shell, vec![tab]);
+    shell.windows.restore(acting);
+    shell.handle(from(
+        FIRST_WINDOW,
+        Command::MoveToWindow {
+            item: folder,
+            window,
+            place: Some(Some(own)),
+        },
+    ));
+    for id in [folder, tab] {
+        assert_eq!(shell.items.get(id).unwrap().placement, target);
+        assert_eq!(shell.windows.claimed(id), Some(window));
+    }
+    shell.handle(refused(tab, FIRST_WINDOW));
+    for id in [folder, tab] {
+        assert_eq!(shell.items.get(id).unwrap().placement, origin);
+        assert_eq!(shell.windows.claimed(id), Some(FIRST_WINDOW));
+    }
+    assert_eq!(shell.items.get(tab).unwrap().parent, Some(folder));
+}
+
+#[test]
+fn across_spaces_a_private_or_foreign_tab_is_refused() {
+    for private in [false, true] {
+        let (mut shell, sent, _, window, own) = different_spaces();
+        let switch = if private {
+            Command::Run("window.newPrivate".into())
+        } else {
+            Command::CreateProfile {
+                name: "Work".into(),
+                avatar: zephium_core::profiles::ProfileAvatar::initial(ProfileId::from(9)),
+                photo: None,
+                switch: true,
+            }
+        };
+        shell.handle(from(FIRST_WINDOW, switch));
+        let tab = active_of(&shell, FIRST_WINDOW).unwrap();
+        assert_ne!(
+            shell.windows.get(FIRST_WINDOW).unwrap().profile,
+            shell.windows.get(window).unwrap().profile
+        );
+        for across in [0.01, 0.5] {
+            let (x, y) = over_page(&shell, window, across);
+            shell.handle(from(window, dropped(tab, x, y)));
+        }
+        assert!(opened(&sent).is_none());
+        assert!(split_of(&shell, window).is_empty());
+        assert_eq!(active_of(&shell, window), Some(own));
+        assert_eq!(active_of(&shell, FIRST_WINDOW), Some(tab));
+    }
+}
+
 #[test]
 fn a_tab_let_go_in_another_windows_list_takes_the_place_aimed_at() {
     let (mut shell, _engine, _screen, sent, _first, second) = two_tabs();

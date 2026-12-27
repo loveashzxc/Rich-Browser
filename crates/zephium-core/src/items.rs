@@ -682,7 +682,6 @@ impl Items {
             return false;
         };
         let old = item.placement;
-        let parent = item.parent;
         let Placement::Space { space, .. } = old else {
             return false;
         };
@@ -694,6 +693,32 @@ impl Items {
                 crate::item::SpaceSection::Today
             },
         };
+        self.relocate_folder(folder, placement)
+    }
+
+    /// Moves a root within its profile, keeping its section and subtree.
+    /// The caller checks profile ownership and the destination space.
+    pub fn move_root_to_space(&mut self, id: ItemId, space: crate::ids::SpaceId) -> bool {
+        let Some(item) = self.get(id).filter(|item| item.parent.is_none()) else {
+            return false;
+        };
+        let destination = match item.placement {
+            Placement::Space { section, .. } => Placement::Space { space, section },
+            Placement::Favorites { .. } => Placement::Favorites { space },
+        };
+        if item.tab().is_some() {
+            self.move_tab_to_root(id, destination, None)
+        } else {
+            self.relocate_folder(id, destination)
+        }
+    }
+
+    fn relocate_folder(&mut self, folder: ItemId, placement: Placement) -> bool {
+        let Some(item) = self.get(folder) else {
+            return false;
+        };
+        let old = item.placement;
+        let parent = item.parent;
         if old == placement {
             return true;
         }
@@ -704,7 +729,13 @@ impl Items {
             if !seen.insert(id)
                 || !self
                     .get(id)
-                    .is_some_and(|item| item.parent == parent && item.placement == old)
+                    .is_some_and(|item| {
+                        item.parent == parent
+                            && item.placement == old
+                            && (matches!((old, placement),
+                                (Placement::Space { space: a, .. }, Placement::Space { space: b, .. }) if a == b)
+                                || item.tab().is_none_or(|tab| tab.content == TabContent::Web))
+                    })
             {
                 return false;
             }

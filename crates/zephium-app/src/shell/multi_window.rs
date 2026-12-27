@@ -19,12 +19,23 @@ pub(super) struct Move {
     item: ItemId,
     from: WindowId,
     to: WindowId,
+    /// Roots moved into another space, with their previous positions.
+    origins: Vec<(ItemId, SpaceId, usize)>,
+    /// Only these panes travel back if the drop made a new split.
+    split: Option<Pane>,
     /// The tabs taken out of a folder to go, each with the folder.
     lifted: Vec<(ItemId, ItemId)>,
     /// The pages the engine has yet to report under `to`.
     awaiting: Vec<ItemId>,
     /// `from` was left without a tab and goes once they have.
     closes: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Transfer {
+    Show,
+    Drop,
+    Undo,
 }
 
 /// A window asked for and not yet built natively.
@@ -228,9 +239,10 @@ impl Shell {
         let (mode, size, metrics) = (window.mode, window.size, window.metrics);
         let (mut profile, mut space) = (window.profile, window.space);
         if let Some(item) = tab {
-            let Some(source) = self.movable_from(item) else {
+            let Some((source, original)) = self.movable_from(item) else {
                 return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
             };
+            space = original;
             // What is already all a window holds is in a window of its own.
             if self.empties(source, &self.travelling(item, source)) {
                 return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
@@ -312,7 +324,7 @@ impl Shell {
         });
         if let Some(item) = moved {
             if let Some(source) = self.holder(item) {
-                let _ = self.move_between(item, source, id, true);
+                let _ = self.move_between(item, source, id, Transfer::Show);
                 return;
             }
         }
@@ -332,27 +344,32 @@ impl Shell {
         place: Option<Option<ItemId>>,
     ) -> OperationDisposition {
         let rejected = operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
-        let Some(source) = self.movable_from(item) else {
-            return rejected;
-        };
-        let Some((profile, space)) = self.kind_of(item) else {
+        let Some((source, original)) = self.movable_from(item) else {
             return rejected;
         };
         // A private page never leaves its private window, nor a profile.
+        let Some(target) = self.windows.get(to) else {
+            return rejected;
+        };
         if self.private_window() == Some(to)
             || self
                 .windows
-                .get(to)
-                .is_none_or(|window| window.profile != profile)
+                .current()
+                .is_none_or(|w| w.profile != target.profile)
         {
             return rejected;
         }
         if source == to {
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         }
-        let moved = self
-            .move_between(item, source, to, true)
-            .unwrap_or(rejected);
+        let (space, transfer) = if place.is_some() {
+            (target.space, Transfer::Drop)
+        } else {
+            (original, Transfer::Show)
+        };
+        let Some(moved) = self.move_between(item, source, to, transfer) else {
+            return rejected;
+        };
         // Its place in the list it was let go over, if one was aimed at.
         let today = Placement::Space {
             space,
@@ -406,13 +423,29 @@ impl Shell {
             return self.operation_new_window(Some(item));
         };
         if elsewhere {
-            let moved = self.operation_move_to_window(item, window, None);
+            let Some((source, _)) = self.movable_from(item) else {
+                return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+            };
+            let Some(moved) = self.move_between(item, source, window, Transfer::Drop) else {
+                return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+            };
             if moved.outcome == OperationOutcome::Rejected || self.items.tab(item).is_none() {
                 return moved;
             }
             let _ = self.operation_activate(drop.tab);
         }
-        self.apply_drop(drop.tab, item, drop.edge)
+        let result = self.apply_drop(drop.tab, item, drop.edge);
+        if elsewhere && result.outcome == OperationOutcome::Rejected {
+            if let Some(from) = self
+                .last_move
+                .as_ref()
+                .filter(|last| last.item == item)
+                .map(|last| last.from)
+            {
+                self.view_move_refused(item, from);
+            }
+        }
+        result
     }
 
     /// A page would not change windows natively and is still in `stayed_in`:
@@ -424,15 +457,33 @@ impl Shell {
         if holder == stayed_in || self.windows.get(stayed_in).is_none() {
             return;
         }
-        let undone = self
-            .last_move
-            .as_ref()
-            .is_some_and(|last| last.from == stayed_in && last.to == holder);
+        let undone = self.last_move.as_ref().is_some_and(|last| {
+            last.from == stayed_in && last.to == holder && last.awaiting.contains(&id)
+        });
         let undo = undone.then(|| self.last_move.take()).flatten();
         let item = undo.as_ref().map_or(id, |last| last.item);
+        if let Some(last) = &undo {
+            if let Some(window) = self.windows.get_mut(holder) {
+                if window
+                    .splits
+                    .as_ref()
+                    .is_some_and(|tree| tree.contains(item))
+                {
+                    window.splits = match &last.split {
+                        Some(split) => Some(split.clone()),
+                        None => window
+                            .splits
+                            .take()
+                            .and_then(|tree| tree.remove(item))
+                            .filter(|tree| matches!(tree, Pane::Branch { .. })),
+                    };
+                }
+            }
+            self.restore_roots(&last.origins);
+        }
         // The page is already under the window it goes back to, so nothing
         // waits on the engine.
-        let _ = self.move_between(item, holder, stayed_in, false);
+        let _ = self.move_between(item, holder, stayed_in, Transfer::Undo);
         self.last_move = None;
         if let Some(undo) = undo {
             for (tab, folder) in undo.lifted {
@@ -504,17 +555,17 @@ impl Shell {
     }
 
     /// The window a tab or folder would leave, if the window asking may move it.
-    fn movable_from(&self, item: ItemId) -> Option<WindowId> {
+    fn movable_from(&self, item: ItemId) -> Option<(WindowId, SpaceId)> {
         let window = self.windows.current()?;
-        let (profile, space) = (window.profile, window.space);
+        let (profile, space) = self.kind_of(item)?;
         if self.private_window() == Some(window.id)
-            || self.kind_of(item) != Some((profile, space))
+            || window.profile != profile
             || self.profile_deletion_quarantines(profile)
         {
             return None;
         }
         let source = self.holder(item)?;
-        (self.private_window() != Some(source)).then_some(source)
+        (self.private_window() != Some(source)).then_some((source, space))
     }
 
     /// Where `item` is now: the window showing it, else the one it lives in.
@@ -603,19 +654,32 @@ impl Shell {
                 .all(|id| tabs.contains(id))
     }
 
+    fn restore_roots(&mut self, origins: &[(ItemId, SpaceId, usize)]) {
+        for &(root, space, index) in origins.iter().rev() {
+            if self.spaces.get(space).is_some() && self.items.move_root_to_space(root, space) {
+                self.items.move_root_to_index(root, index);
+            }
+        }
+    }
+
     /// Takes `item` and what goes with it from `from` and shows it in `to`.
     /// No page is touched: the layout that follows moves the native views.
-    /// With `confirm`, a window left empty stays until the engine has.
+    /// A window left empty stays until the engine confirms the move.
     fn move_between(
         &mut self,
         item: ItemId,
         from: WindowId,
         to: WindowId,
-        confirm: bool,
+        transfer: Transfer,
     ) -> Option<OperationDisposition> {
-        let (_, space) = self.kind_of(item)?;
+        let (_, original) = self.kind_of(item)?;
         // An earlier move is no longer waited for.
         self.finish_move();
+        let space = if transfer == Transfer::Drop {
+            self.windows.get(to)?.space
+        } else {
+            original
+        };
         let tabs = self.travelling(item, from);
         let source = self.windows.get(from)?;
         let split = source
@@ -660,21 +724,49 @@ impl Shell {
                 continue;
             };
             if folder == item
-                || self.today_root(*tab).is_none()
-                || self
-                    .items
-                    .children(folder)
-                    .iter()
-                    .all(|member| tabs.contains(member))
+                || (original == space && self.today_root(*tab).is_none())
+                || (self.today_root(*tab).is_some()
+                    && self
+                        .items
+                        .children(folder)
+                        .iter()
+                        .all(|member| tabs.contains(member)))
             {
                 continue;
             }
-            let today = Placement::Space {
-                space,
-                section: SpaceSection::Today,
-            };
-            if self.items.move_tab_to_root(*tab, today, None) {
+            let placement = self.items.get(*tab).expect("folder member").placement;
+            if self.items.move_tab_to_root(*tab, placement, None) {
                 lifted.push((*tab, folder));
+            }
+        }
+        let mut origins = Vec::new();
+        if space != original {
+            for tab in &tabs {
+                let root = self.today_root(*tab).unwrap_or(*tab);
+                if self
+                    .kind_of(root)
+                    .is_some_and(|(_, current)| current == space)
+                {
+                    continue;
+                }
+                let index = self.items.get(root).and_then(|entry| {
+                    self.items
+                        .roots(entry.placement)
+                        .iter()
+                        .position(|id| *id == root)
+                });
+                if let Some(index) = index {
+                    if self.items.move_root_to_space(root, space) {
+                        origins.push((root, original, index));
+                        continue;
+                    }
+                }
+                self.restore_roots(&origins);
+                for (tab, folder) in lifted {
+                    self.items.move_tab_to_folder(tab, folder);
+                }
+                self.windows.restore(acting);
+                return None;
             }
         }
         for tab in tabs.iter().copied().chain([item]) {
@@ -712,7 +804,7 @@ impl Shell {
         }
         if let Some(window) = self.windows.current_mut() {
             if split.is_some() {
-                window.splits = split;
+                window.splits.clone_from(&split);
             }
         }
         let _ = self.commit(effects);
@@ -731,13 +823,17 @@ impl Shell {
 
         let awaiting: Vec<ItemId> = on_screen
             .into_iter()
-            .filter(|id| confirm && self.items.tab(*id).is_some_and(TabState::has_view))
+            .filter(|id| {
+                transfer != Transfer::Undo && self.items.tab(*id).is_some_and(TabState::has_view)
+            })
             .collect();
         let wait = !awaiting.is_empty();
         self.last_move = Some(Move {
             item,
             from,
             to,
+            origins,
+            split,
             lifted,
             awaiting,
             closes,
