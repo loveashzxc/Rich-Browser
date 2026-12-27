@@ -659,6 +659,8 @@ mod native {
             return;
         }
         let name = label(id);
+        #[cfg(feature = "work-product")]
+        held(&super::SHOWN).remove(&name);
         resource_close::forget(&name);
         crate::tab_drag::window_gone(app, &name);
         let Some(windows) = app.try_state::<Windows>() else {

@@ -23,9 +23,9 @@ use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, EnumWindows, GetAncestor, GetCursorPos, GetWindowLongPtrW,
     GetWindowRect, IsIconic, IsWindowVisible, SetWindowPos, ShowWindow, UpdateLayeredWindow,
-    GA_ROOTOWNER, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE,
-    SW_SHOWNOACTIVATE, ULW_ALPHA, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_EX_TRANSPARENT, WS_POPUP,
+    GA_ROOTOWNER, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 use super::{leave, preview, tell, DragCard, Over, TabDrag};
@@ -33,6 +33,8 @@ use super::{leave, preview, tell, DragCard, Over, TabDrag};
 thread_local! {
     /// The card of the drag under way, on the UI thread.
     static CARD: Cell<isize> = const { Cell::new(0) };
+    // The title, icon and colours are fixed for the lifetime of this drag.
+    static PAINTED: Cell<Option<(u32, bool)>> = const { Cell::new(None) };
 }
 
 /// What this drag has done to the system.
@@ -247,6 +249,7 @@ fn travel(app: &AppHandle, source: &str, point: (i32, i32), carried: &mut Carrie
 
 pub(super) fn finish(app: &AppHandle, source: &str, carried: Option<Carried>, undo: bool) {
     let card = CARD.replace(0);
+    PAINTED.set(None);
     if card != 0 {
         // SAFETY: made on this thread by `card_window`, and forgotten above.
         let _ = unsafe { DestroyWindow(HWND(card as _)) };
@@ -492,6 +495,21 @@ fn draw(cursor: (i32, i32), card: &DragCard, opens: bool) -> Option<()> {
     let top = (cursor.1 + px(12))
         .min(work.bottom - header - body - px(6))
         .max(work.top + px(6));
+    if PAINTED.get() == Some((dpi, opens)) {
+        // SAFETY: this thread owns the layered window and its retained bitmap.
+        return unsafe {
+            SetWindowPos(
+                window,
+                Some(HWND_TOPMOST),
+                left - margin,
+                top - margin,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            )
+        }
+        .ok();
+    }
 
     let info = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
@@ -613,6 +631,7 @@ fn draw(cursor: (i32, i32), card: &DragCard, opens: bool) -> Option<()> {
         let _ = DeleteObject(bitmap.into());
         let _ = DeleteDC(dc);
         shown.ok()?;
+        PAINTED.set(Some((dpi, opens)));
         let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
         let _ = SetWindowPos(
             window,
