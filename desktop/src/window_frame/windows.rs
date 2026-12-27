@@ -68,24 +68,43 @@ pub(super) fn apply(
         .ok_or("window monitor disconnected during placement")?;
     let scale = monitor.scale_factor();
     let rect = plan.bounds;
+    let left = (rect.x * scale).round() as i32;
+    let top = (rect.y * scale).round() as i32;
+    let width = (rect.width * scale).round() as i32;
+    let height = (rect.height * scale).round() as i32;
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?;
     // Set the outer frame, including any nonclient border, without showing or
     // activating it. Maximization is deferred to the trusted first reveal.
-    // SAFETY: acquire this Tauri window's HWND for this synchronous call only;
-    // never retain or dereference it. SetWindowPos permits a non-owner thread
-    // and validates the OS handle if destruction races. Coordinates and flags
-    // are passed by value; there is no output buffer.
-    unsafe {
+    // SAFETY: use the window's HWND synchronously, on this thread only.
+    // SetWindowPos accepts coordinates by value and has no output buffer.
+    let place = || unsafe {
         SetWindowPos(
-            window.hwnd().map_err(|e| e.to_string())?,
+            hwnd,
             None,
-            (rect.x * scale).round() as i32,
-            (rect.y * scale).round() as i32,
-            (rect.width * scale).round() as i32,
-            (rect.height * scale).round() as i32,
+            left,
+            top,
+            width,
+            height,
             SWP_NOACTIVATE | SWP_NOZORDER,
         )
+        .map_err(|e| e.to_string())
+    };
+    place()?;
+    // Crossing monitors can synchronously deliver WM_DPICHANGED. Tao then
+    // scales the already physical bounds again. Once the window has its new
+    // DPI, correct that adjustment once, before showing or recording it.
+    let mut actual = windows::Win32::Foundation::RECT::default();
+    // SAFETY: same temporary HWND and thread as above. The initialized RECT
+    // buffer lives through GetWindowRect and is not retained by Windows.
+    unsafe { GetWindowRect(hwnd, &mut actual) }.map_err(|e| e.to_string())?;
+    if actual.left != left
+        || actual.top != top
+        || actual.right.saturating_sub(actual.left) != width
+        || actual.bottom.saturating_sub(actual.top) != height
+    {
+        place()?;
     }
-    .map_err(|e| e.to_string())
+    Ok(())
 }
 
 pub(super) fn capture(window: &WebviewWindow) -> Option<WindowFrame> {
