@@ -362,7 +362,6 @@ pub struct Shell {
     crash: CrashState,
     bootstrapped: bool,
     pending_external: Vec<String>,
-    /// The page a find is running in, so its results and its end go there.
     /// The page each window is searching.
     find_targets: std::collections::BTreeMap<WindowId, ItemId>,
     native_openers: std::collections::HashMap<ItemId, NativeOpener>,

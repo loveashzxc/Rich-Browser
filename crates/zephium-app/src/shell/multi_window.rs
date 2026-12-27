@@ -296,6 +296,7 @@ impl Shell {
             .get(space)
             .is_none_or(|space| space.profile != profile)
         {
+            self.window_frames.remove(&id);
             (self.emit_port)(Projection::CloseWindow(id));
             return;
         }
@@ -306,6 +307,7 @@ impl Shell {
                 self.claim_tabs_for(first);
             }
         }
+        let previous_front = self.windows.front().map(|window| window.id);
         self.windows
             .open(id, WindowKind::Main, profile, space, size);
         if let Some(window) = self.windows.get_mut(id) {
@@ -313,6 +315,9 @@ impl Shell {
             window.metrics = metrics;
         }
         if let Some(saved) = saved {
+            if let Some(previous) = previous_front {
+                self.windows.set_front(previous);
+            }
             self.reopen_window(id, saved);
             return;
         }
@@ -708,6 +713,13 @@ impl Shell {
                 pool.iter().position(|id| tabs.contains(id))
             });
         // A prompt or a fullscreen page does not follow its tab across.
+        if self
+            .find_targets
+            .get(&from)
+            .is_some_and(|tab| tabs.contains(tab))
+        {
+            self.find_in_page(None);
+        }
         for tab in &tabs {
             self.cancel_page_permission_for_item(*tab);
         }
@@ -850,8 +862,6 @@ impl Shell {
         self.leave_window(true, None);
     }
 
-    /// A window asked for did not come up. What it had by then stays open and
-    /// returns to the first window.
     /// Asks for the windows the last run had beside the first.
     pub(super) fn restore_windows(&mut self, saved: Vec<PersistedWindow>) {
         for saved in saved.into_iter().take(MAX_WINDOWS - 1) {
@@ -888,9 +898,15 @@ impl Shell {
             return;
         };
         let _ = self.start_blocker_profile(profile);
+        let visible: HashSet<_> = self
+            .windows
+            .iter()
+            .flat_map(|window| self.front_panes(window.id))
+            .filter_map(|tab| self.today_root(tab))
+            .collect();
         for &root in &saved.tabs {
             // One a person already took up in another window stays there.
-            if self.items.get(root).is_some() && self.windows.showing(root).is_none() {
+            if self.today_root(root) == Some(root) && !visible.contains(&root) {
                 self.windows.move_item(root, id);
             }
         }
@@ -975,14 +991,21 @@ impl Shell {
             .collect()
     }
 
+    /// What a failed window had by then stays open in the first window.
     pub(super) fn window_failed(&mut self, id: WindowId) {
-        if self.pending_windows.remove(&id).is_some() || id == FIRST_WINDOW {
+        if id == FIRST_WINDOW {
+            return;
+        }
+        if self.pending_windows.remove(&id).is_some() {
+            self.window_frames.remove(&id);
+            self.schedule_persist();
             return;
         }
         let Some(acting) = self.windows.act_for(id) else {
             return;
         };
-        self.leave_window(false, None);
+        self.windows.hand_over(id, FIRST_WINDOW);
+        self.leave_window(false, Some(FIRST_WINDOW));
         self.windows.restore(acting);
     }
 
@@ -1091,6 +1114,10 @@ impl Shell {
             };
         }
         self.windows.hand_over(from, FIRST_WINDOW);
+        self.find_targets.remove(&FIRST_WINDOW);
+        if let Some(tab) = self.find_targets.remove(&from) {
+            self.find_targets.insert(FIRST_WINDOW, tab);
+        }
         if self.modal_windows.contains(&from) {
             self.modal_windows.insert(FIRST_WINDOW);
         }
@@ -1104,6 +1131,7 @@ impl Shell {
         self.modal_windows.remove(&id);
         self.browser_page.remove(&id);
         self.window_frames.remove(&id);
+        self.find_targets.remove(&id);
         if self.host_fullscreen.get() == Some(id) {
             self.host_fullscreen.set(None);
         }

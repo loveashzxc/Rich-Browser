@@ -1209,6 +1209,86 @@ fn each_window_keeps_its_own_search() {
 }
 
 #[test]
+fn a_search_in_the_old_window_cannot_end_the_moved_pages_new_search() {
+    let (mut shell, engine, _screen, sent, _, tab) = two_tabs();
+    let other = new_window(&mut shell, &sent);
+    let search = || {
+        Command::Find(Some(zephium_core::ports::engine::FindRequest {
+            query: "page".into(),
+            forward: true,
+        }))
+    };
+    shell.handle(from(FIRST_WINDOW, search()));
+    shell.handle(from(FIRST_WINDOW, to(tab, other)));
+    shell.handle(from(other, search()));
+    let before = engine.calls().len();
+    shell.handle(from(FIRST_WINDOW, Command::Find(None)));
+    assert!(!engine.calls()[before..].contains(&format!("find {tab} end")));
+    assert_eq!(shell.find_targets.get(&other), Some(&tab));
+    shell.handle(from(other, Command::CloseWindow));
+    assert!(!shell.find_targets.contains_key(&other));
+}
+
+#[test]
+fn a_failed_restore_leaves_all_tabs_once_even_if_windows_answer_out_of_order() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let sent = record(&mut shell);
+    let main = active_id(&screen);
+    let a = new_window(&mut shell, &sent);
+    let b = new_window(&mut shell, &sent);
+    let left = active_of(&shell, a).unwrap();
+    let right = active_of(&shell, b).unwrap();
+    for (tab, url) in [
+        (main, "https://main.test"),
+        (left, "https://left.test"),
+        (right, "https://right.test"),
+    ] {
+        navigate_and_commit(&mut shell, tab, url);
+    }
+    shell.handle(from(a, Command::SetWindowFrame("left".into())));
+    shell.persist();
+    let saved = store.saved.lock().unwrap().clone().unwrap();
+    assert_eq!(saved.windows.len(), 2);
+    for failed_after_ready in [false, true] {
+        let store = Arc::new(FakeStore {
+            saved: Mutex::new(Some(saved.clone())),
+            ..Default::default()
+        });
+        let (mut shell, _, screen) = setup_with(store.clone());
+        let sent = record(&mut shell);
+        shell.handle(Command::Bootstrap);
+        let ids: Vec<_> = shell.pending_windows.keys().copied().collect();
+        let [failed, healthy] = ids[..] else {
+            panic!("both windows expected")
+        };
+        shell.handle(Command::WindowReady(healthy));
+        if failed_after_ready {
+            shell.handle(Command::WindowReady(failed));
+        }
+        shell.handle(Command::WindowFailed(failed));
+        assert_eq!(shell.windows.len(), 2);
+        assert_eq!(shell.windows.front().unwrap().id, FIRST_WINDOW);
+        assert_eq!(active_of(&shell, healthy), Some(right));
+        assert_eq!(tab_ids(&sidebar_of(&sent, healthy)), [right]);
+        let first = tab_ids(&screen.lock().unwrap());
+        for tab in [main, left] {
+            assert_eq!(first.iter().filter(|&&id| id == tab).count(), 1);
+        }
+        assert!(!first.contains(&right));
+        assert!(!shell.window_frames.contains_key(&failed));
+        shell.persist();
+        let saved = store.saved.lock().unwrap().clone().unwrap();
+        assert_eq!(saved.windows.len(), 1);
+        assert_eq!(saved.windows[0].tabs, [right]);
+        for tab in [main, left, right] {
+            assert_eq!(saved.items.iter().filter(|item| item.id == tab).count(), 1);
+        }
+    }
+}
+
+#[test]
 fn every_window_is_written_and_comes_back() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, _engine, screen) = setup_with(store.clone());

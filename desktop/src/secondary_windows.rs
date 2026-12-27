@@ -161,8 +161,8 @@ fn showing<'a>(shown: &'a BTreeMap<String, Vec<String>>, tab: &str) -> Option<&'
     holder.map(|(label, _)| label.as_str())
 }
 
-/// What concerns one tab's page goes to the window showing it, and to every
-/// window when none is known to.
+/// A password field only concerns the window currently showing its page.
+/// Ignore late events while a tab is hidden or between windows.
 #[cfg(all(windows, feature = "work-product"))]
 pub(crate) fn tell_tab<T: Serialize>(app: &AppHandle, tab: &str, event: &str, payload: &T) {
     let holder = showing(
@@ -171,13 +171,8 @@ pub(crate) fn tell_tab<T: Serialize>(app: &AppHandle, tab: &str, event: &str, pa
     )
     .map(str::to_owned)
     .filter(|label| app.get_webview_window(label).is_some());
-    match holder {
-        Some(label) => {
-            let _ = crate::try_emit_to_privileged(app, &label, event, payload);
-        }
-        None => {
-            broadcast(app, event, payload);
-        }
+    if let Some(label) = holder {
+        let _ = crate::try_emit_to_privileged(app, &label, event, payload);
     }
 }
 
@@ -279,7 +274,6 @@ mod native {
             })
     }
 
-    /// The next window opens at this point of the desktop.
     /// The window about to be opened as `id` goes where `frame` says.
     pub(crate) fn place_at(app: &AppHandle, id: WindowId, frame: String) {
         if let Some(windows) = app.try_state::<Windows>() {
@@ -311,6 +305,7 @@ mod native {
         }
     }
 
+    /// The next window opens at this point of the desktop.
     pub(crate) fn open_next_at(app: &AppHandle, point: (i32, i32)) {
         if let Some(windows) = app.try_state::<Windows>() {
             *held(&windows.next) = Some((std::time::Instant::now(), point));

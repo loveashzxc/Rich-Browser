@@ -746,6 +746,34 @@ mod qa_settings_recovery_tests {
     }
 
     #[test]
+    fn a_bad_window_does_not_cost_its_neighbours_or_the_legacy_snapshot() {
+        let mut state = saved_qa_session();
+        let dir = tempfile::tempdir().unwrap();
+        let mut hub = Hub::open(dir.path().to_path_buf()).unwrap();
+        hub.save(&state).unwrap();
+        let db = Connection::open(dir.path().join("meta.sqlite")).unwrap();
+        db.execute("DELETE FROM settings WHERE key = ?1", [WINDOWS_KEY])
+            .unwrap();
+        assert_eq!(hub.load().unwrap(), Some(state.clone()));
+        for frame in ["left", "right"] {
+            state.windows.push(core_session::PersistedWindow {
+                space: state.spaces[0].id,
+                tabs: Vec::new(),
+                active: None,
+                splits: None,
+                frame: Some(frame.into()),
+            });
+        }
+        let row = serde_json::json!([state.windows[0], {"space": false}, state.windows[1]]);
+        db.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)",
+            [WINDOWS_KEY, &row.to_string()],
+        )
+        .unwrap();
+        assert_eq!(hub.load().unwrap(), Some(state));
+    }
+
+    #[test]
     fn other_windows_are_kept_beside_the_snapshot() {
         let mut state = saved_qa_session();
         state.windows = vec![core_session::PersistedWindow {
@@ -2547,11 +2575,16 @@ impl Hub {
                 .map(|space| (space.profile, space.id))
                 .collect();
             let mut loaded = canonical;
-            // A damaged or oversized row costs the other windows, not the tabs.
+            // A legacy or unreadable row leaves all tabs in the first window.
+            // Decode each entry separately so one bad window cannot hide its neighbours.
             loaded.windows = self
                 .app_setting(WINDOWS_KEY)
-                .and_then(|value| serde_json::from_str(&value).ok())
-                .unwrap_or_default();
+                .and_then(|value| serde_json::from_str::<Vec<serde_json::Value>>(&value).ok())
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|window| serde_json::from_value(window).ok())
+                .take(core_session::MAX_SESSION_WINDOWS - 1)
+                .collect();
             return Ok(Some(loaded));
         }
 
