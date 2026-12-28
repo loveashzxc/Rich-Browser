@@ -5,6 +5,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
 };
+use tauri::Manager;
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     core::{w, Error, Interface, Result, HSTRING, PWSTR},
@@ -18,13 +19,24 @@ use zephium_core::ids::ItemId;
 struct View {
     id: ItemId,
     controller: ICoreWebView2Controller,
-    _folder: tempfile::TempDir,
+    folder: Option<tempfile::TempDir>,
+    path: String,
 }
 impl Drop for View {
     fn drop(&mut self) {
         // SAFETY: this controller belongs to this UI thread and closes once.
+        let Some(folder) = self.folder.take() else {
+            return;
+        };
+        let mut pid = 0;
+        // SAFETY: this controller belongs to this UI thread.
         unsafe {
-            let _ = self.controller.Close();
+            if let Ok(core) = self.controller.CoreWebView2() {
+                let _ = core.BrowserProcessId(&mut pid);
+            }
+            super::profiles::release(folder, pid, || {
+                let _ = self.controller.Close();
+            });
         }
     }
 }
@@ -37,10 +49,66 @@ struct Slot {
     covered: [bool; 2],
 }
 thread_local! {static SLOTS:RefCell<HashMap<String,Slot>>=RefCell::default();}
+thread_local! {static HIDDEN:RefCell<std::collections::VecDeque<(String,View)>>=const{RefCell::new(std::collections::VecDeque::new())};}
+
+fn park(label: &str, slot: &mut Slot) {
+    if let Some(view) = slot.view.take() {
+        // SAFETY: only the UI thread detaches a view from its active slot.
+        if unsafe { view.controller.SetIsVisible(false) }.is_ok() {
+            HIDDEN.with_borrow_mut(|views| views.push_back((label.to_owned(), view)));
+        }
+    }
+}
+pub(super) fn retire(id: ItemId) {
+    HIDDEN.with_borrow_mut(|views| views.retain(|(_, view)| view.id != id));
+    SLOTS.with_borrow_mut(|slots| {
+        for slot in slots.values_mut() {
+            if slot.requested == Some(id) {
+                slot.requested = None;
+                slot.view = None;
+                slot.generation = slot.generation.wrapping_add(1);
+            }
+        }
+    });
+}
+
+pub(super) fn resume(label: &str, id: ItemId, rect: RECT) -> Option<String> {
+    let view = HIDDEN.with_borrow_mut(|views| {
+        let i = views
+            .iter()
+            .position(|(owner, v)| owner == label && v.id == id)?;
+        views.remove(i).map(|(_, view)| view)
+    })?;
+    SLOTS.with_borrow_mut(|slots| {
+        let slot = slots.get_mut(label)?;
+        if slot.requested != Some(id) {
+            return None;
+        }
+        // SAFETY: the cached controller has the same tab and parent window.
+        unsafe {
+            view.controller.SetBounds(rect).ok()?;
+            view.controller
+                .SetIsVisible(!slot.covered.contains(&true))
+                .ok()?;
+        }
+        let path = view.path.clone();
+        slot.view = Some(view);
+        Some(path)
+    })
+}
 
 pub(super) fn reserve(label: &str, id: ItemId) -> u64 {
+    HIDDEN.with_borrow_mut(|views| views.retain(|(owner, v)| v.id != id || owner == label));
     SLOTS.with_borrow_mut(|slots| {
+        for (owner, slot) in slots.iter_mut() {
+            if owner != label && slot.requested == Some(id) {
+                slot.requested = None;
+                slot.view = None;
+                slot.generation = slot.generation.wrapping_add(1);
+            }
+        }
         let slot = slots.entry(label.into()).or_default();
+        park(label, slot);
         slot.generation = slot.generation.wrapping_add(1);
         slot.requested = Some(id);
         slot.view = None;
@@ -48,10 +116,15 @@ pub(super) fn reserve(label: &str, id: ItemId) -> u64 {
     })
 }
 pub(super) fn close(label: &str, id: Option<ItemId>) {
+    if id.is_none() {
+        HIDDEN.with_borrow_mut(|views| views.retain(|(owner, _)| owner != label));
+        SLOTS.with_borrow_mut(|slots| slots.remove(label));
+        return;
+    }
     SLOTS.with_borrow_mut(|slots| {
         if let Some(slot) = slots.get_mut(label) {
             if id.is_none() || id == slot.requested {
-                slot.view = None;
+                park(label, slot);
                 slot.requested = None;
                 slot.generation = slot.generation.wrapping_add(1);
             }
@@ -102,7 +175,74 @@ fn allow(expected: &str, uri: &str, document: bool, consumed: &Cell<bool>) -> bo
     document && uri == expected && !consumed.replace(true)
 }
 
-fn create(hwnd: HWND, id: ItemId, folder: tempfile::TempDir, document: Document) -> Result<View> {
+#[derive(Clone)]
+struct Owner {
+    app: tauri::AppHandle,
+    label: String,
+    id: ItemId,
+}
+impl Owner {
+    fn send(&self, command: zephium_app::Command) {
+        let Self { app, label, id } = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let target = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if !SLOTS.with_borrow(|slots| {
+                    slots
+                        .get(&label)
+                        .is_some_and(|s| s.requested == Some(id) && !s.covered.contains(&true))
+                }) {
+                    return;
+                }
+                let Some(shell) = crate::caller::shell_for(&target, &label) else {
+                    return;
+                };
+                if let zephium_app::Command::Run(key) = command {
+                    if crate::secondary_windows::front_label(&target) == label {
+                        crate::execute_command_or(&target, &key, || {
+                            crate::dispatch_operation(
+                                &target,
+                                &shell,
+                                zephium_app::Command::Run(key.clone()),
+                            )
+                        });
+                    }
+                } else {
+                    shell.dispatch(command);
+                }
+            });
+        });
+    }
+    fn link(&self, uri: String, user: bool, redirected: bool) {
+        if outbound(&uri, user, redirected) {
+            self.send(zephium_app::Command::OpenUrl {
+                input: uri,
+                new_tab: true,
+            });
+        }
+    }
+}
+fn outbound(uri: &str, user: bool, redirected: bool) -> bool {
+    user && !redirected
+        && (uri.starts_with("https://") || uri.starts_with("http://"))
+        && zephium_core::navigation::is_allowed_str(uri)
+}
+fn accelerator(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static str> {
+    if alt {
+        return None;
+    }
+    Some(match (key, ctrl, shift) {
+        (0x54, true, false) => "tab.new",
+        (0x57, true, false) => "tab.close",
+        (0x09, true, false) => "tab.next",
+        (0x09, true, true) => "tab.previous",
+        (0x4c, true, false) => "url.focus",
+        (0x4f, true, false) => "document.open",
+        (0x7a, false, false) => "window.fullscreen",
+        _ => return None,
+    })
+}
+fn create(hwnd: HWND, owner: Owner, folder: tempfile::TempDir, document: Document) -> Result<View> {
     // SAFETY: the window is owned by this UI thread, each callback holds its
     // resources, and no document navigation is admitted until all gates exist.
     unsafe {
@@ -146,9 +286,10 @@ fn create(hwnd: HWND, id: ItemId, folder: tempfile::TempDir, document: Document)
         let controller = rx.recv().ok().flatten().ok_or(Error::from(E_POINTER))?;
 
         let view = View {
-            id,
+            id: owner.id,
             controller,
-            _folder: folder,
+            folder: Some(folder),
+            path: document.path,
         };
         view.controller.SetIsVisible(false)?;
         view.controller
@@ -179,6 +320,40 @@ fn create(hwnd: HWND, id: ItemId, folder: tempfile::TempDir, document: Document)
         let resource = url.clone();
         let mut token = 0;
         let navigated = Cell::new(false);
+        let keys = owner.clone();
+        view.controller.add_AcceleratorKeyPressed(
+            &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+                use windows::Win32::UI::Input::KeyboardAndMouse::{
+                    GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT,
+                };
+                let Some(a) = args else {
+                    return Ok(());
+                };
+                let mut kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
+                a.KeyEventKind(&mut kind)?;
+                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
+                    return Ok(());
+                }
+                let mut key = 0;
+                a.VirtualKey(&mut key)?;
+                let down = |key: u16| GetKeyState(key.into()) < 0;
+                let (ctrl, shift, alt) = (down(VK_CONTROL.0), down(VK_SHIFT.0), down(VK_MENU.0));
+                if let Some(command) = accelerator(key, ctrl, shift, alt) {
+                    a.SetHandled(true)?;
+                    keys.send(zephium_app::Command::Run(command.into()));
+                } else if ctrl
+                    && !alt
+                    && !shift
+                    && matches!(key, 0x46 | 0x30 | 0xbb | 0xbd | 0x6b | 0x6d)
+                {
+                    a.cast::<ICoreWebView2AcceleratorKeyPressedEventArgs2>()?
+                        .SetIsBrowserAcceleratorKeyEnabled(true)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        let links = owner.clone();
         core.add_NavigationStarting(
             &NavigationStartingEventHandler::create(Box::new(move |_, args| {
                 if let Some(a) = args {
@@ -187,13 +362,18 @@ fn create(hwnd: HWND, id: ItemId, folder: tempfile::TempDir, document: Document)
                     a.Uri(&mut raw)?;
                     let mut redirected = windows::core::BOOL::default();
                     a.IsRedirected(&mut redirected)?;
-                    if allow(
-                        &navigation,
-                        &take_pwstr(raw),
-                        !redirected.as_bool(),
-                        &navigated,
-                    ) {
+                    let uri = take_pwstr(raw);
+                    let anchor = navigated.get()
+                        && !redirected.as_bool()
+                        && uri
+                            .strip_prefix(&navigation)
+                            .is_some_and(|tail| tail.starts_with('#'));
+                    if anchor || allow(&navigation, &uri, !redirected.as_bool(), &navigated) {
                         a.SetCancel(false)?
+                    } else {
+                        let mut user = windows::core::BOOL::default();
+                        a.IsUserInitiated(&mut user)?;
+                        links.link(uri, user.as_bool(), redirected.as_bool());
                     }
                 }
                 Ok(())
@@ -210,9 +390,14 @@ fn create(hwnd: HWND, id: ItemId, folder: tempfile::TempDir, document: Document)
             &mut token,
         )?;
         core.add_NewWindowRequested(
-            &NewWindowRequestedEventHandler::create(Box::new(|_, args| {
+            &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
                 if let Some(a) = args {
-                    a.SetHandled(true)?
+                    a.SetHandled(true)?;
+                    let mut raw = PWSTR::null();
+                    let mut user = windows::core::BOOL::default();
+                    a.IsUserInitiated(&mut user)?;
+                    a.Uri(&mut raw)?;
+                    owner.link(take_pwstr(raw), user.as_bool(), false);
                 }
                 Ok(())
             })),
@@ -304,7 +489,21 @@ pub(super) fn present(
     }) {
         return false;
     }
-    let Ok(view) = create(hwnd, id, folder, document) else {
+    let active = SLOTS.with_borrow(|slots| slots.values().filter(|s| s.view.is_some()).count());
+    HIDDEN.with_borrow_mut(|views| {
+        while !views.is_empty() && active + views.len() >= 3 {
+            views.pop_front();
+        }
+    });
+    if active >= 3 {
+        return false;
+    }
+    let owner = Owner {
+        app: window.app_handle().clone(),
+        label: label.into(),
+        id,
+    };
+    let Ok(view) = create(hwnd, owner, folder, document) else {
         return false;
     };
     // Environment creation pumps messages. The tab might already be closed.
@@ -334,6 +533,35 @@ pub(super) fn present(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn local_links_need_a_direct_human_http_gesture() {
+        assert!(outbound("https://example.org/", true, false));
+        assert!(!outbound("https://example.org/", false, false));
+        assert!(!outbound("https://example.org/", true, true));
+        for uri in [
+            "file:///D:/file",
+            "rich-file://id/a",
+            "mailto:a@b",
+            "https://u:p@example.org/",
+            "javascript:alert(1)",
+            "about:blank",
+        ] {
+            assert!(!outbound(uri, true, false));
+        }
+    }
+    #[test]
+    fn local_accelerators_leave_copy_find_and_scroll_to_the_view() {
+        for key in [0x54, 0x57, 9, 0x4c, 0x4f] {
+            assert!(accelerator(key, true, false, false).is_some());
+        }
+        assert_eq!(
+            accelerator(0x7a, false, false, false),
+            Some("window.fullscreen")
+        );
+        for key in [0x43, 0x46, 0x28] {
+            assert!(accelerator(key, true, false, false).is_none());
+        }
+    }
     #[test]
     fn only_the_first_main_document_of_the_right_controller_gets_the_bytes() {
         let a = fresh_address("application/pdf").unwrap();

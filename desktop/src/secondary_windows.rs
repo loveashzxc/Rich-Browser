@@ -690,6 +690,7 @@ mod native {
         let _ = app.run_on_main_thread(move || {
             let from = target.get_webview_window(&label(other));
             if let (Some(main), Some(from)) = (target.get_webview_window(MAIN_LABEL), from) {
+                crate::local_files::destroy(MAIN_LABEL);
                 let maximized = from.is_maximized().unwrap_or(false);
                 if main.is_maximized().unwrap_or(false) {
                     let _ = main.unmaximize();

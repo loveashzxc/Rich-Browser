@@ -1,5 +1,6 @@
 //! Trusted file-open intents are separate from all navigation and search.
 mod disk;
+pub(crate) mod profiles;
 mod viewer;
 use crate::{authorize, caller::CallerShell, shutdown_started, CallerPolicy};
 use serde::Deserialize;
@@ -51,8 +52,14 @@ fn ordinary_directory(path: &Path) -> bool {
     std::fs::symlink_metadata(path)
         .is_ok_and(|m| m.is_dir() && m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0)
 }
-fn lifetime(scope: DocumentScope, root: PathBuf, id: ItemId) -> DocumentScope {
+fn lifetime(
+    scope: DocumentScope,
+    root: PathBuf,
+    id: ItemId,
+    app: tauri::AppHandle,
+) -> DocumentScope {
     scope.on_close(move |profile, private| {
+        let _ = app.run_on_main_thread(move || viewer::retire(id));
         forget(id);
         if !private {
             let root = root.clone();
@@ -132,6 +139,7 @@ pub(super) fn open(app: &tauri::AppHandle, shell: &Handle, path: String) -> bool
             }),
             local,
             id,
+            app.clone(),
         ),
     });
     if !sent {
@@ -140,7 +148,12 @@ pub(super) fn open(app: &tauri::AppHandle, shell: &Handle, path: String) -> bool
     sent
 }
 
-async fn active(shell: &Handle, id: ItemId, root: &Path) -> Option<(ProfileId, bool)> {
+async fn active(
+    shell: &Handle,
+    id: ItemId,
+    root: &Path,
+    app: &tauri::AppHandle,
+) -> Option<(ProfileId, bool)> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     if !shell.dispatch(Command::LocalDocument {
         id,
@@ -151,6 +164,7 @@ async fn active(shell: &Handle, id: ItemId, root: &Path) -> Option<(ProfileId, b
             }),
             root.to_owned(),
             id,
+            app.clone(),
         ),
     }) {
         return None;
@@ -194,30 +208,31 @@ pub(super) fn destroy(label: &str) {
 
 async fn show(caller: WebviewWindow, shell: &Handle, id: ItemId, rect: RECT) -> Option<String> {
     let label = caller.label().to_owned();
+    let root = caller.path().app_local_data_dir().ok()?;
+    let scope = active(shell, id, &root, caller.app_handle()).await?;
     let (tx, rx) = tokio::sync::oneshot::channel();
     caller
         .run_on_main_thread(move || {
-            let _ = tx.send(viewer::reserve(&label, id));
+            let epoch = viewer::reserve(&label, id);
+            let _ = tx.send((epoch, viewer::resume(&label, id, rect)));
         })
         .ok()?;
-    let epoch = rx.await.ok()?;
-    let root = caller.path().app_local_data_dir().ok()?;
-    let scope = active(shell, id, &root).await?;
+    let (epoch, cached) = rx.await.ok()?;
+    if cached.is_some() {
+        return cached;
+    }
     let session = root.clone();
     let (doc, folder) = tauri::async_runtime::spawn_blocking(move || {
         let path = restore(&root, scope, id)?;
         let doc = disk::read(&path)?;
-        let parent = root.join("document-views");
-        std::fs::create_dir_all(&parent).ok()?;
-        let temp = tempfile::Builder::new()
-            .prefix("view-")
-            .tempdir_in(parent)
-            .ok()?;
+        let temp = profiles::create(&root)?;
         Some((doc, temp))
     })
     .await
     .ok()??;
-    if active(shell, id, &session).await? != scope || shutdown_started(caller.app_handle()) {
+    if active(shell, id, &session, caller.app_handle()).await? != scope
+        || shutdown_started(caller.app_handle())
+    {
         return None;
     }
     let path = doc.path.clone();

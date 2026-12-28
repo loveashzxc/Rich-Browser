@@ -82,6 +82,14 @@ fn checked(file: &File, dir: bool) -> Option<String> {
     path.strip_prefix(r"\\?\").map(str::to_owned)
 }
 
+fn same_path(left: &str, right: &str) -> bool {
+    use windows::Win32::Globalization::{CompareStringOrdinal, CSTR_EQUAL};
+    let a: Vec<_> = left.encode_utf16().collect();
+    let b: Vec<_> = right.encode_utf16().collect();
+    // SAFETY: both UTF-16 slices live for the duration of this ordinal comparison.
+    unsafe { CompareStringOrdinal(&a, &b, true) == CSTR_EQUAL }
+}
+
 pub(super) fn read(input: &str) -> Option<Document> {
     let mime = candidate(input)?;
     let path = input.replace('/', r"\");
@@ -100,7 +108,7 @@ pub(super) fn read(input: &str) -> Option<Document> {
             .custom_flags((FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS).0)
             .open(part)
             .ok()?;
-        if !checked(&folder, true)?.eq_ignore_ascii_case(part.to_str()?) {
+        if !same_path(&checked(&folder, true)?, part.to_str()?) {
             return None;
         }
         parents.push(folder);
@@ -112,7 +120,7 @@ pub(super) fn read(input: &str) -> Option<Document> {
         .open(&path)
         .ok()?;
     let actual = checked(&file, false)?;
-    if !actual.eq_ignore_ascii_case(&path) || candidate(&actual)? != mime || !local_drive(&actual) {
+    if !same_path(&actual, &path) || candidate(&actual)? != mime || !local_drive(&actual) {
         return None;
     }
     let size = file.metadata().ok()?.len();
@@ -156,6 +164,10 @@ mod tests {
         assert!(read(text).is_none());
         std::fs::write(&name, "first").unwrap();
         let doc = read(text).unwrap();
+        assert_eq!(
+            read(&text.replace("Тест.html", "тЕСТ.HTML")).unwrap().data,
+            b"first"
+        );
         std::fs::write(&name, "later").unwrap();
         assert_eq!(doc.data, b"first");
         assert_eq!(doc.mime, "text/html");

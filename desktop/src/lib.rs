@@ -9926,6 +9926,13 @@ fn finish_browser_setup(
     zephium_engine::set_resume_enabled(app_setting("general.resume").as_deref() != Some("false"));
     #[cfg(target_os = "windows")]
     updates::start(&handle);
+    #[cfg(windows)]
+    if let Ok(root) = handle.path().app_local_data_dir() {
+        let started = std::time::SystemTime::now();
+        tauri::async_runtime::spawn_blocking(move || {
+            local_files::profiles::cleanup(&root, started)
+        });
+    }
     Ok(())
 }
 
