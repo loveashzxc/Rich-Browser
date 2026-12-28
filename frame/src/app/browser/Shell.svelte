@@ -1,8 +1,5 @@
 <script lang="ts">
-  const loadWorkWorkspace = () => import("./WorkWorkspace.svelte");
-  // Dynamic like the panel's own path to Notes, so the feature's entry is
-  // never a startup request.
-  const loadNotesPage = () => import("$features/notes").then((notes) => notes.loadNotesPage());
+  const loadInternalPage = () => import("./InternalPage.svelte");
   const loadPagePasswords = () =>
     import("$features/passwords").then((passwords) => passwords.loadPagePasswords());
   const loadFieldPasswords = () =>
@@ -31,7 +28,6 @@
   import { UpdateNotice, updateNotices, loadRelease } from "$features/updates";
   import { EssentialsRail } from "$features/essentials";
   import { chooseFromButtonMenu, PinnedExtensions } from "$features/extensions";
-  import { loadWebExtensionManager } from "$features/webext";
   import { sidebarTree, TabStrip } from "$features/tabs";
   import { SidebarBody } from "$features/tabs";
   import { TabList } from "$features/tabs";
@@ -64,13 +60,8 @@
   import * as toolHost from "$session/tools.svelte";
   import * as notices from "$session/notice.svelte";
   import { SettingsNavigation } from "$features/settings";
-  import { loadLibraryPage } from "$features/library";
-  import { loadHistoryPage } from "$features/history";
-  import { loadSourcePage } from "$features/source";
-  const loadDocumentPage = () => import("$features/local-file");
   import { bookmarkReveal } from "$features/bookmarks";
-  import { loadTasksPage } from "$features/tasks";
-  import { loadFocusCover, loadTimePage } from "$features/time";
+  import { loadFocusCover } from "$features/time";
   import { focus } from "$domain/time";
   import { loadAddressSuggestions, loadNewTabSearch } from "$features/search";
   import { loadNewTab } from "$features/newtab";
@@ -1303,84 +1294,13 @@
                       >
                     </div>
                   </div>
-                {:else if browserPage.currentPage() === "extensions"}
-                  <LazyView
-                    loader={loadWebExtensionManager}
-                    loadingLabel={m.surface_loading()}
-                    failureLabel={m.surface_render_failed()}
-                    retryLabel={m.surface_retry()}
-                    >{#snippet children(View)}<View />{/snippet}</LazyView
-                  >
-                {:else if browserPage.currentPage() === "work"}
-                  {#key tabs.profile()?.id}<LazyView
-                      loader={loadWorkWorkspace}
-                      loadingLabel={m.surface_loading()}
-                      failureLabel={m.surface_render_failed()}
-                      retryLabel={m.surface_retry()}
-                      >{#snippet children(View)}<View />{/snippet}</LazyView
-                    >{/key}
-                {:else if browserPage.currentPage() === "notes"}
-                  {#key tabs.profile()?.id}<LazyView
-                      loader={loadNotesPage}
-                      loadingLabel={m.surface_loading()}
-                      failureLabel={m.surface_render_failed()}
-                      retryLabel={m.surface_retry()}
-                      >{#snippet children(View)}<View
-                          profile={tabs.profile()?.id ?? ""}
-                          onclose={() => void browserPage.close()}
-                        />{/snippet}</LazyView
-                    >{/key}
-                {:else if browserPage.currentPage() === "tasks"}
-                  <LazyView
-                    loader={loadTasksPage}
-                    loadingLabel={m.surface_loading()}
-                    failureLabel={m.surface_render_failed()}
-                    retryLabel={m.surface_retry()}
-                    >{#snippet children(View)}<View />{/snippet}</LazyView
-                  >
-                {:else if browserPage.currentPage() === "time"}
-                  {#key tabs.profile()?.id}<LazyView
-                      loader={loadTimePage}
-                      loadingLabel={m.surface_loading()}
-                      failureLabel={m.surface_render_failed()}
-                      retryLabel={m.surface_retry()}
-                      >{#snippet children(View)}<View />{/snippet}</LazyView
-                    >{/key}
-                {:else if browserPage.currentPage() === "history"}
-                  <LazyView
-                    loader={loadHistoryPage}
-                    loadingLabel={m.surface_loading()}
-                    failureLabel={m.surface_render_failed()}
-                    retryLabel={m.surface_retry()}
-                    >{#snippet children(View)}<View />{/snippet}</LazyView
-                  >
-                {:else if browserPage.currentPage() === "local_file"}
-                  {#key tabs.activeId()}<LazyView
-                      loader={loadDocumentPage}
-                      loadingLabel={m.surface_loading()}
-                      failureLabel={m.surface_render_failed()}
-                      retryLabel={m.surface_retry()}
-                      >{#snippet children(View)}<View
-                          tab={tabs.activeId() ?? ""}
-                        />{/snippet}</LazyView
-                    >{/key}
-                {:else if browserPage.currentPage() === "source"}
-                  {#key tabs.activeId()}<LazyView
-                      loader={loadSourcePage}
-                      loadingLabel={m.surface_loading()}
-                      failureLabel={m.surface_render_failed()}
-                      retryLabel={m.surface_retry()}
-                      >{#snippet children(View)}<View
-                          tab={tabs.activeId() ?? ""}
-                        />{/snippet}</LazyView
-                    >{/key}
                 {:else}
                   <LazyView
-                    loader={loadLibraryPage}
+                    loader={loadInternalPage}
                     loadingLabel={m.surface_loading()}
                     failureLabel={m.surface_render_failed()}
                     retryLabel={m.surface_retry()}
-                    >{#snippet children(View)}<View kind="downloads" />{/snippet}</LazyView
+                    >{#snippet children(View)}<View />{/snippet}</LazyView
                   >{/if}
               </RenderBoundary>
             </div>{/key}
