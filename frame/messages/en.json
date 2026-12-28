@@ -1,5 +1,6 @@
 {
   "document_open": "Open local file",
+  "native_open_local_file": "Open Local File",
   "document_error": "Couldn’t open this file",
   "document_help": "Choose an HTML file, PDF or image up to 64 MB on a local disk. Only that file will open.",
   "shutdown_saving_session": "Saving your browsing session",

@@ -173,7 +173,7 @@ pub(crate) fn register() -> bool {
             write_string(
                 &format!(r"{capabilities}\FileAssociations"),
                 &format!(".{ext}"),
-                &prog_id,
+                prog_id.as_str(),
             )
         });
     // SAFETY: a documented broadcast with no item pointers.

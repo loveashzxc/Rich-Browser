@@ -1,5 +1,6 @@
 {
   "document_open": "開啟檔案",
+  "native_open_local_file": "開啟檔案",
   "document_error": "無法開啟檔案",
   "document_help": "請在本機磁碟選擇不超過 64 MB 的 HTML、PDF 或圖片。只能開啟所選檔案。",
   "new_tab": "新增分頁",

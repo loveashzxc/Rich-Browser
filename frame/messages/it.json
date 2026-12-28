@@ -1,5 +1,6 @@
 {
   "document_open": "Apri file",
+  "native_open_local_file": "Apri file",
   "document_error": "Impossibile aprire il file",
   "document_help": "Scegli un file HTML, un PDF o un’immagine fino a 64 MB su un disco locale. Verrà aperto solo quel file.",
   "new_tab": "Nuova scheda",

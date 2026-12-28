@@ -1,5 +1,6 @@
 {
   "document_open": "Dosya aç",
+  "native_open_local_file": "Dosya aç",
   "document_error": "Dosya açılamadı",
   "document_help": "Yerel diskte en fazla 64 MB olan bir HTML, PDF veya resim seçin. Yalnızca seçilen dosya açılır.",
   "new_tab": "Yeni sekme",

@@ -1,5 +1,6 @@
 {
   "document_open": "Ouvrir un fichier",
+  "native_open_local_file": "Ouvrir un fichier",
   "document_error": "Impossible d’ouvrir ce fichier",
   "document_help": "Choisissez un fichier HTML, un PDF ou une image de 64 Mo maximum sur un disque local. Seul ce fichier sera ouvert.",
   "new_tab": "Nouvel onglet",
