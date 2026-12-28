@@ -19,6 +19,8 @@ use zephium_core::{
 // Pending shell handoffs and private windows are never serialized by the session
 // or backup machinery. No full paths appear on a tab, in a command or in logs.
 static PENDING: Mutex<VecDeque<(ItemId, String)>> = Mutex::new(VecDeque::new());
+// Serialize sidecar creation and removal on workers, never on a shell thread.
+static BOOKMARK_IO: Mutex<()> = Mutex::new(());
 
 fn remember(id: ItemId, path: String) {
     let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
@@ -36,11 +38,40 @@ fn forget(id: ItemId) {
 fn bookmark(root: &Path, profile: ProfileId, id: ItemId) -> PathBuf {
     root.join("local-documents").join(format!("{profile}-{id}"))
 }
+fn retire(root: &Path, profile: ProfileId, id: ItemId) {
+    let _guard = BOOKMARK_IO.lock().unwrap_or_else(|e| e.into_inner());
+    let marker = bookmark(root, profile, id);
+    if marker.parent().is_some_and(ordinary_directory) {
+        let _ = std::fs::remove_file(marker);
+    }
+}
+fn ordinary_directory(path: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|m| m.is_dir() && m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0)
+}
+fn lifetime(scope: DocumentScope, root: PathBuf, id: ItemId) -> DocumentScope {
+    scope.on_close(move |profile, private| {
+        forget(id);
+        if !private {
+            let root = root.clone();
+            tauri::async_runtime::spawn_blocking(move || retire(&root, profile, id));
+        }
+    })
+}
 fn save(root: &Path, profile: ProfileId, id: ItemId, path: &str) {
     use std::io::Write;
+    let _guard = BOOKMARK_IO.lock().unwrap_or_else(|e| e.into_inner());
+    if !PENDING
+        .lock()
+        .is_ok_and(|p| p.iter().any(|(tab, _)| *tab == id))
+    {
+        return;
+    }
     let place = bookmark(root, profile, id);
     let Some(parent) = place.parent() else { return };
-    if std::fs::create_dir_all(parent).is_err() {
+    if std::fs::create_dir_all(parent).is_err() || !ordinary_directory(parent) {
         return;
     }
     if let Ok(mut f) = std::fs::File::create_new(place) {
@@ -57,8 +88,13 @@ fn restore(root: &Path, scope: (ProfileId, bool), id: ItemId) -> Option<String> 
     if scope.1 {
         return None;
     }
+    let marker = bookmark(root, scope.0, id);
+    if !ordinary_directory(marker.parent()?) || !std::fs::symlink_metadata(&marker).ok()?.is_file()
+    {
+        return None;
+    }
     let mut path = String::new();
-    std::fs::File::open(bookmark(root, scope.0, id))
+    std::fs::File::open(marker)
         .ok()?
         .take(32761)
         .read_to_string(&mut path)
@@ -82,16 +118,21 @@ pub(super) fn open(app: &tauri::AppHandle, shell: &Handle, path: String) -> bool
         return false;
     };
     remember(id, path.clone());
+    let local = root.clone();
     let sent = shell.dispatch(Command::LocalDocument {
         id,
         create: true,
-        done: DocumentScope::new(move |result| match result {
-            None => forget(id),
-            Some((profile, false)) if candidate(&path).is_some() => {
-                tauri::async_runtime::spawn_blocking(move || save(&root, profile, id, &path));
-            }
-            _ => {}
-        }),
+        done: lifetime(
+            DocumentScope::new(move |result| match result {
+                None => forget(id),
+                Some((profile, false)) if candidate(&path).is_some() => {
+                    tauri::async_runtime::spawn_blocking(move || save(&root, profile, id, &path));
+                }
+                _ => {}
+            }),
+            local,
+            id,
+        ),
     });
     if !sent {
         forget(id)
@@ -99,14 +140,18 @@ pub(super) fn open(app: &tauri::AppHandle, shell: &Handle, path: String) -> bool
     sent
 }
 
-async fn active(shell: &Handle, id: ItemId) -> Option<(ProfileId, bool)> {
+async fn active(shell: &Handle, id: ItemId, root: &Path) -> Option<(ProfileId, bool)> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     if !shell.dispatch(Command::LocalDocument {
         id,
         create: false,
-        done: DocumentScope::new(move |scope| {
-            let _ = tx.send(scope);
-        }),
+        done: lifetime(
+            DocumentScope::new(move |scope| {
+                let _ = tx.send(scope);
+            }),
+            root.to_owned(),
+            id,
+        ),
     }) {
         return None;
     }
@@ -156,8 +201,9 @@ async fn show(caller: WebviewWindow, shell: &Handle, id: ItemId, rect: RECT) -> 
         })
         .ok()?;
     let epoch = rx.await.ok()?;
-    let scope = active(shell, id).await?;
     let root = caller.path().app_local_data_dir().ok()?;
+    let scope = active(shell, id, &root).await?;
+    let session = root.clone();
     let (doc, folder) = tauri::async_runtime::spawn_blocking(move || {
         let path = restore(&root, scope, id)?;
         let doc = disk::read(&path)?;
@@ -171,7 +217,7 @@ async fn show(caller: WebviewWindow, shell: &Handle, id: ItemId, rect: RECT) -> 
     })
     .await
     .ok()??;
-    if active(shell, id).await? != scope || shutdown_started(caller.app_handle()) {
+    if active(shell, id, &session).await? != scope || shutdown_started(caller.app_handle()) {
         return None;
     }
     let path = doc.path.clone();
@@ -248,6 +294,7 @@ mod tests {
         let id = ItemId::generate();
         let profile = ProfileId::generate();
         let path = r"D:\example\test.pdf";
+        remember(id, path.to_owned());
         save(folder.path(), profile, id, path);
         assert!(restore(folder.path(), (profile, true), id).is_none());
         assert!(restore(folder.path(), (ProfileId::generate(), false), id).is_none());
@@ -256,5 +303,10 @@ mod tests {
             restore(folder.path(), (profile, false), id).as_deref(),
             Some(path)
         );
+        retire(folder.path(), profile, id);
+        assert!(restore(folder.path(), (profile, false), id).is_none());
+        // A delayed save cannot resurrect an already closed document.
+        save(folder.path(), profile, id, path);
+        assert!(!bookmark(folder.path(), profile, id).exists());
     }
 }

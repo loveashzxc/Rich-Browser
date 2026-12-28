@@ -20,11 +20,21 @@ pub(super) struct SourceState {
     /// stale. A newer request replaces an older one still waiting.
     awaiting: Option<ItemId>,
     documents: std::collections::VecDeque<(ItemId, Arc<PageSource>)>,
+    // Explicit tab/profile removal retires the native bookmark. Dropping
+    // the shell at shutdown leaves open ordinary tabs available to restore.
+    local: std::collections::HashMap<ItemId, (ProfileId, bool, crate::api::RetireDocument)>,
 }
 
 impl SourceState {
     pub(super) fn retain(&mut self, tabs: impl Fn(ItemId) -> bool) {
         self.documents.retain(|(id, _)| tabs(*id));
+        self.local.retain(|id, (profile, private, retire)| {
+            let keep = tabs(*id);
+            if !keep {
+                retire(*profile, *private);
+            }
+            keep
+        });
         self.awaiting = self.awaiting.filter(|id| tabs(*id));
     }
 
@@ -179,6 +189,12 @@ impl Shell {
                 })
             })
             .map(|w| (w.profile, self.private_shown()));
+        if let (Some((profile, private)), Some(retire)) = (scope, &done.1) {
+            self.sources
+                .local
+                .entry(id)
+                .or_insert_with(|| (profile, private, retire.clone()));
+        }
         done.finish(scope);
     }
 

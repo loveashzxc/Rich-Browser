@@ -1325,11 +1325,19 @@ impl fmt::Debug for NoteCompletion {
     }
 }
 
+pub(crate) type RetireDocument = Arc<dyn Fn(ProfileId, bool) + Send + Sync>;
 #[derive(Clone)]
-pub struct DocumentScope(Completion<Option<(ProfileId, bool)>>);
+pub struct DocumentScope(
+    Completion<Option<(ProfileId, bool)>>,
+    pub(crate) Option<RetireDocument>,
+);
 impl DocumentScope {
     pub fn new(done: impl FnOnce(Option<(ProfileId, bool)>) + Send + 'static) -> Self {
-        Self(Arc::new(Mutex::new(Some(Box::new(done)))))
+        Self(Arc::new(Mutex::new(Some(Box::new(done)))), None)
+    }
+    pub fn on_close(mut self, retire: impl Fn(ProfileId, bool) + Send + Sync + 'static) -> Self {
+        self.1 = Some(Arc::new(retire));
+        self
     }
     pub fn finish(self, scope: Option<(ProfileId, bool)>) {
         if let Some(done) = self.0.lock().unwrap_or_else(|e| e.into_inner()).take() {

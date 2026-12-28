@@ -21,6 +21,27 @@ fn source_of(shell: &mut Shell, id: ItemId) -> Option<Arc<crate::PageSource>> {
 }
 
 #[test]
+fn closing_a_document_retires_its_bookmark_only_once() {
+    let (mut shell, _engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let doc = ItemId::generate();
+    let (tx, rx) = std::sync::mpsc::channel();
+    for create in [true, false] {
+        let closed = tx.clone();
+        shell.handle(Command::LocalDocument {
+            id: doc,
+            create,
+            done: crate::DocumentScope::new(|scope| assert!(scope.is_some()))
+                .on_close(move |_, private| closed.send(private).unwrap()),
+        });
+        assert_eq!(doc, active_id(&screen));
+    }
+    shell.handle(Command::Close(doc));
+    assert!(!rx.try_recv().unwrap());
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
 fn local_documents_are_scoped_to_the_active_tab_and_have_no_web_address() {
     let (mut shell, _, screen) = setup();
     shell.handle(Command::Bootstrap);
