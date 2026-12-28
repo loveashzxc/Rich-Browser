@@ -102,7 +102,7 @@ fn close_hidden(folder: &Path, version: &str) {
 }
 
 /// Everything that can refuse an install before a byte is written.
-fn check_install(install: &Install, payload: &Payload) -> Result<(), Problem> {
+fn check_install(install: &Install, payload: &Payload, automatic: bool) -> Result<(), Problem> {
     let installed = system::installed();
     if let Some(installed) = &installed {
         if is_newer(&installed.version, VERSION) {
@@ -110,7 +110,9 @@ fn check_install(install: &Install, payload: &Payload) -> Result<(), Problem> {
                 version: installed.version.clone(),
             });
         }
-        close_hidden(&installed.folder, &installed.version);
+        if !automatic {
+            close_hidden(&installed.folder, &installed.version);
+        }
         if system::browser_open(&installed.folder) {
             return Err(Problem::BrowserOpen { removing: false });
         }
@@ -139,7 +141,49 @@ fn check_install(install: &Install, payload: &Payload) -> Result<(), Problem> {
 }
 
 pub fn install(install: &Install, cancel: &Cancel, tell: impl Fn(Event)) {
-    finish(run_install(install, cancel, &tell), &tell);
+    finish(run_install(install, cancel, &tell, false), &tell);
+}
+
+pub fn update(pid: u32, tell: impl Fn(Event)) {
+    let result = (|| {
+        let old = crate::update::wait(pid)?;
+        let install = Install {
+            folder: old.folder,
+            desktop: false,
+            update: true,
+            webview_missing: false,
+        };
+        let saved = match crate::update::Backup::save(&install.folder) {
+            Ok(saved) => saved,
+            Err(error) => {
+                let _ = open_browser(&install.folder);
+                return Err(stopped(&error, false).into());
+            }
+        };
+        let notified = std::cell::Cell::new(false);
+        let forward = |event| {
+            if matches!(event, Event::Committed) {
+                notified.set(true);
+            }
+            tell(event);
+        };
+        let result = run_install(&install, &Cancel::default(), &forward, true);
+        if let Err(error) = result {
+            if !system::browser_open(&install.folder) {
+                if notified.get() {
+                    saved
+                        .rollback(&install.folder)
+                        .map_err(|e| stopped(&e, false))?;
+                }
+                let _ = open_browser(&install.folder);
+            }
+            return Err(error);
+        }
+        saved
+            .reopen(&install.folder)
+            .map_err(|e| Stop::Problem(stopped(&e, false)))
+    })();
+    finish(result, &tell);
 }
 
 pub fn remove(folder: &Path, data: bool, tell: impl Fn(Event)) {
@@ -154,14 +198,19 @@ fn finish(result: Result<(), Stop>, tell: &impl Fn(Event)) {
     });
 }
 
-fn run_install(install: &Install, cancel: &Cancel, tell: &impl Fn(Event)) -> Result<(), Stop> {
+fn run_install(
+    install: &Install,
+    cancel: &Cancel,
+    tell: &impl Fn(Event),
+    automatic: bool,
+) -> Result<(), Stop> {
     let failed = |error: io::Error| stopped(&error, false);
     let mut own = own_file().map_err(failed)?;
     let payload = Payload::find(&mut own)
         .ok()
         .flatten()
         .ok_or(Problem::Damaged)?;
-    check_install(install, &payload)?;
+    check_install(install, &payload, automatic)?;
 
     const NAME: &str = "RichBrowser-NSIS.exe";
     let private = PrivateFolder::create().map_err(failed)?;
@@ -186,6 +235,13 @@ fn run_install(install: &Install, cancel: &Cancel, tell: &impl Fn(Event)) -> Res
     let program = install.folder.join(PROGRAM);
     let size = || std::fs::metadata(&program).ok().map(|file| file.len());
     let mut progress = Progress::new(size());
+    if automatic
+        && (!system::installed().is_some_and(|old| {
+            same_path(&old.folder, &install.folder) && is_newer(VERSION, &old.version)
+        }) || system::browser_open(&install.folder))
+    {
+        return Err(Problem::BrowserOpen { removing: false }.into());
+    }
     tell(Event::Committed);
     let code = run(
         &private.path().join(NAME),

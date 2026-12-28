@@ -3906,5 +3906,17 @@
   "account_first_none": "В этом Google Диске копий Rich нет. Аккаунт можно включить потом, в настройках.",
   "account_ready_tabs_help": "Загрузятся после перезапуска",
   "native_move_to_new_window": "Перенести в новое окно",
-  "native_move_to_window": "В окно"
+  "native_move_to_window": "В окно",
+  "release_available": "Вышла версия {version}",
+  "release_detail": "Перезапуск быстрый, вкладки вернутся.",
+  "release_news": "Что нового",
+  "release_menu": "Обновить до {version}",
+  "release_failed": "Обновить не получилось",
+  "release_help": "Проверьте интернет, доступ к папке и свободное место. Попробуйте ещё раз.",
+  "release_restart": "Перезапустить",
+  "release_warning": "Все окна закроются. Загрузки и Work прервутся. Приватные вкладки не восстановятся.",
+  "release_privacy": "При проверке и скачивании обновлений GitHub видит ваш IP-адрес.",
+  "release_check": "Проверить сейчас",
+  "release_current": "Новой версии нет",
+  "release_ready": "Всё готово к установке"
 }

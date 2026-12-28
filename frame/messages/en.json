@@ -3921,5 +3921,17 @@
   "account_first_none": "There are no Rich copies in this Google Drive. You can turn the account on later, in Settings.",
   "account_ready_tabs_help": "They load after the restart",
   "native_move_to_new_window": "Move to New Window",
-  "native_move_to_window": "Move to Window"
+  "native_move_to_window": "Move to Window",
+  "release_available": "Version {version} is available",
+  "release_detail": "After a quick restart, your tabs will be back.",
+  "release_news": "What’s new",
+  "release_menu": "Update to {version}",
+  "release_failed": "Update failed",
+  "release_help": "Check your connection, file access and free space, then try again.",
+  "release_restart": "Restart",
+  "release_warning": "All windows will close. Downloads and Work will stop. Private tabs won’t be restored.",
+  "release_privacy": "GitHub sees your IP address when checking for updates and downloading them.",
+  "release_check": "Check now",
+  "release_current": "No newer version found",
+  "release_ready": "Ready to install"
 }

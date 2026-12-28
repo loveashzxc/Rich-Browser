@@ -385,6 +385,10 @@
   --radius-aside: 18px; /* a floating tool panel hanging from the band */
   --radius-file: 12px; /* a download row */
   --radius-card: 18px; /* a group of rows */
+  --radius-release: 20px;
+  --radius-release-inset: 13px;
+  --release-mark: light-dark(#19191c, #121214);
+  --release-ink: #f4f3f1;
   --radius-settings-rows: 15px; /* a group of rows in Settings and Studio */
   --radius-settings-live: 14px; /* Studio's live preview */
   --radius-studio-segment: 10px; /* Settings' segmented track, the panel's select, the preview's field */

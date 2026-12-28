@@ -3605,5 +3605,17 @@
   "page_menu_print": "Друк…",
   "download_open_file": "Відкрити файл",
   "native_move_to_new_window": "Перенести в нове вікно",
-  "native_move_to_window": "У вікно"
+  "native_move_to_window": "У вікно",
+  "release_available": "Вийшла версія {version}",
+  "release_detail": "Після швидкого перезапуску вкладки повернуться.",
+  "release_news": "Що нового",
+  "release_menu": "Оновити до {version}",
+  "release_failed": "Не вдалося оновити",
+  "release_help": "Перевірте інтернет, доступ до папки й вільне місце. Спробуйте ще раз.",
+  "release_restart": "Перезапустити",
+  "release_warning": "Усі вікна закриються. Завантаження й Work зупиняться. Приватні вкладки не відновляться.",
+  "release_privacy": "Під час перевірки й завантаження оновлень GitHub бачить вашу IP-адресу.",
+  "release_check": "Перевірити зараз",
+  "release_current": "Нової версії немає",
+  "release_ready": "Усе готово до встановлення"
 }

@@ -3607,5 +3607,17 @@
   "page_menu_print": "Imprimir…",
   "download_open_file": "Abrir archivo",
   "native_move_to_new_window": "Mover a una ventana nueva",
-  "native_move_to_window": "Mover a la ventana"
+  "native_move_to_window": "Mover a la ventana",
+  "release_available": "Versión {version} disponible",
+  "release_detail": "Las pestañas volverán tras un breve reinicio.",
+  "release_news": "Novedades",
+  "release_menu": "Actualizar a {version}",
+  "release_failed": "Error al actualizar",
+  "release_help": "Comprueba la conexión, el acceso a la carpeta y el espacio libre. Vuelve a intentarlo.",
+  "release_restart": "Reiniciar",
+  "release_warning": "Se cerrarán todas las ventanas. Las descargas y Work se detendrán. Las pestañas privadas no se restaurarán.",
+  "release_privacy": "GitHub ve tu dirección IP al buscar y descargar actualizaciones.",
+  "release_check": "Comprobar ahora",
+  "release_current": "No hay versiones nuevas",
+  "release_ready": "Todo listo para instalar"
 }

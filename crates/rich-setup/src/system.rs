@@ -296,7 +296,7 @@ pub fn browser_open(folder: &Path) -> bool {
     }
 }
 
-fn image_path(process: u32) -> Option<PathBuf> {
+pub(crate) fn image_path(process: u32) -> Option<PathBuf> {
     let mut buffer = vec![0_u16; 32_768];
     let mut length = buffer.len() as u32;
     // SAFETY: the handle is closed once and the buffer is as long as stated.
@@ -322,13 +322,17 @@ pub struct PrivateFolder {
 
 impl PrivateFolder {
     pub fn create() -> io::Result<Self> {
+        Self::inside(&std::env::temp_dir())
+    }
+
+    pub fn inside(parent: &Path) -> io::Result<Self> {
         let mut random = [0_u8; 16];
         // SAFETY: the system generator fills the slice.
         unsafe { BCryptGenRandom(None, &mut random, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }
             .ok()
             .map_err(failed)?;
         let name: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
-        let path = std::env::temp_dir().join(format!("{PRIVATE_PREFIX}{name}"));
+        let path = parent.join(format!("{PRIVATE_PREFIX}{name}"));
         let rules = format!(
             "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;{})",
             current_user().map_err(failed)?

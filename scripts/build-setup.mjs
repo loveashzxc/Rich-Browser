@@ -25,6 +25,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { releaseKeys } from "./release/update-keys.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const desktop = join(root, "desktop");
@@ -54,6 +55,14 @@ const base = read(join(desktop, "tauri.conf.json"));
 const custom = overlay ? read(overlay) : {};
 const product = custom.productName ?? base.productName;
 const version = custom.version ?? base.version;
+if ((custom.identifier ?? base.identifier) === "app.richbrowser") {
+  try {
+    releaseKeys();
+  } catch {
+    console.error("Сборка остановлена. Укажите два разных открытых ключа Ed25519 в desktop/src/updates/keys.json.");
+    process.exit(1);
+  }
+}
 const program = `${custom.mainBinaryName ?? base.mainBinaryName}.exe`;
 
 const target = resolve(process.env.CARGO_TARGET_DIR ?? join(root, "target"));

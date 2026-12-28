@@ -49,5 +49,8 @@ pub(crate) fn follow(app: &AppHandle, label: &str, active: bool) {
             #[cfg(target_os = "windows")]
             crate::platform::imp::set_caption_suppressed(&window, false);
         }
+        drop(taken);
+        #[cfg(windows)]
+        crate::updates::fullscreen(window.app_handle());
     });
 }

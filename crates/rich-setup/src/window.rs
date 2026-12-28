@@ -81,6 +81,7 @@ const DATA: i32 = 32;
 
 pub enum Task {
     Install,
+    Update(u32),
     Remove(PathBuf),
     /// Neither carries an installer nor stands beside an installed browser.
     Damaged,
@@ -209,6 +210,7 @@ struct App {
     /// The folder of the browser being removed, or nothing for an install.
     removing: Option<PathBuf>,
     update: Cell<bool>,
+    automatic: Cell<Option<u32>>,
     folder: RefCell<PathBuf>,
     desktop: Cell<bool>,
     open_after: Cell<bool>,
@@ -244,8 +246,16 @@ pub fn run(task: Task) -> Result<()> {
         Task::Damaged => Screen::Failed(Problem::Damaged),
         Task::Remove(_) => Screen::Ask,
         Task::Install => app.look_around(),
+        Task::Update(pid) => {
+            app.automatic.set(Some(pid));
+            app.update.set(true);
+            Screen::Working
+        }
     };
     app.show(first);
+    if app.automatic.get().is_some() {
+        app.begin();
+    }
     // SAFETY: an ordinary message loop on the thread that owns the window.
     unsafe {
         let window = app.window.get();
@@ -286,6 +296,7 @@ fn start(removing: Option<PathBuf>) -> Result<Rc<App>> {
             shapes: RefCell::default(),
             removing,
             update: Cell::new(false),
+            automatic: Cell::new(None),
             folder: RefCell::default(),
             desktop: Cell::new(true),
             open_after: Cell::new(true),
@@ -470,7 +481,7 @@ impl App {
                     Piece::Text(status.into()),
                     Piece::Track,
                 ];
-                if !removing {
+                if !removing && self.automatic.get().is_none() {
                     pieces.push(Piece::Button(CANCEL, Look::Link, say.cancel().into()));
                 }
                 pieces
@@ -500,6 +511,9 @@ impl App {
             Screen::Failed(problem) => {
                 let (title, detail) = say.problem(problem);
                 let buttons = match problem.remedy() {
+                    _ if self.automatic.get().is_some() => {
+                        vec![(CLOSE, Look::Primary, say.close().into())]
+                    }
                     Remedy::Close => vec![(CLOSE, Look::Primary, say.close().into())],
                     Remedy::Retry => vec![
                         (CANCEL, Look::Ghost, say.cancel().into()),
@@ -939,7 +953,7 @@ impl App {
         if self.cancel.borrow().is_some() {
             return;
         }
-        if self.removing.is_none() {
+        if self.removing.is_none() && self.automatic.get().is_none() {
             // Something may have been installed since the first look.
             let chosen = self.folder.borrow().clone();
             if let failed @ Screen::Failed(_) = self.look_around() {
@@ -962,7 +976,10 @@ impl App {
         *self.events.borrow_mut() = Some(receive);
         *self.cancel.borrow_mut() = Some(cancel.clone());
         self.progress.set(None);
-        if let Some(folder) = self.removing.clone() {
+        if let Some(pid) = self.automatic.get() {
+            self.committed.set(true);
+            std::thread::spawn(move || work::update(pid, tell));
+        } else if let Some(folder) = self.removing.clone() {
             let data = self.data.get();
             std::thread::spawn(move || work::remove(&folder, data, tell));
         } else {
@@ -1069,6 +1086,10 @@ impl App {
             }
             Event::Finished(Ok(())) => {
                 self.finish_work();
+                if self.automatic.get().is_some() {
+                    self.leave();
+                    return;
+                }
                 if self.removing.is_none()
                     && self.open_after.get()
                     && work::open_browser(&self.folder.borrow()).is_ok()

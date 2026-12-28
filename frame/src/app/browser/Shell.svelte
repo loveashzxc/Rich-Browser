@@ -8,7 +8,7 @@
   const loadFieldPasswords = () =>
     import("$features/passwords").then((passwords) => passwords.loadFieldPasswords());
   import LazyView from "$shared/ui/LazyView";
-  import { commands, type TabView } from "$shared/ipc/bindings";
+  import { commands, type ReleaseView, type TabView } from "$shared/ipc/bindings";
   import { newTabImage } from "$session/newtab-background.svelte";
   import { folio } from "$domain/appearance";
   import SkyLight from "./SkyLight.svelte";
@@ -28,7 +28,7 @@
   import { loadMediaPlayer } from "$features/media";
   import { mediaPlayer } from "$domain/media-player";
   import { pagePasswords } from "$domain/page-passwords";
-  import { UpdateNotice, updateNotices } from "$features/updates";
+  import { UpdateNotice, updateNotices, loadRelease } from "$features/updates";
   import { EssentialsRail } from "$features/essentials";
   import { chooseFromButtonMenu, PinnedExtensions } from "$features/extensions";
   import { loadWebExtensionManager } from "$features/webext";
@@ -551,6 +551,21 @@
   // tab click leaves a settings page in a conventional browser.
   let horizontal = $derived(tabLayout.isHorizontal());
   const updateNotice = $derived(updateNotices.current());
+  let release = $state.raw<ReleaseView | null>(null);
+  let Release = $state.raw<Awaited<ReturnType<typeof loadRelease>>>();
+  onMount(() => {
+    const changed = (event: Event) => {
+      const { detail } = event as CustomEvent<ReleaseView | null>;
+      release = detail && detail.phase !== "idle" && detail.phase !== "checking" ? detail : null;
+      if (release && !Release)
+        void loadRelease().then(
+          (view) => (Release = view),
+          () => {},
+        );
+    };
+    window.addEventListener("rich:release", changed);
+    return () => window.removeEventListener("rich:release", changed);
+  });
   const profileWarning = $derived(
     !incognito &&
       horizontal &&
@@ -875,7 +890,10 @@
       ><Icon icon={Briefcase02Icon} size={16} /></button
     >{/if}
 {/snippet}
-{#snippet warningRow()}<UpdateNotice view="menu" onabout={openAbout} />{/snippet}
+{#snippet warningRow()}
+  {#if Release && release?.later}<Release view={release} menu />{/if}
+  {#if profileWarning}<UpdateNotice view="menu" onabout={openAbout} />{/if}
+{/snippet}
 {#snippet accountRow(close: (event: MouseEvent) => void)}
   {#if AccountMenu}<AccountMenu
       onopen={(event) => {
@@ -902,7 +920,7 @@
       compact
       roomy
       menu
-      warning={profileWarning ? warningRow : undefined}
+      warning={profileWarning || release?.later ? warningRow : undefined}
       account={accountRow}
       mark={accountMark}
       ontabs={(anchor) => toolHost.open("openTabs", anchor)}
@@ -1432,6 +1450,9 @@
       {/if}
     </div>{/key}{/if}
 {#if ClearSiteData}<ClearSiteData />{/if}
+{#if Release && release && !release.later && !incognito && !oldLogins && !passwordCard && !passwordField}
+  <Release view={release} />
+{/if}
 {#if oldLogins}{@const { profile, Question } = oldLogins}{#key profile.id}<Question
       profile={profile.id}
       name={profile.name}

@@ -607,6 +607,16 @@ export const commands = {
 	os: string,
 	arch: string,
 } | null>("about_info"),
+	releaseUpdate: (action: ReleaseAction) => __TAURI_INVOKE<{
+	phase: ReleasePhase,
+	automatic: boolean,
+	later: boolean,
+	version: string | null,
+	ru: string[],
+	en: string[],
+	progress: number,
+	error: ReleaseFailure | null,
+} | null>("release_update", { action }),
 	/**
 	 *  `None` where the system has no such setting to read: the page then keeps
 	 *  its language's own hour cycle.
@@ -2454,6 +2464,23 @@ export type Rejection = "invalid" |
 "unavailable" |
 /**  This platform's shortcut is managed elsewhere. */
 "unsupported";
+
+export type ReleaseAction = "status" | "enable" | "disable" | "check" | "later" | "show" | "download" | "restart";
+
+export type ReleaseFailure = "network" | "integrity" | "storage" | "space" | "launch";
+
+export type ReleasePhase = "idle" | "checking" | "available" | "downloading" | "ready" | "restarting" | "failed";
+
+export type ReleaseView = {
+	phase: ReleasePhase,
+	automatic: boolean,
+	later: boolean,
+	version: string | null,
+	ru: string[],
+	en: string[],
+	progress: number,
+	error: ReleaseFailure | null,
+};
 
 export type ResourceCall = ResourceCall_Serialize | ResourceCall_Deserialize;
 

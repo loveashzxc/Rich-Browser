@@ -95,6 +95,7 @@ mod system_time;
 mod tab_drag;
 mod tab_previews;
 mod tab_switcher;
+mod updates;
 #[cfg(all(target_os = "windows", feature = "work-product"))]
 mod taskbar_badge;
 mod voice;
@@ -2155,6 +2156,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             download_call,
             download_open_access_settings,
             about::about_info,
+            updates::release_update,
             system_time::system_clock_24h,
             relaunch::app_relaunch,
             browser_open_url,
@@ -9874,6 +9876,8 @@ fn finish_browser_setup(
     background::install(app, app_setting("app.background").as_deref());
     #[cfg(target_os = "windows")]
     zephium_engine::set_resume_enabled(app_setting("general.resume").as_deref() != Some("false"));
+    #[cfg(target_os = "windows")]
+    updates::start(&handle);
     Ok(())
 }
 

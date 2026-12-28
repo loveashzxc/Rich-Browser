@@ -8,6 +8,7 @@
   import { keymap } from "$domain/keymap";
   import * as notices from "$session/notice.svelte";
   import SettingsGroup from "$shared/ui/SettingsGroup";
+  import ReleaseSettings from "../ReleaseSettings.svelte";
   import SettingsRow from "$shared/ui/SettingsRow";
   import Button from "$shared/ui/Button";
 
@@ -169,6 +170,7 @@
   </SettingsGroup>
 {/if}
 <SettingsGroup title={m.about_group_software()}>
+  <ReleaseSettings />
   {#if restart}
     <SettingsRow
       title={m.update_restart_title()}

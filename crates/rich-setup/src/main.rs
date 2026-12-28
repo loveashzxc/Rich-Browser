@@ -22,6 +22,8 @@ mod system;
 #[cfg(windows)]
 mod text;
 #[cfg(windows)]
+mod update;
+#[cfg(windows)]
 mod window;
 #[cfg(windows)]
 mod work;
@@ -52,6 +54,16 @@ fn main() {
     }
 
     let carried = payload::own_file().and_then(|mut file| payload::Payload::find(&mut file));
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.iter().any(|arg| arg == "--update") {
+        let Some(pid) = update::arguments(&args) else {
+            std::process::exit(2)
+        };
+        if !matches!(carried, Ok(Some(_))) || window::run(window::Task::Update(pid)).is_err() {
+            std::process::exit(1);
+        }
+        return;
+    }
     let task = match carried {
         Ok(Some(_)) => window::Task::Install,
         Ok(None) => match work::folder_to_remove() {

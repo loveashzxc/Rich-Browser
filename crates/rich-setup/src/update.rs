@@ -1,0 +1,251 @@
+//! Automatic upgrades never accept a path, URL or arbitrary program from the caller.
+use crate::{
+    plan::{is_newer, same_path, Problem},
+    product::{PROGRAM, UNINSTALLER, VERSION},
+    system::{self, Installed, PrivateFolder},
+};
+use std::ffi::OsString;
+use std::fs;
+use std::io;
+use std::os::windows::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use windows::core::HSTRING;
+use windows::Win32::{
+    Foundation::{CloseHandle, WAIT_OBJECT_0},
+    Storage::FileSystem::{
+        MoveFileExW, FILE_ATTRIBUTE_REPARSE_POINT, MOVEFILE_REPLACE_EXISTING,
+        MOVEFILE_WRITE_THROUGH,
+    },
+    System::Threading::{
+        CreateEventW, GetExitCodeProcess, OpenEventW, OpenProcess, SetEvent, WaitForSingleObject,
+        EVENT_MODIFY_STATE, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+    },
+};
+
+pub fn arguments(args: &[OsString]) -> Option<u32> {
+    let [flag, raw] = args else { return None };
+    let text = raw.to_str()?;
+    let pid = text.parse::<u32>().ok()?;
+    (flag == "--update" && pid != 0 && text == pid.to_string()).then_some(pid)
+}
+
+fn clean_exit(pid: u32, program: &Path, timeout: u32) -> bool {
+    // SAFETY: bind the PID before checking its image and keep the same handle until exit.
+    unsafe {
+        let Ok(process) = OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+            false,
+            pid,
+        ) else {
+            return false;
+        };
+        let ready = HSTRING::from(format!(r"Local\RichBrowser-Update-{pid}"));
+        let mut code = 1;
+        let done = system::image_path(pid).is_some_and(|p| same_path(&p, program))
+            && OpenEventW(EVENT_MODIFY_STATE, false, &ready).is_ok_and(|event| {
+                let notified = SetEvent(event).is_ok();
+                let _ = CloseHandle(event);
+                notified
+            })
+            && WaitForSingleObject(process, timeout) == WAIT_OBJECT_0
+            && GetExitCodeProcess(process, &mut code).is_ok()
+            && code == 0;
+        let _ = CloseHandle(process);
+        done
+    }
+}
+
+pub fn wait(pid: u32) -> Result<Installed, Problem> {
+    let old = system::installed().ok_or(Problem::Damaged)?;
+    if !is_newer(VERSION, &old.version) {
+        return Err(Problem::NewerInstalled {
+            version: old.version,
+        });
+    }
+    if !system::webview2_installed() {
+        return Err(Problem::NoWebView);
+    }
+    if !clean_exit(pid, &old.folder.join(PROGRAM), 60_000) || system::browser_open(&old.folder) {
+        return Err(Problem::BrowserOpen { removing: false });
+    }
+    if system::installed().as_ref() != Some(&old) {
+        return Err(Problem::Damaged);
+    }
+    Ok(old)
+}
+
+// Mirror the two bundle resource maps and the removal window. A user's other files,
+// shortcuts, browser storage and databases never enter the transaction.
+const FILES: &[&str] = &[
+    UNINSTALLER,
+    "RichBrowser-Remove.exe",
+    "WebView2Loader.dll",
+    "icons/light.ico",
+    "licenses/Zephium-MPL-2.0.txt",
+    "licenses/blocker/CC-BY-SA-3.0.txt",
+    "licenses/blocker/GPL-3.0.txt",
+    "licenses/blocker/CC-BY-3.0.txt",
+    "licenses/blocker/NOTICE.txt",
+    PROGRAM,
+];
+
+fn plain(path: &Path, dir: bool) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(meta)
+            if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0
+                && if dir { meta.is_dir() } else { meta.is_file() } =>
+        {
+            Ok(true)
+        }
+        Ok(_) => Err(io::Error::other("unexpected update target")),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+fn checked(folder: &Path, name: &str) -> io::Result<PathBuf> {
+    let path = folder.join(name);
+    let mut parent = folder.to_owned();
+    for component in Path::new(name).parent().unwrap_or(Path::new("")).iter() {
+        parent.push(component);
+        plain(&parent, true)?;
+    }
+    plain(&path, false)?;
+    Ok(path)
+}
+
+pub struct Backup {
+    private: PrivateFolder,
+    names: Vec<&'static str>,
+}
+
+impl Backup {
+    pub fn save(folder: &Path) -> io::Result<Self> {
+        let parent = folder
+            .parent()
+            .ok_or_else(|| io::Error::other("no parent"))?;
+        if !plain(folder, true)? || !plain(&folder.join(PROGRAM), false)? {
+            return Err(io::Error::other("no installation"));
+        }
+        let private = PrivateFolder::inside(parent)?;
+        let mut names = Vec::new();
+        for &name in FILES {
+            let from = checked(folder, name)?;
+            if !from.try_exists()? {
+                continue;
+            }
+            let to = private.path().join(name);
+            if let Some(dir) = to.parent() {
+                fs::create_dir_all(dir)?
+            }
+            fs::copy(from, to)?;
+            names.push(name);
+        }
+        Ok(Self { private, names })
+    }
+
+    fn restore(&self, folder: &Path) -> io::Result<()> {
+        if !plain(folder, true)? {
+            fs::create_dir(folder)?
+        }
+        for name in &self.names {
+            let target = checked(folder, name)?;
+            if let Some(dir) = target.parent() {
+                fs::create_dir_all(dir)?
+            }
+            let from = self.private.path().join(name);
+            // SAFETY: both paths are known files on the same volume. Replacing the
+            // entry, rather than truncating, never writes through a hard link.
+            unsafe {
+                MoveFileExW(
+                    &HSTRING::from(from.as_path()),
+                    &HSTRING::from(target.as_path()),
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+                )
+            }?;
+        }
+        Ok(())
+    }
+
+    pub fn rollback(self, folder: &Path) -> io::Result<()> {
+        if let Err(e) = self.restore(folder) {
+            self.private.hand_over();
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    pub fn reopen(self, folder: &Path) -> io::Result<()> {
+        let pid = std::process::id();
+        let name = HSTRING::from(format!(r"Local\RichBrowser-Started-{pid}"));
+        // SAFETY: this worker owns the event through the wait. Keep the backup
+        // whenever a completed browser startup cannot be confirmed.
+        let ready = unsafe { CreateEventW(None, true, false, &name) };
+        let child = Command::new(folder.join(PROGRAM))
+            .current_dir(folder)
+            .env("RICH_UPDATE_PARENT", pid.to_string())
+            .spawn();
+        let started = ready.is_ok_and(|event| unsafe {
+            let signalled = child.is_ok() && WaitForSingleObject(event, 60_000) == WAIT_OBJECT_0;
+            let _ = CloseHandle(event);
+            signalled
+        });
+        if !started {
+            self.private.hand_over();
+            return Err(io::Error::other("browser startup not confirmed"));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_a_single_decimal_pid_is_accepted() {
+        let parse = |args: &[&str]| arguments(&args.iter().map(OsString::from).collect::<Vec<_>>());
+        assert_eq!(parse(&["--update", "42"]), Some(42));
+        for args in [
+            &["--update", "0"][..],
+            &["--update", "1", "/D=D:\\"],
+            &["--update", "+2"],
+            &["--update", "http://example.test"],
+            &["--update", "42 /S"],
+            &["--update"],
+            &["--install", "1"],
+        ] {
+            assert_eq!(parse(args), None);
+        }
+    }
+    #[test]
+    fn timeout_does_not_close_or_replace_a_running_browser() {
+        let pid = std::process::id();
+        let name = HSTRING::from(format!(r"Local\RichBrowser-Update-{pid}"));
+        // SAFETY: the test owns this event and uses only its own process.
+        unsafe {
+            let event = CreateEventW(None, true, false, &name).unwrap();
+            assert!(!clean_exit(pid, &system::image_path(pid).unwrap(), 1));
+            let _ = CloseHandle(event);
+        }
+    }
+    #[test]
+    fn interrupted_install_restores_program_and_resources_but_not_user_data() {
+        let root = PrivateFolder::create().unwrap();
+        let folder = root.path().join("Проверка с пробелами");
+        fs::create_dir_all(folder.join("icons")).unwrap();
+        let program = folder.join(PROGRAM);
+        let icon = folder.join("icons/light.ico");
+        let user = folder.join("personal.sqlite");
+        fs::write(&program, b"version N").unwrap();
+        fs::write(&icon, b"old icon").unwrap();
+        fs::write(&user, b"initial").unwrap();
+        let backup = Backup::save(&folder).unwrap();
+        fs::write(&program, b"unfinished N+1").unwrap();
+        fs::remove_file(&icon).unwrap();
+        fs::write(&user, b"latest").unwrap();
+        backup.rollback(&folder).unwrap();
+        assert_eq!(fs::read(&program).unwrap(), b"version N");
+        assert_eq!(fs::read(&icon).unwrap(), b"old icon");
+        assert_eq!(fs::read(&user).unwrap(), b"latest");
+    }
+}

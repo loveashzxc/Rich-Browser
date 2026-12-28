@@ -20,6 +20,7 @@ const native = vi.hoisted(() => ({
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
+    releaseUpdate: async () => null,
     aboutInfo: async () =>
       native.os === null ? null : { version: "1.0.1", os: native.os, arch: "x86_64" },
     appRelaunch: native.appRelaunch,
