@@ -63,10 +63,6 @@ impl State {
             error: self.error,
         }
     }
-    fn publish(&self, app: &AppHandle) {
-        let visible = (!crate::content_fullscreen::held()).then(|| self.view());
-        crate::emit_to_privileged(app, crate::MAIN_LABEL, "rich:release", &visible);
-    }
     fn fail(&mut self, reason: Failure) {
         self.error = Some(reason);
         self.phase = Phase::Failed;
@@ -158,7 +154,8 @@ fn change(app: &AppHandle, f: impl FnOnce(&mut State)) {
     let state = app.state::<Mutex<State>>();
     let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
     f(&mut s);
-    s.publish(app);
+    drop(s);
+    publish(app);
 }
 pub(super) fn apply(app: &AppHandle, action: Action) -> Option<View> {
     let state = app.try_state::<Mutex<State>>()?;
@@ -194,16 +191,29 @@ pub(super) fn apply(app: &AppHandle, action: Action) -> Option<View> {
         Action::Download => s.download(app),
         Action::Restart => s.restart(app),
     }
-    s.publish(app);
-    Some(s.view())
+    let view = s.view();
+    drop(s);
+    publish(app);
+    Some(view)
+}
+
+// Never evaluate JavaScript while holding the updater mutex. Read the
+// current visibility on the UI thread, in order with fullscreen transitions.
+fn publish(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || fullscreen(&handle));
 }
 
 pub(crate) fn fullscreen(app: &AppHandle) {
-    if let Some(state) = app.try_state::<Mutex<State>>() {
-        if let Ok(s) = state.lock() {
-            s.publish(app);
-        }
-    }
+    let Some(state) = app.try_state::<Mutex<State>>() else {
+        return;
+    };
+    let visible = if crate::content_fullscreen::held() {
+        None
+    } else {
+        state.lock().ok().map(|s| s.view())
+    };
+    crate::emit_to_privileged(app, crate::MAIN_LABEL, "rich:release", &visible);
 }
 
 pub(crate) fn start(app: &AppHandle) {
@@ -239,10 +249,13 @@ pub(crate) fn start(app: &AppHandle) {
             let elapsed = s.later > 0 && s.later <= t;
             if elapsed {
                 s.later = 0;
-                s.publish(&app);
             }
             if s.automatic && t >= s.due {
                 s.check(&app, false);
+            }
+            drop(s);
+            if elapsed {
+                publish(&app);
             }
         }
     });
