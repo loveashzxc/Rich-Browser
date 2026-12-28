@@ -3922,5 +3922,12 @@
   "release_privacy": "При проверке и скачивании обновлений GitHub видит ваш IP-адрес.",
   "release_check": "Проверить сейчас",
   "release_current": "Новой версии нет",
+  "release_installed": "Rich обновлён до {version}",
+  "release_back": "Вкладки на месте.",
+  "release_running": "Обновляем Rich",
+  "release_wait": "Идёт загрузка файлов. Дождёмся её окончания.",
+  "release_after": "Обновить после загрузки",
+  "release_after_restart": "Перезапустить после загрузки",
+  "release_ok": "Хорошо",
   "release_ready": "Всё готово к установке"
 }

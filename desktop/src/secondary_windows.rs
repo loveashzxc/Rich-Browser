@@ -616,6 +616,7 @@ mod native {
             }
         }
         keep_frame(window, id);
+        crate::updates::fullscreen(app);
         true
     }
 

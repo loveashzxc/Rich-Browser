@@ -33,6 +33,7 @@ adblock-qa = ["tauri/custom-protocol", "zephium-engine/blocker-bench", "zephium-
 # A test build whose account can be pointed at the Google stand-in on this
 # computer. Never part of a release.
 account-fake = ["zephium-drive/fake-server"]
+rich-update-qa = []
 # Isolated actual-product file workflow verification, never a shipping app.
 file-workflows-qa = ["tauri/custom-protocol"]
 # Isolated user-resource UI verification; never a shipping application.

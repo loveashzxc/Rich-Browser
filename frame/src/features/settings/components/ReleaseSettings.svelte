@@ -63,9 +63,11 @@
     <Button
       size="compact"
       pending={busy || view.phase === "checking"}
-      onclick={() => void send(view?.version ? "show" : "check")}
+      onclick={() => void send(view?.version && view.phase !== "failed" ? "show" : "check")}
     >
-      {view.version ? m.release_menu({ version: view.version }) : m.release_check()}
+      {view.version && view.phase !== "failed"
+        ? m.release_menu({ version: view.version })
+        : m.release_check()}
     </Button>
   </SettingsRow>
 {/if}

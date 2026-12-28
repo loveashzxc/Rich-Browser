@@ -555,8 +555,8 @@
           () => {},
         );
     };
-    window.addEventListener("rich:release", changed);
-    return () => window.removeEventListener("rich:release", changed);
+    window.addEventListener("rich:release-card", changed);
+    return () => window.removeEventListener("rich:release-card", changed);
   });
   const profileWarning = $derived(
     !incognito &&

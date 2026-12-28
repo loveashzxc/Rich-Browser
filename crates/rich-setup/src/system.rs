@@ -147,6 +147,74 @@ pub fn installed() -> Option<Installed> {
     })
 }
 
+// Tauri's NSIS template writes DisplayVersion before the shortcut and
+// post-install steps. Never create an uninstall key during recovery.
+pub(crate) fn restore_version(old: &Installed) -> io::Result<()> {
+    use windows::Win32::System::Registry::{
+        RegCloseKey, RegOpenKeyExW, RegSetValueExW, KEY_SET_VALUE, REG_SZ,
+    };
+    if !rollback_version_needed(old, installed().as_ref(), crate::product::VERSION)? {
+        return Ok(());
+    }
+    let path = HSTRING::from(format!(
+        r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{PRODUCT}"
+    ));
+    let mut key = HKEY::default();
+    let data: Vec<u8> = old
+        .version
+        .encode_utf16()
+        .chain([0])
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    // SAFETY: only the current user's existing product key is opened, the
+    // UTF-16 string is terminated and the owned handle is closed exactly once.
+    unsafe {
+        RegOpenKeyExW(HKEY_CURRENT_USER, &path, Some(0), KEY_SET_VALUE, &mut key).ok()?;
+        let result = RegSetValueExW(key, w!("DisplayVersion"), Some(0), REG_SZ, Some(&data));
+        let _ = RegCloseKey(key);
+        result.ok()?;
+    }
+    Ok(())
+}
+
+fn rollback_version_needed(
+    old: &Installed,
+    current: Option<&Installed>,
+    attempted: &str,
+) -> io::Result<bool> {
+    let Some(now) = current else {
+        return Err(io::Error::other("installation no longer present"));
+    };
+    if !crate::plan::same_path(&old.folder, &now.folder) || old.version.is_empty() {
+        return Err(io::Error::other("installation changed"));
+    }
+    if now.version == old.version {
+        return Ok(false);
+    }
+    if now.version != attempted {
+        return Err(io::Error::other("another version installed"));
+    }
+    Ok(true)
+}
+
+#[test]
+fn rollback_only_updates_our_attempted_version_at_the_original_location() {
+    let old = Installed {
+        folder: PathBuf::from(r"D:\Example"),
+        version: "1.6.0".into(),
+    };
+    let mut next = Installed {
+        version: "1.7.0".into(),
+        ..old.clone()
+    };
+    assert!(rollback_version_needed(&old, Some(&next), "1.7.0").unwrap());
+    assert!(!rollback_version_needed(&old, Some(&old), "1.7.0").unwrap());
+    assert!(rollback_version_needed(&old, None, "1.7.0").is_err());
+    assert!(rollback_version_needed(&old, Some(&next), "1.8.0").is_err());
+    next.folder = PathBuf::from(r"D:\Other");
+    assert!(rollback_version_needed(&old, Some(&next), "1.7.0").is_err());
+}
+
 /// Where a fresh install goes: the folder used before, or the user's own.
 pub fn usual_folder() -> PathBuf {
     [PUBLISHER, OLD_PUBLISHER]

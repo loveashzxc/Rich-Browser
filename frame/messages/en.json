@@ -3937,5 +3937,12 @@
   "release_privacy": "GitHub sees your IP address when checking for updates and downloading them.",
   "release_check": "Check now",
   "release_current": "No newer version found",
+  "release_installed": "Rich updated to {version}",
+  "release_back": "Your tabs are back.",
+  "release_running": "Updating Rich",
+  "release_wait": "Files are downloading. We’ll wait until they finish.",
+  "release_after": "Update after downloads",
+  "release_after_restart": "Restart after downloads",
+  "release_ok": "OK",
   "release_ready": "Ready to install"
 }

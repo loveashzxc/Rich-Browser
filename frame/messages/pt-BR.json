@@ -3623,5 +3623,12 @@
   "release_privacy": "O GitHub vê seu endereço IP ao verificar e baixar atualizações.",
   "release_check": "Verificar agora",
   "release_current": "Nenhuma versão nova",
+  "release_installed": "Rich atualizado para {version}",
+  "release_back": "Suas abas estão de volta.",
+  "release_running": "Atualizando o Rich",
+  "release_wait": "Vamos aguardar o fim dos downloads.",
+  "release_after": "Atualizar após os downloads",
+  "release_after_restart": "Reiniciar após os downloads",
+  "release_ok": "OK",
   "release_ready": "Pronto para instalar"
 }

@@ -5425,6 +5425,8 @@ fn ui_ready(caller: WebviewWindow, gate: State<'_, UiStartupGate>) -> bool {
     if !authorize(&caller, CallerPolicy::Main, "ui_ready") {
         return false;
     }
+    #[cfg(windows)]
+    updates::fullscreen(caller.app_handle());
     #[cfg(target_os = "windows")]
     if caller.label() != MAIN_LABEL {
         return secondary_windows::ready(&caller);
@@ -8738,6 +8740,8 @@ fn browser_window_event(
         tauri::WindowEvent::Destroyed => local_files::destroy(window.label()),
         tauri::WindowEvent::Focused(true) => {
             secondary_windows::focused(window.label());
+            #[cfg(windows)]
+            updates::fullscreen(window.app_handle());
             shell.dispatch(Command::SetWindowFocused(true));
             // Some window managers restore without a distinct
             // resize notification. Wake content before it can be

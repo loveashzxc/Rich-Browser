@@ -3623,5 +3623,12 @@
   "release_privacy": "更新の確認やダウンロード時に GitHub に IP アドレスが開示されます。",
   "release_check": "今すぐ確認",
   "release_current": "新しいバージョンはありません",
+  "release_installed": "Rich を {version} に更新しました",
+  "release_back": "タブを復元しました。",
+  "release_running": "Rich を更新中",
+  "release_wait": "ダウンロードの完了を待っています。",
+  "release_after": "ダウンロード後に更新",
+  "release_after_restart": "ダウンロード後に再起動",
+  "release_ok": "OK",
   "release_ready": "インストールの準備完了"
 }

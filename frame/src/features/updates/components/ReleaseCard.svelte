@@ -4,7 +4,8 @@
   import { getLocale } from "$shared/i18n/runtime";
   import * as tabLayout from "$session/tab-layout.svelte";
 
-  let { view, menu = false }: { view: ReleaseView; menu?: boolean } = $props();
+  type Card = ReleaseView & { waiting?: boolean; queued?: boolean; installed?: boolean };
+  let { view, menu = false }: { view: Card; menu?: boolean } = $props();
   let open = $state(false);
   let busy = $state(false);
   let refused = $state(false);
@@ -15,6 +16,14 @@
   let failed = $derived(view.phase === "failed" || refused);
   let version = $derived(view.version ?? "");
   let notes = $derived((getLocale() as string) === "ru" ? view.ru : view.en);
+  const installed = $derived(view.installed);
+  const waiting = $derived(view.waiting && !installed);
+
+  $effect(() => {
+    if (!installed || menu) return;
+    const timer = setTimeout(() => void send("later"), 8000);
+    return () => clearTimeout(timer);
+  });
 
   $effect(() => {
     if (root) tabLayout.showRequestPanel(owner, root);
@@ -72,17 +81,29 @@
       </span>
       <div aria-live="polite">
         <h2>
-          {failed
-            ? m.release_failed()
-            : ready
-              ? m.release_ready()
-              : view.phase === "downloading"
-                ? m.download_receiving()
-                : view.phase === "restarting"
-                  ? m.release_restart()
-                  : m.release_available({ version })}
+          {installed
+            ? m.release_installed({ version })
+            : failed
+              ? m.release_failed()
+              : ready
+                ? m.release_ready()
+                : view.phase === "downloading"
+                  ? m.download_receiving()
+                  : view.phase === "restarting"
+                    ? m.release_running()
+                    : m.release_available({ version })}
         </h2>
-        <p>{failed ? m.release_help() : ready ? m.release_warning() : m.release_detail()}</p>
+        <p>
+          {installed
+            ? m.release_back()
+            : failed
+              ? m.release_help()
+              : waiting
+                ? m.release_wait()
+                : ready
+                  ? m.release_warning()
+                  : m.release_detail()}
+        </p>
       </div>
     </header>
     {#if running}
@@ -91,14 +112,16 @@
         value={view.phase === "downloading" ? view.progress : undefined}
         aria-label={m.download_receiving()}
       ></progress>
-    {:else if !failed && notes.length}
-      <button class="more" type="button" aria-expanded={open} onclick={() => (open = !open)}>
-        {m.release_news()}
-        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"
-          ><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" fill="none" /></svg
-        >
-      </button>
-      {#if open}
+    {:else if !failed && !waiting && notes.length}
+      {#if !installed}
+        <button class="more" type="button" aria-expanded={open} onclick={() => (open = !open)}>
+          {m.release_news()}
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"
+            ><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" fill="none" /></svg
+          >
+        </button>
+      {/if}
+      {#if open || installed}
         <ul>
           {#each notes as note, i (i)}
             <li>
@@ -110,17 +133,31 @@
         </ul>
       {/if}
     {/if}
-    {#if view.phase !== "restarting"}
+    {#if installed}
+      <div class="btns">
+        <button type="button" class="act main" disabled={busy} onclick={() => void send("later")}
+          >{m.release_ok()}</button
+        >
+      </div>
+    {:else if view.phase !== "restarting"}
       <div class="btns">
         {#if !running}
           <button
             type="button"
             class="act main"
-            disabled={busy}
+            disabled={busy || view.queued}
             onclick={() =>
               void send(refused ? "show" : ready ? "restart" : version ? "download" : "check")}
           >
-            {failed ? m.panel_retry() : ready ? m.release_restart() : m.page_password_update()}
+            {failed
+              ? m.panel_retry()
+              : waiting
+                ? ready
+                  ? m.release_after_restart()
+                  : m.release_after()
+                : ready
+                  ? m.release_restart()
+                  : m.page_password_update()}
           </button>
         {/if}
         <button type="button" class="act" disabled={busy} onclick={() => void send("later")}

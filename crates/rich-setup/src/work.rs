@@ -148,7 +148,7 @@ pub fn update(pid: u32, tell: impl Fn(Event)) {
     let result = (|| {
         let old = crate::update::wait(pid)?;
         let install = Install {
-            folder: old.folder,
+            folder: old.folder.clone(),
             desktop: false,
             update: true,
             webview_missing: false,
@@ -174,6 +174,10 @@ pub fn update(pid: u32, tell: impl Fn(Event)) {
                     saved
                         .rollback(&install.folder)
                         .map_err(|e| stopped(&e, false))?;
+                    let restored = system::restore_version(&old);
+                    let _ = open_browser(&install.folder);
+                    restored.map_err(|e| stopped(&e, false))?;
+                    return Err(error);
                 }
                 let _ = open_browser(&install.folder);
             }

@@ -3,7 +3,11 @@ use super::manifest::{self, Keys, Release, MAX_METADATA};
 use reqwest::{header::LOCATION, redirect::Policy, Client, Response, StatusCode, Url};
 use std::time::Duration;
 
-const ROOT: &str = "https://github.com/loveashzxc/Rich-Browser/releases";
+const GITHUB: &str = "https://github.com/loveashzxc/Rich-Browser/releases";
+#[cfg(not(feature = "rich-update-qa"))]
+const ROOT: &str = GITHUB;
+#[cfg(feature = "rich-update-qa")]
+const ROOT: &str = "http://127.0.0.1:18742/releases";
 const META: &str = "rich-update.json";
 
 fn destination(base: &Url, location: &str, hop: u8) -> Option<Url> {
@@ -21,21 +25,25 @@ fn destination(base: &Url, location: &str, hop: u8) -> Option<Url> {
     if next.host_str() == Some("release-assets.githubusercontent.com") {
         return Some(next);
     }
-    if hop != 0 || base.as_str() != format!("{ROOT}/latest/download/{META}") {
+    if hop != 0 || base.as_str() != format!("{GITHUB}/latest/download/{META}") {
         return None;
     }
     let tag = next
         .as_str()
-        .strip_prefix(&format!("{ROOT}/download/rich-v"))?
+        .strip_prefix(&format!("{GITHUB}/download/rich-v"))?
         .strip_suffix(&format!("/{META}"))?;
     manifest::version(tag)?;
     Some(next)
 }
 
 async fn get(address: String) -> Result<Option<Response>, ()> {
-    let client = Client::builder()
+    let builder = Client::builder();
+    #[cfg(feature = "rich-update-qa")]
+    let builder = builder.no_proxy();
+    #[cfg(not(feature = "rich-update-qa"))]
+    let builder = builder.https_only(true);
+    let client = builder
         .referer(false)
-        .https_only(true)
         .user_agent("Rich Browser")
         .redirect(Policy::none())
         .connect_timeout(Duration::from_secs(12))
@@ -49,7 +57,7 @@ async fn get(address: String) -> Result<Option<Response>, ()> {
         match response.status() {
             StatusCode::OK => return Ok(Some(response)),
             StatusCode::NOT_FOUND => return Ok(None),
-            status if status.is_redirection() => {
+            status if status.is_redirection() && !cfg!(feature = "rich-update-qa") => {
                 let location = response
                     .headers()
                     .get(LOCATION)
@@ -96,10 +104,27 @@ pub(super) async fn binary(release: &Release) -> Result<Response, ()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(not(feature = "rich-update-qa"))]
+    #[test]
+    fn normal_build_has_no_test_origin_or_test_identity() {
+        assert_eq!(ROOT, "https://github.com/loveashzxc/Rich-Browser/releases");
+        assert!(super::super::runtime::keys_for("app.richbrowser.nightcheck").is_none());
+        assert_eq!(
+            super::super::runtime::keys_for("app.richbrowser"),
+            manifest::production_keys()
+        );
+    }
+    #[cfg(feature = "rich-update-qa")]
+    #[test]
+    fn test_configuration_cannot_activate_in_the_product() {
+        assert_eq!(ROOT, "http://127.0.0.1:18742/releases");
+        assert!(super::super::runtime::keys_for("app.richbrowser").is_none());
+        assert!(super::super::runtime::keys_for("app.richbrowser.nightcheck").is_some());
+    }
     #[test]
     fn only_the_same_tagged_metadata_then_the_exact_https_asset_host() {
-        let latest = Url::parse(&format!("{ROOT}/latest/download/{META}")).unwrap();
-        let tag = format!("{ROOT}/download/rich-v1.7.0/{META}");
+        let latest = Url::parse(&format!("{GITHUB}/latest/download/{META}")).unwrap();
+        let tag = format!("{GITHUB}/download/rich-v1.7.0/{META}");
         let tagged = destination(&latest, &tag, 0).unwrap();
         let asset = "https://release-assets.githubusercontent.com/file?ticket=1";
         let cdn = destination(&tagged, asset, 1).unwrap();

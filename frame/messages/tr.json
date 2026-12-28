@@ -3623,5 +3623,12 @@
   "release_privacy": "Güncellemeleri kontrol ederken ve indirirken GitHub IP adresinizi görür.",
   "release_check": "Şimdi kontrol et",
   "release_current": "Yeni sürüm bulunamadı",
+  "release_installed": "Rich {version} sürümüne güncellendi",
+  "release_back": "Sekmeleriniz geri geldi.",
+  "release_running": "Rich güncelleniyor",
+  "release_wait": "İndirmelerin bitmesini bekleyeceğiz.",
+  "release_after": "İndirmelerden sonra güncelle",
+  "release_after_restart": "İndirmelerden sonra yeniden başlat",
+  "release_ok": "Tamam",
   "release_ready": "Yüklemeye hazır"
 }

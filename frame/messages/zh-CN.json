@@ -3621,5 +3621,12 @@
   "release_privacy": "检查和下载更新时，GitHub 可以看到你的 IP 地址。",
   "release_check": "立即检查",
   "release_current": "没有新版本",
+  "release_installed": "Rich 已更新至 {version}",
+  "release_back": "标签页已恢复。",
+  "release_running": "正在更新 Rich",
+  "release_wait": "正在等待文件下载完成。",
+  "release_after": "下载完成后更新",
+  "release_after_restart": "下载完成后重启",
+  "release_ok": "确定",
   "release_ready": "已准备好安装"
 }

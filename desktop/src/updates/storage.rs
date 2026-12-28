@@ -21,6 +21,61 @@ fn regular(path: &Path, dir: bool) -> bool {
     })
 }
 
+fn installer_name(name: &str) -> bool {
+    name.strip_prefix("RichBrowser-Setup-")
+        .and_then(|v| v.strip_suffix("-unsigned.exe"))
+        .and_then(super::manifest::version)
+        .is_some()
+}
+
+pub(super) fn cleanup(base: &Path, started: std::time::SystemTime) {
+    let root = base.join("updates");
+    if !regular(base, true) || !regular(&root, true) {
+        return;
+    }
+    let Ok(dirs) = fs::read_dir(root) else { return };
+    for folder in dirs.flatten() {
+        let dir = folder.path();
+        if !folder
+            .file_name()
+            .to_str()
+            .is_some_and(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+            || !regular(&dir, true)
+            || !folder
+                .metadata()
+                .and_then(|m| m.created())
+                .is_ok_and(|t| t < started)
+        {
+            continue;
+        }
+        let Ok(mut entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let Some(Ok(entry)) = entries.next() else {
+            continue;
+        };
+        if entries.next().is_some()
+            || !entry.file_name().to_str().is_some_and(installer_name)
+            || !regular(&entry.path(), false)
+        {
+            continue;
+        }
+        drop(entries);
+        // Exclusive access and delete-on-close both fail for an active
+        // installer image. Never truncate a file or walk an unknown tree.
+        use windows::Win32::Storage::FileSystem::FILE_FLAG_DELETE_ON_CLOSE;
+        if let Ok(file) = OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .custom_flags((FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_OPEN_REPARSE_POINT).0)
+            .open(entry.path())
+        {
+            drop(file);
+            let _ = fs::remove_dir(dir);
+        }
+    }
+}
+
 impl Drop for Download {
     fn drop(&mut self) {
         if !self.keep {
@@ -166,6 +221,33 @@ mod tests {
             "published":1,"notes":{"ru":["тест"],"en":["test"]}}),
         )
         .unwrap()
+    }
+    #[test]
+    fn cleanup_preserves_active_foreign_and_mixed_directories() {
+        let folder = tempfile::tempdir().unwrap();
+        let base = folder.path();
+        let (mut download, file) = create(base, &fixture()).unwrap();
+        download.keep = true;
+        let cutoff = std::time::SystemTime::now() + std::time::Duration::from_secs(2);
+        let unknown = base.join("updates").join("a".repeat(32));
+        fs::create_dir(&unknown).unwrap();
+        fs::write(unknown.join("foreign.exe"), b"keep").unwrap();
+        let foreign = base.join("updates/other");
+        fs::create_dir(&foreign).unwrap();
+        fs::write(foreign.join(fixture().file), b"keep").unwrap();
+        cleanup(base, cutoff);
+        assert!(download.path.exists());
+        drop(file);
+        let extra = download.path.with_file_name("unrelated");
+        fs::write(&extra, b"keep").unwrap();
+        cleanup(base, cutoff);
+        assert!(download.path.exists() && extra.exists());
+        fs::remove_file(extra).unwrap();
+        cleanup(base, std::time::UNIX_EPOCH);
+        assert!(download.path.exists());
+        cleanup(base, cutoff);
+        assert!(!download.path.parent().unwrap().exists());
+        assert!(unknown.join("foreign.exe").exists() && foreign.join(fixture().file).exists());
     }
     #[test]
     fn size_digest_and_locked_second_read_reject_replacement() {

@@ -39,19 +39,21 @@ impl Drop for Pending {
     }
 }
 
-pub(super) fn startup_complete() {
+pub(super) fn startup_complete() -> bool {
     let Some(pid) = std::env::var("RICH_UPDATE_PARENT")
         .ok()
         .and_then(|n| n.parse::<u32>().ok())
     else {
-        return;
+        return false;
     };
     let name = HSTRING::from(format!(r"Local\RichBrowser-Started-{pid}"));
     // SAFETY: the handle is valid until closed here. No paths come from the parent.
     unsafe {
         if let Ok(handle) = OpenEventW(EVENT_MODIFY_STATE, false, &name) {
-            let _ = SetEvent(handle);
+            let signalled = SetEvent(handle).is_ok();
             let _ = CloseHandle(handle);
+            return signalled;
         }
     }
+    false
 }
