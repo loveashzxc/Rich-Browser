@@ -25,8 +25,13 @@ pub(crate) fn hand_off(
 ) {
     let urls: Vec<String> = arguments
         .into_iter()
-        .filter_map(|argument| external_target(&argument))
-        .map(|url| url.to_string())
+        .filter_map(|argument| {
+            #[cfg(windows)]
+            if crate::local_files::handles(&argument) {
+                return Some(argument);
+            }
+            external_target(&argument).map(|url| url.to_string())
+        })
         .take(MAX_EXTERNAL_TARGETS)
         .collect();
     if urls.is_empty() || shutdown_started(app) {
@@ -39,6 +44,24 @@ pub(crate) fn hand_off(
         let room = MAX_EXTERNAL_TARGETS.saturating_sub(waiting.len());
         waiting.extend(urls.into_iter().take(room));
         return;
+    };
+    #[cfg(windows)]
+    let urls = {
+        let (files, urls): (Vec<_>, Vec<_>) = urls
+            .into_iter()
+            .partition(|s| crate::local_files::handles(s));
+        if !files.is_empty() {
+            for path in files {
+                crate::local_files::open(app, &shell, path);
+            }
+            if forward {
+                bring_forward(app)
+            }
+        }
+        if urls.is_empty() {
+            return;
+        }
+        urls
     };
     // Each batch says afresh whether it wants the main window forward, so a
     // batch that opened only mini windows leaves nothing behind for the next.

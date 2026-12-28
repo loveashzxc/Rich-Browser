@@ -157,6 +157,36 @@ impl Shell {
     }
 
     fn open_source_tab(&mut self, title: &str, document: Arc<PageSource>) -> OperationDisposition {
+        self.open_document_tab(ItemId::generate(), Some((title, document)))
+    }
+
+    pub(super) fn local_document(&mut self, id: ItemId, create: bool, done: crate::DocumentScope) {
+        if create && self.items.tab(id).is_none() {
+            let _ = self.open_document_tab(id, None);
+        }
+        let scope = self
+            .windows
+            .current()
+            .filter(|w| w.active == Some(id))
+            .filter(|_| self.active_browser_page() == Some(crate::BrowserPage::LocalFile))
+            .filter(|_| self.item_in_focused_scope(id))
+            .filter(|_| {
+                self.items.tab(id).is_some_and(|tab| {
+                    tab.content
+                        == zephium_core::item::TabContent::BrowserOwned(
+                            zephium_core::item::BrowserOwnedTab::LocalFile,
+                        )
+                })
+            })
+            .map(|w| (w.profile, self.private_shown()));
+        done.finish(scope);
+    }
+
+    fn open_document_tab(
+        &mut self,
+        id: ItemId,
+        source: Option<(&str, Arc<PageSource>)>,
+    ) -> OperationDisposition {
         let Some((profile, space)) = self
             .windows
             .current()
@@ -170,23 +200,30 @@ impl Shell {
         let previous_active = self.windows.current().and_then(|window| window.active);
         let previous_page = self.browser_page.clone();
         let previous_recent = self.residency.recent.clone();
-        let id = ItemId::generate();
-        if !self.items.insert_source_tab(
-            id,
-            Placement::Space {
-                space,
-                section: SpaceSection::Today,
-            },
-            title,
-        ) {
+        let placement = Placement::Space {
+            space,
+            section: SpaceSection::Today,
+        };
+        let inserted = if let Some((title, _)) = &source {
+            self.items.insert_source_tab(id, placement, title)
+        } else {
+            self.items.insert_browser_tab(
+                id,
+                placement,
+                zephium_core::item::BrowserOwnedTab::LocalFile,
+            )
+        };
+        if !inserted {
             return operation_result(
                 OperationOutcome::Rejected,
                 OperationReason::ItemLimitReached,
             );
         }
-        let items = &self.items;
-        self.sources
-            .keep(id, document, |held| held == id || items.tab(held).is_some());
+        if let Some((_, document)) = source {
+            let items = &self.items;
+            self.sources
+                .keep(id, document, |held| held == id || items.tab(held).is_some());
+        }
         self.close_window_page();
         self.browser_return = None;
         self.browser_after_return = None;

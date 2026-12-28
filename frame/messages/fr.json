@@ -1,4 +1,7 @@
 {
+  "document_open": "Ouvrir un fichier",
+  "document_error": "Impossible d’ouvrir ce fichier",
+  "document_help": "Choisissez un fichier HTML, un PDF ou une image de 64 Mo maximum sur un disque local. Seul ce fichier sera ouvert.",
   "new_tab": "Nouvel onglet",
   "search_web": "Rechercher sur le Web ou saisir une adresse",
   "search_web_short": "Rechercher ou saisir une adresse",

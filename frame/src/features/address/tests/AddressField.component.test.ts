@@ -14,6 +14,7 @@ const native = vi.hoisted(() => ({
   defaultZoom: "100",
   page: null as string | null,
   edit: vi.fn(async () => true),
+  local: vi.fn(async () => ""),
   run: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
   answer: vi.fn(async () => ({ accepted: true, operation_id: null })),
 }));
@@ -49,6 +50,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     surfaceRimSet: async () => {},
     panelOverlaySet: async () => {},
     runCommand: native.run,
+    localFile: native.local,
     launcherEdit: native.edit,
     tabsAnswerPageRequest: native.answer as never,
     settingGet: async (key: string) => (key === "zoom.default" ? native.defaultZoom : null),
@@ -68,6 +70,7 @@ afterEach(() => {
   native.defaultZoom = "100";
   native.page = null;
   native.edit.mockClear();
+  native.local.mockClear();
   native.run.mockClear();
 });
 
@@ -95,6 +98,20 @@ async function field(
   const input = screen.container.querySelector<HTMLInputElement>("[data-zephium-address]")!;
   return { screen, input };
 }
+
+test("a local path goes only to the native document handler", async () => {
+  const { screen, input } = await field();
+  const address = screen.getByRole("combobox", { name: /address/iu });
+  await address.click();
+  await address.fill("D:\\Папка\\макет.html");
+  expect(input.getAttribute("aria-expanded")).not.toBe("true");
+  await userEvent.keyboard("{Enter}");
+  expect(native.local).toHaveBeenCalledExactlyOnceWith({
+    kind: "open",
+    path: "D:\\Папка\\макет.html",
+  });
+  expect(native.run).not.toHaveBeenCalled();
+});
 
 test("a click on a page's address edits it here, and only the shortcut opens the launcher", async () => {
   const { screen, input } = await field();

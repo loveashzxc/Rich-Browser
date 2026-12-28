@@ -147,7 +147,7 @@ mod work_synthesis;
 #[cfg(any(feature = "work-execution", feature = "work-runtime"))]
 pub mod work_trace;
 pub use api::{
-    BackgroundReply, BookmarkCompletion, BrowsingDataCompletion, ExportCompletion,
+    BackgroundReply, BookmarkCompletion, BrowsingDataCompletion, DocumentScope, ExportCompletion,
     FaviconPageSource, FaviconProbe, FaviconProber, FaviconProberAttachment, HistoryCompletion,
     HistoryListCompletion, ImportCompletion, ImportDestination, ImportDestinationCompletion,
     NoteCompletion, NotesAttachment, PageSource, ResourceCompletion, SourceCompletion,

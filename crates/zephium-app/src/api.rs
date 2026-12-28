@@ -170,6 +170,7 @@ pub enum BrowserPage {
     /// The source of the tab in front. Chrome never asks for it by name: a
     /// source tab being in front is what shows it.
     Source,
+    LocalFile,
 }
 
 impl BrowserPage {
@@ -184,6 +185,7 @@ impl BrowserPage {
             Self::Notes => "browser.notes",
             Self::Time => "browser.time",
             Self::Source => "browser.source",
+            Self::LocalFile => "browser.local_file",
         }
     }
 
@@ -416,6 +418,12 @@ pub enum Command {
     PageSource {
         id: ItemId,
         done: SourceCompletion,
+    },
+    /// Trusted desktop document intent. Web pages, extensions and Work never send it.
+    LocalDocument {
+        id: ItemId,
+        create: bool,
+        done: DocumentScope,
     },
     /// What the Back and Forward buttons of a tab can reach, for their menu.
     HistoryList {
@@ -1317,6 +1325,23 @@ impl fmt::Debug for NoteCompletion {
     }
 }
 
+#[derive(Clone)]
+pub struct DocumentScope(Completion<Option<(ProfileId, bool)>>);
+impl DocumentScope {
+    pub fn new(done: impl FnOnce(Option<(ProfileId, bool)>) + Send + 'static) -> Self {
+        Self(Arc::new(Mutex::new(Some(Box::new(done)))))
+    }
+    pub fn finish(self, scope: Option<(ProfileId, bool)>) {
+        if let Some(done) = self.0.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            done(scope);
+        }
+    }
+}
+impl fmt::Debug for DocumentScope {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("DocumentScope")
+    }
+}
 #[derive(Clone)]
 pub struct TabCompletion(Completion<Option<ItemId>>);
 impl TabCompletion {

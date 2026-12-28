@@ -1,4 +1,7 @@
 {
+  "document_open": "Open local file",
+  "document_error": "Couldn’t open this file",
+  "document_help": "Choose an HTML file, PDF or image up to 64 MB on a local disk. Only that file will open.",
   "shutdown_saving_session": "Saving your browsing session",
   "startup_still_closing": "Rich Browser is still closing. Wait a moment, then open it again.",
   "new_tab": "New tab",

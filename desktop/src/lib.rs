@@ -58,6 +58,8 @@ mod linux_shortcut;
 mod linux_shortcut_portal;
 #[cfg(any(target_os = "linux", test))]
 mod linux_x11_shortcut;
+#[cfg(windows)]
+mod local_files;
 mod login_item;
 mod material;
 mod media;
@@ -95,9 +97,9 @@ mod system_time;
 mod tab_drag;
 mod tab_previews;
 mod tab_switcher;
-mod updates;
 #[cfg(all(target_os = "windows", feature = "work-product"))]
 mod taskbar_badge;
+mod updates;
 mod voice;
 mod webext;
 #[cfg(any(
@@ -2182,6 +2184,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             data_export::export_browser_data,
             history_menu::history_menu_popup,
             page_source::page_source,
+            local_files::local_file,
             resource_close_ready,
             tab_drop,
             divider_grab,
@@ -4399,6 +4402,25 @@ fn execute_command_or(
     }
     if shutdown_started(app) {
         return rejected_operation();
+    }
+    #[cfg(windows)]
+    if id == "document.open" {
+        let label = secondary_windows::front_label(app);
+        let Some(window) = app.get_webview_window(&label) else {
+            return rejected_operation();
+        };
+        let Some(handle) = caller::shell_for(app, &label) else {
+            return rejected_operation();
+        };
+        tauri::async_runtime::spawn(async move {
+            let _ = local_files::local_file(
+                window,
+                caller::CallerShell::bound(handle),
+                local_files::LocalFileAction::Pick,
+            )
+            .await;
+        });
+        return accepted_ui_operation();
     }
     if id == "tab.close" && tab_switcher::close_selected(app) {
         return accepted_ui_operation();
@@ -7097,6 +7119,8 @@ fn panel_overlay_set(
     if !authorize(&caller, CallerPolicy::Main, "panel_overlay_set") {
         return;
     }
+    #[cfg(windows)]
+    local_files::cover(caller.label(), false, cut != OverlayCut::Closed);
     let Some(shell) = crate::caller::shell_for(&caller, caller.label()) else {
         return;
     };
@@ -7138,6 +7162,8 @@ fn menu_overlay_set(
         return;
     };
     chrome_menu::raised(cut != OverlayCut::Closed);
+    #[cfg(windows)]
+    local_files::cover(caller.label(), true, cut != OverlayCut::Closed);
     let rect = (cut != OverlayCut::Closed)
         .then(|| Rect::new(x, y, width, height))
         .filter(overlay_rect_valid);
@@ -8664,6 +8690,22 @@ fn browser_window_event(
             apply_native_materials(window.app_handle(), "system");
         }
         tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, position }) => {
+            #[cfg(windows)]
+            if paths
+                .iter()
+                .filter_map(|path| path.to_str())
+                .any(local_files::handles)
+            {
+                for path in paths
+                    .iter()
+                    .filter_map(|p| p.to_str())
+                    .filter(|p| local_files::handles(p))
+                    .take(8)
+                {
+                    local_files::open(window.app_handle(), shell, path.to_owned());
+                }
+                return;
+            }
             // Offer extension packages in Browse; Work routes the same drop as context.
             if let Some(path) = webext::dropped_package(paths) {
                 emit_to_privileged(
@@ -8692,6 +8734,8 @@ fn browser_window_event(
                             ));
             }
         }
+        #[cfg(windows)]
+        tauri::WindowEvent::Destroyed => local_files::destroy(window.label()),
         tauri::WindowEvent::Focused(true) => {
             secondary_windows::focused(window.label());
             shell.dispatch(Command::SetWindowFocused(true));

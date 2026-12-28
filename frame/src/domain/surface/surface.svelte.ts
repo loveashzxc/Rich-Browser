@@ -13,6 +13,7 @@ export type BrowserPage =
   | "tasks"
   | "notes"
   | "time"
+  | "local_file"
   | "source";
 let page = $state<BrowserPage | null>(null);
 // The page a browser page was opened over, so closing it returns there: Settings
@@ -26,6 +27,12 @@ let observationLifetime = new AbortController();
 let initialized = false;
 let initializing: Promise<void> | null = null;
 export const currentPage = () => page;
+let document = $state.raw<{ id: string; path: string } | null>(null);
+export const documentPath = (id: string | null) => (document?.id === id ? document.path : "");
+export function setDocument(id: string, path: string) {
+  if (path) document = { id, path };
+  else if (document?.id === id) document = null;
+}
 /** A tool open in full: the page a panel's full mode opens. */
 export const toolPage = () =>
   page === "tasks" ||
@@ -62,6 +69,7 @@ async function initialize(epoch: number) {
               destination === "tasks" ||
               destination === "notes" ||
               destination === "time" ||
+              destination === "local_file" ||
               destination === "source"
             ? destination
             : undefined;

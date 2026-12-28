@@ -1,4 +1,7 @@
 {
+  "document_open": "Apri file",
+  "document_error": "Impossibile aprire il file",
+  "document_help": "Scegli un file HTML, un PDF o un’immagine fino a 64 MB su un disco locale. Verrà aperto solo quel file.",
   "new_tab": "Nuova scheda",
   "search_web": "Cerca sul web o inserisci un indirizzo",
   "search_web_short": "Cerca o inserisci un indirizzo",

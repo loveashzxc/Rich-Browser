@@ -168,7 +168,14 @@ pub(crate) fn register() -> bool {
     ];
     let written = entries
         .iter()
-        .all(|(key, name, value)| write_string(key, name, value));
+        .all(|(key, name, value)| write_string(key, name, value))
+        && zephium_core::local_file::FORMATS.iter().all(|(ext, _)| {
+            write_string(
+                &format!(r"{capabilities}\FileAssociations"),
+                &format!(".{ext}"),
+                &prog_id,
+            )
+        });
     // SAFETY: a documented broadcast with no item pointers.
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
     written

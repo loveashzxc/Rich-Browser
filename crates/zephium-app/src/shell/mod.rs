@@ -1170,6 +1170,7 @@ impl Shell {
             }
             Command::HistoryList { id, done } => self.history_list(id, done),
             Command::PageSource { id, done } => self.page_source(id, done),
+            Command::LocalDocument { id, create, done } => self.local_document(id, create, done),
             Command::SplitWith { other, axis } => {
                 let _ = self.operation_split(other, axis);
             }

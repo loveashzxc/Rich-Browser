@@ -1,4 +1,7 @@
 {
+  "document_open": "Dosya aç",
+  "document_error": "Dosya açılamadı",
+  "document_help": "Yerel diskte en fazla 64 MB olan bir HTML, PDF veya resim seçin. Yalnızca seçilen dosya açılır.",
   "new_tab": "Yeni sekme",
   "search_web": "Web'de arayın veya bir adres girin",
   "search_web_short": "Arayın veya adres girin",

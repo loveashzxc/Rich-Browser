@@ -40,6 +40,7 @@ const TITLES: Record<string, () => string> = {
   "settings.clearData": m.command_settings_clear_data,
   "nav.stop": m.command_nav_stop,
   "url.focus": m.command_url_focus,
+  "document.open": m.document_open,
   "url.focus.alt": m.command_url_focus_alternate,
   "zoom.in": m.command_zoom_in,
   "zoom.out": m.command_zoom_out,

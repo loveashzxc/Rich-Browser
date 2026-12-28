@@ -20,6 +20,36 @@ fn source_of(shell: &mut Shell, id: ItemId) -> Option<Arc<crate::PageSource>> {
     receive.recv().unwrap()
 }
 
+#[test]
+fn local_documents_are_scoped_to_the_active_tab_and_have_no_web_address() {
+    let (mut shell, _, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let web = active_id(&screen);
+    let ask = |shell: &mut Shell, id, create| {
+        let (send, recv) = std::sync::mpsc::channel();
+        shell.handle(Command::LocalDocument {
+            id,
+            create,
+            done: crate::DocumentScope::new(move |result| {
+                let _ = send.send(result);
+            }),
+        });
+        recv.recv().unwrap()
+    };
+    assert!(ask(&mut shell, web, false).is_none());
+    let first = ItemId::generate();
+    assert!(ask(&mut shell, first, true).is_some());
+    assert_eq!(active_id(&screen), first);
+    assert!(shell.items.tab(first).unwrap().url.is_none());
+    assert!(source_of(&mut shell, first).is_none());
+    assert!(ask(&mut shell, ItemId::generate(), true).is_some());
+    assert!(ask(&mut shell, first, false).is_none());
+    let result = shell.handle_operation(Command::ShowBrowserPage(Some(
+        crate::BrowserPage::LocalFile,
+    )));
+    assert_eq!(result.outcome, OperationOutcome::Rejected);
+}
+
 fn extractions(engine: &FakeEngine) -> usize {
     engine
         .calls()

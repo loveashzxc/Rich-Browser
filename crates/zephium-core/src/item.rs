@@ -80,6 +80,8 @@ pub enum Lifecycle {
 pub enum BrowserOwnedTab {
     Settings,
     Extensions,
+    /// Opaque tab marker only. The local path never enters the item graph.
+    LocalFile,
     /// The source of a page, shown read-only. Transient: it holds a document
     /// the shell keeps in memory, so it is never saved with the session.
     Source,
@@ -90,6 +92,7 @@ impl BrowserOwnedTab {
         match self {
             Self::Settings => "Settings",
             Self::Extensions => "Extensions",
+            Self::LocalFile => "📄",
             Self::Source => "Page Source",
         }
     }

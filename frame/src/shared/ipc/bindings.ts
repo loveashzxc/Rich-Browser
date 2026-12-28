@@ -700,6 +700,7 @@ export const commands = {
 	/**  The page was longer than the engine reads. */
 	truncated: boolean,
 } | null>("page_source", { id }),
+	localFile: (action: LocalFileAction) => __TAURI_INVOKE<string | null>("local_file", { action }),
 	resourceCloseReady: (token: string, success: boolean) => __TAURI_INVOKE<boolean>("resource_close_ready", { token, success }),
 	tabDrop: (id: string, x: number | null, y: number | null) => __TAURI_INVOKE<OperationAdmission>("tab_drop", { id, x, y }),
 	dividerGrab: (x: number | null, y: number | null) => __TAURI_INVOKE<void>("divider_grab", { x, y }),
@@ -1838,6 +1839,8 @@ export type LayoutState = {
 	work_pane: WorkPaneLayout | null,
 	preview: PreviewLayout | null,
 };
+
+export type LocalFileAction = { kind: "pick" } | { kind: "open"; path: string } | { kind: "present"; id: string; area: [number, number, number, number] } | { kind: "resize"; id: string; area: [number, number, number, number] } | { kind: "hide"; id: string };
 
 export type LoginItemStatus = {
 	/**  False where this build cannot register, such as an unbundled binary. */
@@ -3067,7 +3070,7 @@ export type TabChanged = TabView;
  *  Browser chrome's bounded tab renderer choice. Future extension-owned
  *  documents can add a separate variant without treating them as page URLs.
  */
-export type TabContentView = "web" | "settings" | "extensions" | "extension_owned" | "source";
+export type TabContentView = "web" | "settings" | "extensions" | "extension_owned" | "source" | "local_file";
 
 export type TabFailure = {
 	url: string,

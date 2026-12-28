@@ -811,6 +811,9 @@ fn tab_view(
             zephium_core::item::TabContent::BrowserOwned(
                 zephium_core::item::BrowserOwnedTab::Source,
             ) => zephium_ipc::TabContentView::Source,
+            zephium_core::item::TabContent::BrowserOwned(
+                zephium_core::item::BrowserOwnedTab::LocalFile,
+            ) => zephium_ipc::TabContentView::LocalFile,
             zephium_core::item::TabContent::ExtensionOwned => {
                 zephium_ipc::TabContentView::ExtensionOwned
             }

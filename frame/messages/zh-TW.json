@@ -1,4 +1,7 @@
 {
+  "document_open": "開啟檔案",
+  "document_error": "無法開啟檔案",
+  "document_help": "請在本機磁碟選擇不超過 64 MB 的 HTML、PDF 或圖片。只能開啟所選檔案。",
   "new_tab": "新增分頁",
   "search_web": "搜尋網頁或輸入網址",
   "search_web_short": "搜尋或輸入網址",

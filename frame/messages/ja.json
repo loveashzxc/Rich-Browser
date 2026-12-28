@@ -1,4 +1,7 @@
 {
+  "document_open": "ファイルを開く",
+  "document_error": "ファイルを開けませんでした",
+  "document_help": "ローカルディスク上の 64 MB 以下の HTML、PDF、画像を選んでください。選択したファイルだけが開きます。",
   "new_tab": "新規タブ",
   "search_web": "ウェブを検索するか、アドレスを入力",
   "search_web_short": "検索またはアドレスを入力",

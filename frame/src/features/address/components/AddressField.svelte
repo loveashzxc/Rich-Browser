@@ -112,7 +112,11 @@
   let activeShortcut = $derived(
     editing ? (shortcutPrefix(draft, preferences.searchShortcuts())?.shortcut ?? null) : null,
   );
-  let activeUrl = $derived(tabs.activeTab()?.url ?? "");
+  let activeUrl = $derived(
+    tabs.activeTab()?.content === "local_file"
+      ? surface.documentPath(tabs.activeId())
+      : (tabs.activeTab()?.url ?? ""),
+  );
   // A failure that fills the pane (a refused or unopened page) names its own
   // address; the page behind it, if any, is not what the person sees. The
   // pane shows it on the same terms as the shell's failedPane.
@@ -229,6 +233,23 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (composing || pending || !value.trim()) return;
+    if (localInput(value)) {
+      suggesting = false;
+      pending = true;
+      try {
+        failed =
+          (await commands.localFile({
+            kind: "open",
+            path: value.trim().replace(/^"(.+)"$/u, "$1"),
+          })) === null;
+        if (!failed) input.blur();
+      } catch {
+        failed = true;
+      } finally {
+        pending = false;
+      }
+      return;
+    }
     const id = tabs.activeId();
     await follow(
       id === null ? commands.browserOpenUrl(value, false) : commands.tabsNavigate(id, value),
@@ -288,7 +309,16 @@
   let fieldBox = $state<HTMLElement>();
   const listId = "address-suggestions";
 
+  function localInput(raw: string) {
+    return /^"?(?:[a-z]:|[/\\]|file:|rich-file:)/iu.test(raw.trimStart());
+  }
+
   function suggest() {
+    if (localInput(draft)) {
+      asked = "";
+      suggesting = false;
+      return;
+    }
     asked = draft;
     suggesting = editing && draft.trim() !== "";
   }

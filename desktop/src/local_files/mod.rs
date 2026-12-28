@@ -1,0 +1,260 @@
+//! Trusted file-open intents are separate from all navigation and search.
+mod disk;
+mod viewer;
+use crate::{authorize, caller::CallerShell, shutdown_started, CallerPolicy};
+use serde::Deserialize;
+use std::{
+    collections::VecDeque,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+use tauri::{Manager, WebviewWindow};
+use windows::Win32::Foundation::RECT;
+use zephium_app::{Command, DocumentScope, Handle};
+use zephium_core::{
+    ids::{ItemId, ProfileId},
+    local_file::{candidate, media_type, FORMATS},
+};
+
+// Pending shell handoffs and private windows are never serialized by the session
+// or backup machinery. No full paths appear on a tab, in a command or in logs.
+static PENDING: Mutex<VecDeque<(ItemId, String)>> = Mutex::new(VecDeque::new());
+
+fn remember(id: ItemId, path: String) {
+    let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+    if pending.len() >= 128 {
+        pending.pop_front();
+    }
+    pending.push_back((id, path));
+}
+fn forget(id: ItemId) {
+    PENDING
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|(tab, _)| *tab != id);
+}
+fn bookmark(root: &Path, profile: ProfileId, id: ItemId) -> PathBuf {
+    root.join("local-documents").join(format!("{profile}-{id}"))
+}
+fn save(root: &Path, profile: ProfileId, id: ItemId, path: &str) {
+    use std::io::Write;
+    let place = bookmark(root, profile, id);
+    let Some(parent) = place.parent() else { return };
+    if std::fs::create_dir_all(parent).is_err() {
+        return;
+    }
+    if let Ok(mut f) = std::fs::File::create_new(place) {
+        if f.write_all(path.as_bytes()).is_ok() {
+            forget(id)
+        }
+    }
+}
+fn restore(root: &Path, scope: (ProfileId, bool), id: ItemId) -> Option<String> {
+    use std::io::Read;
+    if let Some((_, value)) = PENDING.lock().ok()?.iter().find(|(tab, _)| *tab == id) {
+        return Some(value.clone());
+    }
+    if scope.1 {
+        return None;
+    }
+    let mut path = String::new();
+    std::fs::File::open(bookmark(root, scope.0, id))
+        .ok()?
+        .take(32761)
+        .read_to_string(&mut path)
+        .ok()?;
+    candidate(&path)?;
+    Some(path)
+}
+pub(super) fn handles(input: &str) -> bool {
+    (input.starts_with(r"\\")
+        || input.starts_with("//")
+        || matches!(input.as_bytes(),[d,b':',b'\\'|b'/',..] if d.is_ascii_alphabetic()))
+        && media_type(input).is_some()
+}
+
+pub(super) fn open(app: &tauri::AppHandle, shell: &Handle, path: String) -> bool {
+    if shutdown_started(app) || path.len() > 32760 {
+        return false;
+    }
+    let id = ItemId::generate();
+    let Ok(root) = app.path().app_local_data_dir() else {
+        return false;
+    };
+    remember(id, path.clone());
+    let sent = shell.dispatch(Command::LocalDocument {
+        id,
+        create: true,
+        done: DocumentScope::new(move |result| match result {
+            None => forget(id),
+            Some((profile, false)) if candidate(&path).is_some() => {
+                tauri::async_runtime::spawn_blocking(move || save(&root, profile, id, &path));
+            }
+            _ => {}
+        }),
+    });
+    if !sent {
+        forget(id)
+    }
+    sent
+}
+
+async fn active(shell: &Handle, id: ItemId) -> Option<(ProfileId, bool)> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    if !shell.dispatch(Command::LocalDocument {
+        id,
+        create: false,
+        done: DocumentScope::new(move |scope| {
+            let _ = tx.send(scope);
+        }),
+    }) {
+        return None;
+    }
+    tokio::time::timeout(std::time::Duration::from_secs(8), rx)
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .flatten()
+}
+
+#[derive(Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum LocalFileAction {
+    Pick,
+    Open { path: String },
+    Present { id: String, area: [i32; 4] },
+    Resize { id: String, area: [i32; 4] },
+    Hide { id: String },
+}
+fn bounds([x, y, width, height]: [i32; 4], caller: &WebviewWindow) -> Option<RECT> {
+    let size = caller.inner_size().ok()?;
+    if x < 0 || y < 24 || width < 1 || height < 1 {
+        return None;
+    }
+    let right = x.checked_add(width)?.min(size.width as i32);
+    let bottom = y.checked_add(height)?.min(size.height as i32);
+    (right > x && bottom > y).then_some(RECT {
+        left: x,
+        top: y,
+        right,
+        bottom,
+    })
+}
+pub(super) fn cover(label: &str, menu: bool, covered: bool) {
+    viewer::cover(label, menu, covered)
+}
+pub(super) fn destroy(label: &str) {
+    viewer::close(label, None)
+}
+
+async fn show(caller: WebviewWindow, shell: &Handle, id: ItemId, rect: RECT) -> Option<String> {
+    let label = caller.label().to_owned();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    caller
+        .run_on_main_thread(move || {
+            let _ = tx.send(viewer::reserve(&label, id));
+        })
+        .ok()?;
+    let epoch = rx.await.ok()?;
+    let scope = active(shell, id).await?;
+    let root = caller.path().app_local_data_dir().ok()?;
+    let (doc, folder) = tauri::async_runtime::spawn_blocking(move || {
+        let path = restore(&root, scope, id)?;
+        let doc = disk::read(&path)?;
+        let parent = root.join("document-views");
+        std::fs::create_dir_all(&parent).ok()?;
+        let temp = tempfile::Builder::new()
+            .prefix("view-")
+            .tempdir_in(parent)
+            .ok()?;
+        Some((doc, temp))
+    })
+    .await
+    .ok()??;
+    if active(shell, id).await? != scope || shutdown_started(caller.app_handle()) {
+        return None;
+    }
+    let path = doc.path.clone();
+    let window = caller.clone();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    caller
+        .run_on_main_thread(move || {
+            let _ = tx.send(viewer::present(&window, id, epoch, folder, doc, rect));
+        })
+        .ok()?;
+    rx.await.ok()?.then_some(path)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn local_file(
+    caller: WebviewWindow,
+    shell: CallerShell,
+    action: LocalFileAction,
+) -> Option<String> {
+    if !authorize(&caller, CallerPolicy::Main, "local_file")
+        || shutdown_started(caller.app_handle())
+    {
+        return None;
+    }
+    let label = caller.label().to_owned();
+    match action {
+        LocalFileAction::Pick => {
+            let extensions = FORMATS.iter().map(|(ext, _)| *ext).collect::<Vec<_>>();
+            let chosen = rfd::AsyncFileDialog::new()
+                .set_parent(&caller)
+                .add_filter("HTML, PDF, PNG, JPEG, SVG…", &extensions)
+                .pick_file()
+                .await?;
+            open(caller.app_handle(), &shell, chosen.path().to_str()?.into()).then(String::new)
+        }
+        LocalFileAction::Open { path } => open(caller.app_handle(), &shell, path).then(String::new),
+        LocalFileAction::Present { id, area } => {
+            let rect = bounds(area, &caller)?;
+            show(caller, &shell, ItemId::parse(&id)?, rect).await
+        }
+        LocalFileAction::Resize { id, area } => {
+            let id = ItemId::parse(&id)?;
+            let rect = bounds(area, &caller)?;
+            caller
+                .run_on_main_thread(move || viewer::resize(&label, id, rect))
+                .ok()?;
+            Some(String::new())
+        }
+        LocalFileAction::Hide { id } => {
+            let id = ItemId::parse(&id)?;
+            caller
+                .run_on_main_thread(move || viewer::close(&label, Some(id)))
+                .ok()?;
+            Some(String::new())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn local_associations_are_not_web_links() {
+        assert!(!handles("https://example.test/a.pdf"));
+        assert!(!handles("file:///C:/test.pdf"));
+        assert!(handles(r"D:\Пример.html"));
+        assert!(handles(r"\\host\file.png"));
+        assert!(candidate(r"\\host\file.png").is_none());
+    }
+    #[test]
+    fn private_and_foreign_tabs_cannot_restore_an_ordinary_local_path() {
+        let folder = tempfile::tempdir().unwrap();
+        let id = ItemId::generate();
+        let profile = ProfileId::generate();
+        let path = r"D:\example\test.pdf";
+        save(folder.path(), profile, id, path);
+        assert!(restore(folder.path(), (profile, true), id).is_none());
+        assert!(restore(folder.path(), (ProfileId::generate(), false), id).is_none());
+        assert!(restore(folder.path(), (profile, false), ItemId::generate()).is_none());
+        assert_eq!(
+            restore(folder.path(), (profile, false), id).as_deref(),
+            Some(path)
+        );
+    }
+}

@@ -667,7 +667,7 @@ pub fn restore(state: SessionState) -> Restored {
                 };
                 if page == BrowserOwnedTab::Source
                     || i.parent.is_some()
-                    || !browser_tabs.insert((space, page))
+                    || (page != BrowserOwnedTab::LocalFile && !browser_tabs.insert((space, page)))
                 {
                     continue;
                 }

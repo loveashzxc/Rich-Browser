@@ -290,6 +290,12 @@ pub const REGISTRY: &[CommandSpec] = &[
         Group::Keys,
     ),
     command(
+        "document.open",
+        "Open Local File",
+        other_only("Ctrl+O"),
+        Group::View,
+    ),
+    command(
         "url.focus",
         "Open Location",
         Keys::same("CmdOrCtrl+L"),

@@ -1,4 +1,7 @@
 {
+  "document_open": "파일 열기",
+  "document_error": "파일을 열 수 없습니다",
+  "document_help": "로컬 디스크에서 64MB 이하의 HTML, PDF 또는 이미지를 선택하세요. 해당 파일만 열립니다.",
   "new_tab": "새 탭",
   "search_web": "웹 검색 또는 주소 입력",
   "search_web_short": "검색 또는 주소 입력",
