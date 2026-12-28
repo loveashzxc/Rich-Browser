@@ -397,7 +397,12 @@ reported upstream when it applies there.
   same recovery: 36 to 58 requests to the proxy hosts in 16 seconds of the home
   page in Zephium on Windows, against 2 or 3 with the exception. The exception
   allows only that fetch on those two sites; the tag never loads as a script.
-- YouTube start: with its ads blocked, YouTube holds a video with no buffer
+- Windows playback on www.youtube.com (2026-12-28). In isolated WebView2
+  runs the built-in player marker caused the player to report unavailable
+  content on `arj7oStGLkU` twice, between two unmarked pairs that played
+  four times. Skip this marker on this host for Windows clients. The
+  network filters, styles and list-supplied scriptlets still apply.
+- YouTube start on macOS: with its ads blocked, YouTube holds a video with no buffer
   before it starts, unless the player's client carries one of the markers
   uBlock Origin's quick fixes key their player-request edits on (macOS,
   2026-11-06, 5 videos x 5 runs: Brave marked 18/18 not held and unmarked 7/7

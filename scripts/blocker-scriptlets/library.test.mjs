@@ -661,6 +661,23 @@ const playerText = () => JSON.stringify({
     };
   };
 
+  // On Windows, an otherwise playable YouTube response was rejected when
+  // the built-in marker changed the player client. Leave that client alone.
+  const windows = 'navigator = { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" };';
+  const desktop = youtube({ prelude: windows + 'location.hostname = "www.youtube.com";' });
+  assert.equal(desktop.agent(), AGENT);
+  vm.runInContext('ytcfg.set({ INNERTUBE_CONTEXT: { client: { clientName: "WEB", userAgent: navigator.userAgent } } });', desktop.context);
+  assert.equal(desktop.agent(), desktop.context.navigator.userAgent);
+  assert.equal(desktop.watching(), false);
+  assert.equal(desktop.finding(), false);
+  desktop.at(0);
+  desktop.at(2000);
+  assert.deepEqual(desktop.player.loads, []);
+  const otherHost = youtube({ prelude: windows + 'location.hostname = "other.example";' });
+  assert.equal(otherHost.agent(), marked('channel'));
+  const otherPlatform = youtube({ prelude: 'navigator = {userAgent:"Macintosh"};location.hostname = "www.youtube.com";' });
+  assert.equal(otherPlatform.agent(), marked('channel'));
+
   // The page's own data was inlined, so no marker reached it: its hold is
   // retried with the same marker, and a hold on the edited request's data moves on.
   const page = youtube();
