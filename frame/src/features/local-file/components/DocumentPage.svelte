@@ -18,17 +18,20 @@
   onMount(() => {
     const id = tab;
     let live = true;
+    let requested = false;
     const sync = () => {
-      if (live && ready)
-        void commands.localFile({ kind: "resize", id, area: area() }).catch(() => {
+      if (!live || !id || error) return;
+      const bounds = area();
+      if (bounds[2] <= 0 || bounds[3] <= 0) return;
+      if (ready) {
+        void commands.localFile({ kind: "resize", id, area: bounds }).catch(() => {
           error = true;
         });
-    };
-    const observer = new ResizeObserver(sync);
-    observer.observe(pane);
-    window.addEventListener("resize", sync);
-    const frame = requestAnimationFrame(() => {
-      void commands.localFile({ kind: "present", id, area: area() }).then(
+        return;
+      }
+      if (requested) return;
+      requested = true;
+      void commands.localFile({ kind: "present", id, area: bounds }).then(
         (path) => {
           if (!live) return;
           if (!path) {
@@ -43,10 +46,13 @@
           error = true;
         },
       );
-    });
+    };
+    const observer = new ResizeObserver(sync);
+    observer.observe(pane);
+    window.addEventListener("resize", sync);
+    sync();
     return () => {
       live = false;
-      cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", sync);
       surface.setDocument(id, "");

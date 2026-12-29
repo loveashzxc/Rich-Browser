@@ -48,3 +48,23 @@ test("only the tab's address receives the path, never the document body", async 
   await screen.unmount();
   expect(host.display).toHaveBeenLastCalledWith("own", "");
 });
+
+test("one presentation follows a restored document with a delayed layout", async () => {
+  let bounds = new DOMRect();
+  const layout = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(() => bounds);
+  const path = "D:\\Тест 1.html";
+  host.send.mockResolvedValue(path);
+  const screen = await render(DocumentPage, { props: { tab: "first" } });
+  expect(host.send).not.toHaveBeenCalled();
+  bounds = new DOMRect(5, 65, 640, 380);
+  window.dispatchEvent(new Event("resize"));
+  window.dispatchEvent(new Event("resize"));
+  await vi.waitFor(() => expect(host.display).toHaveBeenCalledWith("first", path));
+  expect(host.send.mock.calls.filter(([action]) => action.kind === "present")).toHaveLength(1);
+  layout.mockRestore();
+  await screen.unmount();
+  expect(host.display).toHaveBeenLastCalledWith("first", "");
+  expect(host.send).toHaveBeenLastCalledWith({ kind: "hide", id: "first" });
+});

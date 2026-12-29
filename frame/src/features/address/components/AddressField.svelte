@@ -112,8 +112,9 @@
   let activeShortcut = $derived(
     editing ? (shortcutPrefix(draft, preferences.searchShortcuts())?.shortcut ?? null) : null,
   );
+  let activeContent = $derived(tabs.activeTab()?.content ?? "web");
   let activeUrl = $derived(
-    tabs.activeTab()?.content === "local_file"
+    activeContent === "local_file"
       ? surface.documentPath(tabs.activeId())
       : (tabs.activeTab()?.url ?? ""),
   );
@@ -128,7 +129,6 @@
       failure.covers_page || (!tab.loading && (!tab.url || tab.availability?.state === "sleeping"));
     return fills ? failure.url : null;
   });
-  let activeContent = $derived(tabs.activeTab()?.content ?? "web");
   // The page in front using the camera or microphone says so where its
   // address is, as well as on its tab.
   let activeCapture = $derived(tabs.activeTab()?.capture ?? null);
@@ -149,7 +149,9 @@
   );
   let zoom = $derived(tabs.activeTab()?.zoom ?? null);
   let standardZoom = $derived(Number(preferences.value("zoom.default")));
-  let authoritativeValue = $derived(restingAddress(failedUrl ?? activeUrl));
+  let authoritativeValue = $derived(
+    activeContent === "local_file" ? activeUrl : restingAddress(failedUrl ?? activeUrl),
+  );
   let value = $derived(editing ? draft : authoritativeValue);
   let security = $derived(
     failedUrl === null

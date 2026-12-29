@@ -213,7 +213,8 @@
     // Rasters are emitted immediately before the projection that references
     // them, so this listener must exist before tabs asks native to bootstrap.
     const faviconsReady = favicons.init();
-    const tabsReady = tabs.init();
+    // The initial tab snapshot also projects the restored browser-owned page.
+    const tabsReady = browserPageReady.then(() => tabs.init());
     const sidebarReady = sidebar.init();
     const tabLayoutReady = tabLayout.init();
     const uiEventsReady = ui.init();
