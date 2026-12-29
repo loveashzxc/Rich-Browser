@@ -87,6 +87,10 @@ const FILES: &[&str] = &[
     "licenses/blocker/GPL-3.0.txt",
     "licenses/blocker/CC-BY-3.0.txt",
     "licenses/blocker/NOTICE.txt",
+    "licenses/translation/NOTICE.txt",
+    "licenses/translation/THIRD-PARTY.txt",
+    "licenses/translation/MPL-2.0.txt",
+    "licenses/translation/models.json",
     PROGRAM,
 ];
 
@@ -216,6 +220,33 @@ mod tests {
         ] {
             assert_eq!(parse(args), None);
         }
+    }
+    #[test]
+    fn every_installed_resource_is_kept_for_a_rollback() {
+        let mut installed = Vec::new();
+        for config in [
+            include_str!("../../../desktop/tauri.conf.json"),
+            include_str!("../../../desktop/tauri.windows.conf.json"),
+        ] {
+            let config: serde_json::Value = serde_json::from_str(config).unwrap();
+            for target in config["bundle"]["resources"].as_object().unwrap().values() {
+                installed.push(target.as_str().unwrap().to_owned());
+            }
+        }
+        let own = [
+            UNINSTALLER,
+            "RichBrowser-Remove.exe",
+            "WebView2Loader.dll",
+            PROGRAM,
+        ];
+        let mut kept: Vec<_> = FILES
+            .iter()
+            .copied()
+            .filter(|name| !own.contains(name))
+            .collect();
+        installed.sort();
+        kept.sort();
+        assert_eq!(kept, installed.iter().collect::<Vec<_>>());
     }
     #[test]
     fn timeout_does_not_close_or_replace_a_running_browser() {

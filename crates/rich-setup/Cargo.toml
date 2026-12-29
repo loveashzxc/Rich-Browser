@@ -15,6 +15,9 @@ serde_json.workspace = true
 [target.'cfg(windows)'.build-dependencies]
 tauri-winres = "=0.3.6"
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 zephium-credentials.workspace = true
 windows-numerics = "0.2"
