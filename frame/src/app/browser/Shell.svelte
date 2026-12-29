@@ -83,6 +83,7 @@
     ArrowRight01Icon,
   } from "@hugeicons/core-free-icons";
   import Key01Icon from "@hugeicons/core-free-icons/Key01Icon";
+  import StarIcon from "@hugeicons/core-free-icons/StarIcon";
   import { isCompact, isHidden, toggleMode } from "$session/sidebar-mode.svelte";
   import { installChromeMenu } from "$shared/lib/chrome-menu";
   import { tabs } from "$domain/tabs";
@@ -1169,7 +1170,7 @@
                 data-empty={tree.favorites.length === 0}
               >
                 {#if tree.favorites.length === 0}<span class="dock-sites-hint"
-                    >{m.essential_drop_hint()}</span
+                    ><Icon icon={StarIcon} size={15} /><span>{m.essential_drop_hint()}</span></span
                   >{/if}
                 <TabList
                   entries={keptBeside}

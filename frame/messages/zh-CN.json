@@ -720,7 +720,7 @@
   "settings_search_row": "打开此偏好设置",
   "settings_profile_access": "个人资料与账户",
   "ui_mode_work_hint": "在浏览与工作之间切换",
-  "essential_drop_hint": "将标签页拖到此处即可保留",
+  "essential_drop_hint": "将标签页拖到“常用”",
   "essential_move_failed": "无法移动此标签页，请重试。",
   "section_models": "模型",
   "section_models_description": "",

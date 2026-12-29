@@ -720,7 +720,7 @@
   "settings_search_row": "Ouvrir ce réglage",
   "settings_profile_access": "Profil et compte",
   "ui_mode_work_hint": "Basculer entre Navigation et Travail",
-  "essential_drop_hint": "Faites glisser un onglet ici pour le garder",
+  "essential_drop_hint": "Faites glisser un onglet vers « Essentiels »",
   "essential_move_failed": "Impossible de déplacer cet onglet. Réessayez.",
   "section_models": "Modèles",
   "section_models_description": "",

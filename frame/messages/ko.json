@@ -720,7 +720,7 @@
   "settings_search_row": "이 환경설정 열기",
   "settings_profile_access": "프로필 및 계정",
   "ui_mode_work_hint": "둘러보기와 작업 사이를 전환하세요",
-  "essential_drop_hint": "탭을 여기로 끌어다 놓아 두세요",
+  "essential_drop_hint": "탭을 “주요 항목”으로 끌어다 놓으세요",
   "essential_move_failed": "이 탭을 옮기지 못했어요. 다시 시도해 주세요.",
   "section_models": "모델",
   "section_models_description": "",

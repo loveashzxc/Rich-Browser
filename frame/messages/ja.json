@@ -720,7 +720,7 @@
   "settings_search_row": "この設定を開く",
   "settings_profile_access": "プロファイルとアカウント",
   "ui_mode_work_hint": "ブラウズとワークを切り替え",
-  "essential_drop_hint": "タブをここにドラッグして残す",
+  "essential_drop_hint": "タブを「よく使う項目」にドラッグ",
   "essential_move_failed": "このタブを移動できませんでした。もう一度お試しください。",
   "section_models": "モデル",
   "section_models_description": "",

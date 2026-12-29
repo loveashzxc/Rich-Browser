@@ -780,7 +780,7 @@
   "settings_search_row": "Открыть этот параметр",
   "settings_profile_access": "Профиль и учетная запись",
   "ui_mode_work_hint": "Переключайтесь между просмотром и работой",
-  "essential_drop_hint": "Перетащите вкладку сюда, чтобы оставить ее",
+  "essential_drop_hint": "Перетащите вкладку в «Основное»",
   "essential_move_failed": "Не удалось переместить эту вкладку. Попробуйте еще раз.",
   "section_models": "Модели",
   "section_models_description": "",

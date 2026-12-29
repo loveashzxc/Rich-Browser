@@ -720,7 +720,7 @@
   "settings_search_row": "開啟此偏好設定",
   "settings_profile_access": "設定檔與帳戶",
   "ui_mode_work_hint": "在瀏覽與工作之間切換",
-  "essential_drop_hint": "將分頁拖曳到這裡即可保留",
+  "essential_drop_hint": "將分頁拖曳到「精選」",
   "essential_move_failed": "無法移動這個分頁，請再試一次。",
   "section_models": "模型",
   "section_models_description": "",
