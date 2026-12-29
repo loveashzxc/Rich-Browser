@@ -8,6 +8,7 @@ pub(super) const MAX_BINARY: u64 = 512 * 1024 * 1024;
 const DOMAIN: &[u8] = b"rich-update-v1\0";
 pub(super) type Keys = [[u8; 32]; 2];
 
+#[cfg(any(test, not(feature = "rich-update-qa")))]
 pub(super) fn production_keys() -> Option<Keys> {
     let encoded: [String; 2] = serde_json::from_str(include_str!("keys.json")).ok()?;
     let decode = |key: &str| -> Option<[u8; 32]> {

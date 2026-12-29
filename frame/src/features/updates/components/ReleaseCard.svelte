@@ -181,7 +181,7 @@
     padding: 16px;
     overflow: auto;
     border-radius: var(--radius-release);
-    background: var(--color-menu);
+    background: var(--color-float);
     box-shadow:
       var(--shadow-raised),
       inset 0 0 0 1px var(--color-menu-separator);
@@ -298,12 +298,12 @@
   .act.main {
     flex: 1;
     background: var(--color-text);
-    color: var(--color-menu);
+    color: var(--color-float);
     box-shadow: none;
   }
 
   .act.main:hover {
-    background: color-mix(in srgb, var(--color-text) 86%, var(--color-menu));
+    background: color-mix(in srgb, var(--color-text) 86%, var(--color-float));
   }
 
   @media (prefers-reduced-motion: no-preference) {
