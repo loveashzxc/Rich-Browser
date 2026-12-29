@@ -11291,7 +11291,7 @@ mod tests {
             .find("const runtimeReady = runtime.init()")
             .expect("runtime projection listener");
         let tab_bootstrap = app
-            .find("const tabsReady = tabs.init()")
+            .find("const tabsReady = browserPageReady.then(() => tabs.init())")
             .expect("tab bootstrap");
 
         assert!(runtime_listener < tab_bootstrap);
