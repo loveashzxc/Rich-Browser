@@ -40,9 +40,10 @@
   let segments: HTMLButtonElement[] = $state([]);
 
   // Rows of unequal counts leave no arithmetic for the plate, so it is measured.
-  // One row keeps the equal columns of the widest label; further rows size each
-  // segment to its own, so as few rows as possible are taken. The control asks
-  // for the one-row width whichever it shows, so it can find its way back.
+  // One row keeps the equal columns of the widest label. Further rows hold at
+  // most half the choices, rounded up, stretched to fill: none is left alone
+  // under a full row. The control asks for the one-row width whichever it shows,
+  // so it can find its way back.
   let root = $state<HTMLElement>();
   let widest = $state(0);
   let single = $state(true);
@@ -53,7 +54,12 @@
       0,
       ...segments.filter(Boolean).map((segment) => {
         const style = getComputedStyle(segment);
-        const inner = [...segment.children].reduce((sum, child) => sum + child.scrollWidth, 0);
+        // scrollWidth is whole and may round down; a label a fraction over its
+        // floor would push the last of an exactly fitting row onto the next.
+        const inner = [...segment.children].reduce(
+          (sum, child) => sum + Math.max(child.scrollWidth, child.getBoundingClientRect().width),
+          0,
+        );
         const gaps = parseFloat(style.columnGap) * (segment.children.length - 1);
         return Math.ceil(
           inner + gaps + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight),
@@ -147,7 +153,12 @@
   style:--seg-count={options.length}
   style:--seg-index={Math.max(0, index)}
   style:--seg-widest={wrap && widest ? `${widest}px` : undefined}
-  style:--seg-floor={wrap && widest && single ? `${widest}px` : undefined}
+  style:--seg-floor={!wrap || !widest
+    ? undefined
+    : single
+      ? `${widest}px`
+      : // Too wide for one more than half to share a row.
+        `calc(100% / ${Math.ceil(options.length / 2) + 1} + 1px)`}
 >
   {#if !wrap}
     <span class="thumb" aria-hidden="true" data-visible={index >= 0}></span>
@@ -321,6 +332,7 @@
 
   .segmented[data-wrap] .segment {
     flex: 1 0 var(--seg-floor, auto);
+    min-width: max-content;
     height: calc(var(--seg-height) - var(--seg-pad) * 2);
   }
 

@@ -905,6 +905,9 @@ test.each(["en", "ru", "de", "uk"] as const)(
     const { screen, list, radios, rows } = await emptyList(300);
     expect(radios()).toHaveLength(5);
     await expect.poll(rows).toBe(2);
+    // Three above two, never one kind left alone on its row.
+    const above = () => radios().filter((radio) => radio.offsetTop === radios()[0]!.offsetTop);
+    await expect.poll(() => above().length).toBe(3);
     const edge = list.getBoundingClientRect().right + 0.5;
     for (const radio of radios()) {
       const text = radio.querySelector<HTMLElement>(".text")!;
