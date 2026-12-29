@@ -262,6 +262,28 @@ fn the_pages_own_rows_act_on_the_page_the_menu_was_on() {
 }
 
 #[test]
+fn translation_is_asked_of_the_tab_the_menu_was_on() {
+    let (mut shell, _engine, _screen, id, _) = menus();
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = asked.clone();
+    shell.emit_port = Box::new(move |projection| {
+        if let Projection::UiCommand(command) = projection {
+            seen.lock().unwrap().push(command);
+        }
+    });
+    choose(&mut shell, id, PageMenuAction::TranslateSelection(true));
+    choose(&mut shell, id, PageMenuAction::TranslateSelection(false));
+    choose(&mut shell, id, PageMenuAction::TranslatePage);
+    assert_eq!(
+        *asked.lock().unwrap(),
+        [
+            format!("translate.selection:{id}"),
+            format!("translate.page:{id}")
+        ]
+    );
+}
+
+#[test]
 fn repeats_of_a_page_close_without_the_tab_asked_from() {
     let (mut shell, _, screen, id, _) = menus();
     for page in ["a.example", "b.example", "a.example"] {
