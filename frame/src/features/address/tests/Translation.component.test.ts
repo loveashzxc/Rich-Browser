@@ -12,15 +12,28 @@ const native = vi.hoisted(() => ({
   quote: 0,
   finish: (_value: string | null) => {},
   private: false,
+  lang: "de",
+  selected: 0,
+  show: (_change: { url?: string; loading?: boolean }) => {},
 }));
 
-vi.mock("$domain/tabs", () => ({
-  tabs: {
-    activeId: () => "tab-1",
-    activeTab: () => ({ url: "https://example.test/" }),
-    profile: () => ({ id: "local", kind: native.private ? "incognito" : "default" }),
-  },
-}));
+vi.mock("$domain/tabs", async () => {
+  const { SvelteMap } = await import("svelte/reactivity");
+  const tab = new SvelteMap<string, unknown>();
+  native.show = (change) => {
+    for (const [key, value] of Object.entries(change)) tab.set(key, value);
+  };
+  return {
+    tabs: {
+      activeId: () => "tab-1",
+      activeTab: () => ({
+        url: tab.get("url") ?? "https://example.test/",
+        loading: tab.get("loading") ?? false,
+      }),
+      profile: () => ({ id: "local", kind: native.private ? "incognito" : "default" }),
+    },
+  };
+});
 vi.mock("$session/tab-layout.svelte", () => ({
   showRequestPanel: () => {},
   hidePanel: () => {},
@@ -36,10 +49,10 @@ vi.mock("$shared/ipc/bindings", async () => {
           return JSON.stringify({ sources: ["en", "de", "fr"], targets: ["en", "fr"] });
         case "info":
           return JSON.stringify({
-            lang: "de",
+            lang: native.lang,
             doc: "doc-1",
             action: 0,
-            selected: 0,
+            selected: native.selected,
             job: native.job,
             from: native.job ? "de" : "",
             to: native.job ? "en" : "",
@@ -69,7 +82,11 @@ vi.mock("$shared/ipc/bindings", async () => {
 const oldTheme = document.documentElement.dataset.theme;
 afterEach(async () => {
   uiCommands.dispose();
+  localStorage.clear();
+  native.show({ url: "https://example.test/", loading: false });
   native.job = "";
+  native.lang = "de";
+  native.selected = 0;
   native.private = false;
   native.quote = 0;
   native.calls.length = 0;
@@ -77,9 +94,21 @@ afterEach(async () => {
   else delete document.documentElement.dataset.theme;
   await page.viewport(1024, 768);
 });
-async function open() {
+const icon = () => page.getByRole("button", { name: "Translate page", exact: true });
+const asked = () => native.calls.filter((op) => op === "info").length;
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+async function mount() {
   await uiCommands.init();
   await render(Translation);
+  await expect.poll(asked).toBeGreaterThan(0);
+}
+async function marked() {
+  await expect.element(icon()).toHaveAccessibleDescription("Translate page?");
+}
+async function open() {
+  await mount();
+  await marked();
+  await icon().click();
   await expect.element(page.getByRole("dialog")).toHaveTextContent("Translate page?");
 }
 const button = (name: string) => page.getByRole("button", { name, exact: true });
@@ -160,3 +189,78 @@ for (const theme of ["light", "dark"]) {
     }
   });
 }
+for (const lang of ["en", "de"]) {
+  test("selecting text on a page in " + lang + " opens nothing, the menu does", async () => {
+    native.lang = lang;
+    await mount();
+    native.selected++;
+    await pause(1500);
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    expect(native.calls).not.toContain("anchor");
+    emitNativeEvent("uiCommand", "translate.selection:tab-1");
+    await expect.element(page.getByRole("dialog")).toBeVisible();
+  });
+}
+test("a foreign page only marks the button until it is pressed", async () => {
+  await mount();
+  await marked();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await icon().click();
+  await page.getByRole("checkbox", { name: "Never offer on this site" }).click();
+  await expect.element(icon()).not.toHaveAccessibleDescription();
+});
+test("a page in the reader's language is not marked", async () => {
+  native.lang = "en";
+  await mount();
+  await expect.element(icon()).not.toHaveAccessibleDescription();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+});
+test("a language always translated is translated without a card", async () => {
+  localStorage.setItem("rich.translation.local.always.de", "1");
+  await mount();
+  await expect.poll(() => native.calls).toContain("begin");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+});
+test("a language always translated but not on disk only marks the button", async () => {
+  localStorage.setItem("rich.translation.local.always.de", "1");
+  native.quote = 73000000;
+  await mount();
+  await expect.poll(() => native.calls).toContain("quote");
+  await marked();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  expect(native.calls).not.toContain("download");
+});
+test("a page is left alone until its card is open or it is translated", async () => {
+  await mount();
+  await marked();
+  await pause(1500);
+  expect(asked()).toBe(1);
+  await icon().click();
+  await expect.poll(asked).toBeGreaterThan(2);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await pause(300);
+  const closed = asked();
+  await pause(1500);
+  expect(asked()).toBe(closed);
+  await icon().click();
+  await button("Translate").click();
+  await expect.element(page.getByRole("dialog")).toHaveTextContent("Page translated");
+  await userEvent.keyboard("{Escape}");
+  const translated = asked();
+  await expect.poll(asked).toBeGreaterThan(translated + 1);
+});
+test("moving inside a site and the end of a load each ask the page again", async () => {
+  native.lang = "en";
+  await mount();
+  await expect.element(icon()).not.toHaveAccessibleDescription();
+  native.lang = "de";
+  native.show({ url: "https://example.test/next" });
+  await marked();
+  native.lang = "";
+  native.show({ url: "https://example.test/slow", loading: true });
+  await expect.element(icon()).not.toHaveAccessibleDescription();
+  native.lang = "de";
+  native.show({ loading: false });
+  await marked();
+});

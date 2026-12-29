@@ -7,7 +7,6 @@ export interface Info {
   from: string;
   to: string;
   action: number;
-  selected: number;
 }
 export interface Catalog {
   sources: string[];

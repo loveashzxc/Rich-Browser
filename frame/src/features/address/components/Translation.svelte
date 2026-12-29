@@ -45,11 +45,17 @@
   let never = $state(false);
   let current = "";
   let revision = 0;
+  let asks = 0;
+  // Clicks in the page counted when the card opened; a later one closes it.
+  let clicks: number | undefined;
   // A remounted toolbar must not replay the previous document's selection.
   let handled = untrack(() => ui.uiCommand().seq);
   const tab = $derived(tabs.activeId() ?? "");
   const url = $derived(tabs.activeTab()?.url ?? "");
   const profile = $derived(tabs.profile()?.kind === "incognito" ? undefined : tabs.profile()?.id);
+  const fetching = $derived(tabs.activeTab()?.loading ?? false);
+  const offered = $derived(!!from && !never && !anchor && !info?.job);
+  const watching = $derived(!!info && (popup || !!info.job));
   const site = $derived(new URL(url || "about:blank").hostname);
   const loading = $derived(phase === "download" || phase === "working");
   const size = (n: number) => Math.ceil(n / 1000000).toLocaleString(locale);
@@ -68,6 +74,14 @@
     always = preference(profile, "always." + from);
     never = preference(profile, "never." + site);
   }
+  function detected(page: Info | undefined) {
+    const source = language(page?.lang ?? "");
+    return catalog.sources.includes(source) ? source : "";
+  }
+  function show() {
+    clicks = undefined;
+    popup = true;
+  }
   function reset() {
     revision++;
     busy = false;
@@ -79,8 +93,7 @@
     anchor = null;
     phase = info?.job ? "done" : "offer";
     current = info?.job ?? "";
-    const source = language(info?.lang ?? "");
-    from = info?.from || (catalog.sources.includes(source) ? source : "");
+    from = info?.from || detected(info);
     to = info?.to || target;
     if (from === to) from = "";
     options();
@@ -96,11 +109,11 @@
       reset();
     }
   }
-  function failed(reason = m.translate_failed()) {
+  function failed(reason = m.translate_failed(), quiet = false) {
     error = reason;
     phase = "error";
     busy = false;
-    popup = true;
+    if (!quiet && !popup) show();
   }
   async function restore() {
     if (anchor) {
@@ -117,7 +130,7 @@
     total = received = 0;
     if (active.job) await call("restore", active);
   }
-  async function processPage(op: "begin" | "next" | "resume", version: number) {
+  async function processPage(op: "begin" | "next" | "resume", version: number, quiet = false) {
     const active = args();
     busy = true;
     let more = await call<boolean>(op, active);
@@ -128,7 +141,7 @@
       if (op === "next" && (await call<Info>("info", { tab }))?.doc !== active.doc) return;
       if (version !== revision) return;
       await restore();
-      if (version + 1 === revision) failed();
+      if (version + 1 === revision) failed(undefined, quiet);
       return;
     }
     phase = "done";
@@ -143,14 +156,14 @@
     const needed = await call<number>("quote", active);
     if (version !== revision) return;
     if (needed === null) {
-      failed();
+      failed(undefined, automatic);
       return;
     }
     total = needed;
     if (total && !confirmed) {
       phase = "offer";
       busy = false;
-      popup = true;
+      if (!automatic && !popup) show();
       return;
     }
     if (total) {
@@ -182,8 +195,7 @@
       answer = text;
       phase = "done";
     } else {
-      await processPage("begin", version);
-      if (automatic && version === revision && info?.job === current) popup = false;
+      await processPage("begin", version, automatic);
     }
   }
   async function choose(code: string) {
@@ -206,7 +218,7 @@
     if (version !== revision || !rect) return;
     reset();
     anchor = rect;
-    popup = true;
+    show();
     phase = "offer";
     if (from) void start();
     else list = "sources";
@@ -217,8 +229,8 @@
       dismiss();
       return;
     }
-    popup = true;
-    if (!info) failed();
+    show();
+    if (!info) void refresh(tab).then(() => !info && popup && failed());
   }
   async function copy() {
     try {
@@ -228,58 +240,89 @@
       failed(m.work_code_copy_failed());
     }
   }
-  async function refresh(id: string, live: () => boolean) {
+  function adopt(next: Info) {
+    info = next;
+    reset();
+    if (next.job) void processPage("resume", revision);
+    else if (from && !never && always && !popup) void start(false, true);
+  }
+  // The latest question wins; false means the page has not answered it.
+  async function refresh(id: string) {
+    const ask = ++asks;
     const version = revision;
+    if (!catalog.sources.length) {
+      const data = await call<Catalog>("catalog");
+      if (data) catalog = data;
+    }
     const next = await call<Info>("info", { tab: id });
-    if (!live() || !next || version !== revision) return;
-    if (next.doc !== info?.doc) {
-      if (current) void call("release", args());
-      info = next;
-      reset();
-      popup = false;
-      if (next.job) void processPage("resume", revision);
-      else if (from && !never) {
-        if (always) void start(false, true);
-        else popup = true;
-      }
-      return;
-    }
+    if (ask !== asks || id !== tab || version !== revision) return true;
+    if (!next) return false;
     const previous = info;
-    if (previous.action !== next.action && popup) {
-      list = null;
-      dismiss();
+    if (next.doc !== previous?.doc) {
+      if (current) void call("release", args());
+      if (previous) popup = false;
+      adopt(next);
+      return true;
     }
-    if (!busy && !anchor && phase !== "error") info = next;
-    else info = { ...previous, action: next.action, selected: next.selected };
-    if (previous.selected !== next.selected && !never && !busy && !next.job) void selection();
-    else if (!busy && !anchor && next.job && next.job === current && phase === "done")
-      void processPage("next", revision);
+    if (popup) {
+      if (clicks !== undefined && clicks !== next.action) {
+        list = null;
+        dismiss();
+      }
+      clicks = next.action;
+    }
+    if (busy || anchor || phase === "error") return true;
+    if (!next.job && next.lang !== previous.lang && from === detected(previous)) adopt(next);
+    else {
+      info = next;
+      if (next.job && next.job === current && phase === "done") void processPage("next", revision);
+    }
+    return true;
+  }
+  // A page being replaced cannot answer yet, so an unanswered question is
+  // repeated a few times. The end of the load asks once more.
+  async function check(id: string, live: () => boolean) {
+    for (let tries = 0; tries < 5 && live() && !(await refresh(id)); tries++)
+      await new Promise((resolve) => setTimeout(resolve, 650));
   }
   $effect(() => {
     const id = tab;
     if (!id || !url) return;
     let live = true;
-    let timer: ReturnType<typeof setTimeout>;
-    async function poll() {
-      if (!live) return;
-      if (!document.hidden) await refresh(id, () => live);
-      if (live) timer = setTimeout(() => void poll(), 650);
-    }
     untrack(() => {
       info = undefined;
       reset();
       popup = false;
-      void call<Catalog>("catalog").then((data) => {
-        if (!live || !data) return;
-        catalog = data;
-        void poll();
-      });
+      void check(id, () => live);
     });
     return () => {
       live = false;
       revision++;
-      clearTimeout(timer);
       if (current) void call("release", { tab: id, job: current });
+    };
+  });
+  let loaded = true;
+  $effect(() => {
+    const id = tab;
+    const ended = !fetching && !loaded;
+    loaded = !fetching;
+    let live = true;
+    if (ended && id) untrack(() => void check(id, () => live));
+    return () => (live = false);
+  });
+  $effect(() => {
+    const id = tab;
+    if (!watching) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      if (!document.hidden) await refresh(id);
+      if (live) timer = setTimeout(() => void poll(), 650);
+    }
+    untrack(() => void poll());
+    return () => {
+      live = false;
+      clearTimeout(timer);
     };
   });
   $effect(() => {
@@ -291,7 +334,7 @@
       untrack(() => {
         list = null;
         dismiss();
-        popup = true;
+        show();
       });
   });
   $effect(() => {
@@ -370,8 +413,10 @@
   type="button"
   class="trigger"
   class:done={!!info?.job}
+  class:offered
   aria-expanded={popup}
   aria-label={m.page_menu_translate_page()}
+  title={offered ? m.translate_ask() : undefined}
   bind:this={icon}
   onclick={toggle}>{@render glyph("translate")}</button
 >
@@ -520,6 +565,21 @@
     width: 32px;
     height: 32px;
     border-radius: var(--radius-translation-icon);
+  }
+
+  .trigger.offered {
+    position: relative;
+  }
+
+  .trigger.offered::after {
+    content: "";
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--translation-accent);
   }
 
   .trigger.done,

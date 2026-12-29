@@ -5,7 +5,7 @@ function (request) {
   // changes to its own text nodes, but has no handle to the saved originals.
   const key = () => [...crypto.getRandomValues(new Uint32Array(4))].join("-");
   const state = globalThis.richLocalTranslation ??= {
-    doc: key(), action: 0, selected: 0, originals: new Map(), queue: [],
+    doc: key(), action: 0, originals: new Map(), queue: [],
     pending: [], job: "", from: "", to: "", changed: true
   };
   if (!state.watching) {
@@ -13,9 +13,6 @@ function (request) {
     const dismiss = e => { if (e.isTrusted) state.action++; };
     addEventListener("pointerdown", dismiss, true);
     addEventListener("keydown", e => { if (e.key === "Escape") dismiss(e); }, true);
-    addEventListener("pointerup", e => {
-      if (e.isTrusted && e.button === 0 && !getSelection()?.isCollapsed) state.selected++;
-    }, true);
     addEventListener("pagehide", () => { state.restore(); state.doc = key(); });
     state.restore = () => {
       state.observer?.disconnect();
@@ -41,7 +38,7 @@ function (request) {
   };
   if (request.op === "info") return {
     doc:state.doc, lang:(document.documentElement.lang || document.body.lang || "").slice(0,40),
-    job:state.job, from:state.from, to:state.to, action:state.action, selected:state.selected
+    job:state.job, from:state.from, to:state.to, action:state.action
   };
   if (request.doc !== state.doc) return null;
   if (request.op === "selection") {
