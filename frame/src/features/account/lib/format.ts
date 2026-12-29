@@ -6,7 +6,10 @@ export function when(seconds: number): string {
   const today = new Date().toDateString() === at.toDateString();
   return new Intl.DateTimeFormat(
     getLocale() as string,
-    today ? { timeStyle: "short" } : { day: "numeric", month: "long", timeStyle: "short" },
+    today
+      ? { timeStyle: "short" }
+      : // A date field cannot be asked for together with timeStyle: it throws.
+        { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" },
   ).format(at);
 }
 
