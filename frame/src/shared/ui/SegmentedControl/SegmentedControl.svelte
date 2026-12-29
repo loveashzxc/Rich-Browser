@@ -19,6 +19,7 @@
     full = false,
     iconOnly = false,
     disabled = false,
+    wrap = false,
     onchange,
   }: {
     label: string;
@@ -30,11 +31,70 @@
     /** Glyphs alone; each label stays the segment's accessible name and tooltip. */
     iconOnly?: boolean;
     disabled?: boolean;
+    /** Take further rows when one does not hold every label whole. */
+    wrap?: boolean;
     onchange?: (value: string) => void;
   } = $props();
 
   let index = $derived(options.findIndex((option) => option.value === value));
   let segments: HTMLButtonElement[] = $state([]);
+
+  // Rows of unequal counts leave no arithmetic for the plate, so it is measured.
+  // One row keeps the equal columns of the widest label; further rows size each
+  // segment to its own, so as few rows as possible are taken. The control asks
+  // for the one-row width whichever it shows, so it can find its way back.
+  let root = $state<HTMLElement>();
+  let widest = $state(0);
+  let single = $state(true);
+  let spot = $state.raw<{ x: number; y: number; width: number; height: number }>();
+
+  function place() {
+    widest = Math.max(
+      0,
+      ...segments.filter(Boolean).map((segment) => {
+        const style = getComputedStyle(segment);
+        const inner = [...segment.children].reduce((sum, child) => sum + child.scrollWidth, 0);
+        const gaps = parseFloat(style.columnGap) * (segment.children.length - 1);
+        return Math.ceil(
+          inner + gaps + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight),
+        );
+      }),
+    );
+    if (root) {
+      const pads = getComputedStyle(root);
+      const room = root.clientWidth - parseFloat(pads.paddingLeft) - parseFloat(pads.paddingRight);
+      single = room + 0.5 >= widest * options.length;
+    }
+    const at = segments[Math.max(0, index)];
+    spot = at && {
+      x: at.offsetLeft,
+      y: at.offsetTop,
+      width: at.offsetWidth,
+      height: at.offsetHeight,
+    };
+  }
+
+  // Sizes change with the panel, the language and the font; observing also
+  // measures once at the start, and again when the choice moves.
+  $effect(() => {
+    if (!wrap) return;
+    void index;
+    // A frame later, or the floor it sets would resize what is being observed.
+    let frame = 0;
+    const sizes = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(place);
+    });
+    for (const segment of segments.slice(0, options.length)) {
+      sizes.observe(segment);
+      for (const child of segment.children) sizes.observe(child);
+    }
+    if (root) sizes.observe(root);
+    return () => {
+      cancelAnimationFrame(frame);
+      sizes.disconnect();
+    };
+  });
 
   function pick(next: string) {
     if (next === value) return;
@@ -75,6 +135,7 @@
   cannot drift apart into two different ideas of what a choice looks like.
 -->
 <div
+  bind:this={root}
   class="segmented"
   role="radiogroup"
   aria-label={label}
@@ -82,10 +143,25 @@
   data-size={size}
   data-full={full}
   data-icon-only={iconOnly}
+  data-wrap={wrap || undefined}
   style:--seg-count={options.length}
   style:--seg-index={Math.max(0, index)}
+  style:--seg-widest={wrap && widest ? `${widest}px` : undefined}
+  style:--seg-floor={wrap && widest && single ? `${widest}px` : undefined}
 >
-  <span class="thumb" aria-hidden="true" data-visible={index >= 0}></span>
+  {#if !wrap}
+    <span class="thumb" aria-hidden="true" data-visible={index >= 0}></span>
+  {:else if spot}
+    <!-- Drawn once measured, so it never travels in from the corner. -->
+    <span
+      class="thumb"
+      aria-hidden="true"
+      data-visible={index >= 0}
+      style:translate="{spot.x}px {spot.y}px"
+      style:width="{spot.width}px"
+      style:height="{spot.height}px"
+    ></span>
+  {/if}
   {#each options as option, at (option.value)}
     <button
       bind:this={segments[at]}
@@ -165,6 +241,32 @@
     scale: 0.97;
   }
 
+  .segmented[data-wrap] {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--seg-pad) 0;
+    width: calc(var(--seg-widest) * var(--seg-count) + var(--seg-pad) * 2);
+    max-width: 100%;
+    height: auto;
+  }
+
+  .segmented[data-wrap][data-full="true"] {
+    display: flex;
+  }
+
+  .segmented[data-wrap] .segment {
+    flex: 1 0 var(--seg-floor, auto);
+    height: calc(var(--seg-height) - var(--seg-pad) * 2);
+  }
+
+  .segmented[data-wrap] .thumb {
+    inset: 0 auto auto 0;
+    transition:
+      translate var(--motion-base) var(--ease-spring),
+      width var(--motion-base) var(--ease-spring),
+      scale var(--motion-fast) var(--ease-out);
+  }
+
   .segment {
     position: relative;
     z-index: 1;
@@ -231,7 +333,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .thumb {
+    .thumb,
+    .segmented[data-wrap] .thumb {
       transition: none;
     }
   }

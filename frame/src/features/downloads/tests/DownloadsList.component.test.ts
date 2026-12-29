@@ -1,5 +1,5 @@
-import { expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import type {
   DownloadCall,
@@ -861,3 +861,94 @@ test.each(["en", "ru"] as const)(
     await applyLanguage("en");
   },
 );
+
+// A failed assertion must not leave the next test in another language.
+afterEach(async () => {
+  await applyLanguage("en");
+});
+
+async function emptyList(width: number) {
+  native.call.mockImplementation(async (_profile: string, call: DownloadCall) => ({
+    kind: call.kind === "list" ? "page" : "updates",
+    cleanup: { running: false, error: null },
+    entries: [],
+    next: null,
+    removed: [],
+    supported: true,
+  }));
+  const screen = await render(DownloadsList, { profile: "00000000000000000000000001" });
+  screen.container.style.width = `${width}px`;
+  const list = screen.container.querySelector<HTMLElement>(".downloads-list")!;
+  await expect.poll(() => list.hasAttribute("data-settling")).toBe(false);
+  const radios = () => [...list.querySelectorAll<HTMLElement>('[role="radio"]')];
+  const rows = () => new Set(radios().map((radio) => radio.offsetTop)).size;
+  return { screen, list, radios, rows };
+}
+
+/** How far the travelling plate is from the chosen kind, in px. */
+function plateOff(list: HTMLElement) {
+  const plate = list.querySelector(".thumb")?.getBoundingClientRect();
+  const chosen = list.querySelector('[aria-checked="true"]')!.getBoundingClientRect();
+  return plate
+    ? Math.max(
+        Math.abs(plate.left - chosen.left),
+        Math.abs(plate.top - chosen.top),
+        Math.abs(plate.width - chosen.width),
+      )
+    : Infinity;
+}
+
+test.each(["en", "ru", "de", "uk"] as const)(
+  "all five kinds are in sight in a narrow panel, none cut short (%s)",
+  async (language) => {
+    await applyLanguage(language);
+    const { screen, list, radios, rows } = await emptyList(300);
+    expect(radios()).toHaveLength(5);
+    await expect.poll(rows).toBe(2);
+    const edge = list.getBoundingClientRect().right + 0.5;
+    for (const radio of radios()) {
+      const text = radio.querySelector<HTMLElement>(".text")!;
+      expect(radio.getBoundingClientRect().right).toBeLessThanOrEqual(edge);
+      expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+    }
+    await screen.unmount();
+  },
+);
+
+test("a wide place keeps the kinds in one row of equal widths", async () => {
+  const { screen, radios, rows } = await emptyList(900);
+  const equal = () => new Set(radios().map((radio) => Math.round(radio.offsetWidth))).size;
+  await expect.poll(rows).toBe(1);
+  await expect.poll(equal).toBe(1);
+  // A panel narrowed and widened again finds its way back to one equal row.
+  screen.container.style.width = "300px";
+  await expect.poll(rows).toBe(2);
+  screen.container.style.width = "900px";
+  await expect.poll(rows).toBe(1);
+  await expect.poll(equal).toBe(1);
+  await screen.unmount();
+});
+
+test("the arrows choose across both rows and the plate follows", async () => {
+  const { screen, list, rows } = await emptyList(300);
+  await expect.poll(rows).toBe(2);
+  const radio = (name: string) => screen.getByRole("radio", { name });
+  await radio("All").click();
+  await userEvent.keyboard("{End}");
+  await expect.element(radio("Archives")).toHaveAttribute("aria-checked", "true");
+  await expect.element(radio("Archives")).toHaveFocus();
+  await expect.poll(() => plateOff(list)).toBeLessThan(1);
+  await userEvent.keyboard("{ArrowUp}");
+  await expect.element(radio("Video")).toHaveAttribute("aria-checked", "true");
+  await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+  await expect.element(radio("All")).toHaveAttribute("aria-checked", "true");
+  await expect.poll(() => plateOff(list)).toBeLessThan(1);
+  await screen.unmount();
+});
+
+test("an empty list says one line", async () => {
+  const { screen, list } = await emptyList(332);
+  await expect.element(screen.getByText("No downloads yet")).toBeVisible();
+  expect(list.querySelector(".tools + *")?.textContent?.trim()).toBe("No downloads yet");
+  await screen.unmount();
+});

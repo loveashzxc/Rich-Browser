@@ -4,7 +4,6 @@
     Cancel01Icon,
     Copy01Icon,
     Delete02Icon,
-    Download04Icon,
     Folder01Icon,
     FolderOpenIcon,
     MoreHorizontalIcon,
@@ -32,7 +31,6 @@
   import SearchField from "$shared/ui/SearchField";
   import SegmentedControl from "$shared/ui/SegmentedControl";
   import Button from "$shared/ui/Button";
-  import EmptyState from "$shared/ui/EmptyState";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
   import * as m from "$shared/i18n/messages";
@@ -341,6 +339,7 @@
         options={groups}
         bind:value={group}
         size="compact"
+        wrap
         onchange={narrow}
       />
     </div>
@@ -373,9 +372,7 @@
   {#if !session.entries.length && !session.error}
     {#if !ready || session.loading}<p class="loading" role="status">{m.download_loading()}</p>
     {:else if filter}<p class="loading" role="status">{m.download_search_empty()}</p>
-    {:else}<EmptyState title={m.download_empty_title()} description={m.download_empty()}>
-        {#snippet icon()}<Icon icon={Download04Icon} size={22} />{/snippet}
-      </EmptyState>{/if}
+    {:else}<p class="empty">{m.download_empty_title()}</p>{/if}
   {/if}
   {#each days as group, index (group.label)}
     <div class="day">
@@ -605,15 +602,10 @@
     flex: 1 1 220px;
   }
 
-  /* A narrow panel scrolls the kinds rather than cutting their names. */
+  /* A narrow panel gives the kinds a second row: none is cut or scrolled away. */
   .kinds {
+    min-width: 0;
     max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .kinds > :global(*) {
-    min-width: max-content;
   }
 
   .notice {
@@ -632,6 +624,14 @@
   .notice p,
   p.notice {
     margin: 0;
+  }
+
+  .empty {
+    margin: 0;
+    padding: 40px 24px;
+    color: var(--color-muted);
+    font-size: var(--text-body);
+    text-align: center;
   }
 
   .loading {
