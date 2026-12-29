@@ -14,11 +14,9 @@
     <label>
       <input type="radio" name={uid} value={copy.file} bind:group={chosen} />
       <span>
-        <b
-          >{copy.computer || "—"}{#if copy.here}
-            <small>({m.account_this_computer()})</small>{/if}</b
-        >
-        <small>{when(copy.taken)}</small>
+        <b>{when(copy.taken)}</b>
+        <span class="computer">{copy.computer || "—"}</span>
+        {#if copy.here}<small>{m.account_this_computer()}</small>{/if}
       </span>
     </label>
   {:else}
@@ -44,7 +42,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 10px 6px;
+    padding: 10px 8px;
     border-bottom: 1px solid var(--color-border);
     cursor: pointer;
   }
@@ -53,22 +51,37 @@
     border-bottom: 0;
   }
 
+  label:has(input:checked) {
+    border-color: transparent;
+    border-radius: var(--radius-control);
+    background: var(--color-accent-soft);
+  }
+
   input {
     accent-color: var(--color-accent);
   }
 
-  span {
-    display: grid;
-    gap: 2px;
+  label > span {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
     min-width: 0;
   }
 
   b {
     font-size: var(--text-body);
-    font-weight: 550;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .computer {
+    min-width: 0;
     overflow-wrap: anywhere;
   }
 
+  .computer,
   small,
   p {
     color: var(--color-muted);
@@ -76,7 +89,7 @@
     font-weight: 400;
   }
 
-  b small {
-    margin-inline-start: 6px;
+  small {
+    margin-inline-start: auto;
   }
 </style>

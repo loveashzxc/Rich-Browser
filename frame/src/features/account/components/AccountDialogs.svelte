@@ -14,8 +14,10 @@
     AccountView,
   } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
+  import { Alert02Icon } from "@hugeicons/core-free-icons";
   import Button from "$shared/ui/Button";
   import ChromeDialog from "$shared/ui/ChromeDialog";
+  import Icon from "$shared/ui/Icon";
   import { say } from "../lib/troubles";
   import CopyList from "./CopyList.svelte";
   import NewPassword from "./NewPassword.svelte";
@@ -35,6 +37,8 @@
   let chosen = $state("");
   /** Why what is here now could not be saved ahead of a restore. */
   let unsaved = $state<AccountTrouble | null>(null);
+  /** The restore under way is the one that saves nothing first. */
+  let without = $state(false);
   let restored = $state.raw<Extract<AccountReply, { kind: "restored" }> | null>(null);
   /** A code dialog the platform closed anyway is drawn again. */
   let reopen = $state(0);
@@ -117,7 +121,9 @@
 
   async function restore(saveFirst: boolean) {
     await ask(async () => {
-      unsaved = null;
+      without = !saveFirst;
+      // Going without keeps the warning: nothing may promise to save now.
+      if (saveFirst) unsaved = null;
       const summary = await account.call({ kind: "read", file: chosen });
       if (summary?.kind !== "summary") return summary;
       const reply = await account.call({
@@ -178,20 +184,42 @@
           </Button>
         </footer>
       {:else if question === "pick"}
-        <p>{m.account_pick_text()}</p>
+        <p>{m.account_pick_text()}{unsaved ? "" : ` ${m.account_pick_first()}`}</p>
+        {#if unsaved}
+          <div class="warning" role="alert">
+            <Icon icon={Alert02Icon} />
+            <div><strong>{m.account_unsaved()}</strong> {say(unsaved)}</div>
+          </div>
+          <p class="caption">{m.account_choose_copy()}</p>
+        {/if}
         {#if copies}<CopyList {copies} bind:chosen />{/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         {#if pending}<p role="status">{m.account_going()}</p>{/if}
-        {#if unsaved}<p class="error" role="alert">{m.account_unsaved()} {say(unsaved)}</p>{/if}
-        <footer>
-          <Button disabled={pending} onclick={close}>{m.account_cancel()}</Button>
-          {#if unsaved}<Button disabled={pending} onclick={() => void restore(false)}
-              >{m.account_restore_unsaved()}</Button
-            >{/if}
-          <Button variant="primary" disabled={!chosen} {pending} onclick={() => void restore(true)}>
-            {m.account_restore()}
+        <footer class="answers">
+          <span class={[unsaved && "left"]}>
+            <Button disabled={pending} onclick={close}>{m.account_cancel()}</Button>
+          </span>
+          <Button
+            variant="primary"
+            disabled={!chosen || pending}
+            pending={pending && !without}
+            onclick={() => void restore(true)}
+          >
+            {unsaved ? m.account_save_and_restore() : m.account_restore()}
           </Button>
         </footer>
+        {#if unsaved}
+          <div class="unsafe">
+            <Button
+              variant="ghost"
+              disabled={pending}
+              pending={pending && without}
+              onclick={() => void restore(false)}
+            >
+              {m.account_restore_unsaved()}
+            </Button>
+          </div>
+        {/if}
       {:else if question === "wipe"}
         <p>{m.account_wipe_text()}</p>
         {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -248,5 +276,46 @@
 
   .left {
     margin-inline-end: auto;
+  }
+
+  .answers {
+    flex-wrap: wrap;
+  }
+
+  .warning {
+    display: flex;
+    gap: 10px;
+    margin-block-end: 14px;
+    padding: 12px 14px;
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--color-danger) 14%, transparent);
+    font-size: var(--text-label);
+    line-height: 1.6;
+  }
+
+  .warning :global(svg) {
+    flex: none;
+    margin-block-start: 2px;
+    color: var(--color-danger);
+  }
+
+  .warning strong {
+    display: block;
+    color: var(--color-danger);
+  }
+
+  .caption {
+    margin-block-end: 4px;
+  }
+
+  /* Its own row, and quiet: going without a copy is the lesser way. */
+  .unsafe {
+    display: flex;
+    justify-content: center;
+    margin-block-start: 8px;
+  }
+
+  .unsafe :global(.ui-button.ui-control) {
+    color: var(--color-danger);
   }
 </style>
