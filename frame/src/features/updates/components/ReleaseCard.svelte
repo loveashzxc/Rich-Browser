@@ -250,24 +250,6 @@
     font-weight: 600;
   }
 
-  .band {
-    display: flex;
-    align-items: flex-start;
-    gap: 9px;
-    padding: 8px 10px;
-    border-radius: var(--radius-release-inset);
-    background: var(--color-accent-soft);
-  }
-
-  .band svg {
-    flex: none;
-    margin-top: 1px;
-    fill: none;
-    stroke: var(--color-accent-text);
-    stroke-width: 1.6;
-    stroke-linecap: round;
-  }
-
   .more {
     justify-self: start;
     gap: 6px;
@@ -299,6 +281,24 @@
   li svg {
     margin-top: 1px;
     color: var(--color-accent-text);
+  }
+
+  .band {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 8px 10px;
+    border-radius: var(--radius-release-inset);
+    background: var(--color-accent-soft);
+  }
+
+  .band svg {
+    flex: none;
+    margin-top: 1px;
+    fill: none;
+    stroke: var(--color-accent-text);
+    stroke-width: 1.6;
+    stroke-linecap: round;
   }
 
   .more[aria-expanded="true"] svg {
