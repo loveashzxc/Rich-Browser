@@ -231,6 +231,8 @@ test("a download prompt floats below the address without resizing it", async () 
   const { screen, input } = await field();
   const tab = tabs.activeTab()!;
   const form = input.closest("form")!;
+  // Loaded on demand, and part of the field the prompt hangs from.
+  await expect.element(screen.getByRole("button", { name: "Translate page" })).toBeVisible();
   const before = form.getBoundingClientRect();
   emitNativeEvent("tabChanged", {
     ...tab,
