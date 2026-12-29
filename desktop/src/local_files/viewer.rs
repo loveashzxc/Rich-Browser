@@ -233,7 +233,18 @@ fn accelerator(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static 
     }
     Some(match (key, ctrl, shift) {
         (0x54, true, false) => "tab.new",
+        (0x54, true, true) => "tab.reopen",
         (0x57, true, false) => "tab.close",
+        (0x4e, true, false) => "window.new",
+        (0x31, true, false) => "tab.select.1",
+        (0x32, true, false) => "tab.select.2",
+        (0x33, true, false) => "tab.select.3",
+        (0x34, true, false) => "tab.select.4",
+        (0x35, true, false) => "tab.select.5",
+        (0x36, true, false) => "tab.select.6",
+        (0x37, true, false) => "tab.select.7",
+        (0x38, true, false) => "tab.select.8",
+        (0x39, true, false) => "tab.select.last",
         (0x09, true, false) => "tab.next",
         (0x09, true, true) => "tab.previous",
         (0x4c, true, false) => "url.focus",
@@ -558,6 +569,11 @@ mod tests {
             accelerator(0x7a, false, false, false),
             Some("window.fullscreen")
         );
+        assert_eq!(accelerator(0x54, true, true, false), Some("tab.reopen"));
+        for key in (0x31..=0x39).chain([0x4e]) {
+            let command = accelerator(key, true, false, false).unwrap();
+            assert!(zephium_core::commands::get(command).is_some(), "{command}");
+        }
         for key in [0x43, 0x46, 0x28] {
             assert!(accelerator(key, true, false, false).is_none());
         }
