@@ -66,8 +66,12 @@ impl Shell {
                     let _ = self.operation_open_url(url.to_string(), true);
                 }
             }
-            PageMenuAction::TranslateSelection(url) | PageMenuAction::TranslatePage(url) => {
-                let _ = self.operation_open_url(url, true);
+            PageMenuAction::TranslateSelection(true) => {
+                self.emit(Projection::UiCommand(format!("translate.selection:{id}")))
+            }
+            PageMenuAction::TranslateSelection(false) => {}
+            PageMenuAction::TranslatePage => {
+                self.emit(Projection::UiCommand(format!("translate.page:{id}")))
             }
             PageMenuAction::BookmarkPage => {
                 let _ = self.operation_bookmark_page(Some(id));

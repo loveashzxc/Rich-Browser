@@ -389,6 +389,20 @@
   --radius-release-inset: 13px;
   --release-mark: light-dark(#19191c, #121214);
   --release-ink: #f4f3f1;
+  --translation-panel: light-dark(#fffefd, #2c2c31);
+  --translation-text: light-dark(#252529, #f2f1f0);
+  --translation-muted: light-dark(#5d5d63, #b9b8ba);
+  --translation-soft: light-dark(#2525290d, #f2f1f00f);
+  --translation-hover: light-dark(#25252914, #f2f1f01a);
+  --translation-line: light-dark(#25252920, #f2f1f022);
+  --translation-accent: light-dark(#a94229, #ff9e7c);
+  --translation-on-accent: light-dark(#fff, #2a120a);
+  --translation-shadow: 0 16px 42px #0003, 0 0 0 1px var(--translation-line);
+  --radius-translation-action: 11px;
+  --radius-translation-icon: 10px;
+  --radius-translation-menu: 14px;
+  --radius-translation-row: 9px;
+  --radius-translation-loading: 6px;
   --radius-settings-rows: 15px; /* a group of rows in Settings and Studio */
   --radius-settings-live: 14px; /* Studio's live preview */
   --radius-studio-segment: 10px; /* Settings' segmented track, the panel's select, the preview's field */

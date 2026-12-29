@@ -94,11 +94,9 @@ pub enum PageMenuAction {
     OpenLinkPrivate(String),
     PreviewLink(String),
     SearchSelection(String),
-    /// The address of Google Translate with the selected text, empty when the
-    /// text is too long for one: the row is then shown but cannot be chosen.
-    TranslateSelection(String),
-    /// The address of Google Translate showing the page.
-    TranslatePage(String),
+    /// Only the size decision crosses this boundary. No text or address.
+    TranslateSelection(bool),
+    TranslatePage,
     BookmarkPage,
     CopyPageAddress,
     SavePage,
@@ -116,7 +114,7 @@ impl PageMenuAction {
             Self::PreviewLink(_) => PageMenuCommand::PreviewLink,
             Self::SearchSelection(_) => PageMenuCommand::SearchSelection,
             Self::TranslateSelection(_) => PageMenuCommand::TranslateSelection,
-            Self::TranslatePage(_) => PageMenuCommand::TranslatePage,
+            Self::TranslatePage => PageMenuCommand::TranslatePage,
             Self::BookmarkPage => PageMenuCommand::BookmarkPage,
             Self::CopyPageAddress => PageMenuCommand::CopyPageAddress,
             Self::SavePage => PageMenuCommand::SavePage,
@@ -173,7 +171,7 @@ impl PageMenuSubject {
         let query = self.selection.as_deref().and_then(search_text);
         let translation = query.as_ref().filter(|_| !self.private).map(|_| {
             let selection = self.selection.as_deref().unwrap_or_default();
-            Action::TranslateSelection(translate_text_address(selection).unwrap_or_default())
+            Action::TranslateSelection(selection.len() <= MAX_TRANSLATE_BYTES)
         });
         if let Some(link) = self.link {
             let mut actions = Vec::new();
@@ -187,7 +185,7 @@ impl PageMenuSubject {
             actions.extend(read);
             return actions;
         }
-        let Some(page) = self.page.and_then(web).filter(|_| !self.media) else {
+        let Some(_page) = self.page.and_then(web).filter(|_| !self.media) else {
             return read.into_iter().collect();
         };
         match query {
@@ -199,12 +197,9 @@ impl PageMenuSubject {
             None if self.selection.is_some() => vec![Action::PrintPage],
             None => {
                 let mut actions = vec![Action::BookmarkPage, Action::CopyPageAddress];
-                actions.extend(
-                    (!self.private)
-                        .then(|| translate_page_address(&page))
-                        .flatten()
-                        .map(Action::TranslatePage),
-                );
+                if !self.private {
+                    actions.push(Action::TranslatePage);
+                }
                 actions.extend([Action::SavePage, Action::PrintPage]);
                 actions
             }
@@ -213,72 +208,7 @@ impl PageMenuSubject {
 }
 
 const MAX_LINK_BYTES: usize = 8 * 1024;
-/// The longest selection Google Translate takes in an address.
-const MAX_TRANSLATE_CHARS: usize = 2000;
-/// And the longest address: a first visit goes through a consent page that
-/// encodes it a second time, and Google answers 400 past about 11 000.
-const MAX_TRANSLATE_ADDRESS: usize = 6000;
-
-/// The language translations are into: the interface's.
-static TRANSLATE_INTO: std::sync::RwLock<&str> = std::sync::RwLock::new("en");
-
-pub fn set_translation_language(language: &'static str) {
-    *TRANSLATE_INTO
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = language;
-}
-
-fn translation_language() -> &'static str {
-    *TRANSLATE_INTO
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// Google Translate with `selection` filled in; none for text too long to
-/// travel in an address, rather than a part of it.
-fn translate_text_address(selection: &str) -> Option<String> {
-    let text: String = selection.chars().take(MAX_TRANSLATE_CHARS + 1).collect();
-    let text = text.trim();
-    if text.is_empty() || selection.chars().count() > MAX_TRANSLATE_CHARS {
-        return None;
-    }
-    let mut url = url::Url::parse("https://translate.google.com/").ok()?;
-    url.query_pairs_mut()
-        .append_pair("sl", "auto")
-        .append_pair("tl", translation_language())
-        .append_pair("text", text)
-        .append_pair("op", "translate");
-    Some(String::from(url)).filter(|url| url.len() <= MAX_TRANSLATE_ADDRESS)
-}
-
-/// Google Translate showing `page`, for a page on the public web only: an
-/// address of this computer or its network is never sent out.
-fn translate_page_address(page: &str) -> Option<String> {
-    let parsed = url::Url::parse(page).ok()?;
-    let public = match parsed.host()? {
-        url::Host::Domain(name) => {
-            let name = name.trim_end_matches('.');
-            name.contains('.')
-                && ![".local", ".localhost", ".internal", ".lan", ".home.arpa"]
-                    .iter()
-                    .any(|suffix| name.ends_with(suffix))
-        }
-        // A bare address is as likely a router as a website.
-        url::Host::Ipv4(_) | url::Host::Ipv6(_) => false,
-    };
-    if !public || !parsed.username().is_empty() || parsed.password().is_some() {
-        return None;
-    }
-    // What follows "#" stays on this computer: sites put sign-in keys there.
-    let mut shown = parsed.clone();
-    shown.set_fragment(None);
-    let mut url = url::Url::parse("https://translate.google.com/translate").ok()?;
-    url.query_pairs_mut()
-        .append_pair("sl", "auto")
-        .append_pair("tl", translation_language())
-        .append_pair("u", shown.as_str());
-    Some(url.into())
-}
+const MAX_TRANSLATE_BYTES: usize = 16 * 1024;
 /// The longest selection that is still something to search for.
 const MAX_SEARCH_CHARS: usize = 300;
 /// How much of it the menu shows.
@@ -477,10 +407,10 @@ mod tests {
             }),
             [SearchSelection, PrintPage]
         );
-        let long = selected(&"a ".repeat(1_500)).actions();
+        let long = selected(&"a ".repeat(9_000)).actions();
         assert!(
-            long.contains(&PageMenuAction::TranslateSelection(String::new())),
-            "too long for an address: shown, with nowhere to go"
+            long.contains(&PageMenuAction::TranslateSelection(false)),
+            "too long for a local batch: shown and disabled"
         );
         assert_eq!(rows(selected(" \n\u{200b}")), [PrintPage]);
         assert!(rows(PageMenuSubject {
@@ -553,21 +483,23 @@ mod tests {
     }
 
     #[test]
-    fn a_selection_too_long_for_an_address_is_not_sent() {
-        assert!(translate_text_address(&"a".repeat(2000)).is_some());
-        assert!(translate_text_address(&"ы".repeat(900)).is_some());
-        assert_eq!(translate_text_address(&"ы".repeat(1100)), None);
-    }
-
-    #[test]
-    fn only_a_public_page_is_sent_to_the_translator() {
-        assert_eq!(
-            translate_page_address("https://ja.example.org/a?b=1&c=2").as_deref(),
-            Some("https://translate.google.com/translate?sl=auto&tl=en&u=https%3A%2F%2Fja.example.org%2Fa%3Fb%3D1%26c%3D2")
-        );
-        let keyed = translate_page_address("https://example.org/in#access_token=abc").unwrap();
-        assert!(!keyed.contains("access_token"), "{keyed}");
-        for kept in [
+    fn translation_carries_neither_an_address_nor_the_selected_text() {
+        for (text, enabled) in [
+            ("a".repeat(2000), true),
+            ("й".repeat(8192), true),
+            ("й".repeat(8193), false),
+        ] {
+            let actions = PageMenuSubject {
+                page: Some("https://example.org/".into()),
+                selection: Some(text),
+                ..Default::default()
+            }
+            .actions();
+            assert!(actions.contains(&PageMenuAction::TranslateSelection(enabled)));
+        }
+        for page in [
+            "https://ja.example.org/a?b=1&c=2",
+            "https://example.org/in#access_token=abc",
             "http://localhost:8080/",
             "http://192.168.0.1/",
             "http://[::1]/",
@@ -576,12 +508,18 @@ mod tests {
             "https://wiki.corp.internal/",
             "https://name:secret@example.org/",
         ] {
-            assert_eq!(translate_page_address(kept), None, "{kept}");
+            let actions = PageMenuSubject {
+                page: Some(page.into()),
+                ..Default::default()
+            }
+            .actions();
+            for action in actions {
+                if action.command() == PageMenuCommand::TranslatePage {
+                    assert!(action == PageMenuAction::TranslatePage);
+                    assert_eq!(format!("{action:?}"), "TranslatePage");
+                }
+            }
         }
-        assert_eq!(
-            translate_text_address(" hallo & bye ").as_deref(),
-            Some("https://translate.google.com/?sl=auto&tl=en&text=hallo+%26+bye&op=translate")
-        );
     }
 
     #[test]

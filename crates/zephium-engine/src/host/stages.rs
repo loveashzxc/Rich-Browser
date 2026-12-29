@@ -483,7 +483,7 @@ impl EngineHost {
     }
 
     /// The window a page is natively under.
-    fn window_holding(&self, view: &ObservedView) -> Option<WindowId> {
+    pub(super) fn window_holding(&self, view: &ObservedView) -> Option<WindowId> {
         let parent = Self::native_window(view)?;
         self.stages
             .iter()

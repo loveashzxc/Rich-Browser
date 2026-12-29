@@ -39,6 +39,8 @@ mod haptics;
 #[cfg(any(target_os = "windows", test))]
 mod history_list;
 mod host;
+#[cfg(target_os = "windows")]
+pub use host::translation::translation_step;
 mod layout_queue;
 #[cfg(any(target_os = "windows", test))]
 mod motion_curve;

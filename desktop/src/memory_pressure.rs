@@ -6,7 +6,7 @@ use tauri::Manager;
 pub(crate) fn install(app: &tauri::AppHandle) {
     #[cfg(target_os = "windows")]
     if let Some(shell) = app.try_state::<zephium_app::Handle>() {
-        if let Some(monitor) = native::Monitor::new(shell.inner().clone()) {
+        if let Some(monitor) = native::Monitor::new(shell.inner().clone(), app.clone()) {
             app.manage(monitor);
         }
     }
@@ -205,7 +205,7 @@ mod native {
     }
 
     impl Monitor {
-        pub(super) fn new(shell: Handle) -> Option<Self> {
+        pub(super) fn new(shell: Handle, app: tauri::AppHandle) -> Option<Self> {
             // SAFETY: unnamed, noninherited handles; all successful creations
             // immediately acquire one RAII owner, including failure paths.
             let (stop, low, high) = unsafe {
@@ -256,6 +256,9 @@ mod native {
                         let Some(next) = read() else {
                             break;
                         };
+                        if next == MemoryPressure::Critical {
+                            crate::translation::pressure(&app);
+                        }
                         if next != tier {
                             tier = next;
                             let _ = shell.dispatch(Command::SetMemoryPressure(tier));

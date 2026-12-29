@@ -817,7 +817,7 @@ fn collect(
 /// What was clicked. The selection also keeps itself out of an extension's
 /// label. Whatever cannot be read is as if it were not there.
 fn choosable(action: &PageMenuAction) -> bool {
-    !matches!(action, PageMenuAction::TranslateSelection(url) if url.is_empty())
+    !matches!(action, PageMenuAction::TranslateSelection(false))
 }
 
 /// Unknown counts as private: nothing is offered to a translation service.

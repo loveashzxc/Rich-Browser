@@ -1,0 +1,24 @@
+Rich Browser local translation
+
+Bergamot Translator v0.6.0+eea6e5a8 and Firefox Translations models
+Mozilla and the Project Bergamot contributors. Mozilla Public License 2.0.
+The MPL text accompanies this notice in MPL-2.0.txt.
+
+The exact engine source, including dependency revisions and build instructions
+https://github.com/mozilla/translations/tree/eea6e5a80aa4ddd86d9cc35ce9a65b79aa3ab96d/inference
+https://github.com/mozilla-firefox/firefox/tree/main/toolkit/components/translations/bergamot-translator
+
+Unmodified Mozilla distribution files, SHA-256
+a3a89d9ad0a4ed8f27bf3e403701b23f5709816f6376438503f2fa5b0182c2dc  bergamot.wasm
+faff1ef6285b0d26f01787776fd49299dfb756ecb9688aa990c250e66797b47d  bergamot-translator.js
+
+The worker, resource broker and interface are separate Rich Browser code.
+Third-party license texts for the inference source tree and toolchain are
+included in THIRD-PARTY.txt. This includes optional components of the tree.
+
+Unmodified Firefox model files are installed separately. Source and training
+information are available at https://github.com/mozilla/translations and
+https://mozilla.github.io/translations/firefox-models/ . The exact language,
+version, component, length and SHA-256 are in models.json. The attachment
+hashes identify the upstream records in the translations-models collection
+of Firefox Remote Settings. Only the local filename changes.

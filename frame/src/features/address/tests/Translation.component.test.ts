@@ -1,0 +1,162 @@
+import "$styles/global.css";
+import { afterEach, expect, test, vi } from "vitest";
+import { render } from "vitest-browser-svelte";
+import { page, userEvent } from "vitest/browser";
+import { emitNativeEvent } from "$shared/testing/native-events";
+import { uiCommands } from "$domain/ui-commands";
+import Translation from "../components/Translation.svelte";
+
+const native = vi.hoisted(() => ({
+  calls: [] as string[],
+  job: "",
+  quote: 0,
+  finish: (_value: string | null) => {},
+  private: false,
+}));
+
+vi.mock("$domain/tabs", () => ({
+  tabs: {
+    activeId: () => "tab-1",
+    activeTab: () => ({ url: "https://example.test/" }),
+    profile: () => ({ id: "local", kind: native.private ? "incognito" : "default" }),
+  },
+}));
+vi.mock("$session/tab-layout.svelte", () => ({
+  showRequestPanel: () => {},
+  hidePanel: () => {},
+}));
+vi.mock("$shared/ipc/bindings", async () => {
+  const { mockBindings } = await import("$shared/testing/bindings");
+  return mockBindings({
+    translate: async (request) => {
+      const { op, job } = JSON.parse(request) as { op: string; job: string };
+      native.calls.push(op);
+      switch (op) {
+        case "catalog":
+          return JSON.stringify({ sources: ["en", "de", "fr"], targets: ["en", "fr"] });
+        case "info":
+          return JSON.stringify({
+            lang: "de",
+            doc: "doc-1",
+            action: 0,
+            selected: 0,
+            job: native.job,
+            from: native.job ? "de" : "",
+            to: native.job ? "en" : "",
+          });
+        case "quote":
+          return String(native.quote);
+        case "begin":
+          native.job = job;
+          return "false";
+        case "restore":
+          native.job = "";
+          return "true";
+        case "anchor":
+          return JSON.stringify({ left: 80, top: 100, bottom: 130, scale: devicePixelRatio });
+        case "selection":
+          return JSON.stringify("<b>plain text</b>");
+        case "download":
+          return new Promise<string | null>((resolve) => (native.finish = resolve));
+        case "progress":
+          return "34000000";
+        default:
+          return "false";
+      }
+    },
+  });
+});
+const oldTheme = document.documentElement.dataset.theme;
+afterEach(async () => {
+  uiCommands.dispose();
+  native.job = "";
+  native.private = false;
+  native.quote = 0;
+  native.calls.length = 0;
+  if (oldTheme) document.documentElement.dataset.theme = oldTheme;
+  else delete document.documentElement.dataset.theme;
+  await page.viewport(1024, 768);
+});
+async function open() {
+  await uiCommands.init();
+  await render(Translation);
+  await expect.element(page.getByRole("dialog")).toHaveTextContent("Translate page?");
+}
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+test("translates in place and restores without downloading when installed", async () => {
+  await open();
+  await button("Translate").click();
+  await expect.element(page.getByRole("dialog")).toHaveTextContent("Page translated");
+  await button("Show original").click();
+  await expect.element(page.getByRole("dialog")).toHaveTextContent("Translate page?");
+  expect(native.calls).toContain("begin");
+  expect(native.calls).toContain("restore");
+  expect(native.calls).not.toContain("download");
+});
+test("confirms size, shows progress and ignores a late completion after cancellation", async () => {
+  native.quote = 73000000;
+  await open();
+  await button("Translate").click();
+  const confirm = button("Download language (73 MB)");
+  await expect.element(confirm).toBeVisible();
+  expect(native.calls).not.toContain("download");
+  await confirm.click();
+  await expect.element(page.getByRole("dialog")).toHaveTextContent("34 of 73 MB");
+  await button("Cancel").click();
+  native.finish("true");
+  await expect.element(page.getByRole("dialog")).toHaveTextContent("Translate page?");
+  expect(native.calls).not.toContain("begin");
+});
+test("cancelling a selection download dismisses the pending popup", async () => {
+  native.quote = 73000000;
+  await open();
+  emitNativeEvent("uiCommand", "translate.selection:tab-1");
+  await button("Download language (73 MB)").click();
+  await expect.element(page.getByRole("dialog")).toHaveTextContent("34 of 73 MB");
+  await button("Cancel").click();
+  native.finish("true");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  expect(native.calls).toContain("release");
+  expect(native.calls).not.toContain("selection");
+});
+test("a failed download is retryable without translating before verification", async () => {
+  native.quote = 73000000;
+  await open();
+  await button("Translate").click();
+  await button("Download language (73 MB)").click();
+  await expect.element(page.getByRole("dialog")).toHaveTextContent("34 of 73 MB");
+  native.finish(null);
+  await expect.element(page.getByRole("alert")).toHaveTextContent("Check your connection");
+  expect(native.calls).not.toContain("begin");
+});
+test("selection stays text, filters other tabs and closes on Escape", async () => {
+  await open();
+  await userEvent.keyboard("{Escape}");
+  emitNativeEvent("uiCommand", "translate.selection:tab-2");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  emitNativeEvent("uiCommand", "translate.selection:tab-1");
+  await expect.element(page.getByRole("dialog")).toHaveTextContent("<b>plain text</b>");
+  expect(document.querySelector('[role="dialog"] b')).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+});
+for (const theme of ["light", "dark"]) {
+  test("fits a narrow private window in " + theme, async () => {
+    await page.viewport(316, 440);
+    document.documentElement.dataset.theme = theme;
+    native.private = true;
+    await open();
+    const card = page.getByRole("dialog");
+    await expect.element(card).toBeVisible();
+    await expect.element(page.getByRole("checkbox")).not.toBeInTheDocument();
+    await expect
+      .poll(() => {
+        const box = card.element().getBoundingClientRect();
+        return box.left >= 9 && box.right <= innerWidth - 9 && box.bottom <= innerHeight;
+      })
+      .toBe(true);
+    if (import.meta.env.VITE_TRANSLATION_SHOTS) {
+      await page.screenshot({ path: "../../../../../target/translation-" + theme + ".png" });
+    }
+  });
+}

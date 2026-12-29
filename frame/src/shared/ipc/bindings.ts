@@ -701,6 +701,7 @@ export const commands = {
 	truncated: boolean,
 } | null>("page_source", { id }),
 	localFile: (action: LocalFileAction) => __TAURI_INVOKE<string | null>("local_file", { action }),
+	translate: (request: string) => __TAURI_INVOKE<string | null>("translate", { request }),
 	resourceCloseReady: (token: string, success: boolean) => __TAURI_INVOKE<boolean>("resource_close_ready", { token, success }),
 	tabDrop: (id: string, x: number | null, y: number | null) => __TAURI_INVOKE<OperationAdmission>("tab_drop", { id, x, y }),
 	dividerGrab: (x: number | null, y: number | null) => __TAURI_INVOKE<void>("divider_grab", { x, y }),

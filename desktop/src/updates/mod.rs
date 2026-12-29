@@ -9,7 +9,7 @@ mod runtime;
 #[cfg(windows)]
 mod storage;
 #[cfg(windows)]
-mod transport;
+pub(crate) mod transport;
 #[cfg(windows)]
 pub(crate) use runtime::{fullscreen, start};
 

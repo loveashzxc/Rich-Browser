@@ -8,7 +8,6 @@
   import { commands, type ReleaseView, type TabView } from "$shared/ipc/bindings";
   import { newTabImage } from "$session/newtab-background.svelte";
   import { folio } from "$domain/appearance";
-  import SkyLight from "./SkyLight.svelte";
   import RenderBoundary from "$shared/ui/RenderBoundary";
   import {
     loadClearSiteData,
@@ -938,7 +937,11 @@
   data-zephium-surface={browserPage.currentPage() ?? "browse"}
   data-private={incognito || undefined}
 >
-  {#if !newTabImage()}<SkyLight shown={skyShown} />{/if}
+  {#if !newTabImage()}
+    {#await import("./SkyLight.svelte") then light}
+      <light.default shown={skyShown} />
+    {/await}
+  {/if}
   <!-- The top band: tabs across the top, the address row under them. Its
          measured bottom edge is the height native tiles the page below. -->
   <div class="top-chrome" data-top-chrome data-tauri-drag-region bind:this={band}>

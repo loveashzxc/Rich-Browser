@@ -70,6 +70,8 @@ mod notes;
 mod onboarding_host;
 mod overlay;
 mod page_source;
+#[cfg(windows)]
+mod translation;
 
 mod passwords;
 mod platform;
@@ -2185,6 +2187,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             history_menu::history_menu_popup,
             page_source::page_source,
             local_files::local_file,
+            translation::translate,
             resource_close_ready,
             tab_drop,
             divider_grab,
@@ -8737,7 +8740,10 @@ fn browser_window_event(
             }
         }
         #[cfg(windows)]
-        tauri::WindowEvent::Destroyed => local_files::destroy(window.label()),
+        tauri::WindowEvent::Destroyed => {
+            translation::close(window.label(), window.app_handle());
+            local_files::destroy(window.label())
+        }
         tauri::WindowEvent::Focused(true) => {
             secondary_windows::focused(window.label());
             #[cfg(windows)]
@@ -9187,6 +9193,8 @@ fn finish_browser_setup(
                 blocker_bench::items(&state);
                 #[cfg(all(windows, feature = "work-product"))]
                 secondary_windows::shows(label, &state);
+                #[cfg(windows)]
+                translation::retain(label, &state, &emit_handle);
                 // Native menus are built for the window in front.
                 if label == secondary_windows::front_label(&emit_handle) {
                     spaces::follow(&emit_handle, &state);

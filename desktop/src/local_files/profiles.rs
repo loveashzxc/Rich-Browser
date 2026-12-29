@@ -10,7 +10,7 @@ use windows::Win32::{
     System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE},
 };
 
-pub(super) fn create(base: &Path) -> Option<tempfile::TempDir> {
+pub(crate) fn create(base: &Path) -> Option<tempfile::TempDir> {
     let parent = base.join("document-views");
     fs::create_dir_all(&parent).ok()?;
     if !ordinary_directory(&parent) {
@@ -25,7 +25,7 @@ pub(super) fn create(base: &Path) -> Option<tempfile::TempDir> {
     Some(folder)
 }
 
-pub(super) fn release(folder: tempfile::TempDir, pid: u32, close: impl FnOnce()) {
+pub(crate) fn release(folder: tempfile::TempDir, pid: u32, close: impl FnOnce()) {
     // Bind the live WebView process before Close; PIDs can be reused afterwards.
     // SAFETY: the worker owns this process handle and only waits for its exit.
     let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) }

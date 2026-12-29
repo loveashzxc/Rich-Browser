@@ -37,11 +37,34 @@ fn destination(base: &Url, location: &str, hop: u8) -> Option<Url> {
 }
 
 async fn get(address: String) -> Result<Option<Response>, ()> {
+    fetch(address, cfg!(feature = "rich-update-qa")).await
+}
+
+/// Fixed, versioned release assets. No test origin, even in an update QA build.
+pub(crate) async fn language_asset(name: &str) -> Result<Response, ()> {
+    if name.is_empty()
+        || !name.ends_with(".bin")
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+    {
+        return Err(());
+    }
+    fetch(
+        format!("{GITHUB}/download/translate-models-v1/{name}"),
+        false,
+    )
+    .await?
+    .ok_or(())
+}
+
+async fn fetch(address: String, local_test: bool) -> Result<Option<Response>, ()> {
     let builder = Client::builder();
-    #[cfg(feature = "rich-update-qa")]
-    let builder = builder.no_proxy();
-    #[cfg(not(feature = "rich-update-qa"))]
-    let builder = builder.https_only(true);
+    let builder = if local_test && cfg!(feature = "rich-update-qa") {
+        builder.no_proxy()
+    } else {
+        builder.https_only(true)
+    };
     let client = builder
         .referer(false)
         .user_agent("Rich Browser")
@@ -57,7 +80,7 @@ async fn get(address: String) -> Result<Option<Response>, ()> {
         match response.status() {
             StatusCode::OK => return Ok(Some(response)),
             StatusCode::NOT_FOUND => return Ok(None),
-            status if status.is_redirection() && !cfg!(feature = "rich-update-qa") => {
+            status if status.is_redirection() && !local_test => {
                 let location = response
                     .headers()
                     .get(LOCATION)

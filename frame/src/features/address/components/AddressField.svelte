@@ -626,6 +626,11 @@
         onclick={() => find.hide()}
       />
     {:else if !compact}
+      {#if sitePage && /^https?:/.test(activeUrl)}
+        {#await import("./Translation.svelte") then loaded}
+          <loaded.default />
+        {/await}
+      {/if}
       {#if StoreButton && listedId !== null}
         <StoreButton {listedId} narrow={fieldWidth < 480} />
       {/if}
