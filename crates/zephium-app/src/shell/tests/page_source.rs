@@ -21,6 +21,38 @@ fn source_of(shell: &mut Shell, id: ItemId) -> Option<Arc<crate::PageSource>> {
 }
 
 #[test]
+fn restored_local_file_stays_in_its_viewer_without_external_links() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _, _) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let doc = ItemId::generate();
+    shell.handle(Command::LocalDocument {
+        id: doc,
+        create: true,
+        done: crate::DocumentScope::new(|scope| assert!(scope.is_some())),
+    });
+    shell.persist();
+    drop(shell);
+
+    let (mut restored, _, screen) = setup_with(store);
+    let before = restored.browser_return_revision;
+    restored.handle(Command::Bootstrap);
+    assert_eq!(active_id(&screen), doc);
+    assert_eq!(
+        restored.active_browser_page(),
+        Some(crate::BrowserPage::LocalFile)
+    );
+    // A return request switches the visible chrome to Browse even though
+    // the local tab remains active in the shell.
+    assert_eq!(restored.browser_return_revision, before);
+    restored.handle(Command::OpenExternal(Vec::new()));
+    assert_eq!(restored.browser_return_revision, before);
+    restored.handle(Command::OpenExternal(vec!["https://example.org/".into()]));
+    assert_ne!(active_id(&screen), doc);
+    assert_eq!(restored.browser_return_revision, before + 1);
+}
+
+#[test]
 fn closing_a_document_retires_its_bookmark_only_once() {
     let (mut shell, _engine, screen) = setup();
     shell.handle(Command::Bootstrap);

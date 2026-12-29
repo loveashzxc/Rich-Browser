@@ -783,6 +783,11 @@ impl Shell {
     /// Opens what another application handed over, each in its own tab and
     /// the last one in front, the way a clicked link opens elsewhere.
     pub(super) fn open_external(&mut self, urls: Vec<String>) {
+        // Bootstrap drains the launch queue even when no links were supplied.
+        // Returning to Browse here would hide the restored document in chrome.
+        if urls.is_empty() {
+            return;
+        }
         let limit = zephium_core::navigation::MAX_EXTERNAL_TARGETS;
         if !self.bootstrapped {
             let room = limit.saturating_sub(self.pending_external.len());
