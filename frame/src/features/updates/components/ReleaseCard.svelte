@@ -18,6 +18,8 @@
   let notes = $derived((getLocale() as string) === "ru" ? view.ru : view.en);
   const installed = $derived(view.installed);
   const waiting = $derived(view.waiting && !installed);
+  /** The card still speaks of a restart to come. */
+  const before = $derived(!installed && !failed && !waiting);
 
   $effect(() => {
     if (!installed || menu) return;
@@ -70,42 +72,52 @@
   </button>
 {:else}
   <section bind:this={root} data-surface class="upd" aria-label={m.settings_check_updates()}>
-    <header>
-      <span class="logo">
-        <svg width="21" viewBox="0 0 124 108" aria-hidden="true"
-          ><path
-            fill="currentColor"
-            d="M0 0H84C107 0 124 16 124 37C124 56 110 72 88 74L122 108H89L37 55V108H1L15 63Q18 50 32 50H86C103 50 104 24 86 24H22Z"
-          /></svg
-        >
-      </span>
-      <div aria-live="polite">
-        <h2>
-          {installed
-            ? m.release_installed({ version })
-            : failed
-              ? m.release_failed()
-              : ready
-                ? m.release_ready()
-                : view.phase === "downloading"
-                  ? m.download_receiving()
-                  : view.phase === "restarting"
-                    ? m.release_running()
-                    : m.release_available({ version })}
-        </h2>
-        <p>
-          {installed
-            ? m.release_back()
-            : failed
-              ? m.release_help()
-              : waiting
-                ? m.release_wait()
+    <div class="lead" aria-live="polite">
+      <header>
+        <span class="logo">
+          <svg width="21" viewBox="0 0 124 108" aria-hidden="true"
+            ><path
+              fill="currentColor"
+              d="M0 0H84C107 0 124 16 124 37C124 56 110 72 88 74L122 108H89L37 55V108H1L15 63Q18 50 32 50H86C103 50 104 24 86 24H22Z"
+            /></svg
+          >
+        </span>
+        <div>
+          <h2>
+            {installed
+              ? m.release_installed({ version })
+              : failed
+                ? m.release_failed()
                 : ready
-                  ? m.release_warning()
-                  : m.release_detail()}
+                  ? m.release_ready()
+                  : view.phase === "downloading"
+                    ? m.download_receiving()
+                    : view.phase === "restarting"
+                      ? m.release_running()
+                      : m.release_available({ version })}
+          </h2>
+          <p>
+            {installed
+              ? m.release_back()
+              : failed
+                ? m.release_help()
+                : waiting
+                  ? m.release_wait()
+                  : ready
+                    ? m.release_warning()
+                    : m.release_detail()}
+          </p>
+          {#if before && !ready}<p class="private">{m.release_private()}</p>{/if}
+        </div>
+      </header>
+      {#if before && ready}
+        <p class="private band">
+          <svg width="18" height="18" aria-hidden="true" viewBox="0 0 18 18"
+            ><circle cx="9" cy="9" r="7.2" /><path d="M9 5.5v4.2M9 12.4v.1" /></svg
+          ><span>{m.release_private()}</span>
         </p>
-      </div>
-    </header>
+      {/if}
+    </div>
     {#if running}
       <progress
         max="100"
@@ -206,6 +218,11 @@
     gap: 12px;
   }
 
+  .lead {
+    display: grid;
+    gap: 10px;
+  }
+
   .logo {
     display: grid;
     flex: none;
@@ -226,6 +243,29 @@
 
   p {
     color: var(--color-muted);
+  }
+
+  .private {
+    color: var(--color-text);
+    font-weight: 600;
+  }
+
+  .band {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 8px 10px;
+    border-radius: var(--radius-release-inset);
+    background: var(--color-accent-soft);
+  }
+
+  .band svg {
+    flex: none;
+    margin-top: 1px;
+    fill: none;
+    stroke: var(--color-accent-text);
+    stroke-width: 1.6;
+    stroke-linecap: round;
   }
 
   .more {

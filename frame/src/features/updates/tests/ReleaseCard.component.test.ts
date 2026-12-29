@@ -44,3 +44,31 @@ test("a deferred release can be reopened without starting the installer", async 
   await screen.getByRole("menuitem", { name: "Update to 1.10.0" }).click();
   expect(send).toHaveBeenCalledExactlyOnceWith("show");
 });
+const PRIVATE = "Private tabs won’t be restored.";
+
+test.each(["available", "downloading", "restarting"] as const)(
+  "private tabs are a line of their own while %s",
+  async (phase) => {
+    const screen = await render(ReleaseCard, { view: { ...view, phase } });
+    const usual = screen.getByText("Ordinary tabs will come back.");
+    const line = screen.getByText(PRIVATE);
+    await expect.element(line).toBeVisible();
+    const top = line.element().getBoundingClientRect().top;
+    expect(top).toBeGreaterThanOrEqual(usual.element().getBoundingClientRect().bottom - 1);
+    expect(Number(getComputedStyle(line.element()).fontWeight)).toBeGreaterThanOrEqual(600);
+  },
+);
+test("the ready card marks the private line with a sign, not a colour alone", async () => {
+  const screen = await render(ReleaseCard, { view: { ...view, phase: "ready" } });
+  await expect
+    .element(screen.getByText("All windows will close. Downloads and Work will stop."))
+    .toBeVisible();
+  const line = screen.getByText(PRIVATE);
+  await expect.element(line).toBeVisible();
+  expect(line.element().closest("p")?.querySelector("svg")).not.toBeNull();
+});
+test("states after the restart keep their own words", async () => {
+  const screen = await render(ReleaseCard, { view: { ...view, phase: "failed" } });
+  await expect.element(screen.getByRole("heading")).toBeVisible();
+  expect(screen.getByText(PRIVATE).query()).toBeNull();
+});
