@@ -279,11 +279,13 @@
     }
     return true;
   }
-  // A page being replaced cannot answer yet, so an unanswered question is
-  // repeated a few times. The end of the load asks once more.
+  // A page answers only once it is shown, so an unanswered question is
+  // repeated for a second. The end of a load and a press each ask once more.
   async function check(id: string, live: () => boolean) {
-    for (let tries = 0; tries < 5 && live() && !(await refresh(id)); tries++)
-      await new Promise((resolve) => setTimeout(resolve, 650));
+    for (const wait of [100, 200, 300, 400, 0]) {
+      if (!live() || (await refresh(id)) || !wait) return;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
   }
   $effect(() => {
     const id = tab;

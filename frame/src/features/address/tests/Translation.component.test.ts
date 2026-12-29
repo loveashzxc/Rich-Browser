@@ -14,6 +14,7 @@ const native = vi.hoisted(() => ({
   private: false,
   lang: "de",
   selected: 0,
+  silent: 0,
   show: (_change: { url?: string; loading?: boolean }) => {},
 }));
 
@@ -48,6 +49,10 @@ vi.mock("$shared/ipc/bindings", async () => {
         case "catalog":
           return JSON.stringify({ sources: ["en", "de", "fr"], targets: ["en", "fr"] });
         case "info":
+          if (native.silent > 0) {
+            native.silent--;
+            return null;
+          }
           return JSON.stringify({
             lang: native.lang,
             doc: "doc-1",
@@ -87,6 +92,7 @@ afterEach(async () => {
   native.job = "";
   native.lang = "de";
   native.selected = 0;
+  native.silent = 0;
   native.private = false;
   native.quote = 0;
   native.calls.length = 0;
@@ -263,4 +269,16 @@ test("moving inside a site and the end of a load each ask the page again", async
   native.lang = "de";
   native.show({ loading: false });
   await marked();
+});
+
+test("a page not shown yet is asked again, and one that never answers is left alone", async () => {
+  native.silent = 3;
+  await mount();
+  await expect.element(icon()).toHaveClass("offered");
+  native.silent = Infinity;
+  native.show({ url: "https://example.test/next" });
+  await pause(1500);
+  const settled = asked();
+  await pause(1500);
+  expect(asked()).toBe(settled);
 });
