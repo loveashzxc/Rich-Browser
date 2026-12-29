@@ -10,7 +10,12 @@ pub(super) type Keys = [[u8; 32]; 2];
 
 #[cfg(any(test, not(feature = "rich-update-qa")))]
 pub(super) fn production_keys() -> Option<Keys> {
-    let encoded: [String; 2] = serde_json::from_str(include_str!("keys.json")).ok()?;
+    keys(include_str!("keys.json"))
+}
+
+#[cfg(any(test, not(feature = "rich-update-qa")))]
+fn keys(text: &str) -> Option<Keys> {
+    let encoded: [String; 2] = serde_json::from_str(text).ok()?;
     let decode = |key: &str| -> Option<[u8; 32]> {
         let bytes: [u8; 32] = STANDARD.decode(key).ok()?.try_into().ok()?;
         (bytes != [0; 32]).then_some(bytes)
@@ -144,9 +149,25 @@ mod tests {
         json!({"payload":STANDARD.encode(data),"key":slot,"signature":STANDARD.encode(sig.as_ref())})
     }
     #[test]
+    fn updates_need_two_different_release_keys() {
+        let embedded = production_keys().expect("release keys");
+        let text = |a: &[u8], b: &[u8]| json!([STANDARD.encode(a), STANDARD.encode(b)]).to_string();
+        let [first, second] = embedded;
+        assert_eq!(keys(&text(&first, &second)), Some(embedded));
+        for off in [
+            "[null, null]".to_owned(),
+            "[]".to_owned(),
+            text(&first, &first),
+            text(&first, &[0; 32]),
+            text(&first, &second[1..]),
+        ] {
+            assert_eq!(keys(&off), None, "{off}");
+        }
+    }
+    #[test]
     fn both_slots_accept_newer_releases_and_test_keys_are_not_production_keys() {
         let (key, keys) = fixture();
-        assert!(!production_keys().is_some_and(|p| p.iter().any(|k| keys.contains(k))));
+        assert!(!production_keys().unwrap().iter().any(|k| keys.contains(k)));
         let wire = sign(payload().to_string().as_bytes(), &key, 1).to_string();
         assert!(verify(wire.as_bytes(), &keys, "1.9.9").unwrap().is_some());
         for v in ["1.10.0", "2.0.0"] {
