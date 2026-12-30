@@ -36,10 +36,34 @@ function (request) {
     return el.checkVisibility({opacityProperty:true,visibilityProperty:true}) ||
       (getComputedStyle(el).display === "contents" && !!el.parentElement?.checkVisibility({opacityProperty:true,visibilityProperty:true}));
   };
-  if (request.op === "info") return {
-    doc:state.doc, lang:(document.documentElement.lang || document.body.lang || "").slice(0,40),
-    job:state.job, from:state.from, to:state.to, action:state.action
+  // The longest visible texts, enough to tell the page's language.
+  const sample = () => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    for (let n; nodes.length < 20000 && (n = walker.nextNode());) if (n.data.trim()) nodes.push(n);
+    nodes.sort((a, b) => b.data.length - a.data.length);
+    const texts = [];
+    let left = 6000;
+    for (const n of nodes.slice(0, 400)) {
+      if (left <= 0) break;
+      if (!eligible(n)) continue;
+      const text = n.data.trim().slice(0, Math.min(left, 1500));
+      left -= text.length;
+      texts.push(text);
+    }
+    return texts;
   };
+  if (request.op === "info") {
+    const info = {doc:state.doc, job:state.job, from:state.from, to:state.to, action:state.action};
+    if (state.job) return {...info, lang:state.from};
+    if (state.address !== location.href || !(performance.now() - state.sampled < 1000)) {
+      state.address = location.href;
+      state.sampled = performance.now();
+      state.texts = sample();
+    }
+    return {...info, texts:state.texts,
+      lang:(document.documentElement.lang || document.body.lang || "").slice(0,40)};
+  }
   if (request.doc !== state.doc) return null;
   if (request.op === "selection") {
     const s = getSelection();

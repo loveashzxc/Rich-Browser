@@ -1,5 +1,6 @@
 //! Privileged chrome orchestrates local translation. Page batches travel
 //! between the isolated document world and the worker through Rust alone.
+mod language;
 mod models;
 mod worker;
 use crate::{authorize, shutdown_started, CallerPolicy};
@@ -93,6 +94,25 @@ async fn page(app: &AppHandle, window: WindowId, id: ItemId, input: Value) -> Op
         .filter(|v| !v.is_null())
 }
 
+fn sources() -> Vec<&'static str> {
+    let pairs = models::CATALOG.iter().filter(|pair| pair.target == "en");
+    std::iter::once("en")
+        .chain(pairs.map(|pair| pair.source.as_str()))
+        .collect()
+}
+
+/// Replaces what the site declares with the language its text is in, or with
+/// nothing when that does not tell. The text goes no further.
+fn read_language(info: &mut Value) {
+    let texts = info.as_object_mut().and_then(|info| info.remove("texts"));
+    let Some(texts) = texts.and_then(|texts| serde_json::from_value::<Vec<String>>(texts).ok())
+    else {
+        return;
+    };
+    let hint = language::declared(info["lang"].as_str().unwrap_or_default());
+    info["lang"] = json!(language::detect(&texts, hint, &sources()).unwrap_or_default());
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn translate(caller: WebviewWindow, request: String) -> Option<String> {
@@ -111,22 +131,28 @@ async fn handle(caller: &WebviewWindow, r: Request) -> Option<Value> {
     let label = caller.label();
     let window = crate::secondary_windows::window_id(label)?;
     if r.op == "catalog" {
-        let mut sources = vec!["en"];
         let mut targets = vec!["en"];
-        for pair in models::CATALOG.iter() {
-            if pair.target == "en" {
-                sources.push(&pair.source);
-            } else {
-                targets.push(&pair.target);
-            }
+        for pair in models::CATALOG.iter().filter(|pair| pair.target != "en") {
+            targets.push(&pair.target);
         }
-        return Some(json!({"sources":sources,"targets":targets}));
+        return Some(json!({"sources":sources(),"targets":targets}));
     }
     let id = ItemId::parse(&r.tab)?;
     let args = json!({"op":r.op,"doc":r.doc,"job":r.job,"from":r.from,"to":r.to});
     let key = (label.to_owned(), r.tab.clone());
     match r.op.as_str() {
-        "info" => return page(app, window, id, args).await,
+        "info" => {
+            let mut info = page(app, window, id, args).await?;
+            read_language(&mut info);
+            return Some(info);
+        }
+        // The selected text's own language; `from` is the page's.
+        "language" => {
+            let answer = page(app, window, id, json!({"op":"selection","doc":r.doc})).await?;
+            let texts: Vec<String> = serde_json::from_value(answer["texts"].clone()).ok()?;
+            let found = language::detect(&texts, &r.from, &sources());
+            return Some(json!(found.unwrap_or_default()));
+        }
         "release" | "restore" => {
             remove(app, |w, t, j| {
                 w == label && t == r.tab && (r.job.is_empty() || j.id == r.job)
@@ -222,6 +248,20 @@ mod tests {
         assert!(job.active());
         job.cancel();
         assert!(!job.active());
+    }
+    #[test]
+    fn the_text_decides_the_language_and_stays_here() {
+        let german = "Der Gletscher zieht sich jedes Jahr weiter zurück, und alle im Tal sehen es.";
+        let mut info = json!({"doc":"d","lang":"en-US","texts":[german]});
+        read_language(&mut info);
+        assert_eq!(info, json!({"doc":"d","lang":"de"}));
+        let mut open = json!({"doc":"d","lang":"de","texts":["OK"]});
+        read_language(&mut open);
+        assert_eq!(open, json!({"doc":"d","lang":""}));
+        // A translated page sends no text and keeps its language.
+        let mut translated = json!({"doc":"d","lang":"de","job":"j"});
+        read_language(&mut translated);
+        assert_eq!(translated["lang"], "de");
     }
     #[test]
     fn callers_cannot_supply_a_url_script_or_text() {

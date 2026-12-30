@@ -22,3 +22,14 @@ https://mozilla.github.io/translations/firefox-models/ . The exact language,
 version, component, length and SHA-256 are in models.json. The attachment
 hashes identify the upstream records in the translations-models collection
 of Firefox Remote Settings. Only the local filename changes.
+
+Language identification model lid.176.ftz by fastText (Facebook, Inc.)
+https://fasttext.cc/docs/en/language-identification.html
+Creative Commons Attribution-Share-Alike License 3.0
+https://creativecommons.org/licenses/by-sa/3.0/
+Unmodified; SHA-256
+8f3472cfe8738a7b6099e8e999c3cbfae0dcd15696aac7d7738a8039db603e83  language.ftz
+A. Joulin, E. Grave, P. Bojanowski, T. Mikolov, Bag of Tricks for Efficient
+Text Classification; A. Joulin, E. Grave, P. Bojanowski, M. Douze, H. Jegou,
+T. Mikolov, FastText.zip: Compressing text classification models.
+The reader of the model is separate Rich Browser code.
