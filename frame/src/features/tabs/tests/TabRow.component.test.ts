@@ -1,3 +1,4 @@
+import "$styles/global.css";
 import { expect, test, vi } from "vitest";
 import { flushSync } from "svelte";
 import { render } from "vitest-browser-svelte";
@@ -137,3 +138,64 @@ test("uses a personal tab name without changing the native page-title sentinel",
     .toBeVisible();
   expect(screen.container.querySelector(".tab-label")?.textContent).toBe("My Personal Tab");
 });
+
+/** The contrast of the row's text with what is painted under it. */
+function contrast(row: HTMLElement) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const paint = canvas.getContext("2d", { willReadFrequently: true })!;
+  const luminance = (...layers: string[]) => {
+    for (const layer of layers) {
+      paint.fillStyle = layer;
+      paint.fillRect(0, 0, 1, 1);
+    }
+    const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].map((value) => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const ground = [
+    getComputedStyle(row.parentElement!).backgroundColor,
+    getComputedStyle(row, "::after").backgroundColor,
+  ];
+  const [under, text] = [
+    luminance(...ground),
+    luminance(...ground, getComputedStyle(row).color),
+  ].sort((a, b) => b - a);
+  return (under! + 0.05) / (text! + 0.05);
+}
+
+test.each([undefined, "red", "orange", "yellow", "green", "blue", "purple"])(
+  "a tab inside a folder reads clearly in the light theme: %s",
+  async (folderColor) => {
+    document.documentElement.dataset.theme = "light";
+    const host = document.createElement("ul");
+    host.style.background = "var(--color-chrome)";
+    // Clear of wherever an earlier test left the pointer.
+    host.style.marginBlockStart = "240px";
+    document.body.append(host);
+    const props = {
+      tab: tabFixture({ title: "Docs" }),
+      active: false,
+      splitCandidate: false,
+      cover: "end" as const,
+      folderColor,
+      onSelect: vi.fn(),
+      onClose: vi.fn(),
+      onContextMenu: vi.fn(),
+      onPointerDown: vi.fn(),
+      onPointerMove: vi.fn(),
+      onPointerUp: vi.fn(),
+      onPointerCancel: vi.fn(),
+    };
+    try {
+      await render(TabRow, { target: host, props });
+      const row = host.querySelector<HTMLElement>(".browse-tab")!;
+      await expect.poll(() => contrast(row)).toBeGreaterThanOrEqual(4.5);
+    } finally {
+      host.remove();
+      delete document.documentElement.dataset.theme;
+    }
+  },
+);

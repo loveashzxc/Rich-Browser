@@ -214,6 +214,12 @@
       color var(--motion-base) var(--ease-out);
   }
 
+  /* On a folder's tinted ground the quiet ink of the light theme is too pale. */
+  :global(:root[data-theme="light"])
+    .browse-tab[data-cover]:not([data-selected="true"], [data-multi-selected], :hover) {
+    color: var(--color-label-secondary);
+  }
+
   .browse-tab[hidden] {
     display: none;
   }
