@@ -3,6 +3,7 @@ use crate::{
     plan::{is_newer, same_path, Problem},
     product::{PROGRAM, UNINSTALLER, VERSION},
     system::{self, Installed, PrivateFolder},
+    work::open_browser,
 };
 use std::ffi::OsString;
 use std::fs;
@@ -12,10 +13,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use windows::core::HSTRING;
 use windows::Win32::{
-    Foundation::{CloseHandle, WAIT_OBJECT_0},
+    Foundation::{CloseHandle, GetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, WAIT_OBJECT_0},
     Storage::FileSystem::{
         MoveFileExW, FILE_ATTRIBUTE_REPARSE_POINT, MOVEFILE_REPLACE_EXISTING,
         MOVEFILE_WRITE_THROUGH,
+    },
+    System::Console::{
+        GetStdHandle, SetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
     },
     System::Threading::{
         CreateEventW, GetExitCodeProcess, OpenEventW, OpenProcess, SetEvent, WaitForSingleObject,
@@ -23,11 +27,43 @@ use windows::Win32::{
     },
 };
 
-pub fn arguments(args: &[OsString]) -> Option<u32> {
+fn arguments(args: &[OsString]) -> Option<u32> {
     let [flag, raw] = args else { return None };
     let text = raw.to_str()?;
     let pid = text.parse::<u32>().ok()?;
     (flag == "--update" && pid != 0 && text == pid.to_string()).then_some(pid)
+}
+
+/// The first thing an automatic update does. Rich 1.7.0 and 1.7.1 hand their
+/// log pipe to this program and do not end cleanly while it is held, so it goes
+/// before the browser is told to close and before anything else is started.
+pub fn begin(args: &[OsString]) -> Option<u32> {
+    release_inherited_streams();
+    arguments(args)
+}
+
+fn release_inherited_streams() {
+    let streams = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
+    let mut inherited: Vec<HANDLE> = Vec::new();
+    // SAFETY: only handles this program was started with are closed, each once,
+    // and nothing here has used a standard stream yet.
+    unsafe {
+        for stream in streams {
+            let handle = GetStdHandle(stream).unwrap_or_default();
+            let _ = SetStdHandle(stream, HANDLE::default());
+            let mut flags = 0;
+            if !handle.is_invalid()
+                && !inherited.contains(&handle)
+                && GetHandleInformation(handle, &mut flags).is_ok()
+                && flags & HANDLE_FLAG_INHERIT.0 != 0
+            {
+                inherited.push(handle);
+            }
+        }
+        for handle in inherited {
+            let _ = CloseHandle(handle);
+        }
+    }
 }
 
 fn clean_exit(pid: u32, program: &Path, timeout: u32) -> bool {
@@ -66,8 +102,13 @@ pub fn wait(pid: u32) -> Result<Installed, Problem> {
     if !system::webview2_installed() {
         return Err(Problem::NoWebView);
     }
-    if !clean_exit(pid, &old.folder.join(PROGRAM), 60_000) || system::browser_open(&old.folder) {
+    let clean = clean_exit(pid, &old.folder.join(PROGRAM), 60_000);
+    if system::browser_open(&old.folder) {
         return Err(Problem::BrowserOpen { removing: false });
+    }
+    if !clean {
+        let _ = open_browser(&old.folder);
+        return Err(Problem::UncleanExit);
     }
     if system::installed().as_ref() != Some(&old) {
         return Err(Problem::Damaged);
@@ -257,6 +298,75 @@ mod tests {
             let event = CreateEventW(None, true, false, &name).unwrap();
             assert!(!clean_exit(pid, &system::image_path(pid).unwrap(), 1));
             let _ = CloseHandle(event);
+        }
+    }
+    /// Rich 1.7.0 and 1.7.1 started from a shortcut: their only stderr is the
+    /// log pipe, and the setup they start inherits it. They end with 1 when
+    /// anything still holds that pipe a second after they detach from it.
+    #[test]
+    fn a_browser_that_shares_its_log_pipe_still_ends_cleanly() {
+        use std::os::windows::process::CommandExt;
+        use std::process::Stdio;
+        use std::time::{Duration, Instant};
+        use windows::Win32::System::Console::{SetStdHandle, STD_ERROR_HANDLE};
+        use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+
+        const ROLE: &str = "RICH_SETUP_TEST_ROLE";
+        const FOLDER: &str = "RICH_SETUP_TEST_FOLDER";
+        let again = |role: &str, folder: &Path| {
+            let mut command = Command::new(std::env::current_exe().unwrap());
+            command
+                .args(["--exact", "--nocapture"])
+                .arg("update::tests::a_browser_that_shares_its_log_pipe_still_ends_cleanly")
+                .env(ROLE, role)
+                .env(FOLDER, folder)
+                .creation_flags(CREATE_NO_WINDOW.0);
+            command
+        };
+        let folder = || PathBuf::from(std::env::var_os(FOLDER).unwrap());
+        match std::env::var(ROLE).ok().as_deref() {
+            Some("browser") => {
+                let pid = std::process::id();
+                let name = HSTRING::from(format!(r"Local\RichBrowser-Update-{pid}"));
+                // SAFETY: this process alone owns the event and its streams.
+                let event = unsafe {
+                    SetStdHandle(STD_ERROR_HANDLE, Default::default()).unwrap();
+                    CreateEventW(None, true, false, &name).unwrap()
+                };
+                crate::windows_log::redirect_stderr(&folder());
+                let _setup = again(&format!("setup {pid}"), &folder()).spawn().unwrap();
+                // SAFETY: the event is alive.
+                assert_eq!(unsafe { WaitForSingleObject(event, 15_000) }, WAIT_OBJECT_0);
+                let flushed =
+                    crate::windows_log::flush_stderr_until(Instant::now() + Duration::from_secs(1));
+                std::process::exit(if flushed { 0 } else { 1 });
+            }
+            Some(role) => {
+                let pid =
+                    begin(&["--update", role.strip_prefix("setup ").unwrap()].map(Into::into))
+                        .unwrap();
+                let own = std::env::current_exe().unwrap();
+                let clean = clean_exit(pid, &own, 60_000);
+                fs::write(folder().join("clean"), clean.to_string()).unwrap();
+            }
+            None => {
+                let root = PrivateFolder::create().unwrap();
+                let status = again("browser", root.path())
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                    .unwrap();
+                let said = root.path().join("clean");
+                let started = Instant::now();
+                while !fs::read_to_string(&said).is_ok_and(|text| !text.is_empty())
+                    && started.elapsed() < Duration::from_secs(10)
+                {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                assert_eq!(status.code(), Some(0));
+                assert_eq!(fs::read_to_string(said).unwrap(), "true");
+            }
         }
     }
     #[test]

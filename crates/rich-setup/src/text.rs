@@ -131,6 +131,12 @@ impl Language {
                 &format!("{PRODUCT} is open"),
                 "Close the browser to remove it.",
             ),
+            Problem::UncleanExit => say(
+                "Обновление не началось",
+                "Браузер закрылся с ошибкой.\nВерсия прежняя, попробуйте обновить ещё раз.",
+                "The update did not start",
+                "The browser closed with an error.\nIts version is unchanged. Try updating again.",
+            ),
             Problem::NewerInstalled { version } => say(
                 "Уже стоит более новая версия",
                 &format!("Установлена версия {version}.\nБолее старую поверх неё поставить нельзя."),

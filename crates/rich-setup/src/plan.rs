@@ -10,6 +10,8 @@ pub enum Problem {
     BrowserOpen {
         removing: bool,
     },
+    /// The browser closed for its update, but not in good order.
+    UncleanExit,
     NewerInstalled {
         version: String,
     },
@@ -50,7 +52,9 @@ pub enum Remedy {
 impl Problem {
     pub fn remedy(&self) -> Remedy {
         match self {
-            Self::NewerInstalled { .. } | Self::Damaged | Self::DataLeft(_) => Remedy::Close,
+            Self::NewerInstalled { .. } | Self::UncleanExit | Self::Damaged | Self::DataLeft(_) => {
+                Remedy::Close
+            }
             Self::Folder(_) | Self::NoAccess => Remedy::ChooseFolder,
             _ => Remedy::Retry,
         }
@@ -62,6 +66,7 @@ impl Problem {
         let mut all = vec![
             Self::BrowserOpen { removing: false },
             Self::BrowserOpen { removing: true },
+            Self::UncleanExit,
             Self::NewerInstalled {
                 version: "2.0.0".into(),
             },

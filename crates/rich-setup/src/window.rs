@@ -1554,6 +1554,7 @@ pub fn pictures(into: &Path, dpi: Option<u32>) -> Result<()> {
         ("3-install", Screen::Working),
         ("4-done", Screen::Done),
         ("5-browser-open", Screen::Failed(open)),
+        ("5-unclean", Screen::Failed(Problem::UncleanExit)),
         ("5-newer", Screen::Failed(newer)),
         ("5-space", Screen::Failed(space)),
         ("5-webview", Screen::Failed(Problem::NoWebView)),

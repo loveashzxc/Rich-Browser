@@ -18,6 +18,10 @@ tauri-winres = "=0.3.6"
 [dev-dependencies]
 serde_json.workspace = true
 
+[target.'cfg(windows)'.dev-dependencies]
+# For the browser's own log pipe, which a test holds open as 1.7.0 does.
+windows = { version = "0.61", features = ["Win32_System_Pipes"] }
+
 [target.'cfg(windows)'.dependencies]
 zephium-credentials.workspace = true
 windows-numerics = "0.2"
@@ -36,6 +40,7 @@ windows = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_Storage_Xps",
     "Win32_System_Com",
+    "Win32_System_Console",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
