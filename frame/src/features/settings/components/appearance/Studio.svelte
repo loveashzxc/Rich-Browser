@@ -343,7 +343,7 @@
         m.folio_address(),
       )}
     </div>
-    {@render density()}
+    <div class="field stacked">{m.folio_density()}{@render density()}</div>
     <div class="field">
       <button type="button" disabled={importing} onclick={wallpaper}>{m.folio_wall()}</button>
       {#if preferences.value("ui.newtab-background") === "image"}<button
@@ -449,6 +449,10 @@
 
   .field {
     flex-wrap: wrap;
+  }
+
+  .stacked .seg {
+    flex: 1 0 100%;
   }
 
   .rows {

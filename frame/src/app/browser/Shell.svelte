@@ -618,7 +618,7 @@
   const toolPanelOwner = {};
   let panelEl = $state<HTMLElement>();
   let panelLeaving = $state(false);
-  let panelPos = $state({ right: 9, top: 89 });
+  let panelPos = $state({ right: 9, top: 89, beside: false });
   let floating = $derived(toolHost.activePanel() !== null && !inWork);
   const panelLabels: Record<string, () => string> = {
     notes: m.tool_notes,
@@ -680,14 +680,20 @@
           ? toolHost.panelAnchor()
           : document.querySelector<HTMLElement>(".shelf .case");
       const width = element.offsetWidth || 364;
+      // The studio opened from Settings stands beside it, where both fit, so
+      // that it never covers the preview it changes.
+      const settings =
+        kind === "appearance" ? anchor?.closest<HTMLElement>(".settings-stage") : null;
+      const beside = (settings?.parentElement?.clientWidth ?? 0) >= 1190;
       // The drawer stands at the window's edge; a short panel hangs under its
       // button, kept inside the window.
       let right = 9;
-      if (anchor && kind !== "bookmarks") {
+      if (beside) right = 16;
+      else if (anchor && kind !== "bookmarks") {
         const box = anchor.getBoundingClientRect();
         right = Math.max(9, Math.min(window.innerWidth - box.right, window.innerWidth - width - 9));
       }
-      panelPos = { right: Math.round(right), top };
+      panelPos = { right: Math.round(right), top, beside };
     };
     void tick().then(() => {
       if (!live) return;
@@ -1284,7 +1290,13 @@
             >
               <RenderBoundary title={m.surface_render_failed()} retryLabel={m.surface_retry()}>
                 {#if browserPage.currentPage() === "settings"}
-                  <div class="settings-stage">
+                  <div
+                    class="settings-stage"
+                    data-beside={(floating &&
+                      toolHost.activePanel() === "appearance" &&
+                      panelPos.beside) ||
+                      undefined}
+                  >
                     {#if horizontal}
                       <div class="settings-stage-nav">{@render settingsStageNav()}</div>
                     {/if}
@@ -1617,6 +1629,12 @@
     background: var(--color-surface);
     box-shadow: var(--shadow-overlay);
     min-height: 0;
+  }
+
+  /* Room at the end for the studio: its 390px and a margin each side. */
+  .settings-stage[data-beside] {
+    width: min(1140px, calc(100% - 432px));
+    margin-inline: 16px auto;
   }
 
   .stage-page:has(> .settings-stage) {

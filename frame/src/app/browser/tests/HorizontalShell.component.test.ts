@@ -530,3 +530,55 @@ test("the empty room of the top band has a menu of its own", async () => {
   press(screen.container.querySelector('[data-zephium-tab-id="b"]')!);
   expect(native.chromeMenu).toHaveBeenCalledTimes(2);
 });
+
+test("the studio opened from Settings stands beside it where both fit, and over it where not", async () => {
+  const screen = await horizontalShell();
+  await page.viewport(1440, 900);
+  emitNativeEvent("uiCommand", "browser.settings");
+  const sheet = () => screen.container.querySelector<HTMLElement>(".settings-stage");
+  const opener = () =>
+    [...(sheet()?.querySelectorAll<HTMLElement>(".studio .field button") ?? [])].find((button) =>
+      button.textContent?.includes("Studio"),
+    );
+  await screen.getByRole("button", { name: "Appearance", exact: true }).click();
+  await expect.poll(opener, { timeout: 5000 }).toBeTruthy();
+  const boxes = () =>
+    [sheet()!, folioPanel(screen)!, sheet()!.querySelector(".live")!].map((element) =>
+      element.getBoundingClientRect(),
+    );
+  opener()!.click();
+  await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 5000 }).toBe("appearance");
+  await expect.poll(() => sheet()!.dataset.beside).toBe("true");
+  let [settings, studio] = boxes();
+  expect(settings!.right).toBeLessThanOrEqual(studio!.left - 8);
+  expect(settings!.left).toBeGreaterThanOrEqual(16);
+  expect(window.innerWidth - studio!.right).toBeCloseTo(16, 0);
+
+  // The window narrows under both: the studio goes back over the page.
+  await page.viewport(1100, 700);
+  await expect.poll(() => sheet()!.dataset.beside).toBeUndefined();
+  await expect.poll(() => sheet()!.offsetWidth).toBeGreaterThan(1000);
+  await page.viewport(1440, 900);
+  await expect.poll(() => sheet()!.dataset.beside).toBe("true");
+  await expect.element(page.getByRole("group", { name: "Density" }).last()).toBeVisible();
+  expect(folioPanel(screen)!.querySelector(".stacked")!.textContent).toMatch(/^Density/);
+
+  // Put away, it gives Settings its place in the middle back.
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await expect.poll(() => folioPanel(screen), { timeout: 3000 }).toBeNull();
+  await expect.poll(() => sheet()!.offsetWidth).toBe(1140);
+});
+
+test("the studio opened from the profile menu leaves Settings where it is", async () => {
+  const screen = await horizontalShell();
+  await page.viewport(1440, 900);
+  emitNativeEvent("uiCommand", "browser.settings");
+  const sheet = () => screen.container.querySelector<HTMLElement>(".settings-stage");
+  await expect.poll(sheet).not.toBeNull();
+  await screen.getByRole("button", { name: /^Tools/ }).first().click();
+  await screen.getByRole("menuitem", { name: "Appearance", exact: true }).click();
+  await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 5000 }).toBe("appearance");
+  await new Promise((done) => setTimeout(done, 120));
+  expect(sheet()!.dataset.beside).toBeUndefined();
+  expect(sheet()!.offsetWidth).toBe(1140);
+});
