@@ -603,6 +603,25 @@ impl Engine for FakeEngine {
             .push((Some(id), background));
         NativeDispatch::Scheduled
     }
+    fn watch_videos(&self, id: Option<ItemId>) {
+        self.log(id.map_or("videos none".into(), |id| format!("videos {id}")));
+    }
+    fn open_video_window(
+        &self,
+        id: ItemId,
+        aloud: bool,
+        place: Option<[i32; 4]>,
+    ) -> NativeDispatch {
+        self.log(format!("video-open {id} {aloud} {place:?}"));
+        NativeDispatch::Scheduled
+    }
+    fn close_video_window(&self, id: ItemId, pause: bool) -> NativeDispatch {
+        self.log(format!("video-close {id} {pause}"));
+        NativeDispatch::Scheduled
+    }
+    fn pause_video_window(&self) {
+        self.log("video-pause".into());
+    }
     fn cancel_automatic_pip(&self) {
         self.automatic_pip.lock().unwrap().push((None, false));
     }
@@ -691,6 +710,22 @@ impl Engine for FakeEngine {
         };
         self.log(format!("create {id} {url} [{kind}]"));
         true
+    }
+    fn create_view_quiet(
+        &self,
+        id: ItemId,
+        partition: Partition,
+        url: &str,
+        bounds: Rect,
+        place: Option<zephium_core::media::MediaPlace>,
+    ) -> bool {
+        let place = place.map(|place| (place.seconds, place.duration));
+        self.log(format!("quiet {id} {place:?}"));
+        self.create_view(id, partition, url, bounds)
+    }
+    fn release_media(&self, id: ItemId) -> NativeDispatch {
+        self.log(format!("release media {id}"));
+        NativeDispatch::Scheduled
     }
     fn set_extension_browser_surface(&self, surface: ExtensionBrowserSurface) -> NativeDispatch {
         let admission = self.native_admission();
@@ -2794,6 +2829,7 @@ mod blocker_sites;
 mod webext;
 
 mod recent_tabs;
+mod video_window;
 #[cfg(target_os = "windows")]
 mod webext_windows;
 

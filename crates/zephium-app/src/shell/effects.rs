@@ -90,6 +90,7 @@ impl Shell {
         // before the blocker gate so an effect can never be retained there
         // and replayed after the extension worker has installed its monotonic
         // retirement fence.
+        self.note_launch_pages(&effects);
         let mut admitted = Vec::with_capacity(effects.len());
         let mut native = extension_surfaces.native;
         for effect in effects {
@@ -172,11 +173,16 @@ impl Shell {
                         continue;
                     }
                     self.clear_capacity_status(id);
+                    let quiet = self.quiet_view(id, &url);
                     let url = self.https_first(id, &url).unwrap_or(url);
-                    if !self
-                        .engine
-                        .create_view(id, self.partition_of(id), &url, bounds)
-                    {
+                    let partition = self.partition_of(id);
+                    let created = match quiet {
+                        Some(place) => self
+                            .engine
+                            .create_view_quiet(id, partition, &url, bounds, place),
+                        None => self.engine.create_view(id, partition, &url, bounds),
+                    };
+                    if !created {
                         crate::diagnostic!("view-create: native dispatch refused");
                         // Dispatch rejection is synchronous and must not rely
                         // on a callback entering an already-overloaded queue.
@@ -213,6 +219,7 @@ impl Shell {
                         // that this batch deliberately did not create.
                         continue;
                     }
+                    self.release_media_for(id, &url);
                     let url = self.https_first(id, &url).unwrap_or(url);
                     if !self.engine.navigate(id, &url, request) {
                         self.items.navigation_failed(id, request);

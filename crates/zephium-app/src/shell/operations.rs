@@ -11,6 +11,7 @@ impl Shell {
             Command::SetTabMuted { id, muted } => self.operation_set_tab_muted(id, muted),
             Command::SetTabVolume { id, percent } => self.operation_set_tab_volume(id, percent),
             Command::MediaPlayer { id, action } => self.operation_media_player(id, action),
+            Command::ToggleVideoWindow(id) => self.operation_toggle_video_window(id),
             Command::ShowBrowserPage(page) => self.operation_show_browser_page(page),
             Command::WorkPaneShow { target, rect } => self.operation_work_pane_show(target, rect),
             Command::WorkPaneHide => self.operation_work_pane_hide(),

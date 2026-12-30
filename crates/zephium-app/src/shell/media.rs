@@ -29,6 +29,7 @@ impl Shell {
         let media = media.filter(|_| live);
         let was_running = self.keeps_running(id);
         if self.media.observe(id, media, std::time::Instant::now()) {
+            self.note_media_place(id);
             self.project_media_player();
         }
         self.follow_running(id, was_running);
@@ -36,6 +37,7 @@ impl Shell {
 
     /// The tab closed, or its page went away with its media.
     pub(super) fn forget_tab_media(&mut self, id: ItemId) {
+        self.forget_video_window(id);
         if self.media.forget(id) {
             self.project_media_player();
         }

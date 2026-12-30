@@ -460,6 +460,8 @@ pub enum Command {
     SetAppActive(bool),
     /// Whether the machine is awake and unlocked with its display on.
     SetSystemAwake(bool),
+    /// The computer was locked or put to sleep: videos wait.
+    PauseVideos,
     /// Native pressure notifications only; pages cannot choose resource policy.
     SetMemoryPressure(zephium_core::ports::engine::MemoryPressure),
     /// Periodic native system sample for Auto mode: available physical
@@ -708,6 +710,8 @@ pub enum Command {
         id: ItemId,
         percent: u8,
     },
+    /// Moves the tab's video to the video window, or back to its page.
+    ToggleVideoWindow(ItemId),
     /// Acts on the media of the tab the sidebar's player shows.
     MediaPlayer {
         id: ItemId,

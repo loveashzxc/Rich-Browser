@@ -8744,6 +8744,10 @@ fn browser_window_event(
             translation::close(window.label(), window.app_handle());
             local_files::destroy(window.label())
         }
+        // Focus that reaches the window while it rests in the background, as
+        // when its page is made at login, neither shows nor wakes anything.
+        tauri::WindowEvent::Focused(true)
+            if window.label() == MAIN_LABEL && background::hidden() => {}
         tauri::WindowEvent::Focused(true) => {
             secondary_windows::focused(window.label());
             #[cfg(windows)]

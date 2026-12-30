@@ -253,6 +253,7 @@ impl EngineHost {
                     &spare.view.view,
                     &spare.view.scriptlet,
                 );
+                spare.view.media_hold = self.hold_view_media(id, &spare.view.view);
                 if !spare.view.event_permit.allows_navigation(url) {
                     return;
                 }
@@ -2315,6 +2316,8 @@ impl EngineHost {
         let scriptlet = super::scriptlets::ViewScriptlet::default();
         #[cfg(target_os = "windows")]
         self.ensure_view_scriptlets(partition.profile(), &view, &scriptlet);
+        #[cfg(target_os = "windows")]
+        let media_hold = self.hold_view_media(id.get(), &view);
         if !event_permit.allows_navigation(url) {
             // WebView construction can pump WebView2 messages. Do not perform
             // the first content load after the outer generation was retired.
@@ -2372,6 +2375,8 @@ impl EngineHost {
             audio_observer,
             #[cfg(target_os = "windows")]
             volume,
+            #[cfg(target_os = "windows")]
+            media_hold,
             #[cfg(target_os = "windows")]
             _fullscreen_observer: fullscreen_observer,
             replay_safety,

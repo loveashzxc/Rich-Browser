@@ -81,6 +81,8 @@ pub(super) struct TabPreferences {
     /// Opening an address already open in this space goes to that tab.
     pub(super) switch_to_open: bool,
     pub(super) automatic_pip: bool,
+    /// Sites whose video stays in its page when its tab is left.
+    pub(super) video_window_sites_off: Vec<String>,
     pub(super) auto_site_folders: bool,
     /// Launch puts a new tab in front instead of the one left there.
     pub(super) start_with_new_tab: bool,
@@ -102,6 +104,7 @@ impl Default for TabPreferences {
             after_close: AfterClose::default(),
             switch_to_open: true,
             automatic_pip: true,
+            video_window_sites_off: Vec::new(),
             auto_site_folders: false,
             start_with_new_tab: true,
             start_with_pages: false,
@@ -125,6 +128,7 @@ impl TabPreferences {
             "tabs.after-close",
             "tabs.switch-to-open",
             "tabs.automatic-pip",
+            zephium_core::preferences::VIDEO_WINDOW_SITES,
             "tabs.auto-folders",
             "tabs.startup",
             "tabs.startup-pages",
@@ -152,6 +156,9 @@ impl TabPreferences {
             ("tabs.after-close", "recent") => self.after_close = AfterClose::Recent,
             ("tabs.switch-to-open", value) => self.switch_to_open = value == "true",
             ("tabs.automatic-pip", value) => self.automatic_pip = value == "true",
+            (zephium_core::preferences::VIDEO_WINDOW_SITES, value) => {
+                self.video_window_sites_off = value.lines().map(str::to_owned).collect()
+            }
             ("tabs.auto-folders", value) => self.auto_site_folders = value == "true",
             ("tabs.startup", value) => {
                 self.start_with_new_tab = value == "new-tab";

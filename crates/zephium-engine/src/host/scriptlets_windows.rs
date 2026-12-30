@@ -99,6 +99,14 @@ fn pump_until(deadline: Instant) {
     }
 }
 
+/// Waits for one of WebView2's completions, for `READY_WITHIN` at most.
+pub(super) fn wait_until(ready: impl Fn() -> bool) {
+    let deadline = Instant::now() + READY_WITHIN;
+    while !ready() && Instant::now() < deadline {
+        pump_until(deadline);
+    }
+}
+
 fn remove(view: &wry::WebView, id: &str) {
     // SAFETY: the view's core stays on its creating STA, where this runs.
     let _ = unsafe {
@@ -157,10 +165,7 @@ impl EngineHost {
         let started =
             unsafe { core.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(source), &handler) };
         if started.is_ok() {
-            let deadline = Instant::now() + READY_WITHIN;
-            while outcome.borrow().is_none() && Instant::now() < deadline {
-                pump_until(deadline);
-            }
+            wait_until(|| outcome.borrow().is_some());
         }
         match outcome.take() {
             Some(Some(id)) => {

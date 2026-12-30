@@ -63,6 +63,8 @@ pub use host::downloads::set_download_folder_names;
 #[cfg(target_os = "windows")]
 pub use host::resume::{set_resume_enabled, set_resume_label};
 #[cfg(target_os = "windows")]
+pub use host::video_window::set_video_window_look;
+#[cfg(target_os = "windows")]
 pub use host::{
     close_page_menu, close_page_menu_on_scroll, follow_page_menu_window, pointer_over_page,
     pointer_over_page_at,
@@ -828,6 +830,8 @@ impl RetirementGate {
             | event @ EngineEvent::HistoryEntries { id, .. }
             | event @ EngineEvent::NativeTabCloseRequested { id }
             | event @ EngineEvent::MediaReturnRequested { id }
+            | event @ EngineEvent::VideoOffered { id, .. }
+            | event @ EngineEvent::VideoWindow { id, .. }
             | event @ EngineEvent::PageOpenBlocked { id, .. }
             | event @ EngineEvent::ExternalAppRequested { id, .. }
             | event @ EngineEvent::HttpAuthRequested { id, .. }
@@ -1795,6 +1799,53 @@ pub fn page_mute_supported() -> bool {
     }
 }
 
+impl WebviewEngine {
+    /// `quiet` holds back the page's media, with the place to go back to.
+    fn dispatch_create_view(
+        &self,
+        id: ItemId,
+        partition: Partition,
+        url: &str,
+        bounds: Rect,
+        quiet: Option<Option<zephium_core::media::MediaPlace>>,
+    ) -> bool {
+        let profile = partition.profile();
+        let Some(active) = lock_retirement_gate(&self.retirement).reserve_item(id, profile) else {
+            return false;
+        };
+        let url = url.to_owned();
+        let queued_sink = self.sink.clone();
+        let queued_retirement = self.retirement.clone();
+        let queued_active = active.clone();
+        let dispatched = self.run(move || {
+            if !lock_retirement_gate(&queued_retirement).allows_reserved_item(
+                id,
+                profile,
+                &queued_active,
+            ) {
+                return;
+            }
+            let failure_token = queued_active.clone();
+            if !host::try_with(move |h| {
+                #[cfg(target_os = "windows")]
+                h.expect_quiet_view(id, quiet);
+                #[cfg(not(target_os = "windows"))]
+                let _ = quiet;
+                h.create_view(id, partition, &url, bounds, queued_active);
+            }) {
+                queued_sink(EngineEventIngress::for_item(
+                    EngineEvent::ViewCreationFailed { id },
+                    failure_token,
+                ));
+            }
+        });
+        if !dispatched {
+            lock_retirement_gate(&self.retirement).forget_item_if_token(id, &active);
+        }
+        dispatched
+    }
+}
+
 impl Engine for WebviewEngine {
     fn capture_tab_preview(
         &self,
@@ -2013,34 +2064,30 @@ impl Engine for WebviewEngine {
     }
 
     fn create_view(&self, id: ItemId, partition: Partition, url: &str, bounds: Rect) -> bool {
-        let profile = partition.profile();
-        let Some(active) = lock_retirement_gate(&self.retirement).reserve_item(id, profile) else {
-            return false;
-        };
-        let url = url.to_owned();
-        let queued_sink = self.sink.clone();
-        let queued_retirement = self.retirement.clone();
-        let queued_active = active.clone();
-        let dispatched = self.run(move || {
-            if !lock_retirement_gate(&queued_retirement).allows_reserved_item(
-                id,
-                profile,
-                &queued_active,
-            ) {
-                return;
-            }
-            let failure_token = queued_active.clone();
-            if !host::try_with(move |h| h.create_view(id, partition, &url, bounds, queued_active)) {
-                queued_sink(EngineEventIngress::for_item(
-                    EngineEvent::ViewCreationFailed { id },
-                    failure_token,
-                ));
-            }
-        });
-        if !dispatched {
-            lock_retirement_gate(&self.retirement).forget_item_if_token(id, &active);
+        self.dispatch_create_view(id, partition, url, bounds, None)
+    }
+
+    fn create_view_quiet(
+        &self,
+        id: ItemId,
+        partition: Partition,
+        url: &str,
+        bounds: Rect,
+        place: Option<zephium_core::media::MediaPlace>,
+    ) -> bool {
+        self.dispatch_create_view(id, partition, url, bounds, Some(place))
+    }
+
+    fn release_media(&self, id: ItemId) -> NativeDispatch {
+        #[cfg(target_os = "windows")]
+        {
+            self.run_for_active_item(id, move |h| h.release_media(id))
         }
-        dispatched
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = id;
+            NativeDispatch::Unsupported
+        }
     }
 
     fn navigate(&self, id: ItemId, url: &str, request: NavigationRequestId) -> bool {
@@ -2461,6 +2508,35 @@ impl Engine for WebviewEngine {
         #[cfg(target_os = "windows")]
         let _ = self.run(|| {
             let _ = host::try_with(|host| host.cancel_automatic_pip());
+        });
+    }
+
+    #[cfg(target_os = "windows")]
+    fn watch_videos(&self, id: Option<ItemId>) {
+        let _ = self.run(move || {
+            let _ = host::try_with(move |host| host.watch_videos(id));
+        });
+    }
+
+    #[cfg(target_os = "windows")]
+    fn open_video_window(
+        &self,
+        id: ItemId,
+        aloud: bool,
+        place: Option<[i32; 4]>,
+    ) -> NativeDispatch {
+        self.run_for_active_item(id, move |host| host.open_video_window(id, aloud, place))
+    }
+
+    #[cfg(target_os = "windows")]
+    fn close_video_window(&self, id: ItemId, pause: bool) -> NativeDispatch {
+        self.run_for_active_item(id, move |host| host.close_video_window(id, pause))
+    }
+
+    #[cfg(target_os = "windows")]
+    fn pause_video_window(&self) {
+        let _ = self.run(|| {
+            let _ = host::try_with(|host| host.pause_video_window());
         });
     }
 

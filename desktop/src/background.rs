@@ -355,6 +355,22 @@ mod tests {
     }
 
     #[test]
+    fn focus_does_not_wake_a_window_resting_in_the_background() {
+        let source = include_str!("lib.rs").replace("\r\n", "\n");
+        let events = source
+            .split("fn browser_window_event(")
+            .nth(1)
+            .and_then(|tail| tail.split("\nfn finish_browser_setup(").next())
+            .unwrap();
+        let first = events
+            .split("WindowEvent::Focused(true)")
+            .nth(1)
+            .and_then(|arm| arm.split("=>").next())
+            .unwrap();
+        assert!(first.contains("background::hidden()"));
+    }
+
+    #[test]
     fn the_window_hides_only_with_the_setting_an_icon_and_no_shutdown() {
         assert!(hides(true, true, false));
         assert!(!hides(false, true, false), "turned off");

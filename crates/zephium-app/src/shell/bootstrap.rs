@@ -157,6 +157,7 @@ impl Shell {
                 return;
             }
         }
+        self.restore_media_places();
         // The authoritative Store must decode the earlier QA Settings-tab
         // snapshot byte-exactly before any mutation. Settings is window-scoped
         // again; retire only those inert typed rows before first projection.
@@ -372,7 +373,9 @@ impl Shell {
         let waiting = std::mem::take(&mut self.pending_external);
         self.open_external(waiting);
         if pages {
+            self.media_places.launching = true;
             self.open_startup_pages();
+            self.media_places.launching = false;
         }
         self.archive_idle_tabs();
         if !retired_settings.is_empty() {

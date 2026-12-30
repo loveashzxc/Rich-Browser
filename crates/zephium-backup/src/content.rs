@@ -63,6 +63,7 @@ pub const SETTINGS: &[&str] = &[
     "tabs.startup",
     "tabs.startup-pages",
     "tabs.switch-to-open",
+    "tabs.video-window-off",
     "tasks.enabled",
     "time.enabled",
     "time.retention",

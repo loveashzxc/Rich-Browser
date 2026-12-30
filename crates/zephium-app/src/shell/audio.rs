@@ -10,6 +10,7 @@ impl Shell {
         let was_running = self.keeps_running(id);
         if self.items.observe_audio(id, audible, now) {
             if audible {
+                self.release_tab_media(id);
                 self.watch_tab_media(id);
             }
             self.project_tab(id);

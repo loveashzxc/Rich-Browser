@@ -412,6 +412,8 @@ impl Shell {
             } => self.adopt_linked_native_tab(id, child, foreground, adoption),
             EngineEvent::NativeTabCloseRequested { id } => self.close_owned_native_tab(id),
             EngineEvent::MediaReturnRequested { id } => self.return_to_media(id),
+            EngineEvent::VideoOffered { id, offered } => self.on_video_offered(id, offered),
+            EngineEvent::VideoWindow { id, event } => self.on_video_window(id, event),
             EngineEvent::PageOpenBlocked { id, url } => {
                 let url = url
                     .and_then(|url| url::Url::parse(&url).ok())
@@ -571,7 +573,10 @@ impl Shell {
                 id,
                 navigation,
                 url,
-            } => self.on_presentation_fact(id, navigation, url),
+            } => {
+                self.on_presentation_fact(id, navigation, url);
+                self.renew_video_offer(id);
+            }
             EngineEvent::NavigationFailed { id, request } => {
                 // Only the matching latest intent is affected. The displayed
                 // URL was never changed optimistically, so a stale native

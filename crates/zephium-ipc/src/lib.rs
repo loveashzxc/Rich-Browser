@@ -67,6 +67,18 @@ pub struct TabView {
     #[serde(default)]
     #[specta(optional)]
     pub audio: Option<TabAudioView>,
+    /// The page's video is in the window of its own, or could be moved there;
+    /// the latter only for the page in front.
+    #[serde(default)]
+    #[specta(optional)]
+    pub video: Option<TabVideoView>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum TabVideoView {
+    Offered,
+    Window,
 }
 
 /// The sidebar's player: the media of the tab that most recently started

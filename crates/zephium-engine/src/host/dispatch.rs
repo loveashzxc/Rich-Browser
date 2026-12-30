@@ -396,7 +396,11 @@ pub(crate) fn install(
             #[cfg(target_os = "windows")]
             scriptlets: Default::default(),
             #[cfg(target_os = "windows")]
+            quiet_views: Default::default(),
+            #[cfg(target_os = "windows")]
             windows_extensions: Default::default(),
+            #[cfg(target_os = "windows")]
+            videos: Default::default(),
             #[cfg(target_os = "windows")]
             hidden: std::collections::HashSet::new(),
             #[cfg(target_os = "windows")]

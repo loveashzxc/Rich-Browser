@@ -891,6 +891,24 @@ pub trait Engine {
     /// Schedules creation on the native UI thread. `false` means the request
     /// was not admitted at all, so the shell must roll back its live-view bit.
     fn create_view(&self, id: ItemId, partition: Partition, url: &str, bounds: Rect) -> bool;
+    /// [`Engine::create_view`] for a page the browser opens again by itself:
+    /// its audio and video wait, at `place` when they are the same ones, until
+    /// the person plays them or goes to another page.
+    fn create_view_quiet(
+        &self,
+        id: ItemId,
+        partition: Partition,
+        url: &str,
+        bounds: Rect,
+        _place: Option<crate::media::MediaPlace>,
+    ) -> bool {
+        self.create_view(id, partition, url, bounds)
+    }
+    /// The person is playing something in the tab: pages it goes on to by
+    /// itself may play too.
+    fn release_media(&self, _id: ItemId) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
     /// Schedules a navigation on the native UI thread. `false` means the
     /// request was not admitted. An admitted request can still fail before
     /// its identity-bearing native commit, synchronously or asynchronously;
@@ -1322,6 +1340,27 @@ pub trait Engine {
     }
     fn cancel_automatic_pip(&self) {}
 
+    /// The page whose video could be offered a window of its own, now and as
+    /// it changes: [`EngineEvent::VideoOffered`] tells. `None` looks at none.
+    fn watch_videos(&self, _id: Option<ItemId>) {}
+    /// Moves the page's video to the one video window, at `place` when the
+    /// person has put it somewhere; with `aloud`, only a video that is playing
+    /// with sound. Everything after comes as [`EngineEvent::VideoWindow`].
+    fn open_video_window(
+        &self,
+        _id: ItemId,
+        _aloud: bool,
+        _place: Option<[i32; 4]>,
+    ) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
+    /// Puts the video back in its page.
+    fn close_video_window(&self, _id: ItemId, _pause: bool) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
+    /// Nobody is at the screen any more.
+    fn pause_video_window(&self) {}
+
     /// Asks the page to leave element fullscreen. The result arrives as
     /// [`EngineEvent::FullscreenChanged`]; picture in picture is unaffected.
     fn exit_fullscreen(&self, _id: ItemId) -> NativeDispatch {
@@ -1620,6 +1659,21 @@ pub enum MediaAction {
     Seek(f64),
     /// Enters picture in picture, or leaves it.
     PictureInPicture,
+}
+
+/// What became of the video window of one tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VideoWindowEvent {
+    Opened,
+    /// The video is back in its page, or never left it.
+    Closed,
+    /// Closed by its return button: the person wants the page.
+    Returned,
+    /// Closed, and not to come by itself on this site again.
+    SiteOff,
+    Settings,
+    /// Moved or resized by the person: x, y, width and height on the screen.
+    Placed([i32; 4]),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1972,6 +2026,16 @@ pub enum EngineEvent {
     MediaReturnRequested {
         id: ItemId,
     },
+    /// Whether the page [`Engine::watch_videos`] named has a video that could
+    /// be moved to a window.
+    VideoOffered {
+        id: ItemId,
+        offered: bool,
+    },
+    VideoWindow {
+        id: ItemId,
+        event: VideoWindowEvent,
+    },
     PageOpenBlocked {
         id: ItemId,
         /// The refused page, only when it is an ordinary web address.
@@ -2181,6 +2245,8 @@ impl EngineEvent {
             | Self::NativeTabOpened { id, .. }
             | Self::NativeTabCloseRequested { id, .. }
             | Self::MediaReturnRequested { id, .. }
+            | Self::VideoOffered { id, .. }
+            | Self::VideoWindow { id, .. }
             | Self::PageOpenBlocked { id, .. }
             | Self::ExternalAppRequested { id, .. }
             | Self::FocusBlocked { id, .. }
