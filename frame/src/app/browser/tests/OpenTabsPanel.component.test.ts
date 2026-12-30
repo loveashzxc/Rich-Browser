@@ -5,7 +5,8 @@ import { emitNativeEvent } from "$shared/testing/native-events";
 import { revision, tabFixture } from "$shared/testing/fixtures";
 import { tabs } from "$domain/tabs";
 import { applyLanguage } from "$shared/lib/locale.svelte";
-import OpenTabsPanel from "../components/panels/OpenTabsPanel.svelte";
+import { tabTitle } from "$features/tabs";
+import { loadOpenTabsPanel } from "$features/tools";
 
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -34,7 +35,8 @@ test("a new tab is listed in the interface language, a page by its own title", a
     split_group: null,
   });
   flushSync();
-  const { container } = await render(OpenTabsPanel, { onclose: vi.fn() });
+  const { default: OpenTabsPanel } = await loadOpenTabsPanel();
+  const { container } = await render(OpenTabsPanel, { title: tabTitle, onclose: vi.fn() });
   const names = [...container.querySelectorAll(".folio-row")].map((row) => row.textContent?.trim());
   expect(names).toEqual(["Новая вкладка", "Docs"]);
 });

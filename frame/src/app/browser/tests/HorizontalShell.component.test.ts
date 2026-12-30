@@ -549,7 +549,7 @@ test("the studio opened from Settings stands beside it where both fit, and over 
   opener()!.click();
   await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 5000 }).toBe("appearance");
   await expect.poll(() => sheet()!.dataset.beside).toBe("true");
-  let [settings, studio] = boxes();
+  const [settings, studio] = boxes();
   expect(settings!.right).toBeLessThanOrEqual(studio!.left - 8);
   expect(settings!.left).toBeGreaterThanOrEqual(16);
   expect(window.innerWidth - studio!.right).toBeCloseTo(16, 0);
@@ -575,7 +575,10 @@ test("the studio opened from the profile menu leaves Settings where it is", asyn
   emitNativeEvent("uiCommand", "browser.settings");
   const sheet = () => screen.container.querySelector<HTMLElement>(".settings-stage");
   await expect.poll(sheet).not.toBeNull();
-  await screen.getByRole("button", { name: /^Tools/ }).first().click();
+  await screen
+    .getByRole("button", { name: /^Tools/ })
+    .first()
+    .click();
   await screen.getByRole("menuitem", { name: "Appearance", exact: true }).click();
   await expect.poll(() => folioPanel(screen)?.dataset.panel, { timeout: 5000 }).toBe("appearance");
   await new Promise((done) => setTimeout(done, 120));

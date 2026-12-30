@@ -27,7 +27,7 @@
   import { UpdateNotice, updateNotices, loadRelease } from "$features/updates";
   import { EssentialsRail } from "$features/essentials";
   import { chooseFromButtonMenu, PinnedExtensions } from "$features/extensions";
-  import { sidebarTree, TabStrip } from "$features/tabs";
+  import { sidebarTree, TabStrip, tabTitle } from "$features/tabs";
   import { SidebarBody } from "$features/tabs";
   import { TabList } from "$features/tabs";
   import { TabRail } from "$features/tabs";
@@ -1373,6 +1373,7 @@
           failureLabel={m.surface_render_failed()}
           retryLabel={m.surface_retry()}
           >{#snippet children(View)}<View
+              title={tabTitle}
               onclose={() => closePanel(true)}
               onactivate={(id) => selectTopTab(id)}
             />{/snippet}</LazyView

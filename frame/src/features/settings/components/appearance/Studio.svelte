@@ -451,10 +451,6 @@
     flex-wrap: wrap;
   }
 
-  .stacked .seg {
-    flex: 1 0 100%;
-  }
-
   .rows {
     background: var(--color-surface);
     border: 1px solid var(--color-border);
@@ -537,6 +533,10 @@
     background: var(--color-fill);
     padding: 3px;
     gap: 0;
+  }
+
+  .stacked .seg {
+    flex: 1 0 100%;
   }
 
   .seg button {

@@ -401,14 +401,14 @@
   }
 
   @keyframes mark-stays {
-    from,
+    0%,
     99% {
       opacity: 1;
     }
   }
 
   @keyframes close-waits {
-    from,
+    0%,
     99% {
       opacity: 0;
       pointer-events: none;

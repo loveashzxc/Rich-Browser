@@ -1,14 +1,22 @@
 <script lang="ts">
   import { Globe02Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
+  import type { TabView } from "$shared/ipc/bindings";
   import { tabs } from "$domain/tabs";
   import { favicons } from "$domain/favicons";
-  import { tabTitle } from "$features/tabs";
   import FavIcon from "$shared/ui/FavIcon";
   import PanelFrame from "./PanelFrame.svelte";
 
-  let { onclose, onactivate }: { onclose: () => void; onactivate?: (id: string) => void } =
-    $props();
+  let {
+    title,
+    onclose,
+    onactivate,
+  }: {
+    /** What a tab is called on screen, in the interface's language. */
+    title: (tab: TabView) => string;
+    onclose: () => void;
+    onactivate?: (id: string) => void;
+  } = $props();
   let list = $derived(tabs.tabs());
   let active = $derived(tabs.activeId());
 </script>
@@ -35,7 +43,7 @@
             lit
             fallback={Globe02Icon}
           /></span
-        ><span>{tabTitle(tab)?.trim() || tab.url || m.untitled_tab()}</span>
+        ><span>{title(tab).trim() || tab.url || m.untitled_tab()}</span>
       </button>
     {/each}
   </div>
