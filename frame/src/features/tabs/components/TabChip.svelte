@@ -15,6 +15,7 @@
   import CaptureControl from "$shared/ui/CaptureControl";
   import AudioControl from "$shared/ui/AudioControl";
   import { tabs } from "$domain/tabs";
+  import { preferences } from "$domain/preferences";
   import SplitGlyph from "$shared/ui/SplitGlyph";
   import SplitSeam from "./SplitSeam.svelte";
   import type { SplitMark } from "../lib/sidebar-model";
@@ -75,6 +76,13 @@
   // current one is then the tab alone, and one mark stands for them all.
   const joined = $derived(splitMark !== undefined && splitMark !== "detached");
   const members = $derived(tabs.splitGroup()?.members ?? []);
+  // What a tab too narrow for its title keeps beside the site's mark.
+  const marks = $derived.by(() => {
+    if (tab.capture) return "capture";
+    if (tab.audio) return "audio";
+    const always = preferences.value("tabs.close-button") === "always";
+    return always && closable && !pinned ? "close" : undefined;
+  });
   const seamed = $derived(!joined || splitMark === (members.length === 2 ? "start" : "end"));
 </script>
 
@@ -99,6 +107,7 @@
   data-multi-selected={selected || undefined}
   data-split-candidate={splitCandidate}
   data-cascade={cascade < CASCADE_ROWS || undefined}
+  data-marks={marks}
   style:--cascade={cascade}
 >
   {#if tab.audio?.can_mute && !pinned}
@@ -116,14 +125,10 @@
     data-plate={joined ? "" : undefined}
     title={tabs.canSplitByClick(tab.id)
       ? [
-          pinned ? name : null,
+          name,
           tabs.closesSplitByClick(tab.id) ? m.tab_split_alt_separate() : m.tab_split_alt_click(),
-        ]
-          .filter(Boolean)
-          .join(" — ")
-      : pinned
-        ? name
-        : undefined}
+        ].join(" — ")
+      : name}
     aria-current={active ? "page" : undefined}
     aria-pressed={multiSelecting ? selected : undefined}
     aria-label={splitMark ? [name, m.tab_split_group()].join(" — ") : name}
@@ -338,33 +343,75 @@
     opacity: 1;
   }
 
-  /* At strip widths the row itself measures, the current tab gives its
-     close control up unless the pointer or focus is on it, and a narrow
-     enough tab trades its title for the mark on hover. */
-  @container (max-width: 112px) {
-    .top-tab[data-selected="true"]:not(:hover, :focus-within) .tab-close {
-      opacity: 0;
+  /* Too narrow for a title worth reading, a tab other than the current one
+     stands as its mark alone. The strip decides how narrow a tab may get. */
+  @container (width < 84px) {
+    .top-tab:not([data-selected="true"], [data-split-mark]) .tab-label {
+      display: none;
     }
 
-    .top-tab[data-selected="true"]:has(.tab-close) .tab-label {
-      margin-inline-end: 5px;
+    .top-tab:not([data-selected="true"], [data-split-mark]) .tab-open {
+      justify-content: center;
+      padding-inline: 0;
+    }
+
+    .top-tab:not([data-selected="true"], [data-split-mark]) .tab-close {
+      inset-inline: 0;
+      margin: auto;
+    }
+
+    /* The close control takes the mark's place. Under the pointer it waits a
+       moment, so that a press made straight away still chooses the tab. */
+    .top-tab:not([data-selected="true"], [data-split-mark], [data-marks]):hover:has(.tab-close)
+      .tab-open
+      > :global([data-favicon]) {
+      opacity: 0;
+      animation: mark-stays 300ms;
+    }
+
+    .top-tab:not([data-selected="true"], [data-split-mark], [data-marks]):hover .tab-close {
+      animation: close-waits 300ms;
+    }
+
+    .top-tab:not([data-selected="true"], [data-split-mark], [data-marks]):focus-within:has(
+        .tab-close
+      )
+      .tab-open
+      > :global([data-favicon]) {
+      opacity: 0;
+      animation: none;
+    }
+
+    .top-tab:not([data-selected="true"], [data-split-mark], [data-marks]):focus-within .tab-close {
+      animation: none;
+    }
+
+    /* Where the mark has to stay in sight, beside a sound or a recording or a
+       close control that always shows, the two stand side by side. */
+    .top-tab[data-marks]:not([data-selected="true"], [data-split-mark]) .tab-open {
+      justify-content: flex-start;
+      padding-inline-start: 8px;
+    }
+
+    .top-tab[data-marks]:not([data-selected="true"], [data-split-mark]) .tab-close {
+      width: 17px;
+      margin: 0;
+      inset-inline: auto 3px;
     }
   }
 
-  @container (max-width: 70px) {
-    .top-tab .tab-close {
-      width: 17px;
-      height: 20px;
-      inset-inline-end: 2px;
+  @keyframes mark-stays {
+    from,
+    99% {
+      opacity: 1;
     }
+  }
 
-    .top-tab .tab-open {
-      gap: 4px;
-      padding-inline-start: 7px;
-    }
-
-    .top-tab:hover .tab-label {
-      visibility: hidden;
+  @keyframes close-waits {
+    from,
+    99% {
+      opacity: 0;
+      pointer-events: none;
     }
   }
 

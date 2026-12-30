@@ -332,16 +332,28 @@
   });
 
   // The current tab is always in view: a switch from elsewhere (another
-  // space's list is a different sheet) scrolls its chip in, nearest first.
+  // space's list is a different sheet) scrolls its chip in, nearest first,
+  // and so does a strip that lost some of its width.
+  function showActive() {
+    const id = tabs.activeId();
+    if (!id) return;
+    todayScroller
+      ?.querySelector(`[data-zephium-tab-id="${CSS.escape(id)}"]`)
+      ?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }
   let shownActive: string | null = null;
   $effect(() => {
     const id = tabs.activeId();
     if (id === shownActive) return;
     shownActive = id;
-    if (!id) return;
-    todayScroller
-      ?.querySelector(`[data-zephium-tab-id="${CSS.escape(id)}"]`)
-      ?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    showActive();
+  });
+  $effect(() => {
+    const scroller = todayScroller;
+    if (!scroller) return;
+    const observer = new ResizeObserver(() => untrack(showActive));
+    observer.observe(scroller);
+    return () => observer.disconnect();
   });
 
   // The spaces stack hangs below the strip; native cuts the chrome over the
@@ -635,17 +647,19 @@
 
   /* The open tabs share the strip's own width: the scroller's basis is the
      width its tabs would have at 173px, a definite size from their number,
-     so the new-tab button stands right after the last tab. Each tab gives
-     up evenly as the window narrows, title dissolving first, until only the
-     marks remain and the row itself scrolls, the button staying in view to
-     its right. Sizing the scroller from its contents instead would measure
+     so the new-tab button stands right after the last tab. As the window
+     narrows the current tab and the folders keep their names and the others
+     give up evenly, until only their marks remain and the row itself scrolls,
+     the button staying in view to its right. Sizing the scroller from its contents instead would measure
      titles, not the basis, and crush every tab toward its minimum. */
   .strip-scroller {
+    --current-tab: clamp(126px, 14vw, 190px);
+
     flex: 0 1
       max(
         0px,
         calc(
-          var(--tab-count, 0) * 173px + var(--folder-width, 0px) +
+          var(--tab-count, 0) * 173px + var(--current-extra, 0px) + var(--folder-width, 0px) +
             var(--compact-folder-width, 0px) +
             (var(--tab-count, 0) + var(--folder-count, 0) + var(--compact-folder-count, 0) - 1) *
             3px
@@ -655,6 +669,10 @@
     overflow: auto hidden;
     scrollbar-width: none;
     overscroll-behavior: contain;
+  }
+
+  .strip-scroller:has(:global(.top-tab[data-selected="true"]:not([data-split-mark]))) {
+    --current-extra: max(0px, var(--current-tab) - 173px);
   }
 
   .strip-scroller::-webkit-scrollbar {
@@ -671,13 +689,27 @@
 
   .strip-tabs > :global(li) {
     flex: 0 1 173px;
-    min-width: 77px;
+    min-width: 30px;
+  }
+
+  /* Beside a sound or a close control that always shows, the mark needs a
+     second place; a recording is a badge of its own between them. */
+  .strip-tabs > :global(.top-tab[data-marks]) {
+    min-width: 53px;
+  }
+
+  .strip-tabs > :global(.top-tab[data-marks="capture"]) {
+    min-width: 72px;
+  }
+
+  .strip-tabs > :global(.top-tab[data-selected="true"]) {
+    min-inline-size: var(--current-tab);
   }
 
   .strip-tabs > :global(.strip-folder),
   .strip-pinned > :global(.strip-folder) {
     flex: 0 1 var(--folder-room);
-    min-width: 90px;
+    min-width: min(var(--folder-room), 160px);
     max-width: var(--folder-room);
   }
 
@@ -687,27 +719,7 @@
     min-inline-size: 0;
   }
 
-  /* Narrower windows give the titles up sooner; the row scrolls rather
-     than crushing the marks it exists to show. */
-  @media (width <= 1450px) {
-    .strip-tabs > :global(li) {
-      min-width: 55px;
-    }
-  }
-
-  @media (width <= 1300px) {
-    .strip-tabs > :global(li) {
-      min-width: 62px;
-    }
-  }
-
-  @media (width <= 1170px) {
-    .strip-tabs > :global(li) {
-      min-width: 53px;
-    }
-  }
-
-  .strip-tabs > :global(.top-tab[data-split-mark]) {
+  .strip-tabs > :global(.top-tab[data-split-mark]:not([data-selected="true"])) {
     min-inline-size: 88px;
   }
 
@@ -715,12 +727,12 @@
      included, and gives it up evenly. */
   .strip-tabs > :global(.top-tab[data-split-mark="start"]:has(> .split-seam)) {
     flex: 0 0.92 188px;
-    min-inline-size: 110px;
+    min-inline-size: 154px;
   }
 
   .strip-tabs > :global(.top-tab[data-split-mark="start"]:has(> .split-seam) + .top-tab) {
     flex: 0 1.095 158px;
-    min-inline-size: 82px;
+    min-inline-size: 126px;
   }
 
   .strip-new {

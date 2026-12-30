@@ -6,6 +6,7 @@ import "$styles/global.css";
 import type { SidebarNodeView, TabView } from "$shared/ipc/bindings";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { revision, spaceFixture, tabFixture } from "$shared/testing/fixtures";
+import { preferences } from "$domain/preferences";
 import { tabs } from "$domain/tabs";
 import { uiCommands } from "$domain/ui-commands";
 import TabStrip from "../components/TabStrip.svelte";
@@ -54,6 +55,7 @@ vi.mock("$domain/operations", () => ({
 
 afterEach(() => {
   tabs.dispose();
+  preferences.dispose();
   uiCommands.dispose();
   native.open.mockClear();
   native.setEssential.mockClear();
@@ -882,4 +884,136 @@ test("a folder's name has the room it needs while there is any, and gives it up 
   wide.unmount();
   const narrow = await strip(undefined, 8, 670, [], true, null, folder, false, name);
   await expect.poll(() => title(narrow.container)).toBeGreaterThan(0);
+});
+
+const labelled = (container: HTMLElement, id: string) =>
+  (chip(container, id).querySelector<HTMLElement>(".tab-label")?.offsetWidth ?? 0) > 0;
+const markOf = (container: HTMLElement, id: string) =>
+  chip(container, id).querySelector<HTMLElement>("[data-favicon]")!;
+const closeOf = (container: HTMLElement, id: string) =>
+  chip(container, id).querySelector<HTMLElement>(".tab-close")!;
+const inside = (inner: DOMRect, outer: DOMRect) =>
+  inner.left >= outer.left - 1 && inner.right <= outer.right + 1;
+
+for (const width of [820, 1170, 1440, 1920])
+  for (const count of [5, 10, 17])
+    test(`${count} tabs at ${width}px: the current one keeps its name, the others a name or a clean mark`, async () => {
+      const { container } = await strip(
+        undefined,
+        count - 3,
+        width,
+        [],
+        true,
+        null,
+        {
+          color: "blue",
+          show_title: true,
+        },
+        false,
+        "Работа",
+        "x0",
+      );
+      await frame();
+      const ids = ["b", "c", ...Array.from({ length: count - 3 }, (_, index) => `x${index}`)];
+      const current = chip(container, "x0").getBoundingClientRect();
+      expect(current.width).toBeGreaterThanOrEqual(126);
+      expect(current.width).toBeLessThanOrEqual(190.5);
+      expect(labelled(container, "x0")).toBe(true);
+      expect(getComputedStyle(closeOf(container, "x0")).opacity).toBe("1");
+      const scroller = container.querySelector<HTMLElement>(".strip-scroller")!;
+      expect(inside(current, scroller.getBoundingClientRect())).toBe(true);
+      for (const id of ids.filter((id) => id !== "x0")) {
+        const box = chip(container, id).getBoundingClientRect();
+        expect(box.width).toBeGreaterThanOrEqual(30);
+        expect(labelled(container, id)).toBe(box.width >= 84);
+        if (box.width >= 84) continue;
+        const mark = markOf(container, id).getBoundingClientRect();
+        expect(Math.abs(mark.left + mark.width / 2 - (box.left + box.width / 2))).toBeLessThan(1);
+        expect(openButton(container, id).title).toContain(openButton(container, id).ariaLabel);
+      }
+      // The folder says its whole name, how many tabs it holds and which way it opens.
+      const title = container.querySelector<HTMLElement>(".strip-tabs .group-title")!;
+      const folder = title.closest("button")!;
+      expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+      for (const part of [".group-count", ".folder-chevron"])
+        expect(
+          inside(
+            folder.querySelector(part)!.getBoundingClientRect(),
+            folder.closest("li")!.getBoundingClientRect(),
+          ),
+        ).toBe(true);
+    });
+
+test("a mark alone gives its place to the close control under the pointer and on focus", async () => {
+  const { container } = await strip(undefined, 14, 820);
+  const name = "Extra 6";
+  const target = chip(container, "x6");
+  expect(target.offsetWidth).toBeLessThan(84);
+  expect(openButton(container, "x6").ariaLabel).toBe(name);
+  expect(openButton(container, "x6").title).toContain(name);
+  const mark = () => getComputedStyle(markOf(container, "x6")).opacity;
+  const close = () => getComputedStyle(closeOf(container, "x6"));
+  expect([mark(), close().opacity]).toEqual(["1", "0"]);
+  // Straight away the press still belongs to the tab.
+  await userEvent.hover(target);
+  expect(close().pointerEvents).toBe("none");
+  await expect.poll(() => [mark(), close().opacity]).toEqual(["0", "1"]);
+  expect(close().pointerEvents).not.toBe("none");
+  const box = target.getBoundingClientRect();
+  const cross = closeOf(container, "x6").getBoundingClientRect();
+  expect(Math.abs(cross.left + cross.width / 2 - (box.left + box.width / 2))).toBeLessThan(1);
+  await userEvent.unhover(target);
+  openButton(container, "x6").focus();
+  await expect.poll(() => [mark(), close().opacity]).toEqual(["0", "1"]);
+  await userEvent.keyboard("{Tab}");
+  expect(document.activeElement).toBe(closeOf(container, "x6"));
+});
+
+test("a sounding tab and a close control that always shows stand beside the mark", async () => {
+  const loud = tabFixture({
+    id: "loud",
+    title: "Radio",
+    audio: { muted: false, can_mute: true, volume: 100, volume_refused: false },
+  });
+  const { container } = await strip(undefined, 14, 820, [loud]);
+  const beside = (id: string) => {
+    const mark = markOf(container, id).getBoundingClientRect();
+    const cross = closeOf(container, id).getBoundingClientRect();
+    expect(cross.left).toBeGreaterThanOrEqual(mark.right);
+    expect(inside(cross, chip(container, id).getBoundingClientRect())).toBe(true);
+  };
+  beside("loud");
+  await userEvent.hover(chip(container, "loud"));
+  expect(getComputedStyle(markOf(container, "loud")).opacity).toBe("1");
+  const speaker = chip(container, "loud").querySelector<HTMLElement>(".audio-mark")!;
+  expect(speaker.offsetWidth).toBeGreaterThan(0);
+  await preferences.init();
+  emitNativeEvent("uiCommand", "preference.tabs.close-button=always");
+  flushSync();
+  await expect.poll(() => chip(container, "x3").dataset.marks).toBe("close");
+  beside("x3");
+  await expect.poll(() => getComputedStyle(closeOf(container, "x3")).opacity).toBe("1");
+});
+
+test("the current tab stays in view when the window narrows", async () => {
+  const { container } = await strip(
+    undefined,
+    17,
+    1920,
+    [],
+    false,
+    null,
+    undefined,
+    true,
+    "",
+    "x16",
+  );
+  await page.viewport(670, 300);
+  const scroller = container.querySelector<HTMLElement>(".strip-scroller")!;
+  expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+  await expect
+    .poll(() =>
+      inside(chip(container, "x16").getBoundingClientRect(), scroller.getBoundingClientRect()),
+    )
+    .toBe(true);
 });
