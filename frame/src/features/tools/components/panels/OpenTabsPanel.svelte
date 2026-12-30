@@ -3,6 +3,7 @@
   import * as m from "$shared/i18n/messages";
   import { tabs } from "$domain/tabs";
   import { favicons } from "$domain/favicons";
+  import { tabTitle } from "$features/tabs";
   import FavIcon from "$shared/ui/FavIcon";
   import PanelFrame from "./PanelFrame.svelte";
 
@@ -34,7 +35,7 @@
             lit
             fallback={Globe02Icon}
           /></span
-        ><span>{tab.title?.trim() || tab.url || m.new_tab()}</span>
+        ><span>{tabTitle(tab)?.trim() || tab.url || m.untitled_tab()}</span>
       </button>
     {/each}
   </div>

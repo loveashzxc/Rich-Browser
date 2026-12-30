@@ -4,6 +4,7 @@ export { default as TabRail } from "./components/TabRail.svelte";
 export { default as TabStrip } from "./components/TabStrip.svelte";
 export const loadTabCapacityState = () => import("./components/TabCapacityState.svelte");
 export const loadNavigationError = () => import("./components/NavigationError.svelte");
+export { tabTitle } from "./lib/tab-icon";
 export { sidebarTree } from "./lib/sidebar-model";
 export * as selectionGlide from "./lib/selection-glide";
 export { applySpaceTheme, spaceThemeValues } from "./lib/space-theme";

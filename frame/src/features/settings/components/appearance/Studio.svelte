@@ -396,7 +396,7 @@
         {m.folio_color()}<button
           type="button"
           onclick={(e) => tools.open("appearance", e.currentTarget)}
-          ><i style:background={c.colors[0] ?? "var(--color-accent)"}></i>Appearance Studio ›</button
+          ><i style:background={c.colors[0] ?? "var(--color-accent)"}></i>{m.folio_studio()} ›</button
         >
       </div>
       <div class="field">{m.folio_palette()}{@render palette()}</div>

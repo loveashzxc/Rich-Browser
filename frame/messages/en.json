@@ -195,6 +195,7 @@
   "folio_intensity": "Intensity",
   "folio_material": "Material",
   "folio_density": "Density",
+  "folio_studio": "Appearance Studio",
   "folio_wall": "Wallpaper",
   "folio_hint": "Drag a point or click to choose a color",
   "folio_add": "Add color",
