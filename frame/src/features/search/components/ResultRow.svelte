@@ -52,6 +52,7 @@
     title,
     icon = null,
     keys = [],
+    repeated = false,
     calculation,
     id,
     index,
@@ -68,6 +69,8 @@
     icon?: IconSvgElement | null;
     /** A shortcut that runs this row, shown in place of its kind. */
     keys?: string[];
+    /** The row above already shows this source: it is said, not drawn. */
+    repeated?: boolean;
     calculation?: Calculation;
     id: string;
     index: number;
@@ -189,7 +192,7 @@
       ><span class="title"
         >{#if range}{title.slice(0, range[0])}<mark>{title.slice(range[0], range[1])}</mark
           >{title.slice(range[1])}{:else}{title}{/if}</span
-      >{#if detail}<span class="detail">{detail}</span>{/if}</span
+      >{#if detail}<span class={repeated ? "sr-only" : "detail"}>{detail}</span>{/if}</span
     >{/if}
   {#if shortcut.length}<span class="keys" aria-hidden="true"
       >{#each shortcut as key, i (i)}<kbd>{key}</kbd>{/each}</span

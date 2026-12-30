@@ -3,7 +3,7 @@
   import * as m from "$shared/i18n/messages";
   import type { SurfaceRow } from "../lib/search-surface.svelte";
   import type { ResultSection } from "../lib/search-model";
-  import { groupRows } from "../lib/search-model";
+  import { groupRows, resultDetail } from "../lib/search-model";
   import ResultRow from "./ResultRow.svelte";
 
   let {
@@ -44,6 +44,13 @@
   // already see. Headings earn their line once the list mixes sources. The
   // launcher names each row's kind at its edge instead.
   let headed = $derived(variant === "compact" && groups.length > 1);
+
+  /** In the suggestion sheet a run of rows from one source names it once, on
+   *  its first row. */
+  const repeats = (group: SurfaceRow[], at: number) => {
+    const [row, before] = [group[at]?.result, group[at - 1]?.result];
+    return variant === "suggest" && !!row && !!before && resultDetail(row) === resultDetail(before);
+  };
 
   // The launcher draws its selection once and moves it, rather than filling
   // one row and clearing another: a transform on a single layer, which is
@@ -92,13 +99,14 @@
       aria-label={sectionLabels[group.section]()}
       aria-labelledby={headed ? `${listId}-${at}` : undefined}
     >
+      {#if variant === "suggest" && at > 0}<div class="divider" role="presentation"></div>{/if}
       {#if headed}<div id={`${listId}-${at}`} class="heading" role="presentation">
           {sectionLabels[group.section]()}
         </div>{/if}
       <!-- The row searching for what is typed changes its address with every
            key; it is held as one row whose words change, so typing reads as
            the line updating rather than a new line each time. -->
-      {#each group.rows as row (row.result?.kind === "search" ? `search:${rows.indexOf(row)}` : row.id)}
+      {#each group.rows as row, place (row.result?.kind === "search" ? `search:${rows.indexOf(row)}` : row.id)}
         {@const index = rows.indexOf(row)}
         <ResultRow
           id={`${listId}-option-${index}`}
@@ -106,6 +114,7 @@
           result={row.result}
           icon={row.icon}
           keys={row.keys}
+          repeated={repeats(group.rows, place)}
           calculation={row.calculation}
           {index}
           setsize={rows.length}
@@ -131,6 +140,12 @@
     /* stylelint-disable-next-line property-no-vendor-prefix */
     -webkit-user-select: none;
     user-select: none;
+  }
+
+  .divider {
+    height: 1px;
+    margin: 4px 14px;
+    background: var(--color-border);
   }
 
   .launcher,

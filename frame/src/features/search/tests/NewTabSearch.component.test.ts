@@ -523,3 +523,58 @@ test("the one portal dropdown carries the engines and puts a shortcut's keyword 
   await expect.element(field).toHaveValue("!yt cats");
   await vi.waitFor(() => expect(document.activeElement).toBe(field.element()));
 });
+
+test("a source is named once for a run of rows, and a line parts the kinds", async () => {
+  await mount({ tabId: "sources" });
+  await page.getByRole("combobox").fill("rust");
+  const suggestion = (title: string, detail: string): SearchResult => ({
+    ...search(title),
+    kind: "suggestion",
+    detail,
+  });
+  const history = (title: string, url: string): SearchResult => ({
+    kind: "history",
+    title,
+    detail: url,
+    icon: null,
+    action: { type: "OpenUrl", url },
+  });
+  await reply("rust", [
+    search("rust"),
+    suggestion("rust book", "DuckDuckGo"),
+    suggestion("rust game", "Steam"),
+    suggestion("rust lang", "DuckDuckGo"),
+    tab("Rust"),
+    history("Learn Rust", "https://rust-lang.org/learn"),
+  ]);
+  await expect.poll(() => document.querySelectorAll('[role="option"]').length).toBe(6);
+  const rows = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  expect(rows.map((row) => row.querySelector(".detail")?.textContent ?? null)).toEqual([
+    "DuckDuckGo",
+    null,
+    "Steam",
+    "DuckDuckGo",
+    "rust-lang.org",
+    "rust-lang.org",
+  ]);
+  // The source hidden from the eye is still said with the row.
+  await expect.element(page.getByRole("option", { name: /rust book.*DuckDuckGo/ })).toBeVisible();
+  const lines = [...document.querySelectorAll<HTMLElement>(".suggest .divider")];
+  expect(lines).toHaveLength(2);
+  const below = lines[0]!.getBoundingClientRect();
+  expect(below.top).toBeGreaterThanOrEqual(rows[3]!.getBoundingClientRect().bottom);
+  expect(below.bottom).toBeLessThanOrEqual(rows[4]!.getBoundingClientRect().top);
+  expect(getComputedStyle(lines[0]!).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  // The highlight still lands on the row the keyboard is on, past the line.
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+  await expect
+    .poll(() => {
+      const row = document.querySelector('[role="option"][aria-selected="true"]')!;
+      const glide = document.querySelector(".glide")!;
+      return (
+        rows.indexOf(row as HTMLElement) >= 4 &&
+        Math.abs(row.getBoundingClientRect().top - glide.getBoundingClientRect().top) < 1
+      );
+    })
+    .toBe(true);
+});
