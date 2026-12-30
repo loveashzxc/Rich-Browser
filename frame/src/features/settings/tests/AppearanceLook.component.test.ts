@@ -281,3 +281,26 @@ test("the Studio mode buttons fit a narrow window", async () => {
   await settle();
   await page.screenshot({ path: `${shots}/mode-gruvbox-system-narrow.png` });
 });
+
+test.each(["upper", "center"])(
+  "the preview is 186px tall and shows its whole search field at every density: %s",
+  async (position) => {
+    await page.viewport(1200, 900);
+    await render(AppearanceStage);
+    const live = () => document.querySelector<HTMLElement>(".live");
+    await expect.poll(live).not.toBeNull();
+    await preferences.set("ui.newtab-search-position", position);
+    for (const density of ["compact", "comfortable", "roomy"]) {
+      document.documentElement.dataset.density = density;
+      for (const width of [420, 700, 860]) {
+        live()!.style.width = `${width}px`;
+        const box = live()!.getBoundingClientRect();
+        const field = live()!.querySelector(".mock")!.getBoundingClientRect();
+        expect(Math.round(box.height)).toBe(186);
+        expect(field.bottom, `${density} ${width}`).toBeLessThanOrEqual(box.bottom - 4);
+      }
+    }
+    delete document.documentElement.dataset.density;
+    await preferences.set("ui.newtab-search-position", "center");
+  },
+);

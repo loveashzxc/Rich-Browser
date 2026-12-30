@@ -1607,8 +1607,8 @@
      the column stands beside it vertically — never a card over the page. */
   .settings-stage {
     display: flex;
-    width: min(94%, clamp(935px, 68cqw, 1280px));
-    height: min(calc(100% - 28px), clamp(595px, 75cqh, 850px));
+    width: min(1140px, calc(100% - 32px));
+    height: min(740px, calc(100% - 28px));
     position: absolute;
     inset: 0;
     margin: auto;

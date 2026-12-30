@@ -635,7 +635,7 @@
   }
 
   .live {
-    height: clamp(146px, 26vh, 215px);
+    height: 186px;
     /* stylelint-disable-next-line declaration-property-value-disallowed-list -- fixed preview backdrop, theme-independent by job. */
     background: linear-gradient(120deg, #c8c0c5, #ead6cc 48%, #c9b9af);
     border-radius: var(--radius-settings-live);
@@ -700,7 +700,7 @@
     border-radius: var(--radius-inset);
     background: var(--color-page);
     height: 100%;
-    padding-top: 12%;
+    padding-top: min(12%, calc(var(--u) * 1.5));
   }
 
   .mock {
@@ -717,12 +717,6 @@
 
   .mock.center {
     transform: translateY(12px);
-  }
-
-  @media (height <= 700px) {
-    .live {
-      height: 142px;
-    }
   }
 
   @media (prefers-reduced-motion: reduce) {

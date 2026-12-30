@@ -257,18 +257,29 @@ test("bookmarks stand at the window's edge, a short panel under its button", asy
   await expect.poll(right).toBe(Math.round(Math.max(9, window.innerWidth - button.right)));
 });
 
-test("settings grows on a large display and fits the smaller stage", async () => {
+test("settings stands at its full size where it fits and keeps its margins where it does not", async () => {
   const screen = await horizontalShell();
   emitNativeEvent("uiCommand", "browser.settings");
   const sheet = () => screen.container.querySelector<HTMLElement>(".settings-stage")!;
   await expect.poll(sheet).not.toBeNull();
-  for (const [width, height, w, h] of [
-    [1366, 768, 935, 595],
-    [2560, 1440, 1280, 850],
+  const margins = () => {
+    const [at, stage] = [sheet(), sheet().parentElement!].map((el) => el.getBoundingClientRect());
+    return [at!.left - stage!.left, stage!.right - at!.right, at!.top - stage!.top];
+  };
+  for (const [width, height] of [
+    [1440, 900],
+    [2560, 1440],
   ] as const) {
     await page.viewport(width, height);
-    await expect.poll(() => sheet().offsetWidth).toBe(w);
-    expect(sheet().offsetHeight).toBe(h);
+    await expect.poll(() => sheet().offsetWidth).toBe(1140);
+    expect(sheet().offsetHeight).toBe(740);
+  }
+  for (const width of [820, 1000, 1170]) {
+    await page.viewport(width, 640);
+    await expect.poll(() => Math.min(...margins())).toBeGreaterThanOrEqual(13.5);
+    const [left, right, top] = margins();
+    expect(Math.min(left!, right!)).toBeGreaterThanOrEqual(15.5);
+    expect(top).toBeLessThan(15);
   }
 });
 
