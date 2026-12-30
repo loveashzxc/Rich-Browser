@@ -123,6 +123,18 @@ fn create(base: &Path, release: &Release) -> Result<(Download, File), Failure> {
     Ok((Download { path, keep: false }, file))
 }
 
+/// It outlives the browser, and holding our stderr, the log pipe, would make a
+/// clean exit look like a failed one.
+fn installer(path: &Path) -> std::process::Command {
+    use std::process::{Command, Stdio};
+    let mut command = Command::new(path);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    command
+}
+
 impl Download {
     fn verified(&self, release: &Release) -> Result<File, Failure> {
         let mut file = OpenOptions::new()
@@ -159,7 +171,7 @@ impl Download {
     pub(super) fn launch(mut self, release: &Release) -> Result<(), Failure> {
         let held = self.verified(release)?;
         let pending = super::handoff::Pending::new()?;
-        let mut child = std::process::Command::new(&self.path)
+        let mut child = installer(&self.path)
             .arg("--update")
             .arg(std::process::id().to_string())
             .spawn()
@@ -248,6 +260,36 @@ mod tests {
         cleanup(base, cutoff);
         assert!(!download.path.parent().unwrap().exists());
         assert!(unknown.join("foreign.exe").exists() && foreign.join(fixture().file).exists());
+    }
+    /// Started from a shortcut, the browser's only stderr is its log pipe. A
+    /// program that outlives it must not hold that pipe open.
+    #[test]
+    fn a_browser_ends_cleanly_while_its_installer_runs() {
+        use windows::Win32::System::Console::{SetStdHandle, STD_ERROR_HANDLE};
+        const FOLDER: &str = "RICH_UPDATE_TEST_BROWSER";
+        if let Some(folder) = std::env::var_os(FOLDER) {
+            // SAFETY: this process has no other use for its stderr.
+            unsafe { SetStdHandle(STD_ERROR_HANDLE, Default::default()) }.unwrap();
+            crate::platform::imp::redirect_stderr(Path::new(&folder));
+            let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+            let mut running = installer(&system.join("ping.exe"))
+                .args(["-n", "5", "127.0.0.1"])
+                .spawn()
+                .unwrap();
+            std::thread::spawn(move || running.wait());
+            crate::terminate_windows_process(0);
+        }
+        let folder = tempfile::tempdir().unwrap();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "--nocapture"])
+            .arg("updates::storage::tests::a_browser_ends_cleanly_while_its_installer_runs")
+            .env(FOLDER, folder.path())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(0));
+        assert!(folder.path().join("zephium.log").is_file());
     }
     #[test]
     fn size_digest_and_locked_second_read_reject_replacement() {

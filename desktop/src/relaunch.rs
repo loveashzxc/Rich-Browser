@@ -55,6 +55,11 @@ pub(crate) fn finish_on_exit(app: &tauri::AppHandle) {
 #[cfg(target_os = "windows")]
 pub(crate) fn finish_after_cleanup(app: &tauri::AppHandle, cleanup_succeeded: bool) {
     if AFTER_EXIT.swap(false, Ordering::AcqRel) && cleanup_succeeded && closed_cleanly(app) {
+        // The log closes first: the successor would inherit its pipe as a
+        // stderr of its own, and could not open the log while it is held.
+        let _ = platform::imp::flush_stderr_until(
+            std::time::Instant::now() + std::time::Duration::from_secs(1),
+        );
         let env = app.env();
         if let Err(error) = tauri::process::current_binary(&env).and_then(|path| {
             std::process::Command::new(path)
@@ -112,7 +117,7 @@ mod tests {
             .split("fn closed_cleanly")
             .next()
             .unwrap();
-        assert!(restart.contains(".spawn()"));
+        assert!(restart.find("flush_stderr_until").unwrap() < restart.find(".spawn()").unwrap());
         assert!(restart.contains("write_diagnostic(format_args!("));
         assert!(!restart.contains("tauri::process::restart"));
         let exit_hook = lib.split("relaunch::finish_on_exit(app)").next().unwrap();

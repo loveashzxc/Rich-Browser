@@ -95,7 +95,12 @@ fn reveal(path: &Path) {
         argument.push(path);
         explorer.arg(argument);
     }
-    let _ = explorer.spawn();
+    // It can outlive the browser and must not hold its log pipe open.
+    let _ = explorer
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
 }
 
 #[cfg(not(target_os = "windows"))]
