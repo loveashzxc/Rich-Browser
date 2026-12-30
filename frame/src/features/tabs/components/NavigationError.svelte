@@ -25,7 +25,7 @@
     }
   });
 
-  const help: Record<TabFailure["reason"], () => string> = {
+  const help: Record<TabFailure["reason"], (named: { host: string }) => string> = {
     offline: m.navigation_error_offline,
     host_not_found: m.navigation_error_host_not_found,
     unreachable: m.navigation_error_unreachable,
@@ -120,15 +120,19 @@
           ? m.navigation_error_insecure_title({ host })
           : failure.reason === "crashed"
             ? m.navigation_error_crashed_title({ host })
-            : m.navigation_error_title({ host })}
+            : failure.reason === "host_not_found"
+              ? m.navigation_error_host_not_found_title()
+              : m.navigation_error_title({ host })}
     </h1>
-    <p>{help[failure.reason]()}</p>
+    <p class:wide={failure.reason === "host_not_found"}>{help[failure.reason]({ host })}</p>
     {#if failure.certificate}<p>{certificate[failure.certificate]()}</p>{/if}
     {#if failure.reason === "restart_required"}
-      <Button pending={restarting} onclick={restart}>{m.navigation_error_restart()}</Button>
+      <Button class="again" pending={restarting} onclick={restart}
+        >{m.navigation_error_restart()}</Button
+      >
       {#if restartFailed}<p>{m.navigation_error_restart_failed()}</p>{/if}
     {:else}
-      <Button onclick={() => tabs.navigate(tab.id, failure.url)}
+      <Button class="again" onclick={() => tabs.navigate(tab.id, failure.url)}
         >{failure.reason === "crashed" ? m.navigation_error_reload() : m.surface_retry()}</Button
       >
     {/if}
@@ -180,10 +184,22 @@
     gap: 12px;
   }
 
+  .failed-page :global(.again) {
+    height: 34px;
+    margin-block-start: 8px;
+    padding-inline: 18px;
+  }
+
   p {
     margin: 0;
     max-inline-size: 40ch;
     color: var(--color-muted);
     font-size: var(--text-body);
+  }
+
+  /* The address is part of the sentence, and it can be long. */
+  .wide {
+    max-inline-size: min(68ch, 100%);
+    overflow-wrap: anywhere;
   }
 </style>

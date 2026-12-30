@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import "$styles/global.css";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import type { TabFailure } from "$shared/ipc/bindings";
@@ -155,4 +156,30 @@ test("a page the other lists refuse says it is an ad or tracking redirect", asyn
   await expect
     .element(page.getByRole("alert"))
     .toHaveTextContent("a known ad or tracking redirect, blocked by your filter lists");
+});
+
+test("an address that does not exist is said plainly, with its name", async () => {
+  show({ url: "https://rich-no-such-site.invalid/page", reason: "host_not_found" });
+  await expect.element(page.getByRole("heading", { name: "Address not found" })).toBeVisible();
+  await expect
+    .element(page.getByRole("alert"))
+    .toHaveTextContent("There is no site at rich-no-such-site.invalid.");
+  const button = page.getByRole("button").element() as HTMLElement;
+  expect(button.offsetHeight).toBe(34);
+  expect(page.getByRole("alert").element().querySelector("svg")).toBeNull();
+});
+
+test("a long address wraps inside a narrow page", async () => {
+  await page.viewport(420, 600);
+  const host = `${"a-very-long-name".repeat(3)}.${"b".repeat(60)}.invalid`;
+  show({ url: `https://${host}/`, reason: "host_not_found" });
+  const alert = page.getByRole("alert").element() as HTMLElement;
+  expect(alert.textContent).toContain(host);
+  expect(alert.scrollWidth).toBeLessThanOrEqual(alert.clientWidth);
+});
+
+test("another reason keeps its own title and explanation", async () => {
+  show({ url: "https://example.com/", reason: "timed_out" });
+  await expect.element(page.getByRole("heading", { name: "Can't open example.com" })).toBeVisible();
+  await expect.element(page.getByRole("alert")).toHaveTextContent("took too long to answer");
 });
