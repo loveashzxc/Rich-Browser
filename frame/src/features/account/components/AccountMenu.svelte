@@ -21,7 +21,7 @@
 </script>
 
 {#if view?.available || view?.on}
-  <section aria-label={m.account_name()}>
+  <section aria-label={m.account_name()} data-on={view.on || undefined}>
     <b>{m.account_name()}</b>
     {#if !view.on}
       <small>{m.account_menu_off()}</small>
@@ -51,8 +51,11 @@
 <style>
   section {
     display: grid;
-    gap: 6px;
-    padding: 10px 12px;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 2px 10px;
+    margin: 0 9px 6px;
+    padding: 8px 0 11px;
     border-bottom: 1px solid var(--color-border);
     text-align: start;
   }
@@ -63,8 +66,8 @@
   }
 
   small {
-    max-width: 30ch;
-    color: var(--color-muted);
+    grid-column: 1;
+    color: color-mix(in srgb, var(--color-text) 78%, transparent);
     font-size: var(--text-label);
     line-height: 1.45;
   }
@@ -73,5 +76,24 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+  }
+
+  /* One way in stands beside the text; the two actions of an account that is
+     on stand under its state, which can be long. */
+  section:not([data-on]) div {
+    grid-area: 1 / 2 / 3;
+  }
+
+  section:not([data-on]) div :global(.ui-button) {
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+
+  section[data-on] > :not(b) {
+    grid-column: 1 / -1;
+  }
+
+  section[data-on] div {
+    margin-block-start: 6px;
   }
 </style>

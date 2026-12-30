@@ -278,6 +278,7 @@
         </div>{/if}
     </div>
     {#if menu}
+      <div class="shelf-rule" role="separator"></div>
       {@render account?.(closeStack)}
       {@render warning?.()}
       {@render row(SidebarLeftIcon, m.open_tabs(), null, 9, (event) =>
@@ -476,7 +477,8 @@
     bottom: auto;
     inset-inline: auto 0;
     scale: none;
-    width: min(310px, calc(100vw - 18px));
+    width: min(320px, calc(100vw - 18px));
+    max-width: none;
     padding: calc(4px + var(--g));
     border-radius: var(--radius-aside);
   }
@@ -547,11 +549,8 @@
   }
 
   .shelf[data-menu="true"] :global(.shelf-me) {
-    margin: 0 5px 5px;
-    padding: 8px 3px 12px;
-    border: 0;
-    border-bottom: 1px solid var(--color-border);
-    border-radius: 0;
+    margin: 0 5px;
+    padding: 8px 3px;
   }
 
   .shelf[data-menu="true"] :global(.shelf-item) {
@@ -608,7 +607,7 @@
   .shelf-me-status {
     overflow: hidden;
     font-size: var(--text-label);
-    color: var(--color-faint);
+    color: color-mix(in srgb, var(--color-text) 78%, transparent);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -619,7 +618,7 @@
     border-top: 1px solid var(--color-border);
     font-size: 12px;
     font-weight: 500;
-    color: var(--color-muted);
+    color: color-mix(in srgb, var(--color-text) 78%, transparent);
   }
 
   .shelf-chips {
@@ -706,6 +705,10 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.02em;
     transition: color var(--motion-instant) var(--ease-smooth);
+  }
+
+  .shelf[data-menu="true"] .shelf-keys {
+    color: color-mix(in srgb, var(--color-text) 78%, transparent);
   }
 
   .shelf :global(.shelf-item:hover .shelf-keys),

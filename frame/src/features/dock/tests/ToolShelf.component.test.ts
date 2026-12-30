@@ -285,3 +285,27 @@ test("the wide menu names its places, then the extra tools and the foot", async 
   await screen.getByRole("menuitem", { name: "Quit Rich Browser" }).click();
   expect(native.closeWindow).toHaveBeenCalledOnce();
 });
+
+test("the wide menu is 320px, its lines share one inset, and a long name stays inside", async () => {
+  native.profiles.mockResolvedValueOnce({
+    status: "ok",
+    data: {
+      ...ROSTER,
+      profiles: [
+        { ...ROSTER.profiles[0]!, name: "A profile with a very long name that cannot fit" },
+        ROSTER.profiles[1]!,
+      ],
+    },
+  });
+  await page.viewport(900, 900);
+  const screen = await render(ToolShelf, { props: { menu: true, roomy: true } });
+  const stack = screen.container.querySelector<HTMLElement>(".shelf-stack")!;
+  await screen.getByRole("button", { name: /^Tools/ }).click();
+  await expect.poll(() => stack.inert).toBe(false);
+  expect(stack.offsetWidth).toBe(320);
+  expect(stack.scrollWidth).toBeLessThanOrEqual(stack.clientWidth);
+  const lines = [...stack.querySelectorAll<HTMLElement>(".shelf-rule, .shelf-heading")];
+  expect(lines).toHaveLength(4);
+  expect(new Set(lines.map((line) => `${line.offsetLeft} ${line.offsetWidth}`)).size).toBe(1);
+  expect(getComputedStyle(stack.querySelector(".shelf-me")!).borderBottomWidth).toBe("0px");
+});

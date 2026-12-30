@@ -3933,7 +3933,7 @@
   "account_ready_extensions_help": "Each one is installed from the store, by you",
   "account_ready_sites": "You will need to sign in to sites again, passwords are filled for you.",
   "account_open_browser": "Open the browser",
-  "account_menu_off": "Tabs and passwords come back even if you reinstall Windows",
+  "account_menu_off": "Tab & password backup",
   "account_menu_not_updated": "The copy was not updated",
   "account_view_list": "Show",
   "account_open_store": "Open in the store",
