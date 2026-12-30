@@ -3,6 +3,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import type { AccountView } from "$shared/ipc/bindings";
+import { applyLanguage } from "$shared/lib/locale.svelte";
 import AccountMenu from "../components/AccountMenu.svelte";
 
 const native = vi.hoisted(() => ({ view: null as unknown }));
@@ -28,14 +29,17 @@ async function menu(view: Partial<AccountView>) {
 const box = (root: HTMLElement, selector: string) =>
   root.querySelector(selector)!.getBoundingClientRect();
 
-test("signing in is one row: what it is on the left, the button on the right", async () => {
+test.each(["en", "ru"])("signing in is one row, the button on the right: %s", async (language) => {
+  await applyLanguage(language);
   const section = await menu({});
   const [name, note, button] = ["b", "small", "button"].map((part) => box(section, part));
   expect(button!.left).toBeGreaterThanOrEqual(note!.right);
   expect(button!.top).toBeLessThan(note!.top);
   expect(button!.bottom).toBeGreaterThan(name!.bottom);
   expect(note!.height).toBeLessThan(20);
+  expect(button!.right).toBeLessThanOrEqual(section.getBoundingClientRect().right);
   expect(section.scrollWidth).toBeLessThanOrEqual(section.clientWidth);
+  await applyLanguage("en");
 });
 
 test.each([

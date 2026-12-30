@@ -78,6 +78,14 @@
     gap: 6px;
   }
 
+  section:not([data-on]) {
+    column-gap: 6px;
+  }
+
+  section:not([data-on]) small {
+    white-space: nowrap;
+  }
+
   /* One way in stands beside the text; the two actions of an account that is
      on stand under its state, which can be long. */
   section:not([data-on]) div {
