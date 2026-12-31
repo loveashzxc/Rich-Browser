@@ -1,19 +1,36 @@
 //! WebView2 does not include mouse modifiers in its new-window event. Keep a
-//! short-lived selection hint for a middle click delivered to the opener.
+//! hint for each wheel click and Ctrl click delivered to the opener, so its
+//! tab opens behind however late the page asks for it.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, GetKeyState, VK_CONTROL, VK_MBUTTON, VK_SHIFT,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetAncestor, GetForegroundWindow, IsChild, WindowFromPoint, GA_ROOT, RI_MOUSE_BUTTON_4_DOWN,
-    RI_MOUSE_BUTTON_5_DOWN, RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_DOWN,
-    RI_MOUSE_MIDDLE_BUTTON_UP, RI_MOUSE_RIGHT_BUTTON_DOWN,
+    GetAncestor, GetCursorPos, GetForegroundWindow, IsChild, WindowFromPoint, GA_ROOT,
+    RI_MOUSE_BUTTON_4_DOWN, RI_MOUSE_BUTTON_5_DOWN, RI_MOUSE_LEFT_BUTTON_DOWN,
+    RI_MOUSE_LEFT_BUTTON_UP, RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_UP,
+    RI_MOUSE_RIGHT_BUTTON_DOWN,
 };
 
-const MAX_AGE: Duration = Duration::from_millis(250);
+/// How long a released click waits for its page to ask for the tab. A press
+/// waits for its release however long the button is held.
+const MAX_AGE: Duration = Duration::from_secs(3);
+/// Clicks on something other than a link are never asked about.
+const MAX_CLICKS: usize = 16;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Button {
+    Middle,
+    /// The left button with Ctrl.
+    ControlLeft,
+}
 
 #[derive(Clone, Copy)]
 struct Click {
+    button: Button,
     target: HWND,
     created: Instant,
     shift: bool,
@@ -22,15 +39,39 @@ struct Click {
 
 thread_local! {
     static OWNER: Cell<Option<HWND>> = const { Cell::new(None) };
-    static CLICK: Cell<Option<Click>> = const { Cell::new(None) };
+    /// Oldest first; each answers for one tab.
+    static CLICKS: RefCell<Vec<Click>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Observe the foreground browser window from its UI thread. Child keyboard
 /// focus may change in the middle of a click.
 pub fn watch_middle_clicks(owner: Option<HWND>) {
-    if OWNER.replace(owner) != owner {
-        CLICK.set(None);
+    if OWNER.replace(owner) == owner {
+        return;
     }
+    forget_clicks();
+    // The press that brings a window to the front came before its buttons
+    // were listened to: only its release is still to be reported.
+    if let Some(owner) = owner {
+        // SAFETY: plain reads of the physical button, key and pointer state.
+        unsafe {
+            let mut position = POINT::default();
+            if GetAsyncKeyState(i32::from(VK_MBUTTON.0)) < 0 && GetCursorPos(&mut position).is_ok()
+            {
+                let shift = GetAsyncKeyState(i32::from(VK_SHIFT.0)) < 0;
+                press(
+                    Button::Middle,
+                    target_at(owner, position),
+                    shift,
+                    Instant::now(),
+                );
+            }
+        }
+    }
+}
+
+fn forget_clicks() {
+    CLICKS.with_borrow_mut(Vec::clear);
 }
 
 /// Receives mouse button flags from the desktop's existing raw-input sink.
@@ -40,98 +81,136 @@ pub fn record_middle_click(buttons: u16, position: POINT, shift: bool, age: Dura
     let Some(owner) = OWNER.get() else {
         return;
     };
-    capture_message(buttons, position, shift, age, |position| {
-        // SAFETY: native window queries on this UI thread using the message's
-        // cursor position, even if the physical cursor has since moved.
-        unsafe {
-            let target = WindowFromPoint(position);
-            eligible_target(owner, target, GetAncestor(target, GA_ROOT))
-        }
+    // SAFETY: reads this thread's queued modifier state, as `shift` was read.
+    let control = unsafe { GetKeyState(i32::from(VK_CONTROL.0)) } < 0;
+    capture_message(buttons, position, (control, shift), age, |position| {
+        target_at(owner, position)
     });
+}
+
+/// The view of `owner` at the message's cursor position, even if the physical
+/// cursor has since moved.
+fn target_at(owner: HWND, position: POINT) -> Option<HWND> {
+    // SAFETY: native window queries on this UI thread.
+    unsafe {
+        let target = WindowFromPoint(position);
+        eligible_target(owner, target, GetAncestor(target, GA_ROOT))
+    }
 }
 
 fn capture_message(
     buttons: u16,
     position: POINT,
-    shift: bool,
+    keys: (bool, bool),
     age: Duration,
     target_at: impl FnOnce(POINT) -> Option<HWND>,
 ) {
     let now = Instant::now();
     let Some(created) = now.checked_sub(age).filter(|created| fresh(*created, now)) else {
-        CLICK.set(None);
+        forget_clicks();
         return;
     };
-    capture_input(buttons, target_at(position), shift, created);
+    capture_input(buttons, target_at(position), keys, created);
 }
 
 fn eligible_target(owner: HWND, target: HWND, root: HWND) -> Option<HWND> {
     (!target.0.is_null() && root == owner).then_some(target)
 }
 
-fn capture_input(buttons: u16, target: Option<HWND>, shift: bool, created: Instant) {
+fn capture_input(
+    buttons: u16,
+    target: Option<HWND>,
+    (control, shift): (bool, bool),
+    created: Instant,
+) {
     let buttons = u32::from(buttons);
-    if buttons
-        & (RI_MOUSE_LEFT_BUTTON_DOWN
-            | RI_MOUSE_RIGHT_BUTTON_DOWN
-            | RI_MOUSE_BUTTON_4_DOWN
-            | RI_MOUSE_BUTTON_5_DOWN)
-        != 0
+    let left = buttons & RI_MOUSE_LEFT_BUTTON_DOWN != 0;
+    if (left && !control)
+        || buttons & (RI_MOUSE_RIGHT_BUTTON_DOWN | RI_MOUSE_BUTTON_4_DOWN | RI_MOUSE_BUTTON_5_DOWN)
+            != 0
     {
-        CLICK.set(None);
+        forget_clicks();
         return;
     }
+    if left {
+        press(Button::ControlLeft, target, shift, created);
+    }
     if buttons & RI_MOUSE_MIDDLE_BUTTON_DOWN != 0 {
-        CLICK.set(target.map(|target| Click {
+        press(Button::Middle, target, shift, created);
+    }
+    if buttons & RI_MOUSE_LEFT_BUTTON_UP != 0 {
+        // The page reads Ctrl at the release: without it this is a plain click.
+        release(
+            Button::ControlLeft,
+            target.filter(|_| control),
+            shift,
+            created,
+        );
+    }
+    if buttons & RI_MOUSE_MIDDLE_BUTTON_UP != 0 {
+        release(Button::Middle, target, shift, created);
+    }
+}
+
+fn press(button: Button, target: Option<HWND>, shift: bool, created: Instant) {
+    CLICKS.with_borrow_mut(|clicks| {
+        clicks.retain(|click| click.released && fresh(click.created, created));
+        if clicks.len() == MAX_CLICKS {
+            clicks.remove(0);
+        }
+        clicks.extend(target.map(|target| Click {
+            button,
             target,
             created,
             shift,
             released: false,
         }));
-    }
-    if buttons & RI_MOUSE_MIDDLE_BUTTON_UP != 0 {
-        let pressed = CLICK.take();
-        // A callback may already have consumed the press. Its release must
-        // never create a second hint for the next request from that opener.
-        CLICK.set(
-            pressed
-                .filter(|press| {
-                    !press.released
-                        && target == Some(press.target)
-                        && created.saturating_duration_since(press.created) < MAX_AGE
-                })
-                .map(|press| Click {
-                    target: press.target,
-                    created,
-                    shift,
-                    released: true,
-                }),
-        );
-    }
+    });
+}
+
+/// A callback may already have consumed the press. Its release must never
+/// create a second hint for the next request from that opener.
+fn release(button: Button, target: Option<HWND>, shift: bool, created: Instant) {
+    CLICKS.with_borrow_mut(|clicks| {
+        let Some(at) = clicks
+            .iter()
+            .position(|click| !click.released && click.button == button)
+        else {
+            return;
+        };
+        let pressed = clicks.remove(at);
+        if target == Some(pressed.target) {
+            clicks.push(Click {
+                created,
+                shift,
+                released: true,
+                ..pressed
+            });
+        }
+    });
 }
 
 pub(crate) fn foreground(opener: HWND, clicked: bool, fallback: bool) -> bool {
-    take_foreground(clicked, fallback, Instant::now(), |target| {
-        let Some(owner) = OWNER.get() else {
-            return false;
-        };
+    take_foreground(clicked, fallback, Instant::now(), |targets| {
+        let owner = OWNER.get()?;
         // SAFETY: both calls only query window ownership on the UI thread.
         let (front, root) = unsafe { (GetForegroundWindow(), GetAncestor(opener, GA_ROOT)) };
         if owner != front {
             watch_middle_clicks(None);
-            return false;
+            return None;
         }
-        owner == root && belongs_to(opener, target)
+        (owner == root)
+            .then(|| {
+                targets
+                    .iter()
+                    .position(|target| belongs_to(opener, *target))
+            })
+            .flatten()
     })
 }
 
 pub(crate) fn forget_view(opener: HWND) {
-    if CLICK
-        .get()
-        .is_some_and(|click| belongs_to(opener, click.target))
-    {
-        CLICK.set(None);
-    }
+    CLICKS.with_borrow_mut(|clicks| clicks.retain(|click| !belongs_to(opener, click.target)));
 }
 
 fn belongs_to(opener: HWND, target: HWND) -> bool {
@@ -140,28 +219,27 @@ fn belongs_to(opener: HWND, target: HWND) -> bool {
 }
 
 fn fresh(created: Instant, now: Instant) -> bool {
-    now.checked_duration_since(created)
-        .is_some_and(|age| age < MAX_AGE)
+    now.saturating_duration_since(created) < MAX_AGE
 }
 
+/// `matching` names the opener's oldest click among the targets it is given.
 fn take_foreground(
     clicked: bool,
     fallback: bool,
     now: Instant,
-    matches_opener: impl FnOnce(HWND) -> bool,
+    matching: impl FnOnce(&[HWND]) -> Option<usize>,
 ) -> bool {
-    let Some(click) = CLICK.get() else {
-        return fallback;
-    };
-    if !fresh(click.created, now) {
-        CLICK.set(None);
-        return fallback;
-    }
-    if !clicked || !matches_opener(click.target) {
+    let targets: Vec<HWND> = CLICKS.with_borrow_mut(|clicks| {
+        clicks.retain(|click| !click.released || fresh(click.created, now));
+        clicks.iter().map(|click| click.target).collect()
+    });
+    if !clicked || targets.is_empty() {
         return fallback;
     }
-    CLICK.set(None);
-    click.shift
+    match matching(&targets) {
+        Some(at) => CLICKS.with_borrow_mut(|clicks| clicks.remove(at)).shift,
+        None => fallback,
+    }
 }
 
 #[cfg(test)]
@@ -169,11 +247,26 @@ mod tests {
     use super::*;
 
     fn capture(buttons: u16, target: Option<HWND>, shift: bool) {
-        capture_input(buttons, target, shift, Instant::now());
+        capture_input(buttons, target, (false, shift), Instant::now());
+    }
+
+    fn capture_with_control(buttons: u32, target: HWND, control: bool) {
+        capture_input(
+            buttons as u16,
+            Some(target),
+            (control, false),
+            Instant::now(),
+        );
+    }
+
+    fn clicks() -> Vec<Click> {
+        CLICKS.with_borrow(Clone::clone)
     }
 
     fn disposition(opener: HWND, fallback: bool) -> bool {
-        take_foreground(true, fallback, Instant::now(), |target| target == opener)
+        take_foreground(true, fallback, Instant::now(), |targets| {
+            targets.iter().position(|target| *target == opener)
+        })
     }
 
     #[test]
@@ -185,7 +278,7 @@ mod tests {
             capture_message(
                 buttons as u16,
                 event_position,
-                true,
+                (false, true),
                 Duration::from_millis(20),
                 |position| {
                     assert_eq!(position.x, event_position.x);
@@ -200,17 +293,17 @@ mod tests {
     #[test]
     fn queued_release_expires_from_message_creation() {
         let target = HWND(std::ptr::dangling_mut());
-        for age in [MAX_AGE, Duration::from_millis(400)] {
+        for age in [MAX_AGE, MAX_AGE * 2] {
             capture(RI_MOUSE_MIDDLE_BUTTON_DOWN as u16, Some(target), false);
             capture_message(
                 RI_MOUSE_MIDDLE_BUTTON_UP as u16,
                 POINT::default(),
-                false,
+                (false, false),
                 age,
                 |_| panic!("an expired event must not look up a target"),
             );
             assert!(disposition(target, true));
-            assert!(CLICK.get().is_none());
+            assert!(clicks().is_empty());
         }
     }
 
@@ -219,9 +312,11 @@ mod tests {
         let target = HWND(std::ptr::dangling_mut());
         for shift in [false, true] {
             capture(RI_MOUSE_MIDDLE_BUTTON_DOWN as u16, Some(target), shift);
-            assert!(CLICK.get().is_some_and(|click| !click.released));
+            assert!(clicks().iter().all(|click| !click.released));
+            assert_eq!(clicks().len(), 1);
             capture(RI_MOUSE_MIDDLE_BUTTON_UP as u16, Some(target), shift);
-            assert!(CLICK.get().is_some_and(|click| click.released));
+            assert!(clicks().iter().all(|click| click.released));
+            assert_eq!(clicks().len(), 1);
             assert_eq!(disposition(target, !shift), shift);
             assert_eq!(disposition(target, !shift), !shift);
         }
@@ -285,50 +380,87 @@ mod tests {
     #[test]
     fn stale_or_missing_click_preserves_native_disposition() {
         let target = HWND(std::ptr::dangling_mut());
-        let created = Instant::now();
-        for released in [false, true] {
-            CLICK.set(Some(Click {
-                target,
-                created,
-                shift: false,
-                released,
-            }));
-            assert!(take_foreground(true, true, created + MAX_AGE, |_| true));
-            assert!(CLICK.get().is_none());
-            assert!(!take_foreground(false, false, created, |_| true));
-        }
+        capture(RI_MOUSE_MIDDLE_BUTTON_DOWN as u16, Some(target), false);
+        capture(RI_MOUSE_MIDDLE_BUTTON_UP as u16, Some(target), false);
+        let late = Instant::now() + MAX_AGE;
+        assert!(take_foreground(true, true, late, |_| Some(0)));
+        assert!(clicks().is_empty());
+        assert!(!take_foreground(true, false, late, |_| Some(0)));
     }
 
     #[test]
-    fn timed_out_press_cannot_create_a_receipt_on_release() {
+    fn a_wheel_held_down_still_opens_in_the_background() {
         let target = HWND(std::ptr::dangling_mut());
-        let pressed = Instant::now();
+        let released = Instant::now();
+        let pressed = released - Duration::from_millis(900);
         capture_input(
             RI_MOUSE_MIDDLE_BUTTON_DOWN as u16,
             Some(target),
-            false,
+            (false, false),
             pressed,
         );
         capture_input(
             RI_MOUSE_MIDDLE_BUTTON_UP as u16,
             Some(target),
-            false,
-            pressed + MAX_AGE,
+            (false, false),
+            released,
         );
-        assert!(CLICK.get().is_none());
+        assert!(!disposition(target, true));
     }
 
     #[test]
-    fn click_is_consumed_once() {
-        let target = HWND::default();
-        CLICK.set(Some(Click {
-            target,
-            created: Instant::now(),
-            shift: false,
-            released: true,
-        }));
+    fn a_page_that_answers_late_still_opens_in_the_background() {
+        let target = HWND(std::ptr::dangling_mut());
+        capture(RI_MOUSE_MIDDLE_BUTTON_DOWN as u16, Some(target), false);
+        capture(RI_MOUSE_MIDDLE_BUTTON_UP as u16, Some(target), false);
+        let late = Instant::now() + Duration::from_millis(1500);
+        assert!(!take_foreground(true, true, late, |_| Some(0)));
+    }
+
+    #[test]
+    fn control_click_opens_behind_even_when_the_key_is_let_go_first() {
+        let target = HWND(std::ptr::dangling_mut());
+        capture_with_control(RI_MOUSE_LEFT_BUTTON_DOWN, target, true);
+        capture_with_control(RI_MOUSE_LEFT_BUTTON_UP, target, true);
         assert!(!disposition(target, true));
         assert!(disposition(target, true));
+        // Let go before the button, the page sees a plain click.
+        capture_with_control(RI_MOUSE_LEFT_BUTTON_DOWN, target, true);
+        capture_with_control(RI_MOUSE_LEFT_BUTTON_UP, target, false);
+        assert!(disposition(target, true));
+    }
+
+    #[test]
+    fn a_plain_click_after_a_wheel_or_control_click_opens_in_front() {
+        let target = HWND(std::ptr::dangling_mut());
+        for (down, up, control) in [
+            (
+                RI_MOUSE_MIDDLE_BUTTON_DOWN,
+                RI_MOUSE_MIDDLE_BUTTON_UP,
+                false,
+            ),
+            (RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_LEFT_BUTTON_UP, true),
+        ] {
+            capture_with_control(down, target, control);
+            capture_with_control(up, target, control);
+            capture_with_control(RI_MOUSE_LEFT_BUTTON_DOWN, target, false);
+            capture_with_control(RI_MOUSE_LEFT_BUTTON_UP, target, false);
+            assert!(disposition(target, true));
+        }
+    }
+
+    #[test]
+    fn a_press_whose_release_was_lost_does_not_outlive_the_next_one() {
+        let target = HWND(std::ptr::dangling_mut());
+        capture(RI_MOUSE_MIDDLE_BUTTON_DOWN as u16, Some(target), false);
+        capture(RI_MOUSE_MIDDLE_BUTTON_DOWN as u16, Some(target), false);
+        capture(RI_MOUSE_MIDDLE_BUTTON_UP as u16, Some(target), false);
+        assert_eq!(clicks().len(), 1);
+        for _ in 0..MAX_CLICKS * 2 {
+            capture(RI_MOUSE_MIDDLE_BUTTON_DOWN as u16, Some(target), false);
+            capture(RI_MOUSE_MIDDLE_BUTTON_UP as u16, Some(target), false);
+        }
+        assert_eq!(clicks().len(), MAX_CLICKS);
     }
 
     #[test]
@@ -351,9 +483,9 @@ mod tests {
         watch_middle_clicks(Some(owner));
         capture(RI_MOUSE_MIDDLE_BUTTON_DOWN as u16, Some(owner), false);
         watch_middle_clicks(Some(owner));
-        assert_eq!(CLICK.get().map(|click| click.target), Some(owner));
+        assert_eq!(clicks().first().map(|click| click.target), Some(owner));
         watch_middle_clicks(None);
-        assert!(CLICK.get().is_none());
+        assert!(clicks().is_empty());
     }
 
     #[test]
@@ -369,7 +501,7 @@ mod tests {
             false,
         );
         assert!(disposition(owner, true));
-        assert!(CLICK.get().is_none());
+        assert!(clicks().is_empty());
     }
 
     #[test]
@@ -382,7 +514,7 @@ mod tests {
                 capture(RI_MOUSE_MIDDLE_BUTTON_UP as u16, Some(owner), false);
             }
             watch_middle_clicks(None);
-            assert!(CLICK.get().is_none());
+            assert!(clicks().is_empty());
             assert!(disposition(owner, true));
             capture(RI_MOUSE_MIDDLE_BUTTON_UP as u16, Some(owner), false);
             assert!(disposition(owner, true));
@@ -421,7 +553,7 @@ mod tests {
                 capture(RI_MOUSE_MIDDLE_BUTTON_UP as u16, Some(target), false);
             }
             forget_view(other);
-            assert!(CLICK.get().is_some());
+            assert_eq!(clicks().len(), 1);
             forget_view(target);
             assert!(disposition(target, true));
             capture(RI_MOUSE_MIDDLE_BUTTON_UP as u16, Some(target), false);
@@ -442,15 +574,15 @@ mod tests {
     }
 
     #[test]
-    fn rapid_clicks_replace_unclaimed_receipts_and_remain_single_use() {
+    fn rapid_clicks_each_keep_their_own_receipt() {
         let owner = HWND(std::ptr::dangling_mut());
-        for shift in [false, true, false, true] {
-            capture(RI_MOUSE_MIDDLE_BUTTON_DOWN as u16, Some(owner), !shift);
-            capture(RI_MOUSE_MIDDLE_BUTTON_UP as u16, Some(owner), !shift);
+        for shift in [false, true, false] {
             capture(RI_MOUSE_MIDDLE_BUTTON_DOWN as u16, Some(owner), shift);
             capture(RI_MOUSE_MIDDLE_BUTTON_UP as u16, Some(owner), shift);
-            assert_eq!(disposition(owner, !shift), shift);
-            assert_eq!(disposition(owner, !shift), !shift);
         }
+        for shift in [false, true, false] {
+            assert_eq!(disposition(owner, !shift), shift);
+        }
+        assert!(disposition(owner, true));
     }
 }
