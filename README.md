@@ -173,5 +173,6 @@ Origin по лицензии [GPL-3.0](assets/blocker-seed/v1/LICENSE-GPL-3.0.tx
 <div align="center">
   <br />
   Rich делает один человек, <a href="https://github.com/loveashzxc">loveashzxc</a>.<br />
-  Нашли ошибку или есть идея? <a href="https://github.com/loveashzxc/Rich-Browser/issues">Напишите</a>.
+  Нашли ошибку или есть идея? <a href="https://github.com/loveashzxc/Rich-Browser/issues">Напишите</a>.<br />
+  Rich бесплатный. Если он вам пригодился, его можно <a href="https://loveashzxc.github.io/Rich-Browser/#support">поддержать</a>.
 </div>
