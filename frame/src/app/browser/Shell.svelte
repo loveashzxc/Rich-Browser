@@ -46,7 +46,7 @@
   import Button from "$shared/ui/Button";
   import { events } from "$shared/ipc/native-events";
   import { handleNativeSection } from "$features/settings";
-  import { loadAccountDot, loadAccountMenu } from "$features/account";
+  import { loadAccountBand } from "$features/account";
   import * as m from "$shared/i18n/messages";
   import { surface as browserPage } from "$domain/surface";
   import { webext } from "$domain/webext";
@@ -100,36 +100,21 @@
     await noteSession(profile, page ? "page" : "sidebar")?.create();
   }
   // Settings opened from a page lands on the section that page asked for.
-  function openSettings() {
-    handleNativeSection("settings.section.newtab");
+  const openSection = (section: string) => () => {
+    handleNativeSection(`settings.section.${section}`);
     void browserPage.open("settings");
-  }
+  };
+  const openSettings = openSection("newtab");
   // The account's dot and menu row come after the first frames: they are no
   // part of starting up.
-  let AccountDot = $state.raw<Component | null>(null);
-  let AccountMenu = $state.raw<Component<{ onopen: (event: MouseEvent) => void }> | null>(null);
+  let account = $state.raw<Awaited<ReturnType<typeof loadAccountBand>> | null>(null);
   onMount(() => {
-    void Promise.all([loadAccountDot(), loadAccountMenu()]).then(([dot, menu]) => {
-      AccountDot = dot.default;
-      AccountMenu = menu.default;
-    });
+    void loadAccountBand().then((loaded) => (account = loaded));
   });
-  function openAccount() {
-    handleNativeSection("settings.section.account");
-    void browserPage.open("settings");
-  }
-  function openPasswords() {
-    handleNativeSection("settings.section.passwords");
-    void browserPage.open("settings");
-  }
-  function openSearchSettings() {
-    handleNativeSection("settings.section.search");
-    void browserPage.open("settings");
-  }
-  function openAbout() {
-    handleNativeSection("settings.section.about");
-    void browserPage.open("settings");
-  }
+  const openAccount = openSection("account");
+  const openPasswords = openSection("passwords");
+  const openSearchSettings = openSection("search");
+  const openAbout = openSection("about");
   // A tab of another window carried over this one marks its place in the list.
   onMount(() => {
     const carried = (event: Event) => {
@@ -412,38 +397,38 @@
     const command = ui.uiCommand();
     if (command.seq === 0 || command.seq === handledCommand) return;
     handledCommand = command.seq;
+    /** What a command carries after its name. */
+    const given = (name: string) =>
+      command.id.startsWith(name) ? command.id.slice(name.length) : "";
     untrack(() => {
       if (command.id === "split.choose") chooseSplit();
       if (command.id === "tab.copyLink") void tabs.copyMenuTargetLink().then(linkCopied);
       if (command.id === "tab.selection.copyLinks")
         void tabs.copyMenuSelectionLinks().then(linkCopied);
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
-      if (command.id.startsWith("page.copyLink:"))
-        void tabs.copyPageLink(command.id.slice("page.copyLink:".length)).then(linkCopied);
+      const page = given("page.copyLink:");
+      if (page) void tabs.copyPageLink(page).then(linkCopied);
       if (command.id === "empty.newFolder") tabs.draftFolderOfActive();
-      if (command.id.startsWith("tabs.layout."))
-        void preferences.set("ui.tab-layout", command.id.slice("tabs.layout.".length));
-      if (command.id.startsWith("tab.name.rename:")) {
-        openTabName(command.id.slice("tab.name.rename:".length));
-      }
+      const layout = given("tabs.layout.");
+      if (layout) void preferences.set("ui.tab-layout", layout);
+      const renamed = given("tab.name.rename:");
+      if (renamed) openTabName(renamed);
       if (command.id === "tab.clearSiteData") clearRequest.ask(tabs.takeMenuTargetUrl());
       if (command.id === "page.clearSiteData") clearRequest.ask(tabs.activeTab()?.url);
       if (command.id === "find.show") findInPage.show(tabs.activeId());
       if (command.id === "find.next") findInPage.step(true, tabs.activeId());
       if (command.id === "find.previous") findInPage.step(false, tabs.activeId());
-      if (command.id.startsWith("bookmark.added=")) {
-        bookmarkReveal.request(command.id.slice("bookmark.added=".length));
+      const bookmark = given("bookmark.added=");
+      if (bookmark) {
+        bookmarkReveal.request(bookmark);
         toolHost.open("bookmarks");
       }
       if (command.id === "extensions.manage") void browserPage.open("extensions");
       chooseFromButtonMenu(command.id, () => void browserPage.open("extensions"));
       if (command.id === "protection.site") void toggleSiteProtection();
       if (command.id === "protection.hide") void hideElements();
-      if (command.id.startsWith("focus.shut="))
-        notices.show(
-          m.focus_shut_notice({ site: command.id.slice("focus.shut=".length) }),
-          "focus",
-        );
+      const site = given("focus.shut=");
+      if (site) notices.show(m.focus_shut_notice({ site }), "focus");
       if (command.id === "focus.alert=finished") notices.show(m.focus_done_title(), "focus");
       if (command.id === "focus.alert=break") notices.show(m.focus_break_title(), "focus");
       if (command.id === "focus.alert=focus") notices.show(m.focus_back_title(), "focus");
@@ -893,14 +878,14 @@
   {#if profileWarning}<UpdateNotice view="menu" onabout={openAbout} />{/if}
 {/snippet}
 {#snippet accountRow(close: (event: MouseEvent) => void)}
-  {#if AccountMenu}<AccountMenu
+  {#if account}<account.AccountMenu
       onopen={(event) => {
         close(event);
         openAccount();
       }}
     />{/if}
 {/snippet}
-{#snippet accountMark()}{#if AccountDot}<AccountDot />{/if}{/snippet}
+{#snippet accountMark()}{#if account}<account.AccountDot />{/if}{/snippet}
 {#snippet endControls()}
   {#if toolbarButton("tabs")}<button
       class="band-action"
