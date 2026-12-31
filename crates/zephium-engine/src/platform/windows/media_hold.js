@@ -30,13 +30,13 @@ function (place) {
   addEventListener("play", ({ target }) => asked() || pause.call(target), true);
   // An advert or another video has another length; a site that put the person
   // back by itself is left alone.
-  const goBack = ({ type, target }) => {
-    if (!place || !(Math.abs(target.duration - place[1]) <= 2)) return;
-    // A player that feeds its video itself has nothing for that place yet.
-    if (type !== "playing" && /^blob:|^$/.test(target.currentSrc)) return;
-    if (target.currentTime < 1) target.currentTime = place[0];
-    place = null;
-  };
-  addEventListener("loadedmetadata", goBack, true);
-  addEventListener("playing", goBack, true);
+  addEventListener(
+    "loadedmetadata",
+    ({ target }) => {
+      if (!place || !(Math.abs(target.duration - place[1]) <= 2)) return;
+      if (target.currentTime < 1) target.currentTime = place[0];
+      place = null;
+    },
+    true,
+  );
 }

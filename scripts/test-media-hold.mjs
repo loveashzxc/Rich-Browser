@@ -20,7 +20,7 @@ function page(place = null, activated = false) {
   };
   context.window = context;
   runInNewContext(`(${source})(${JSON.stringify(place)})`, context);
-  const fire = (type, event) => (listeners[type] ?? []).forEach(listener => listener({ type, ...event }));
+  const fire = (type, event) => (listeners[type] ?? []).forEach(listener => listener(event));
   const video = new HTMLMediaElement();
   return { video, navigator, fire, clock };
 }
@@ -94,21 +94,6 @@ test('the same video goes back to its place once, and another is left alone', ()
   assert.equal(video.currentTime, 754);
   video.currentTime = 0;
   fire('loadedmetadata', { target: video });
-  assert.equal(video.currentTime, 0);
-});
-
-test('a player that feeds its video itself goes back once it plays', () => {
-  const { video, fire } = page([754, 1712]);
-  Object.assign(video, { duration: 1712, currentSrc: 'blob:https://video.example/1' });
-  fire('loadedmetadata', { target: video });
-  assert.equal(video.currentTime, 0);
-  const advert = { currentTime: 0, duration: 15, currentSrc: video.currentSrc };
-  fire('playing', { target: advert });
-  assert.equal(advert.currentTime, 0);
-  fire('playing', { target: video });
-  assert.equal(video.currentTime, 754);
-  video.currentTime = 0;
-  fire('playing', { target: video });
   assert.equal(video.currentTime, 0);
 });
 
