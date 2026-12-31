@@ -83,6 +83,19 @@ img{height:auto}
 .install h3{font-size:24px;line-height:1.4}
 .install p{margin-top:10px}
 .install b{font-weight:600;color:var(--ink)}
+.support{border-top:1px solid var(--line)}
+.ways{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:30px;align-items:start}
+.way{border:1px solid var(--line);border-radius:22px;background:var(--panel);padding:24px}
+.way p{font-size:16px;margin-top:6px}
+.way h3{font-size:23px}
+.coin{display:grid;gap:16px}
+.coin img{border-radius:12px;width:148px}
+.coin code{font:500 15px/1.5 Consolas,monospace;overflow-wrap:anywhere;color:var(--ink);user-select:all}
+.coin small{font-size:14px;line-height:1.5;color:var(--muted)}
+.give{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:10px 22px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);font:inherit;font-weight:600;cursor:pointer;width:fit-content}
+a.give{margin-top:20px}
+.give svg{color:var(--accent)}
+.give:hover{background:var(--wash)}
 .faq,.foot{border-top:1px solid var(--line)}
 details{border-bottom:1px solid var(--line)}
 summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;font-size:clamp(18px,1.52vw,22px);font-weight:550;letter-spacing:-.022em;line-height:1.3;padding:22px 0;list-style:none}
@@ -118,3 +131,5 @@ html:not(.js) :is(.theme,.menu,.switches,.expand){display:none}
 html:not(.js) .screen{pointer-events:none}
 @media(max-width:890px){html:not(.js) .topbar{height:auto;flex-wrap:wrap;padding-block:14px}html:not(.js) .topbar nav{display:flex;position:static;order:1;width:100%;flex-direction:row;flex-wrap:wrap;border:0;background:none;box-shadow:none;padding:0}html:not(.js) .topbar nav a{padding:10px 12px 10px 0}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+@media(max-width:560px){.ways{grid-template-columns:1fr}}
+html:not(.js) .copy{display:none}

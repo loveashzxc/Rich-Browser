@@ -25,6 +25,15 @@ for(const page of document.querySelectorAll('.page')){
     dialog.showModal();
   };
 }
+for(const button of document.querySelectorAll('.copy')){
+  const label=button.textContent;
+  button.onclick=async()=>{
+    try{await navigator.clipboard.writeText(button.dataset.copy)}catch{
+      getSelection().selectAllChildren(button.parentElement.querySelector('code'));return
+    }
+    button.textContent=button.dataset.done;setTimeout(()=>button.textContent=label,2000);
+  };
+}
 dialog.onclick=event=>{if(event.target===dialog)dialog.close()};
 addEventListener('hashchange',switchPage);
 switchPage();
