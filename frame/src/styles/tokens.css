@@ -397,9 +397,7 @@
   --translation-on-accent: light-dark(#fff, #2a120a);
   --translation-shadow: 0 16px 42px #0003, 0 0 0 1px var(--translation-line);
   --radius-translation-action: 11px;
-  --radius-translation-icon: 10px;
   --radius-translation-menu: 14px;
-  --radius-translation-row: 9px;
   --radius-translation-loading: 6px;
   --radius-settings-rows: 15px; /* a group of rows in Settings and Studio */
   --radius-settings-live: 14px; /* Studio's live preview */
@@ -408,6 +406,8 @@
   --radius-studio-window: 11px; /* the preview's window */
   --radius-studio-glass: 7px; /* the glass panes drawn inside a preview */
   --radius-studio-chip: 6px; /* a tab or label drawn inside a preview */
+  --radius-panel-field: 10px; /* a field, key or badge standing on a floating panel or the band */
+  --radius-panel-row: 9px; /* a row in a floating panel's list */
   --radius-panel: 22px; /* a floating sheet */
   --radius-capsule: 999px; /* only what is genuinely a pill, a disc or a hairline cap */
 

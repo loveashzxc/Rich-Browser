@@ -76,19 +76,15 @@
   }
 
   /* Over the field, with its panel or its keyboard, and on the card that
-     only comes out when wanted, there is nothing to wait for. */
+     only comes out when wanted, there is nothing to wait for. In the top-bar
+     layout the field's row is the window's own band, always at hand; there is
+     no column for the pointer to enter first. */
+  :global([data-top-chrome] .utilities-trigger),
   :global(.utilities-trigger[data-state="open"]),
   :global(.browser-sidebar[data-pointer-in="true"] .address-field:hover)
     :global(.utilities-trigger),
   :global(.browser-sidebar[data-peek]) :global(.utilities-trigger),
   :global(.address-field:focus-within) :global(.utilities-trigger) {
-    opacity: 1;
-    transition-delay: 0ms;
-  }
-
-  /* In the top-bar layout the field's row is the window's own band, always
-     at hand; there is no column for the pointer to enter first. */
-  :global([data-top-chrome] .utilities-trigger) {
     opacity: 1;
     transition-delay: 0ms;
   }
@@ -131,12 +127,12 @@
     box-shadow: var(--shadow-field-focus);
   }
 
-  /* Under the field, as wide as it and from its edge: the trigger sits a
-     field-padding in. The rows need the room: a name, its count and a switch
-     on one line. */
+  /* A list under the field's end, from its edge: the trigger sits a
+     field-padding in. No wider than its rows need, so a switch stands by the
+     words it belongs to. */
   :global(.utilities-panel.ui-disclosure-panel) {
     inset-inline-end: -6px;
-    inline-size: var(--address-width, min(304px, var(--sidebar-width, 320px)));
+    inline-size: min(360px, var(--address-width, min(304px, var(--sidebar-width, 320px))));
     max-width: none;
     max-block-size: calc(100vh - 120px);
     padding: calc(4px + var(--g));

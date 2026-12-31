@@ -421,8 +421,8 @@
 {/snippet}
 {#snippet automatic()}
   <span
-    >{m.translate_auto()}
-    {#if found}<small>{names.of(found) ?? found}</small>{/if}</span
+    >{#if found}<small>{m.translate_auto()} ·</small>
+      {names.of(found) ?? found}{:else}{m.translate_auto()}{/if}</span
   >
 {/snippet}
 <button
@@ -595,7 +595,7 @@
     flex: none;
     width: 32px;
     height: 32px;
-    border-radius: var(--radius-translation-icon);
+    border-radius: var(--radius-panel-field);
   }
 
   .trigger.offered {
@@ -657,7 +657,7 @@
 
   .pair {
     display: grid;
-    grid-template-columns: 1fr 16px 1fr;
+    grid-template-columns: minmax(0, 166fr) 16px minmax(0, 110fr);
     gap: 8px;
     align-items: center;
     color: var(--translation-muted);
@@ -670,9 +670,9 @@
     gap: 6px;
     min-width: 0;
     min-height: 36px;
-    padding: 0 11px;
-    border-radius: var(--radius-translation-action);
-    background: var(--translation-soft);
+    padding: 5px 11px;
+    border-radius: var(--radius-panel-field);
+    background: var(--color-fill-hover);
     color: var(--translation-text);
     text-align: left;
   }
@@ -764,7 +764,7 @@
     gap: 7px;
     min-height: 30px;
     padding: 0 8px;
-    border-radius: var(--radius-translation-row);
+    border-radius: var(--radius-panel-row);
     color: var(--translation-muted);
   }
 
@@ -799,7 +799,7 @@
     gap: 8px;
     min-height: 32px;
     padding: 0 10px;
-    border-radius: var(--radius-translation-icon);
+    border-radius: var(--radius-panel-field);
   }
 
   .sk {
@@ -834,7 +834,7 @@
     justify-content: space-between;
     gap: 10px;
     padding: 0 11px;
-    border-radius: var(--radius-translation-row);
+    border-radius: var(--radius-panel-row);
     text-align: left;
   }
 

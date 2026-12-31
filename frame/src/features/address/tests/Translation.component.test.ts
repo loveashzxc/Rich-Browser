@@ -291,23 +291,23 @@ const pressed = (name: string) => page.getByRole("button", { name, exact: true, 
 
 test("automatic comes first, and a hand choice lasts for the page it was made on", async () => {
   await open();
-  await button("Auto German").click();
-  await expect.element(pressed("Auto German")).toBeVisible();
+  await button("Auto · German").click();
+  await expect.element(pressed("Auto · German")).toBeVisible();
   const names = [...document.querySelectorAll(".menu button")].map((item) =>
     item.textContent.replace(/\s+/gu, " ").trim(),
   );
-  expect(names).toEqual(["Auto German", "French", "German"]);
+  expect(names).toEqual(["Auto · German", "French", "German"]);
   await button("French").click();
   await expect.element(button("French")).toBeVisible();
   await button("French").click();
-  await button("Auto German").click();
-  await expect.element(button("Auto German")).toBeVisible();
-  await button("Auto German").click();
+  await button("Auto · German").click();
+  await expect.element(button("Auto · German")).toBeVisible();
+  await button("Auto · German").click();
   await button("French").click();
   native.show({ url: "https://example.test/next" });
   await marked();
   await icon().click();
-  await expect.element(button("Auto German")).toBeVisible();
+  await expect.element(button("Auto · German")).toBeVisible();
 });
 test("an unclear language is asked for, not guessed", async () => {
   native.lang = "";
@@ -335,4 +335,23 @@ test("a selection is read in its own language, and an unclear one asks first", a
   expect(native.calls).not.toContain("selection");
   await button("German").click();
   await expect.element(page.getByRole("dialog")).toHaveTextContent("<b>plain text</b>");
+});
+
+test("the languages stand on one line, and a long name makes its field taller, not cut", async () => {
+  await open();
+  const [source, target] = [...document.querySelectorAll<HTMLElement>(".pair .lang")] as [
+    HTMLElement,
+    HTMLElement,
+  ];
+  const width = (element: HTMLElement) => element.getBoundingClientRect().width;
+  const height = (element: HTMLElement) => element.getBoundingClientRect().height;
+  expect([width(source), width(target)].map(Math.round)).toEqual([166, 110]);
+  expect([height(source), height(target)]).toEqual([36, 36]);
+  expect(target.getBoundingClientRect().left - source.getBoundingClientRect().right).toBeCloseTo(
+    32,
+    0,
+  );
+  source.querySelector("span")!.append(", traditional (Hong Kong)");
+  expect(height(source)).toBeGreaterThanOrEqual(46);
+  expect(source.scrollWidth).toBeLessThanOrEqual(source.clientWidth);
 });

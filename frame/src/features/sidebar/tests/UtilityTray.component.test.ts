@@ -77,3 +77,15 @@ test("a page with nothing wrong waits for the pointer to bring the glyph in", as
   await expect.element(glyph).not.toHaveClass("utilities-warning");
   expect(getComputedStyle(glyph.element()).opacity).toBe("0");
 });
+
+test("the panel is a narrow list, however wide the field is", async () => {
+  const screen = await tray();
+  await screen.getByRole("button", { name: "Site information" }).click();
+  // The glyph stands in a field, not across the whole window.
+  screen.container.style.width = "30px";
+  const panel = screen.container.querySelector<HTMLElement>(".utilities-panel")!;
+  panel.style.setProperty("--address-width", "1300px");
+  expect(panel.offsetWidth).toBe(360);
+  panel.style.setProperty("--address-width", "250px");
+  expect(panel.offsetWidth).toBe(250);
+});
