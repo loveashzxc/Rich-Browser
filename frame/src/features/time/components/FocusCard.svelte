@@ -149,7 +149,7 @@
         <div class="actions">
           <Button
             variant="primary"
-            shape="capsule"
+            class="focus-start"
             size={size === "page" ? "regular" : "compact"}
             pending={focus.busy()}
             onclick={() => void focus.start(minutes, breaks)}>{m.focus_start()}</Button
@@ -276,7 +276,7 @@
     align-items: center;
     gap: 2px;
     color: var(--color-muted);
-    font-size: var(--text-caption);
+    font-size: var(--text-label);
   }
 
   .clock {
@@ -339,6 +339,20 @@
     flex-wrap: wrap;
     gap: 6px;
     margin-block-start: 10px;
+  }
+
+  .actions :global(.focus-start) {
+    min-inline-size: 188px;
+    min-block-size: 32px;
+    border-radius: var(--radius-panel-field);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .actions :global(.focus-start:hover:not(:disabled)) {
+    background: color-mix(in srgb, var(--color-accent) 90%, var(--color-text));
   }
 
   /* In the panel the dial stands alone, centred, with no card of its own

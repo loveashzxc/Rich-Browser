@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import { emitNativeEvent } from "$shared/testing/native-events";
@@ -206,4 +206,20 @@ test.each([
     block: "start",
     behavior: os || app ? "instant" : "smooth",
   });
+});
+
+test("starting a focus is the one bright key, and the length stays within reach", async () => {
+  const screen = await setup("panel");
+  const start = screen.getByRole("button", { name: "Start focus" });
+  await expect.element(start).toBeVisible();
+  const box = start.element().getBoundingClientRect();
+  expect([box.width, box.height]).toEqual([188, 32]);
+  const probe = document.createElement("i");
+  probe.style.color = "var(--color-accent)";
+  document.body.append(probe);
+  expect(getComputedStyle(start.element()).backgroundColor).toBe(getComputedStyle(probe).color);
+  probe.remove();
+  await userEvent.click(screen.getByRole("button", { name: "Length" }));
+  await expect.element(page.getByRole("menuitemcheckbox", { name: "45 min" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
 });
