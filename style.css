@@ -11,7 +11,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var
 img,svg{display:block;max-width:100%}
 svg{flex-shrink:0}
 [hidden]{display:none!important}
-picture{display:contents}
+picture{display:contents}source{display:none}
 img{height:auto}
 @supports selector(body:has(:target)){body:not(:has(#en:target,#en :target)) .page#en,body:has(#en:target,#en :target) .page#ru{display:none}}
 .wrap{width:min(88%,1300px);margin-inline:auto}
