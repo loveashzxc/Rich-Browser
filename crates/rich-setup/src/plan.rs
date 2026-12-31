@@ -12,6 +12,8 @@ pub enum Problem {
     },
     /// The browser closed for its update, but not in good order.
     UncleanExit,
+    /// Windows did not let go of the old program, so nothing was changed.
+    ProgramHeld,
     NewerInstalled {
         version: String,
     },
@@ -52,9 +54,11 @@ pub enum Remedy {
 impl Problem {
     pub fn remedy(&self) -> Remedy {
         match self {
-            Self::NewerInstalled { .. } | Self::UncleanExit | Self::Damaged | Self::DataLeft(_) => {
-                Remedy::Close
-            }
+            Self::NewerInstalled { .. }
+            | Self::UncleanExit
+            | Self::ProgramHeld
+            | Self::Damaged
+            | Self::DataLeft(_) => Remedy::Close,
             Self::Folder(_) | Self::NoAccess => Remedy::ChooseFolder,
             _ => Remedy::Retry,
         }
@@ -67,6 +71,7 @@ impl Problem {
             Self::BrowserOpen { removing: false },
             Self::BrowserOpen { removing: true },
             Self::UncleanExit,
+            Self::ProgramHeld,
             Self::NewerInstalled {
                 version: "2.0.0".into(),
             },

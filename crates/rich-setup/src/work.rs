@@ -30,6 +30,8 @@ pub enum Event {
     Committed,
     /// Thousandths of the unpacking and copying that are on the disk.
     Copied(u16),
+    /// Something else still has a file open, and it is tried again.
+    Waiting,
     Finished(Result<(), Problem>),
     Cancelled,
 }
@@ -145,18 +147,20 @@ pub fn install(install: &Install, cancel: &Cancel, tell: impl Fn(Event)) {
 }
 
 pub fn update(pid: u32, tell: impl Fn(Event)) {
+    let waiting = || tell(Event::Waiting);
     let result = (|| {
-        let old = crate::update::wait(pid)?;
+        let old = crate::update::wait(pid, &waiting)?;
         let install = Install {
             folder: old.folder.clone(),
             desktop: false,
             update: true,
             webview_missing: false,
         };
-        let saved = match crate::update::Backup::save(&install.folder) {
+        let open_old = || when_free(BUSY_WAIT, &waiting, || open_browser(&install.folder));
+        let saved = match crate::update::Backup::save(&install.folder, &waiting) {
             Ok(saved) => saved,
             Err(error) => {
-                let _ = open_browser(&install.folder);
+                let _ = open_old();
                 return Err(stopped(&error, false).into());
             }
         };
@@ -172,19 +176,19 @@ pub fn update(pid: u32, tell: impl Fn(Event)) {
             if !system::browser_open(&install.folder) {
                 if notified.get() {
                     saved
-                        .rollback(&install.folder)
+                        .rollback(&install.folder, &waiting)
                         .map_err(|e| stopped(&e, false))?;
                     let restored = system::restore_version(&old);
-                    let _ = open_browser(&install.folder);
+                    let _ = open_old();
                     restored.map_err(|e| stopped(&e, false))?;
                     return Err(error);
                 }
-                let _ = open_browser(&install.folder);
+                let _ = open_old();
             }
             return Err(error);
         }
         saved
-            .reopen(&install.folder)
+            .reopen(&install.folder, &waiting)
             .map_err(|e| Stop::Problem(stopped(&e, false)))
     })();
     finish(result, &tell);
@@ -209,6 +213,7 @@ fn run_install(
     automatic: bool,
 ) -> Result<(), Stop> {
     let failed = |error: io::Error| stopped(&error, false);
+    let waiting = || tell(Event::Waiting);
     let mut own = own_file().map_err(failed)?;
     let payload = Payload::find(&mut own)
         .ok()
@@ -228,7 +233,7 @@ fn run_install(
     // A file open for writing cannot be run, so it is checked through the
     // handle that keeps it unchanged until NSIS has ended.
     drop(target);
-    let mut held = private.hold(NAME).map_err(failed)?;
+    let mut held = when_free(BUSY_WAIT, &waiting, || private.hold(NAME)).map_err(failed)?;
     if !payload.verify(&mut held).map_err(failed)? {
         return Err(Problem::Damaged.into());
     }
@@ -246,11 +251,23 @@ fn run_install(
     {
         return Err(Problem::BrowserOpen { removing: false }.into());
     }
+    // NSIS waits without end for a program that is in use, so nothing starts
+    // until it is free.
+    if automatic {
+        when_free(BUSY_WAIT, &waiting, || system::unused(&program)).map_err(|error| {
+            if held_elsewhere(&error) {
+                Problem::ProgramHeld
+            } else {
+                failed(error)
+            }
+        })?;
+    }
     tell(Event::Committed);
     let code = run(
         &private.path().join(NAME),
         &install_arguments(install),
         private.path(),
+        &waiting,
         || {
             let unpacked = system::folder_size(private.path()).saturating_sub(payload.length);
             if let Some(copied) = progress.observe(unpacked, size(), payload.program) {
@@ -282,16 +299,19 @@ fn run(
     program: &Path,
     arguments: &str,
     folder: &Path,
+    waiting: &dyn Fn(),
     mut meanwhile: impl FnMut(),
 ) -> io::Result<Option<i32>> {
-    let mut child = Command::new(program)
-        .raw_arg(arguments)
-        .current_dir(folder)
-        // What NSIS unpacks for itself stays private as well, and can be
-        // measured.
-        .env("TEMP", folder)
-        .env("TMP", folder)
-        .spawn()?;
+    let mut child = when_free(BUSY_WAIT, waiting, || {
+        Command::new(program)
+            .raw_arg(arguments)
+            .current_dir(folder)
+            // What NSIS unpacks for itself stays private as well, and can be
+            // measured.
+            .env("TEMP", folder)
+            .env("TMP", folder)
+            .spawn()
+    })?;
     loop {
         if let Some(status) = child.try_wait()? {
             return Ok(status.code());
@@ -327,7 +347,13 @@ fn run_remove(folder: &Path, data: bool, tell: &impl Fn(Event)) -> Result<(), St
     // Windows can hold a freshly written program for a moment, and the
     // uninstaller then stops without saying why.
     let code = patiently(REMOVE_WAIT, REMOVE_PAUSE, || {
-        let code = run(&copy, &arguments, private.path(), || {})?;
+        let code = run(
+            &copy,
+            &arguments,
+            private.path(),
+            &|| tell(Event::Waiting),
+            || {},
+        )?;
         let done = (code == Some(0) && removed()) || system::browser_open(folder);
         Ok((done, code))
     })
@@ -369,6 +395,33 @@ fn patiently<T>(
         }
         std::thread::sleep(pause);
     }
+}
+
+pub const BUSY_WAIT: Duration = Duration::from_secs(20);
+const BUSY_PAUSE: Duration = Duration::from_millis(200);
+
+/// Access denied, a sharing violation or a lock: what Windows answers while
+/// something else, such as a virus scanner, has a fresh file open.
+fn held_elsewhere(error: &io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(5 | 32 | 33))
+}
+
+/// Repeats `attempt` while its file is held elsewhere. Any other error comes
+/// back at once, and the first refusal is told to `waiting`.
+pub fn when_free<T>(
+    limit: Duration,
+    waiting: &dyn Fn(),
+    mut attempt: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
+    let mut told = false;
+    patiently(limit, BUSY_PAUSE, || {
+        let said = attempt();
+        let held = said.as_ref().is_err_and(held_elsewhere);
+        if held && !std::mem::replace(&mut told, true) {
+            waiting();
+        }
+        Ok((!held, said))
+    })?
 }
 
 /// Only the folder Windows has on record is ever removed.
