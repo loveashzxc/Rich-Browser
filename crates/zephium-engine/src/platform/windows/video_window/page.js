@@ -48,7 +48,7 @@
     if (!video?.isConnected || !pip(video)) return null;
     const end = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null;
     let title = "";
-    try { title = String(navigator.mediaSession?.metadata?.title ?? "").slice(0, 256); } catch {}
+    try { title = String(navigator.mediaSession?.metadata?.title || document.title || "").slice(0, 256); } catch {}
     return {
       time: Number(video.currentTime) || 0, end, rate: Number(video.playbackRate) || 0,
       playing: !video.paused && !video.ended, waiting: !video.paused && video.readyState < 3,

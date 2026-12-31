@@ -626,7 +626,7 @@
         onclick={() => find.hide()}
       />
     {:else if !compact}
-      {@const translate = sitePage && /^https?:/.test(activeUrl)}
+      {@const translate = sitePage !== null && /^https?:/.test(activeUrl)}
       {#if translate || tabs.activeTab()?.video}
         {#await import("./PageTools.svelte") then loaded}
           <loaded.default {translate} />

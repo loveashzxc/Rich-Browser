@@ -77,6 +77,12 @@ test('leaving a tab moves only a video that is heard', async () => {
   assert.equal((await frame({}).call('open', true)).playing, true);
 });
 
+test('a video the site gives no name goes by the page', async () => {
+  const page = frame({});
+  page.document.title = 'Page';
+  assert.equal((await page.call('open')).title, 'Page');
+});
+
 test('a wait answers on a change, and with nothing once the video is gone', async () => {
   const page = frame({});
   await page.call('open');
