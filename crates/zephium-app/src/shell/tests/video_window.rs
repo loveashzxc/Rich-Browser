@@ -247,11 +247,27 @@ fn a_video_with_sound_follows_the_person_to_another_tab_and_goes_back_by_itself(
 }
 
 #[test]
-fn a_silent_or_muted_tab_an_excluded_site_and_the_setting_keep_the_video_in_its_page() {
+fn an_offered_video_is_asked_about_even_when_the_engine_reports_no_sound() {
+    let (mut shell, engine, screen, id) = with_video();
+    shell.handle(Command::Open);
+    assert_eq!(calls(&engine), [format!("video-open {id} true None")]);
+    // The page answers that it is paused or silent: nothing is left waiting.
+    said(&mut shell, id, VideoWindowEvent::Closed);
+    assert_eq!(video(&screen, id), None);
+    shell.handle(Command::Activate(id));
+    assert!(!calls(&engine)
+        .iter()
+        .any(|call| call.starts_with("video-open")));
+}
+
+#[test]
+fn a_page_without_video_a_muted_tab_an_excluded_site_and_the_setting_keep_the_video_in_its_page() {
     let (mut shell, engine, _, id) = with_video();
+    offered(&mut shell, id, false);
     shell.handle(Command::Open);
     shell.handle(Command::Activate(id));
-    assert_eq!(calls(&engine), [""; 0], "silent");
+    assert_eq!(calls(&engine), [""; 0], "no video");
+    offered(&mut shell, id, true);
     sounding(&mut shell, id);
     shell.items.set_muted(id, true);
     shell.handle(Command::Open);

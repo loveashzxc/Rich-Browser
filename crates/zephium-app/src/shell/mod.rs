@@ -763,8 +763,9 @@ impl Shell {
         }
         self.revoke_password_scope();
         self.settle_page_menu();
-        self.follow_video_offer();
+        // The tab just left is still the one whose video was offered.
         self.follow_seen_videos();
+        self.follow_video_offer();
     }
 
     /// What a page reports, or a timer set for it, happens in the window its

@@ -24,7 +24,7 @@
     const r = video.getBoundingClientRect();
     const across = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
     const down = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
-    const heard = !video.muted && video.volume > 0;
+    const heard = !video.muted && video.volume > 0 && video.webkitAudioDecodedByteCount !== 0;
     return {
       video,
       playing: !video.paused && !video.ended,

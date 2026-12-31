@@ -123,7 +123,8 @@ impl Shell {
         let left = before
             .into_iter()
             .filter(|id| !self.video_window.seen.contains(id))
-            .find(|id| self.video_goes_along(*id));
+            .filter(|id| self.video_goes_along(*id))
+            .max_by_key(|id| self.items.tab(*id).is_some_and(|tab| tab.audio.shown()));
         if let Some(id) = left {
             if self
                 .engine
@@ -136,12 +137,15 @@ impl Shell {
         }
     }
 
+    /// The engine does not report every player's sound, so a tab whose video
+    /// was offered is asked too: its page moves only a video that is heard.
     fn video_goes_along(&self, id: ItemId) -> bool {
         self.tab_preferences.automatic_pip
             && self.items.tab(id).is_some_and(|tab| {
                 tab.content == TabContent::Web
                     && tab.has_view()
-                    && tab.audio.shown()
+                    && (tab.audio.shown()
+                        || (self.video_window.watched == Some(id) && self.video_window.offered))
                     && !tab.audio.muted
                     && !tab
                         .url

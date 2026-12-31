@@ -72,7 +72,7 @@ test('thumbnails, unloaded and forbidding videos are left alone', async () => {
 });
 
 test('leaving a tab moves only a video that is heard', async () => {
-  for (const quiet of [{ paused: true }, { muted: true }, { volume: 0 }, { ended: true }])
+  for (const quiet of [{ paused: true }, { muted: true }, { volume: 0 }, { ended: true }, { webkitAudioDecodedByteCount: 0 }])
     assert.equal(await frame(quiet).call('open', true), null);
   assert.equal((await frame({}).call('open', true)).playing, true);
 });
