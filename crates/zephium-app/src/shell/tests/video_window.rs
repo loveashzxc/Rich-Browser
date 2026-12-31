@@ -106,6 +106,17 @@ fn the_return_button_brings_back_its_own_tab() {
 }
 
 #[test]
+fn the_windows_settings_are_opened_in_rich() {
+    let (mut shell, _, _, id) = with_video();
+    said(&mut shell, id, VideoWindowEvent::Opened);
+    said(&mut shell, id, VideoWindowEvent::Settings);
+    assert_eq!(
+        shell.active_browser_page(),
+        Some(crate::BrowserPage::Settings)
+    );
+}
+
+#[test]
 fn a_closed_or_crashed_tab_takes_its_window_and_a_late_one_is_closed() {
     let (mut shell, engine, _, id) = with_video();
     said(&mut shell, id, VideoWindowEvent::Opened);

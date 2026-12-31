@@ -24,6 +24,10 @@ const LOOK_AFTER: Duration = Duration::from_millis(600);
 /// How long the engine's window may take to appear once the video is out.
 const APPEARS_WITHIN: Duration = Duration::from_millis(1500);
 
+/// The controls are a view of their own, which the runtime cannot make inside
+/// one of its own callbacks: it would wait there for itself.
+const NEXT_TURN: Duration = Duration::from_millis(1);
+
 static LOOK: RwLock<Value> = RwLock::new(Value::Null);
 
 /// The window's texts in the interface language.
@@ -31,11 +35,7 @@ pub fn set_video_window_look(look: Value) {
     *LOOK
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = look;
-    let _ = super::try_with(|host| {
-        if let Some(open) = &host.videos.open {
-            open.dress();
-        }
-    });
+    let _ = super::try_with(|host| host.dress_open_video());
 }
 
 #[derive(Default)]
@@ -66,6 +66,7 @@ struct Open {
     shown: Option<Report>,
     ready: bool,
     appears: Option<ContentPolicyTimeout>,
+    dresses: Option<ContentPolicyTimeout>,
 }
 
 impl Open {
@@ -73,9 +74,12 @@ impl Open {
         let Some(window) = self.window.as_ref().filter(|_| self.ready) else {
             return;
         };
-        let look = LOOK
+        let mut look = LOOK
             .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        // The menu is light or dark with the rest of the browser.
+        look["scheme"] = crate::color_scheme::chosen().css().into();
         window.run("look", &look);
         if let Some(shown) = &self.shown {
             window.run("show", &seen(shown));
@@ -97,6 +101,13 @@ fn web(url: &str) -> bool {
 }
 
 impl EngineHost {
+    /// The texts or the appearance have changed.
+    pub(super) fn dress_open_video(&self) {
+        if let Some(open) = &self.videos.open {
+            open.dress();
+        }
+    }
+
     fn page_video(&self, id: ItemId) -> Option<Rc<PageVideo>> {
         let known = self
             .videos
@@ -235,6 +246,7 @@ impl EngineHost {
             shown: None,
             ready: false,
             appears: None,
+            dresses: None,
         });
     }
 
@@ -271,21 +283,14 @@ impl EngineHost {
                 event: VideoWindowEvent::Opened,
             },
         );
-        let environment = self
-            .partitions
-            .get(&id)
-            .and_then(|partition| self.environments.get(&partition.profile()))
-            .cloned();
-        let Some(open) = self.open_video(generation) else {
-            return;
-        };
-        open.window = open.window.take().and_then(|window| {
-            window
-                .dress(environment?)
-                .inspect_err(|error| eprintln!("engine: video window without controls: {error}"))
-                .ok()?;
-            Some(window)
-        });
+        if open.window.is_some() {
+            open.dresses = schedule_browser_timeout(NEXT_TURN, move || {
+                let _ = super::try_with(move |host| host.dress_video(generation));
+            });
+            if open.dresses.is_none() {
+                open.window = None;
+            }
+        }
         if let Some(window) = &open.window {
             window.shape(report.width, report.height);
             if !window.settle() {
@@ -295,6 +300,29 @@ impl EngineHost {
             }
         }
         self.video_changed(generation, Some(report));
+    }
+
+    fn dress_video(&mut self, generation: u64) {
+        let Some(id) = self.open_video(generation).map(|open| open.id) else {
+            return;
+        };
+        let environment = self
+            .partitions
+            .get(&id)
+            .and_then(|partition| self.environments.get(&partition.profile()))
+            .cloned();
+        if let Some(open) = self.open_video(generation) {
+            open.dresses = None;
+            open.window = open.window.take().and_then(|window| {
+                window
+                    .dress(environment?)
+                    .inspect_err(|error| {
+                        eprintln!("engine: video window without controls: {error}")
+                    })
+                    .ok()?;
+                Some(window)
+            });
+        }
     }
 
     fn video_appeared(&mut self, generation: u64) {

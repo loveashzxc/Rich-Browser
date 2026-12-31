@@ -17,10 +17,22 @@
   <IconButton
     icon={PictureInPictureOnIcon}
     label={video === "window" ? m.video_window_back() : m.video_window()}
+    class="video-button"
     size={16}
-    buttonSize={28}
+    buttonSize={32}
     active={video === "window"}
     onclick={() => void settle(commands.tabVideoWindow(tabs.activeId() ?? ""))}
   />
 {/if}
 {#if translate}<Translation />{/if}
+
+<style>
+  /* As its neighbour, the translator, is drawn. */
+  :global(.icon-button.video-button) {
+    color: inherit;
+  }
+
+  :global(.icon-button.video-button.icon-button-active) {
+    color: var(--color-accent);
+  }
+</style>

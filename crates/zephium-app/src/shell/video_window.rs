@@ -209,6 +209,7 @@ impl Shell {
             VideoWindowEvent::Settings => {
                 self.emit(Projection::RaiseWindow);
                 self.emit(Projection::UiCommand("settings.section.tabs".into()));
+                let _ = self.operation_show_browser_page(Some(crate::BrowserPage::Settings));
             }
             VideoWindowEvent::Closed | VideoWindowEvent::Returned | VideoWindowEvent::SiteOff => {
                 self.forget_video_window(id);

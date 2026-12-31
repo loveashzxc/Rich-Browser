@@ -5,9 +5,7 @@
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { height: 100%; margin: 0; overflow: hidden; background: transparent; }
-  body { color: #fff; font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", sans-serif; user-select: none; cursor: grab;
-    --panel: #fffefd; --fg: #252529; --hover: #25252914; --line: #25252920; }
-  @media (prefers-color-scheme: dark) { body { --panel: #2c2c31; --fg: #f2f1f0; --hover: #f2f1f01a; --line: #f2f1f022; } }
+  body { color: #fff; font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", sans-serif; user-select: none; cursor: grab; }
   button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
   :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
   svg { display: block; flex: none; }
@@ -34,7 +32,8 @@
   #line:hover::-webkit-slider-thumb, #line:focus-visible::-webkit-slider-thumb { opacity: 1; }
   time { flex: 1; padding-left: 4px; font-variant-numeric: tabular-nums; }
   body.small time, body.small .top b { visibility: hidden; }
-  #menu { position: absolute; z-index: 3; top: 42px; right: 8px; display: grid; width: max-content; max-width: calc(100% - 16px);
+  #menu { color-scheme: light dark; --panel: light-dark(#fffefd, #2c2c31); --fg: light-dark(#252529, #f2f1f0);
+    --hover: light-dark(#25252914, #f2f1f01a); --line: light-dark(#25252920, #f2f1f022); position: absolute; z-index: 3; top: 42px; right: 8px; display: grid; width: max-content; max-width: calc(100% - 16px);
     max-height: calc(100% - 50px); overflow: auto; padding: 6px; border-radius: 14px; background: var(--panel);
     box-shadow: 0 0 0 1px var(--line); color: var(--fg); cursor: default; }
   #menu button { min-height: 34px; padding: 0 11px; border-radius: 9px; text-align: left; }
@@ -127,6 +126,7 @@
   window.look = (next) => {
     words = next;
     document.documentElement.lang = next.lang;
+    $("menu").style.colorScheme = next.scheme;
     document.querySelector(".ui").setAttribute("aria-label", next.window);
     name("more", next.more); name("close", next.close); name("back", next.back); name("on", next.on);
     name("return", next.return); name("line", next.position);

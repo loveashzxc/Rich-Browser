@@ -32,6 +32,16 @@ impl PageColorScheme {
         }
     }
 
+    /// The same choice as a page's own `color-scheme`.
+    #[cfg(target_os = "windows")]
+    pub(crate) const fn css(self) -> &'static str {
+        match self {
+            Self::System => "light dark",
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+
     fn from_code(code: u8) -> Self {
         match code {
             1 => Self::Light,
@@ -117,6 +127,9 @@ mod tests {
         }
         #[cfg(target_os = "windows")]
         {
+            assert_eq!(PageColorScheme::Light.css(), "light");
+            assert_eq!(PageColorScheme::Dark.css(), "dark");
+            assert_eq!(PageColorScheme::System.css(), "light dark");
             use webview2_com::Microsoft::Web::WebView2::Win32::*;
             for (scheme, native) in [
                 (

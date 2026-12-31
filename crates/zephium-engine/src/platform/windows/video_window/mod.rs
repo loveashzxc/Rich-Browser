@@ -210,8 +210,6 @@ impl VideoWindow {
             })
             .build_as_child(&Parent(self.inner.glass))
             .map_err(|error| error.to_string())?;
-        // The menu is light or dark with the rest of the browser.
-        crate::color_scheme::apply(&view.webview());
         *self.inner.controller.borrow_mut() = Some(view);
         Ok(())
     }
