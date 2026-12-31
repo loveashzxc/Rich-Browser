@@ -7,7 +7,12 @@
   import IconButton from "$shared/ui/IconButton";
   import Translation from "./Translation.svelte";
 
-  let { translate }: { translate: boolean } = $props();
+  let {
+    url,
+  }: {
+    /** The site page in front, if there is one. */
+    url: string | null;
+  } = $props();
 
   // The name says what the press does; the tab's own state says it is done.
   const video = $derived(tabs.activeTab()?.video);
@@ -24,7 +29,7 @@
     onclick={() => void settle(commands.tabVideoWindow(tabs.activeId() ?? ""))}
   />
 {/if}
-{#if translate}<Translation />{/if}
+{#if /^https?:/.test(url ?? "")}<Translation />{/if}
 
 <style>
   /* As its neighbour, the translator, is drawn. */
