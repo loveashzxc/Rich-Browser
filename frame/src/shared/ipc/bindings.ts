@@ -330,6 +330,8 @@ export const commands = {
 	chromeModal: (open: boolean) => __TAURI_INVOKE<void>("chrome_modal", { open }),
 	tabSetMuted: (id: string, muted: boolean) => __TAURI_INVOKE<OperationAdmission>("tab_set_muted", { id, muted }),
 	tabSetVolume: (id: string, percent: number) => __TAURI_INVOKE<OperationAdmission>("tab_set_volume", { id, percent }),
+	/**  Moves the tab's video to the window over other programs, or back. */
+	tabVideoWindow: (id: string) => __TAURI_INVOKE<OperationAdmission>("tab_video_window", { id }),
 	mediaPlayer: (id: string, action: MediaPlayerAction) => __TAURI_INVOKE<OperationAdmission>("media_player", { id, action }),
 	/**
 	 *  The focused profile's saved site decisions, of `origin` only when given.
@@ -3196,6 +3198,8 @@ export type TabSwitcherState = {
 	keyboard: boolean,
 };
 
+export type TabVideoView = "offered" | "window";
+
 export type TabView = {
 	id: string,
 	/**
@@ -3242,6 +3246,11 @@ export type TabView = {
 	zoom?: number | null,
 	/**  Present while the page plays sound, and for as long as it is muted. */
 	audio?: TabAudioView | null,
+	/**
+	 *  The page's video is in the window of its own, or could be moved there;
+	 *  the latter only for the page in front.
+	 */
+	video?: TabVideoView | null,
 };
 
 /**

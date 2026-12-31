@@ -34,6 +34,8 @@ mod caller;
 mod chrome_menu;
 mod clipboard;
 mod content_fullscreen;
+#[cfg(target_os = "windows")]
+mod coverage;
 mod data_export;
 mod default_browser;
 mod diagnostic_report;
@@ -2065,6 +2067,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             chrome_modal,
             tab_set_muted,
             tab_set_volume,
+            tab_video_window,
             media_player,
             site_permissions,
             site_permission_set,
@@ -3562,6 +3565,20 @@ fn tab_set_muted(
     dispatch_with_id(caller.app_handle(), &shell, &id, |id| {
         Command::SetTabMuted { id, muted }
     })
+}
+
+/// Moves the tab's video to the window over other programs, or back.
+#[tauri::command]
+#[specta::specta]
+fn tab_video_window(
+    caller: WebviewWindow,
+    shell: crate::caller::CallerShell,
+    id: String,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "tab_video_window") {
+        return rejected_operation();
+    }
+    dispatch_with_id(caller.app_handle(), &shell, &id, Command::ToggleVideoWindow)
 }
 
 #[tauri::command]
@@ -8760,6 +8777,10 @@ fn browser_window_event(
             #[cfg(target_os = "windows")]
             platform::imp::set_chrome_minimized(window, false);
             #[cfg(target_os = "windows")]
+            if let Ok(window) = window.hwnd() {
+                coverage::back(window.0 as isize, shell);
+            }
+            #[cfg(target_os = "windows")]
             engine.window_foreground();
             presence::report_app_active(window.app_handle());
         }
@@ -8768,6 +8789,10 @@ fn browser_window_event(
         // an OS-minimized window hides all content views.
         tauri::WindowEvent::Focused(false) => {
             shell.dispatch(Command::SetWindowFocused(false));
+            #[cfg(target_os = "windows")]
+            if let Ok(window) = window.hwnd() {
+                coverage::left(window.0 as isize, shell.clone());
+            }
             voice::window_blurred(window.app_handle());
             #[cfg(all(windows, feature = "work-product"))]
             if let Ok(window) = window.hwnd() {
@@ -8806,6 +8831,9 @@ fn finish_browser_setup(
     #[cfg(target_os = "windows")]
     windows_privacy::initialize(app, store.clone());
     menu_text::set_language(store.app_setting("ui.language").as_deref());
+    // English is what is shown from the start, and so never a change.
+    #[cfg(target_os = "windows")]
+    menu_text::name_video_window();
     work_models::install(app);
     #[cfg(target_os = "windows")]
     let privileged_runtime = prepare_privileged_runtime_directories(&data_dir)?;

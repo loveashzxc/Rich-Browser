@@ -44,6 +44,40 @@ fn translated(tag: &str) -> Option<&'static str> {
         })
 }
 
+#[cfg(target_os = "windows")]
+pub(crate) fn name_video_window() {
+    zephium_engine::set_video_window_look(video_window_words());
+}
+
+/// What the video window says, in the language shown.
+#[cfg(target_os = "windows")]
+fn video_window_words() -> serde_json::Value {
+    let lang = SHOWN
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+        .map_or("en", |(locale, _)| *locale);
+    let mut words = serde_json::json!({ "lang": lang });
+    for (name, key, english) in [
+        ("window", "video_window", "Video in a window"),
+        ("more", "video_window_more", "More"),
+        ("close", "video_window_close", "Close and pause"),
+        ("back", "video_window_rewind", "Back 10 seconds"),
+        ("on", "video_window_forward", "Forward 10 seconds"),
+        ("play", "media_play", "Play"),
+        ("pause", "media_pause", "Pause"),
+        ("mute", "video_window_mute", "Mute"),
+        ("unmute", "video_window_unmute", "Unmute"),
+        ("return", "video_window_return", "Return to the tab"),
+        ("position", "media_position", "Playback position"),
+        ("never", "video_window_never", "Don’t show on this site"),
+        ("settings", "video_window_settings", "Window settings"),
+    ] {
+        words[name] = text(key, english).into();
+    }
+    words
+}
+
 /// Follows `ui.language`, resolving "system" the way the frame does: the
 /// first of the system's languages Zephium is translated into. Returns
 /// whether the language shown changed, so the menus can be rebuilt.
@@ -85,6 +119,7 @@ pub(crate) fn set_language(preference: Option<&str>) -> bool {
             .map(|(key, english)| text(key, english)),
         );
         zephium_engine::set_resume_label(text("resume_continue", "Continue where you left off"));
+        name_video_window();
     }
     true
 }
@@ -215,6 +250,32 @@ mod tests {
         assert_eq!(translated("nl"), None);
         assert_eq!(key("Split View…"), "native_split_view_more");
         assert_eq!(key("Appearance: System"), "native_appearance_system");
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn the_video_window_has_every_word_in_every_language_and_in_english() {
+        let page = include_str!(
+            "../../crates/zephium-engine/src/platform/windows/video_window/layer.html"
+        );
+        let english: HashMap<String, String> =
+            serde_json::from_str(include_str!("../../frame/messages/en.json")).unwrap();
+        let words = video_window_words();
+        for name in words.as_object().unwrap().keys() {
+            assert!(
+                page.contains(&format!("next.{name}")) || page.contains(&format!("words.{name}")),
+                "{name}"
+            );
+        }
+        for key in english.keys().filter(|key| key.starts_with("video_window")) {
+            for (locale, text) in DICTIONARIES {
+                let strings: HashMap<String, String> = serde_json::from_str(text).unwrap();
+                assert!(
+                    strings.get(key).is_some_and(|text| !text.is_empty()),
+                    "{locale} {key}"
+                );
+            }
+        }
     }
 
     #[test]
