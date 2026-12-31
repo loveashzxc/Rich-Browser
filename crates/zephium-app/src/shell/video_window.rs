@@ -27,6 +27,8 @@ pub(super) struct VideoWindow {
     watched: Option<ItemId>,
     offered: bool,
     place: Option<[i32; 4]>,
+    /// Sites turned off in private tabs: never written, gone with the session.
+    pub(super) private_off: HashSet<String>,
 }
 
 impl VideoWindow {
@@ -153,15 +155,24 @@ impl Shell {
                         .and_then(zephium_core::preferences::video_window_site)
                         .is_some_and(|site| {
                             self.tab_preferences.video_window_sites_off.contains(&site)
+                                || (self.video_window.private_off.contains(&site)
+                                    && self.private_tab(id))
                         })
             })
+    }
+
+    fn private_tab(&self, id: ItemId) -> bool {
+        self.profile_of_item(id)
+            .is_none_or(|profile| self.incognito_profile(profile))
     }
 
     /// The person goes to another profile, or in or out of private browsing:
     /// no video of the side being left stays over the other.
     pub(super) fn close_video_of_scope(&mut self) {
         self.video_window.seen.clear();
-        if let Some(id) = self.video_window.open.or(self.video_window.asked) {
+        // A request the engine still holds is dropped without a word.
+        let asked = self.video_window.asked.take();
+        if let Some(id) = self.video_window.open.or(asked) {
             let _ = self.engine.close_video_window(id, false);
         }
     }
@@ -201,10 +212,7 @@ impl Shell {
             }
             VideoWindowEvent::Placed(place) => {
                 self.video_window.place = Some(place);
-                let private = self
-                    .profile_of_item(id)
-                    .is_none_or(|profile| self.incognito_profile(profile));
-                if !private {
+                if !self.private_tab(id) {
                     if let Ok(place) = serde_json::to_string(&place) {
                         let _ = self.store.set_app_setting(PLACE.into(), place);
                     }
@@ -255,6 +263,10 @@ impl Shell {
         else {
             return;
         };
+        if self.private_tab(id) {
+            self.video_window.private_off.insert(site);
+            return;
+        }
         let sites = &mut self.tab_preferences.video_window_sites_off;
         if sites.contains(&site) {
             return;
@@ -262,16 +274,8 @@ impl Shell {
         sites.insert(0, site);
         sites.truncate(zephium_core::preferences::MAX_VIDEO_WINDOW_SITES);
         let sites = sites.join("\n");
-        // A private tab's site is left out until Rich ends, and kept nowhere.
-        if self
-            .profile_of_item(id)
-            .is_some_and(|profile| !self.incognito_profile(profile))
-        {
-            let _ = self.operation_set_app_setting(
-                zephium_core::preferences::VIDEO_WINDOW_SITES.into(),
-                sites,
-            );
-        }
+        let _ = self
+            .operation_set_app_setting(zephium_core::preferences::VIDEO_WINDOW_SITES.into(), sites);
     }
 
     /// The media player's button, for the tab it shows. None where the engine

@@ -177,6 +177,59 @@ fn a_site_turned_off_is_kept_and_the_button_still_works_there() {
         .contains(&format!("video-open {id} false None")));
 }
 
+fn private_video(shell: &mut Shell, screen: &Screen) -> ItemId {
+    shell.operation_enter_private();
+    let id = active_id(screen);
+    navigate_and_commit(shell, id, "https://secret.example/watch");
+    offered(shell, id, true);
+    id
+}
+
+#[test]
+fn a_private_sites_ban_is_never_saved_and_ends_with_the_session() {
+    let (mut shell, engine, screen, id) = with_video();
+    let saved = |shell: &Shell| shell.store.app_setting("tabs.video-window-off");
+    let private = private_video(&mut shell, &screen);
+    said(&mut shell, private, VideoWindowEvent::SiteOff);
+    calls(&engine);
+    shell.handle(Command::Open);
+    assert_eq!(calls(&engine), [""; 0], "banned for this private session");
+
+    shell.operation_leave_private();
+    said(&mut shell, id, VideoWindowEvent::SiteOff);
+    assert_eq!(saved(&shell).as_deref(), Some("video.example"));
+    // A regular tab goes by the saved list alone.
+    navigate_and_commit(&mut shell, id, "https://secret.example/watch");
+    offered(&mut shell, id, true);
+    calls(&engine);
+    shell.handle(Command::Open);
+    assert_eq!(calls(&engine), [format!("video-open {id} true None")]);
+    said(&mut shell, id, VideoWindowEvent::Closed);
+
+    shell.operation_close_private();
+    let again = private_video(&mut shell, &screen);
+    calls(&engine);
+    shell.handle(Command::Open);
+    assert_eq!(calls(&engine), [format!("video-open {again} true None")]);
+}
+
+#[test]
+fn a_video_still_waiting_for_fullscreen_to_end_does_not_hold_up_the_next() {
+    let (mut shell, engine, screen, id) = with_video();
+    shell.handle(Command::Open);
+    assert_eq!(calls(&engine), [format!("video-open {id} true None")]);
+    // The engine, still waiting, drops the request without a word.
+    shell.operation_set_app_setting("tabs.automatic-pip".into(), "false".into());
+    assert_eq!(calls(&engine), [format!("video-close {id} false")]);
+    shell.operation_set_app_setting("tabs.automatic-pip".into(), "true".into());
+    let next = active_id(&screen);
+    navigate_and_commit(&mut shell, next, "https://next.example/");
+    offered(&mut shell, next, true);
+    calls(&engine);
+    shell.handle(Command::Open);
+    assert_eq!(calls(&engine), [format!("video-open {next} true None")]);
+}
+
 #[test]
 fn leaving_the_computer_pauses_videos_and_not_music() {
     let (mut shell, engine, _, id) = with_video();

@@ -607,7 +607,8 @@ impl Shell {
 
     /// The tabs a closed active one may hand the window to: the space's open
     /// tabs only, so closing never wakes an Essential or a pinned page, other
-    /// than the one the closed tab was opened from. The private window has no such sections and keeps walking every tab.
+    /// than the one the closed tab was opened from. The private window has
+    /// no such sections and keeps walking every tab.
     pub(super) fn successor_pool(&self, profile: ProfileId, space: SpaceId) -> Vec<ItemId> {
         if self.incognito_profile(profile) {
             self.keyboard_tabs(space)
