@@ -887,6 +887,8 @@
 {/snippet}
 {#snippet accountMark()}{#if account}<account.AccountDot />{/if}{/snippet}
 {#snippet endControls()}
+  {#if incognito}{#await import("./PrivateWindowLabel.svelte") then label}<label.default
+      />{/await}{/if}
   {#if toolbarButton("tabs")}<button
       class="band-action"
       type="button"
