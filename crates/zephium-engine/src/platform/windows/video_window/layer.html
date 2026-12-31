@@ -19,24 +19,25 @@
   .g { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: 10px; }
   .g:hover, .g[aria-expanded="true"] { background: #fff3; }
   .mid { position: absolute; inset: 0; display: flex; width: max-content; height: 54px; margin: auto; align-items: center; gap: 16px; }
-  .mid button { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 50%; font-size: 11px; font-weight: 600; }
-  .mid button:hover { background: #fff3; }
-  .mid #play { width: 54px; height: 54px; background: #fffffff0; color: #1c1c1f; }
+  .mid button { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 50%;
+    background: #111115c2; box-shadow: inset 0 0 0 1px #fff3; font-size: 14px; font-weight: 600; }
+  .mid button:hover { background: #2c2c31e6; }
+  .mid #play { width: 54px; height: 54px; background: #fffffff0; box-shadow: none; color: #1c1c1f; }
   .mid #play:hover { background: #fff; }
   #play svg { width: 22px; height: 22px; }
   #line { position: absolute; right: 14px; bottom: 41px; left: 14px; width: auto; height: 18px; margin: 0; appearance: none;
     background: none; cursor: pointer; --at: 0%; }
   #line::-webkit-slider-runnable-track { height: 4px; border-radius: 4px;
     background: linear-gradient(to right, #fff var(--at), #fff5 var(--at)); }
-  #line::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; appearance: none; border-radius: 50%; background: #fff; opacity: 0; }
-  #line:hover::-webkit-slider-thumb, #line:focus-visible::-webkit-slider-thumb { opacity: 1; }
+  #line::-webkit-slider-thumb { width: 10px; height: 10px; margin-top: -3px; appearance: none; border-radius: 50%; background: #fff; }
   time { flex: 1; padding-left: 4px; font-variant-numeric: tabular-nums; }
   body.small time, body.small .top b { visibility: hidden; }
-  #menu { color-scheme: light dark; --panel: light-dark(#fffefd, #2c2c31); --fg: light-dark(#252529, #f2f1f0);
+  #menu { color-scheme: light dark; --panel: light-dark(#fffefd, #2c2c31); --fg: light-dark(#252529, #f2f1f0); --quiet: light-dark(#59585f, #c7c6cb);
     --hover: light-dark(#25252914, #f2f1f01a); --line: light-dark(#25252920, #f2f1f022); position: absolute; z-index: 3; top: 42px; right: 8px; display: grid; width: max-content; max-width: calc(100% - 16px);
-    max-height: calc(100% - 50px); overflow: auto; padding: 6px; border-radius: 14px; background: var(--panel);
+    max-height: calc(100% - 50px); overflow: auto; padding: 4px; border-radius: 14px; background: var(--panel);
     box-shadow: 0 0 0 1px var(--line); color: var(--fg); cursor: default; }
-  #menu button { min-height: 34px; padding: 0 11px; border-radius: 9px; text-align: left; }
+  #menu button { display: flex; min-height: 43px; align-items: center; gap: 10px; padding: 0 10px; border-radius: 10px; font-size: 14px; text-align: left; }
+  #menu svg { width: 17px; height: 17px; color: var(--quiet); }
   #menu button:hover { background: var(--hover); }
   #menu :focus-visible { outline-color: var(--fg); outline-offset: -2px; }
   i { position: absolute; z-index: 2; }
@@ -91,6 +92,8 @@
   const PLAY = "M5 3v10l8-5Z", PAUSE = "M4 3h3v10H4zM9 3h3v10H9z";
   const SOUND = "M3 6.300v3.400h2.200L8 12V4L5.200 6.300ZM10.300 6a3 3 0 0 1 0 4M12 4.300a5.300 5.300 0 0 1 0 7.400";
   const SILENT = "M3 6.300v3.400h2.200L8 12V4L5.200 6.300ZM10.500 6.300l3 3.400m0-3.400-3 3.400";
+  const NEVER = "M2 2l12 12M6.600 3.700A7 7 0 0 1 8 3.500c3.500 0 5.700 2.700 6.500 4.500a8.500 8.500 0 0 1-1.700 2.400M4.300 4.700A8.600 8.600 0 0 0 1.500 8c.800 1.800 3 4.500 6.500 4.500a7 7 0 0 0 3.200-.800M6.600 6.600a2 2 0 0 0 2.800 2.800";
+  const SETTINGS = "M8 1.500l1.200 1.800 2.100-.400.400 2.100 1.800 1.200L12.500 8l1 1.800-1.800 1.200-.400 2.100-2.100-.400L8 14.500l-1.200-1.800-2.100.400-.400-2.100-1.800-1.200L3.500 8l-1-1.800 1.800-1.200.400-2.100 2.100.400ZM10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z";
   let words = {}, state = { time: 0, end: null, rate: 1 }, at = performance.now(), sliding = false, hovered = false;
   const name = (id, text) => { $(id).setAttribute("aria-label", text); $(id).title = text; };
   const clock = (seconds) => {
@@ -130,7 +133,7 @@
     document.querySelector(".ui").setAttribute("aria-label", next.window);
     name("more", next.more); name("close", next.close); name("back", next.back); name("on", next.on);
     name("return", next.return); name("line", next.position);
-    $("never").textContent = next.never; $("settings").textContent = next.settings;
+    $("never").replaceChildren(icon(NEVER), next.never); $("settings").replaceChildren(icon(SETTINGS), next.settings);
   };
   window.show = (next) => {
     state = next; at = performance.now();
