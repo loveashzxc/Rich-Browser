@@ -308,7 +308,6 @@ pub fn writable(folder: &Path) -> bool {
     works
 }
 
-/// Free bytes for this user where `folder` is or will be.
 /// Whether nothing else has the file open. It is opened as a replacement needs
 /// it and closed again, unchanged.
 pub fn unused(file: &Path) -> io::Result<()> {
@@ -320,6 +319,7 @@ pub fn unused(file: &Path) -> io::Result<()> {
         .map(drop)
 }
 
+/// Free bytes for this user where `folder` is or will be.
 pub fn free_space(folder: &Path) -> Option<u64> {
     let existing = folder.ancestors().find(|part| part.is_dir())?;
     let mut free = 0;

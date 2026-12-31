@@ -160,6 +160,15 @@ fn checked(folder: &Path, name: &str) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+/// Whether every place an update writes to is still an ordinary file or free,
+/// reached through no link.
+pub fn ordinary(folder: &Path) -> io::Result<()> {
+    plain(folder, true)?;
+    FILES
+        .iter()
+        .try_for_each(|name| checked(folder, name).map(drop))
+}
+
 pub struct Backup {
     private: PrivateFolder,
     names: Vec<&'static str>,

@@ -1069,7 +1069,7 @@ impl App {
                 self.set_status(self.language.get().file_in_use());
             }
             Event::Copied(part) => {
-                self.progress.set(Some(part));
+                let waited = self.progress.replace(Some(part)).is_none();
                 self.stop_waiting();
                 if let Some(track) = self.child(TRACK) {
                     // SAFETY: the control is alive.
@@ -1080,6 +1080,8 @@ impl App {
                 self.repaint(TRACK);
                 if part >= 1000 {
                     self.set_status(self.language.get().shortcuts());
+                } else if waited {
+                    self.set_status(self.language.get().copying());
                 }
             }
             Event::Cancelled => {
