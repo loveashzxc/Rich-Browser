@@ -1,43 +1,114 @@
 <!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rich Browser</title>
-<meta name="description" content="Rich Browser, спокойный браузер для Windows">
-<link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css">
-</head>
-<body>
-<header><img src="icon.png" alt=""><b>Rich Browser</b><a href="#en">English</a><a href="privacy.html">Конфиденциальность</a><a href="https://github.com/loveashzxc/Rich-Browser">GitHub</a></header>
-<main>
-<img class="hero" src="hero.png" width="2000" height="750" alt="Rich Browser, спокойный браузер для Windows">
-<h1>Браузер, который не лезет в глаза</h1>
-<p>Rich Browser: бесплатный браузер для Windows 10 и 11 с открытым исходным кодом. Вкладки сверху или сбоку, папки и разделение экрана, блокировка рекламы, свои пароли, заметки и темы.</p>
-<p><a class="button" href="https://github.com/loveashzxc/Rich-Browser/releases/latest">Скачать для Windows</a></p>
-<h2>Зачем браузеру вход через Google</h2>
-<p>Для работы аккаунт не нужен. С версии 1.5 можно по желанию включить Rich аккаунт: браузер сохраняет зашифрованную копию вкладок, закладок, паролей, заметок и настроек в ваш собственный Google Диск, чтобы вернуть их на новом компьютере.</p>
-<ul>
-<li>Rich видит на Диске только свою скрытую папку, остальные файлы ему недоступны.</li>
-<li>Копия шифруется на вашем компьютере вашим паролем до отправки.</li>
-<li>Своего сервера у Rich Browser нет.</li>
-</ul>
-<p>Подробно: <a href="privacy.html">политика конфиденциальности</a>.</p>
-<hr>
-<section id="en" lang="en">
-<h1>A quiet browser for Windows</h1>
-<p>Rich Browser is a free, open-source browser for Windows 10 and 11: tabs on top or on the side, folders and split view, ad blocking, its own passwords, notes and themes.</p>
-<p><a class="button" href="https://github.com/loveashzxc/Rich-Browser/releases/latest">Download for Windows</a></p>
-<h2>Why it offers Google sign-in</h2>
-<p>No account is needed to use the browser. From version 1.5 you can turn on a Rich account: the browser saves an encrypted copy of your tabs, bookmarks, passwords, notes and settings to your own Google Drive, so that you can restore them on a new computer.</p>
-<ul>
-<li>Rich can reach only its own hidden application folder in your Drive, not your other files.</li>
-<li>The copy is encrypted on your computer with your password before it is sent.</li>
-<li>Rich Browser has no server of its own.</li>
-</ul>
-<p>Details: <a href="privacy.html#en">privacy policy</a>.</p>
-</section>
-</main>
-<footer>Rich Browser, <a href="https://github.com/loveashzxc/Rich-Browser/blob/rich-browser-folio/LICENSE">MPL 2.0</a> · <a href="privacy.html">Политика конфиденциальности / Privacy policy</a></footer>
-</body>
-</html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rich Browser — браузер для Windows</title>
+<meta name="description" content="Бесплатный браузер для Windows 10 и 11 с открытым кодом, папками вкладок и переводом на компьютере.">
+<meta property="og:type" content="website"><meta property="og:url" content="https://loveashzxc.github.io/Rich-Browser/">
+<meta property="og:title" content="Rich Browser — браузер для Windows">
+<meta property="og:description" content="Бесплатный браузер для Windows 10 и 11 с открытым кодом, папками вкладок и переводом на компьютере.">
+<meta property="og:image" content="https://loveashzxc.github.io/Rich-Browser/assets/social.png"><meta property="og:image:width" content="1280"><meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/app-dark.svg">
+<script src="theme.js"></script><link rel="stylesheet" href="style.css">
+</head><body>
+<div class="page" lang="ru" id="ru">
+ <header class="wrap topbar">
+ <a class="brand" href="#ru"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/app-dark.svg"><img src="assets/app-light.svg" alt="" width="37" height="37"></picture>Rich Browser</a>
+ <nav id="navigation" aria-label="Разделы"><a href="#features">Возможности</a><a href="#privacy">Приватность</a><a href="#install">Установка</a><a href="#faq">Вопросы</a></nav>
+ <div class="tools"><a class="out" href="https://github.com/loveashzxc/Rich-Browser">GitHub <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a><a href="#en" class="language" lang="en" aria-label="English">EN</a><button type="button" class="theme" aria-label="Сменить тему"></button><button type="button" class="menu" aria-label="Меню" aria-expanded="false" aria-controls="navigation"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button></div>
+ </header>
+ <main>
+ <div class="hero">
+ <div class="wrap hero-inner">
+ <div class="intro"><h1>Rich Browser</h1>
+ <p>Две страницы рядом, вкладки по папкам и перевод прямо на странице.</p>
+ <a class="download" href="https://github.com/loveashzxc/Rich-Browser/releases/latest"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v2a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-2"/></svg>Скачать для Windows</a>
+ <small>Windows 10 и 11, x64 · 19 МБ · бесплатно</small></div>
+ <div class="showcase">
+ <button class="screen" aria-label="Увеличить снимок браузера">
+ <span class="view" ><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/start-dark-750.webp 750w, assets/start-dark-1500.webp 1500w, assets/start-dark-2880.webp 2880w" sizes="(max-width: 890px) min(90vw, 655px), (max-width: 1050px) 53vw, min(51vw, 741px)"><img fetchpriority="high" src="assets/start-light-1500.webp" srcset="assets/start-light-750.webp 750w, assets/start-light-1500.webp 1500w, assets/start-light-2880.webp 2880w" sizes="(max-width: 890px) min(90vw, 655px), (max-width: 1050px) 53vw, min(51vw, 741px)" alt="Rich Browser · Новая вкладка" width="2880" height="1800"></picture></span><span class="view" hidden><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/side-dark-750.webp 750w, assets/side-dark-1500.webp 1500w, assets/side-dark-2880.webp 2880w" sizes="(max-width: 890px) min(90vw, 655px), (max-width: 1050px) 53vw, min(51vw, 741px)"><img loading="lazy" src="assets/side-light-1500.webp" srcset="assets/side-light-750.webp 750w, assets/side-light-1500.webp 1500w, assets/side-light-2880.webp 2880w" sizes="(max-width: 890px) min(90vw, 655px), (max-width: 1050px) 53vw, min(51vw, 741px)" alt="Rich Browser · Вкладки сбоку" width="2880" height="1800"></picture></span><span class="view" hidden><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/query-dark-750.webp 750w, assets/query-dark-1500.webp 1500w, assets/query-dark-2880.webp 2880w" sizes="(max-width: 890px) min(90vw, 655px), (max-width: 1050px) 53vw, min(51vw, 741px)"><img loading="lazy" src="assets/query-light-1500.webp" srcset="assets/query-light-750.webp 750w, assets/query-light-1500.webp 1500w, assets/query-light-2880.webp 2880w" sizes="(max-width: 890px) min(90vw, 655px), (max-width: 1050px) 53vw, min(51vw, 741px)" alt="Rich Browser · Поиск" width="2880" height="1800"></picture></span><span class="expand"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H4v4m12-4h4v4m0 8v4h-4M4 16v4h4"/></svg></span></button>
+ <div class="switches" role="group" aria-label="Вид окна"><button aria-pressed="true"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18m-15-2.5h2"/></svg>Новая вкладка</button><button aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></svg>Вкладки сбоку</button><button aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>Поиск</button></div>
+ </div>
+ </div></div>
+ <section class="wrap sect" id="features"><h2>Возможности</h2>
+ <div class="features">
+ <article><div class="exhibit folder"><div><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/folder-dark.webp" width="464" height="237"><img src="assets/folder-light.webp" alt="Папка «Работа» с двумя вкладками" width="464" height="237" loading="lazy"></picture></div></div>
+ <h3>Вкладки сверху или сбоку</h3><p>Разложите вкладки по папкам, закрепите нужные или откройте две страницы рядом.</p></article>
+ <article><div class="exhibit translate"><div><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/translate-dark.webp" width="688" height="520"><img src="assets/translate-light.webp" alt="Перевод с английского на русский на компьютере" width="688" height="520" loading="lazy"></picture></div></div>
+ <h3>Перевод на месте</h3><p>Читайте перевод прямо на открытой странице. Текст переводится на вашем компьютере.</p></article>
+ <article><div class="exhibit suggest"><div><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/suggest-dark.webp" width="1298" height="672"><img src="assets/suggest-light.webp" alt="Подсказки для запроса «ледник»" width="1298" height="672" loading="lazy"></picture></div></div>
+ <h3>Поиск с новой вкладки</h3><p>Введите запрос или адрес сайта в строку посередине новой вкладки.</p></article>
+ <article><div class="exhibit themes"><div><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/themes-dark.webp" width="808" height="183"><img src="assets/themes-light.webp" alt="Четыре набора цветов в настройках оформления" width="878" height="203" loading="lazy"></picture></div></div>
+ <h3>Свой цвет и темы</h3><p>Выберите светлую или тёмную тему, один из 13 наборов цветов и свои обои.</p></article></div></section>
+ <section class="privacy" id="privacy"><div class="wrap duo">
+ <div><h2>Приватность</h2>
+ <div class="point"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3.8 5v5c0 6 3.6 9.3 8.2 12 4.6-2.7 8.2-6 8.2-12V5L12 2Z"/><path d="m8 12 2.5 2.5 5.2-5.3"/></svg><p>Реклама и трекеры блокируются сразу после установки.</p></div>
+ <div class="point"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 14a6 6 0 1 0-5.7-4L2 17.8V22h4v-3h3v-3h2l2.4-2.4a6 6 0 0 0 2.1.4Z"/><circle cx="17" cy="7" r=".7"/></svg><p>Пароли хранятся на компьютере. Доступ к ним открывает Windows Hello.</p></div></div>
+ <div class="google"><h3>Зачем браузеру вход через Google</h3>
+ <p>Для работы аккаунт не нужен. С версии 1.5 можно по желанию включить аккаунт Rich. Браузер сохранит зашифрованную копию вкладок, закладок, паролей, заметок и настроек на вашем Google Диске. Так их можно вернуть на новом компьютере.</p>
+ <ul><li>Rich видит на Диске только свою скрытую папку. Остальные файлы ему недоступны.</li>
+ <li>Копия шифруется на вашем компьютере вашим паролем до отправки.</li>
+ <li>Своего сервера у Rich Browser нет.</li></ul>
+ <a class="textlink" href="privacy.html">Политика конфиденциальности</a></div>
+ </div></section>
+ <section id="install" class="wrap sect duo install"><div><h2>Установка в два шага</h2><a class="download" href="https://github.com/loveashzxc/Rich-Browser/releases/latest"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v2a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-2"/></svg>Скачать для Windows</a></div>
+ <ol><li><h3>Скачайте установщик</h3><p>На странице последнего выпуска на GitHub выберите установщик для Windows x64.</p></li>
+ <li><h3>Запустите файл</h3><p>У установщика пока нет платного сертификата, поэтому Windows может показать синее окно с предупреждением.</p>
+ <p>Если вы скачали файл из официального выпуска Rich и доверяете ему, нажмите <b>«Подробнее»</b>, затем <b>«Выполнить в любом случае»</b>.</p></li></ol></section>
+ <section class="wrap sect duo faq" id="faq"><h2>Частые вопросы</h2><div>
+ <details><summary>Сколько стоит Rich Browser?</summary><p>Браузер бесплатный. Исходный код открыт по лицензии MPL 2.0.</p></details><details><summary>Можно пользоваться без аккаунта?</summary><p>Да. Вход через Google нужен только для копирования и восстановления данных через ваш Google Диск.</p></details><details><summary>Можно установить расширения?</summary><p>Да, Rich поддерживает расширения из Chrome Web Store.</p></details><details><summary>Где записать идею или задачу?</summary><p>В Rich есть встроенные заметки и список задач.</p></details><details><summary>Как обновить браузер?</summary><p>Нажмите кнопку обновления в браузере.</p></details></div></section>
+ </main>
+ <footer class="wrap foot"><a class="brand" href="#ru"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/app-dark.svg"><img src="assets/app-light.svg" alt="" width="37" height="37"></picture>Rich Browser</a><a href="privacy.html">Политика конфиденциальности</a><a href="https://github.com/loveashzxc/Rich-Browser/blob/rich-browser-folio/LICENSE">MPL 2.0</a><a class="out" href="https://github.com/loveashzxc/Rich-Browser">GitHub <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a></footer>
+ </div>
+<div class="page" lang="en" id="en">
+ <header class="wrap topbar">
+ <a class="brand" href="#en"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/app-dark.svg"><img src="assets/app-light.svg" alt="" width="37" height="37"></picture>Rich Browser</a>
+ <nav id="en-navigation" aria-label="Sections"><a href="#en-features">Features</a><a href="#en-privacy">Privacy</a><a href="#en-install">Install</a><a href="#en-faq">FAQ</a></nav>
+ <div class="tools"><a class="out" href="https://github.com/loveashzxc/Rich-Browser">GitHub <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a><a href="#ru" class="language" lang="ru" aria-label="Русский">RU</a><button type="button" class="theme" aria-label="Switch theme"></button><button type="button" class="menu" aria-label="Menu" aria-expanded="false" aria-controls="en-navigation"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button></div>
+ </header>
+ <main>
+ <div class="hero">
+ <div class="wrap hero-inner">
+ <div class="intro"><h1>Rich Browser</h1>
+ <p>A quiet browser for Windows with side-by-side pages, tab folders and on-device translation.</p>
+ <a class="download" href="https://github.com/loveashzxc/Rich-Browser/releases/latest"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v2a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-2"/></svg>Download for Windows</a>
+ <small>Windows 10 and 11, x64 · 19 MB · free</small></div>
+ <div class="showcase">
+ <button class="screen" aria-label="Enlarge browser screenshot">
+ <span class="view" ><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/start-dark-750.webp 750w, assets/start-dark-1500.webp 1500w, assets/start-dark-2880.webp 2880w" sizes="(max-width: 890px) min(90vw, 655px), (max-width: 1050px) 53vw, min(51vw, 741px)"><img fetchpriority="high" src="assets/start-light-1500.webp" srcset="assets/start-light-750.webp 750w, assets/start-light-1500.webp 1500w, assets/start-light-2880.webp 2880w" sizes="(max-width: 890px) min(90vw, 655px), (max-width: 1050px) 53vw, min(51vw, 741px)" alt="Rich Browser · New tab" width="2880" height="1800"></picture></span><span class="view" hidden><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/side-dark-750.webp 750w, assets/side-dark-1500.webp 1500w, assets/side-dark-2880.webp 2880w" sizes="(max-width: 890px) min(90vw, 655px), (max-width: 1050px) 53vw, min(51vw, 741px)"><img loading="lazy" src="assets/side-light-1500.webp" srcset="assets/side-light-750.webp 750w, assets/side-light-1500.webp 1500w, assets/side-light-2880.webp 2880w" sizes="(max-width: 890px) min(90vw, 655px), (max-width: 1050px) 53vw, min(51vw, 741px)" alt="Rich Browser · Side tabs" width="2880" height="1800"></picture></span><span class="view" hidden><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/query-dark-750.webp 750w, assets/query-dark-1500.webp 1500w, assets/query-dark-2880.webp 2880w" sizes="(max-width: 890px) min(90vw, 655px), (max-width: 1050px) 53vw, min(51vw, 741px)"><img loading="lazy" src="assets/query-light-1500.webp" srcset="assets/query-light-750.webp 750w, assets/query-light-1500.webp 1500w, assets/query-light-2880.webp 2880w" sizes="(max-width: 890px) min(90vw, 655px), (max-width: 1050px) 53vw, min(51vw, 741px)" alt="Rich Browser · Search" width="2880" height="1800"></picture></span><span class="expand"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H4v4m12-4h4v4m0 8v4h-4M4 16v4h4"/></svg></span></button>
+ <div class="switches" role="group" aria-label="Browser view"><button aria-pressed="true"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18m-15-2.5h2"/></svg>New tab</button><button aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></svg>Side tabs</button><button aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>Search</button></div>
+ </div>
+ </div></div>
+ <section class="wrap sect" id="en-features"><h2>Features</h2>
+ <div class="features">
+ <article><div class="exhibit folder"><div><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/folder-dark.webp" width="464" height="237"><img src="assets/folder-light.webp" alt="A folder with two tabs" width="464" height="237" loading="lazy"></picture></div></div>
+ <h3>Tabs on top or on the side</h3><p>Group tabs in folders, pin the ones you use most or open two pages side by side.</p></article>
+ <article><div class="exhibit translate"><div><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/translate-dark.webp" width="688" height="520"><img src="assets/translate-light.webp" alt="English to Russian translation on this device" width="688" height="520" loading="lazy"></picture></div></div>
+ <h3>Translate in place</h3><p>Read the translation on the page itself. Your computer does the translation.</p></article>
+ <article><div class="exhibit suggest"><div><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/suggest-dark.webp" width="1298" height="672"><img src="assets/suggest-light.webp" alt="Search suggestions on a new tab" width="1298" height="672" loading="lazy"></picture></div></div>
+ <h3>Search from a new tab</h3><p>Type your search or a website address in the middle of a new tab.</p></article>
+ <article><div class="exhibit themes"><div><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/themes-dark.webp" width="808" height="183"><img src="assets/themes-light.webp" alt="Four colour schemes in the appearance settings" width="878" height="203" loading="lazy"></picture></div></div>
+ <h3>Choose your colours</h3><p>Pick a light or dark theme, try 13 colour schemes or use your own wallpaper.</p></article></div></section>
+ <section class="privacy" id="en-privacy"><div class="wrap duo">
+ <div><h2>Privacy</h2>
+ <div class="point"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3.8 5v5c0 6 3.6 9.3 8.2 12 4.6-2.7 8.2-6 8.2-12V5L12 2Z"/><path d="m8 12 2.5 2.5 5.2-5.3"/></svg><p>Rich blocks ads and trackers as soon as you install it.</p></div>
+ <div class="point"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 14a6 6 0 1 0-5.7-4L2 17.8V22h4v-3h3v-3h2l2.4-2.4a6 6 0 0 0 2.1.4Z"/><circle cx="17" cy="7" r=".7"/></svg><p>Your passwords stay on your computer. Unlock them with Windows Hello.</p></div></div>
+ <div class="google"><h3>Why it offers Google sign-in</h3>
+ <p>No account is needed to use the browser. From version 1.5 you can turn on a Rich account. The browser saves an encrypted copy of your tabs, bookmarks, passwords, notes and settings to your own Google Drive, so that you can restore them on a new computer.</p>
+ <ul><li>Rich can reach only its own hidden application folder in your Drive, not your other files.</li>
+ <li>The copy is encrypted on your computer with your password before it is sent.</li>
+ <li>Rich Browser has no server of its own.</li></ul>
+ <a class="textlink" href="privacy.html#en">Privacy policy</a></div>
+ </div></section>
+ <section id="en-install" class="wrap sect duo install"><div><h2>Install in two steps</h2><a class="download" href="https://github.com/loveashzxc/Rich-Browser/releases/latest"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v2a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-2"/></svg>Download for Windows</a></div>
+ <ol><li><h3>Download the installer</h3><p>On the latest GitHub release page, select the Windows x64 installer.</p></li>
+ <li><h3>Run the file</h3><p>The installer does not yet have a paid code signing certificate, so Windows may show a blue warning screen.</p>
+ <p>If you downloaded the file from the official Rich release and trust it, select <b>More info</b>, then <b>Run anyway</b>.</p></li></ol></section>
+ <section class="wrap sect duo faq" id="en-faq"><h2>Frequently asked questions</h2><div>
+ <details><summary>How much does Rich Browser cost?</summary><p>Rich Browser is free and open source under the MPL 2.0 license.</p></details><details><summary>Do I need an account?</summary><p>No. Google sign-in is only needed to back up and restore your data using your own Google Drive.</p></details><details><summary>Can I install extensions?</summary><p>Yes. Rich supports extensions from the Chrome Web Store.</p></details><details><summary>Where can I save an idea or a task?</summary><p>Rich has built-in notes and a task list.</p></details><details><summary>How do I update the browser?</summary><p>Use the update button in the browser.</p></details></div></section>
+ </main>
+ <footer class="wrap foot"><a class="brand" href="#en"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="assets/app-dark.svg"><img src="assets/app-light.svg" alt="" width="37" height="37"></picture>Rich Browser</a><a href="privacy.html#en">Privacy policy</a><a href="https://github.com/loveashzxc/Rich-Browser/blob/rich-browser-folio/LICENSE">MPL 2.0</a><a class="out" href="https://github.com/loveashzxc/Rich-Browser">GitHub <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a></footer>
+ </div>
+<dialog aria-label="Rich Browser"><form method="dialog"><button class="close"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M6 18 18 6"/></svg></button></form><div></div></dialog>
+<script src="page.js"></script>
+</body></html>
