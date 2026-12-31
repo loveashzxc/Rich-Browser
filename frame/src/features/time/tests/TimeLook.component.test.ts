@@ -6,6 +6,7 @@ import { emitNativeEvent } from "$shared/testing/native-events";
 import type { FocusStatus, SiteTimeView, TimeCall } from "$shared/ipc/bindings";
 import { preferences } from "$domain/preferences";
 import { focus } from "$domain/time";
+import { applyLanguage } from "$shared/lib/locale.svelte";
 import TimeLook from "./TimeLook.svelte";
 
 const native = vi.hoisted(() => ({
@@ -131,6 +132,18 @@ const running: FocusStatus = {
     { site: "x.com", icon: null },
   ],
 };
+
+test("the length of a focus names its minutes in the reader's language", async () => {
+  await applyLanguage("ru");
+  try {
+    const screen = await setup("panel");
+    await expect
+      .element(screen.getByRole("button", { name: "Длительность" }))
+      .toHaveTextContent(/^25\s*мин$/u);
+  } finally {
+    await applyLanguage("en");
+  }
+});
 
 test("the sidebar shows the day, focus and where the time went", async () => {
   const screen = await setup("panel");

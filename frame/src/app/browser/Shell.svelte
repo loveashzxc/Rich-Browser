@@ -1734,9 +1734,14 @@
     animation: folio-panel-out 105ms ease-out forwards;
   }
 
+  /* Notes scroll inside themselves, so the panel gives them a height: sized
+     by its content it would leave the list none. */
+  .folio-panel:is([data-panel="bookmarks"], [data-panel="notes"]) {
+    block-size: calc(100dvh - var(--panel-top, 89px) - 12px);
+  }
+
   /* Bookmarks stand as a drawer: the window's height, in from its side. */
   .folio-panel[data-panel="bookmarks"] {
-    block-size: calc(100dvh - var(--panel-top, 89px) - 12px);
     animation: folio-drawer-in var(--motion-base) var(--ease-emphasized) backwards;
   }
 

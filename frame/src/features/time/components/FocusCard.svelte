@@ -131,7 +131,10 @@
           onselect={choose}
         >
           {#snippet trigger()}<span class="length">{minutes}</span><span class="unit"
-              >min<Icon icon={ArrowDown01Icon} size={11} /></span
+              >{m.focus_minutes({ minutes: "" }).trim()}<Icon
+                icon={ArrowDown01Icon}
+                size={11}
+              /></span
             >{/snippet}
         </Menu>
       </div>
