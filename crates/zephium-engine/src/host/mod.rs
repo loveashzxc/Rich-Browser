@@ -2,8 +2,6 @@
 mod agent_context;
 #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
 mod agent_cookie_source;
-#[cfg(target_os = "windows")]
-mod automatic_pip;
 #[cfg(all(feature = "blocker-bench", target_os = "windows"))]
 mod blocker_bench;
 mod blocker_statistics;
@@ -167,12 +165,6 @@ struct ObservedView {
     /// The window holding the page: its own prompts need that one in front.
     #[cfg(target_os = "windows")]
     owner_window: Arc<std::sync::atomic::AtomicIsize>,
-    #[cfg(target_os = "windows")]
-    automatic_pip_sequence: Rc<Cell<u64>>,
-    // A tab left while its page was still leaving element fullscreen offers
-    // its video once the page is out.
-    #[cfg(target_os = "windows")]
-    automatic_pip_after_fullscreen: std::cell::RefCell<Option<Rc<dyn Fn() -> bool>>>,
 
     #[cfg(target_os = "windows")]
     audio_observer: Option<crate::platform::imp::AudioObserver>,

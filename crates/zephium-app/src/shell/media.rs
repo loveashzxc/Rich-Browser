@@ -194,7 +194,11 @@ impl Shell {
             MediaPlayerAction::PictureInPicture => MediaAction::PictureInPicture,
         };
         // The page's answer comes back through the watch.
-        if self.engine.media_action(id, action) == NativeDispatch::Scheduled {
+        let native = (action == MediaAction::PictureInPicture)
+            .then(|| self.move_media_to_window(id))
+            .flatten()
+            .unwrap_or_else(|| self.engine.media_action(id, action));
+        if native == NativeDispatch::Scheduled {
             operation_result(OperationOutcome::Applied, OperationReason::MutationApplied)
         } else {
             operation_result(

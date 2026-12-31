@@ -286,17 +286,6 @@ impl Shell {
             return Vec::new();
         };
         let prev = win.active.replace(id).filter(|p| *p != id);
-        let remains_visible = prev.is_some_and(|previous| {
-            win.splits
-                .as_ref()
-                .is_some_and(|tree| tree.contains(previous) && tree.contains(id))
-        });
-        if let Some(previous) =
-            prev.filter(|_| self.tab_preferences.automatic_pip && !remains_visible)
-        {
-            let _ = self.engine.automatic_pip(previous, true);
-        }
-        let _ = self.engine.automatic_pip(id, false);
         let now = unix_millis();
         if let Some(prev) = prev {
             self.items.set_lifecycle(prev, Lifecycle::Inactive);

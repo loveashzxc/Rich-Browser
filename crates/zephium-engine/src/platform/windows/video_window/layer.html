@@ -7,7 +7,7 @@
   html, body { height: 100%; margin: 0; overflow: hidden; background: transparent; }
   body { color: #fff; font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", sans-serif; user-select: none; cursor: grab;
     --panel: #fffefd; --fg: #252529; --hover: #25252914; --line: #25252920; }
-  body.dark { --panel: #2c2c31; --fg: #f2f1f0; --hover: #f2f1f01a; --line: #f2f1f022; }
+  @media (prefers-color-scheme: dark) { body { --panel: #2c2c31; --fg: #f2f1f0; --hover: #f2f1f01a; --line: #f2f1f022; } }
   button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
   :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
   svg { display: block; flex: none; }
@@ -126,7 +126,6 @@
   };
   window.look = (next) => {
     words = next;
-    document.body.classList.toggle("dark", next.dark);
     document.documentElement.lang = next.lang;
     document.querySelector(".ui").setAttribute("aria-label", next.window);
     name("more", next.more); name("close", next.close); name("back", next.back); name("on", next.on);

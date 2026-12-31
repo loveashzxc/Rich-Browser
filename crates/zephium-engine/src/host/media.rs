@@ -354,9 +354,9 @@ mod tests {
     use zephium_core::ports::engine::MediaAction;
 
     #[test]
-    fn media_and_automatic_pip_scripts_preserve_bounded_frame_discovery() {
+    fn media_scripts_preserve_bounded_frame_discovery() {
         let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../scripts/test-automatic-pip.mjs");
+            .join("../../scripts/test-media-scripts.mjs");
         let output = std::process::Command::new("node")
             .arg("--test")
             .arg(script)

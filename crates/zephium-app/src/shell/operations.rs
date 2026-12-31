@@ -1396,7 +1396,7 @@ impl Shell {
             }
         }
         if key == "tabs.automatic-pip" && value == "false" {
-            self.engine.cancel_automatic_pip();
+            self.close_video_opened_by_itself();
         }
         self.apply_time_setting(&key, &value);
         self.apply_performance_setting(&key, &value);

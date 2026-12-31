@@ -686,6 +686,9 @@ pub enum Command {
     /// windows hide native content views so the engine can lower their memory
     /// priority and, after the normal idle grace, suspend them.
     SetWindowVisible(bool),
+    /// Whether windows of other programs hide the window from the person,
+    /// which changes nothing for its pages but where their video plays.
+    SetWindowCovered(bool),
     /// The window is about to hide while the browser stays running: private
     /// tabs close and the page in front may sleep. Unless `keep_capture`, a
     /// live camera or microphone stops this and is reported instead.

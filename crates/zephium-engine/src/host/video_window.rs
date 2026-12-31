@@ -26,7 +26,7 @@ const APPEARS_WITHIN: Duration = Duration::from_millis(1500);
 
 static LOOK: RwLock<Value> = RwLock::new(Value::Null);
 
-/// The window's texts in the interface language, and whether it is dark.
+/// The window's texts in the interface language.
 pub fn set_video_window_look(look: Value) {
     *LOOK
         .write()
@@ -42,6 +42,9 @@ pub fn set_video_window_look(look: Value) {
 pub(super) struct Videos {
     open: Option<Open>,
     offer: Option<Offer>,
+    /// A tab left while its page was still in fullscreen: its video goes out
+    /// once the page is.
+    after_fullscreen: Option<(ItemId, Option<[i32; 4]>)>,
     generation: u64,
 }
 
@@ -179,9 +182,16 @@ impl EngineHost {
     /// playing with sound. `VideoWindowEvent::Closed` follows when it cannot.
     pub(crate) fn open_video_window(&mut self, id: ItemId, aloud: bool, place: Option<[i32; 4]>) {
         self.close_open_video(false, None);
+        self.videos.after_fullscreen = None;
         let Some(view) = self.views.get(&id) else {
             return;
         };
+        let inline =
+            crate::platform::imp::fullscreen_state(&view.view) == NativeFullscreen::Inactive;
+        if aloud && !inline {
+            self.videos.after_fullscreen = Some((id, place));
+            return;
+        }
         let (permit, sink) = (view.event_permit.clone(), self.sink.clone());
         let refuse = move || {
             permit.emit(
@@ -192,12 +202,12 @@ impl EngineHost {
                 },
             );
         };
-        let allowed = view.presentable
+        let allowed = inline
+            && view.presentable
             && view
                 .navigation
                 .committed_snapshot()
-                .is_some_and(|(_, url)| web(&url))
-            && crate::platform::imp::fullscreen_state(&view.view) == NativeFullscreen::Inactive;
+                .is_some_and(|(_, url)| web(&url));
         let mut browser = 0;
         // SAFETY: a query of this live view's own core on its thread.
         let named = unsafe { view.view.webview().BrowserProcessId(&mut browser) }.is_ok();
@@ -213,16 +223,7 @@ impl EngineHost {
         page.open(aloud, move |report| {
             let _ = super::try_with(move |host| host.video_out(generation, report));
         });
-        let environment = self
-            .partitions
-            .get(&id)
-            .and_then(|partition| self.environments.get(&partition.profile()))
-            .cloned();
         let window = window
-            .and_then(|window| {
-                window.dress(environment.ok_or("the page has no environment")?)?;
-                Ok(window)
-            })
             .inspect_err(|error| eprintln!("engine: video window without controls: {error}"))
             .ok();
         self.videos.open = Some(Open {
@@ -235,6 +236,16 @@ impl EngineHost {
             ready: false,
             appears: None,
         });
+    }
+
+    pub(super) fn open_video_after_fullscreen(&mut self, id: ItemId) {
+        if let Some((_, place)) = self
+            .videos
+            .after_fullscreen
+            .take_if(|(waiting, _)| *waiting == id)
+        {
+            self.open_video_window(id, true, place);
+        }
     }
 
     fn open_video(&mut self, generation: u64) -> Option<&mut Open> {
@@ -260,6 +271,21 @@ impl EngineHost {
                 event: VideoWindowEvent::Opened,
             },
         );
+        let environment = self
+            .partitions
+            .get(&id)
+            .and_then(|partition| self.environments.get(&partition.profile()))
+            .cloned();
+        let Some(open) = self.open_video(generation) else {
+            return;
+        };
+        open.window = open.window.take().and_then(|window| {
+            window
+                .dress(environment?)
+                .inspect_err(|error| eprintln!("engine: video window without controls: {error}"))
+                .ok()?;
+            Some(window)
+        });
         if let Some(window) = &open.window {
             window.shape(report.width, report.height);
             if !window.settle() {
@@ -351,6 +377,9 @@ impl EngineHost {
     }
 
     pub(crate) fn close_video_window(&mut self, id: ItemId, pause: bool) {
+        self.videos
+            .after_fullscreen
+            .take_if(|(waiting, _)| *waiting == id);
         if self.videos.open.as_ref().is_some_and(|open| open.id == id) {
             self.close_open_video(pause, Some(VideoWindowEvent::Closed));
         }
@@ -365,6 +394,9 @@ impl EngineHost {
 
     /// The view is going away, and what looked into it with it.
     pub(super) fn forget_videos(&mut self, id: ItemId) {
+        self.videos
+            .after_fullscreen
+            .take_if(|(waiting, _)| *waiting == id);
         if self.videos.open.as_ref().is_some_and(|open| open.id == id) {
             self.videos.open = None;
         }

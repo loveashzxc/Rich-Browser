@@ -2361,10 +2361,6 @@ impl EngineHost {
         Some(ObservedView {
             #[cfg(target_os = "windows")]
             owner_window,
-            #[cfg(target_os = "windows")]
-            automatic_pip_sequence: Rc::new(Cell::new(0)),
-            #[cfg(target_os = "windows")]
-            automatic_pip_after_fullscreen: std::cell::RefCell::new(None),
             favicon_watch: Cell::new(0),
 
             media_watch: Cell::new((0, false)),

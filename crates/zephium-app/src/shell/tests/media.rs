@@ -140,7 +140,6 @@ fn the_player_acts_only_on_the_tab_it_shows() {
         (MediaPlayerAction::Pause, "Pause"),
         (MediaPlayerAction::Play, "Play"),
         (MediaPlayerAction::Seek { seconds: 12.0 }, "Seek(12.0)"),
-        (MediaPlayerAction::PictureInPicture, "PictureInPicture"),
     ] {
         let done = shell.operation_media_player(item, action);
         assert_eq!(done.outcome, OperationOutcome::Applied, "{call}");
@@ -149,6 +148,11 @@ fn the_player_acts_only_on_the_tab_it_shows() {
             "{call}"
         );
     }
+    let out = shell.operation_media_player(item, MediaPlayerAction::PictureInPicture);
+    assert_eq!(out.outcome, OperationOutcome::Applied);
+    assert!(engine
+        .calls()
+        .contains(&format!("video-open {item} false None")));
     let wild = shell.operation_media_player(item, MediaPlayerAction::Seek { seconds: f64::NAN });
     assert_eq!(wild.outcome, OperationOutcome::Rejected);
     assert!(!engine.calls().iter().any(|call| call.contains("NaN")));

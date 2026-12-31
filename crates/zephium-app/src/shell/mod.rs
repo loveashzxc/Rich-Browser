@@ -761,6 +761,7 @@ impl Shell {
         self.revoke_password_scope();
         self.settle_page_menu();
         self.follow_video_offer();
+        self.follow_seen_videos();
     }
 
     /// What a page reports, or a timer set for it, happens in the window its
@@ -1254,6 +1255,7 @@ impl Shell {
             Command::ToggleVideoWindow(id) => {
                 let _ = self.operation_toggle_video_window(id);
             }
+            Command::SetWindowCovered(covered) => self.set_current_window_covered(covered),
             Command::SetWindowVisible(visible) => {
                 if visible {
                     self.background = false;

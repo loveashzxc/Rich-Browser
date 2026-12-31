@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 
-const source = readFileSync(new URL('../crates/zephium-engine/src/platform/automatic_pip.js', import.meta.url), 'utf8');
 function fixture() {
   const listeners = new Map();
   const doc = {
@@ -35,87 +34,8 @@ function fixture() {
     removeEventListener: type => listeners.delete(type),
   };
   doc.nodes.push(video);
-  return { doc, video, run: runInNewContext(source, { document: doc }) };
+  return { doc, video };
 }
-test('switch back closes only automatically opened PiP', async () => {
-  const { doc, video, run } = fixture();
-  assert.equal(await run('leave', 1), true);
-  assert.equal(doc.pictureInPictureElement, video);
-  await run('return', 2);
-  assert.equal(doc.pictureInPictureElement, null);
-  doc.pictureInPictureElement = video;
-  assert.equal(await run('leave', 3), false);
-  await run('return', 4);
-  assert.equal(doc.pictureInPictureElement, video);
-});
-test('return during native entry cancels the late presentation', async () => {
-  const { doc, video, run } = fixture();
-  let finish;
-  video.requestPictureInPicture = () => new Promise(resolve => { finish = () => { doc.pictureInPictureElement = video; resolve(); }; });
-  const entering = run('leave', 1);
-  await run('return', 2);
-  finish();
-  assert.equal(await entering, false);
-  assert.equal(doc.pictureInPictureElement, null);
-  assert.equal(await run('leave', 1), false);
-});
-test('manual dismissal is respected until returning to the tab', async () => {
-  const { doc, run } = fixture();
-  await run('leave', 1);
-  await doc.exitPictureInPicture();
-  assert.equal(await run('leave', 2), false);
-  await run('return', 3);
-  assert.equal(await run('leave', 4), true);
-});
-test('rapid return and leave share a pending native entry', async () => {
-  const { doc, video, run } = fixture();
-  let finish;
-  let calls = 0;
-  video.requestPictureInPicture = () => new Promise(resolve => {
-    calls++;
-    finish = () => { doc.pictureInPictureElement = video; resolve(); };
-  });
-  const entering = run('leave', 1);
-  await run('return', 2);
-  await run('leave', 3);
-  finish();
-  assert.equal(await entering, true);
-  assert.equal(calls, 1);
-  assert.equal(doc.pictureInPictureElement, video);
-  await run('return', 4);
-  assert.equal(doc.pictureInPictureElement, null);
-});
-test('WebKit presentation uses the same ownership and return policy', async () => {
-  const { doc, video, run } = fixture();
-  doc.pictureInPictureEnabled = false;
-  video.webkitPresentationMode = 'inline';
-  video.webkitSupportsPresentationMode = mode => mode === 'picture-in-picture';
-  video.webkitSetPresentationMode = mode => { video.webkitPresentationMode = mode; };
-  assert.equal(await run('leave', 1), true);
-  assert.equal(video.webkitPresentationMode, 'picture-in-picture');
-  await run('return', 2);
-  assert.equal(video.webkitPresentationMode, 'inline');
-});
-test('paused, muted, opted-out and fullscreen video never auto-opens', async () => {
-  for (const key of ['paused', 'ended', 'muted', 'disablePictureInPicture']) {
-    const { doc, video, run } = fixture();
-    video[key] = true;
-    assert.equal(await run('leave', 1), false, key);
-    assert.equal(doc.pictureInPictureElement, null);
-  }
-  const { doc, run } = fixture();
-  doc.fullscreenElement = {};
-  assert.equal(await run('leave', 1), false);
-});
-test('native rejection leaves subsequent manual use available', async () => {
-  const { doc, video, run } = fixture();
-  video.requestPictureInPicture = async () => { throw new Error('policy denied'); };
-  assert.equal(await run('leave', 1), false);
-  doc.pictureInPictureElement = video;
-  await run('return', 2);
-  assert.equal(doc.pictureInPictureElement, video);
-});
-
 // Run the shared media chooser through the real watch and action scripts too.
 const media = readFileSync(new URL('../crates/zephium-engine/src/host/media.rs', import.meta.url), 'utf8');
 const rustScript = name => media.match(new RegExp(`const ${name}: &str = r#"([\\s\\S]*?)"#;`))[1];
@@ -138,17 +58,6 @@ test('media watch and actions find frames after the shadow node budget is exhaus
   assert.equal(child.video.paused, true);
 });
 
-test('automatic PiP finds frames after the shadow node budget is exhausted', async () => {
-  const parent = fixture();
-  const child = fixture();
-  parent.doc.nodes = [
-    ...Array.from({ length: 4096 }, () => ({ localName: 'div' })),
-    { localName: 'iframe', contentDocument: child.doc },
-  ];
-  assert.equal(await parent.run('leave', 1), true);
-  assert.equal(child.doc.pictureInPictureElement, child.video);
-});
-
 test('frame discovery stays bounded when frames are inaccessible or numerous', async () => {
   for (const kind of ['inaccessible', 'documents']) {
     const parent = fixture();
@@ -157,7 +66,6 @@ test('frame discovery stays bounded when frames are inaccessible or numerous', a
       ? Array.from({ length: 64 }, () => ({ localName: 'iframe', get contentDocument() { throw new Error('cross origin'); } }))
       : Array.from({ length: 7 }, () => ({ localName: 'iframe', contentDocument: { ...fixture().doc, nodes: [] } }));
     parent.doc.nodes = [...frames, { localName: 'iframe', contentDocument: child.doc }];
-    assert.equal(await parent.run('leave', 1), false, kind);
     assert.equal(await runInNewContext(action, mediaContext(parent.doc))('pause', 0), false, kind);
   }
 });
@@ -179,8 +87,8 @@ function insideShadow(depth = 1) {
   return { ...f, root };
 }
 
-test('open shadow media is watched, controlled and returned from automatic PiP', async () => {
-  const { doc, video, root, run } = insideShadow(2);
+test('open shadow media is watched, controlled and moved out and back', async () => {
+  const { doc, video, root } = insideShadow(2);
   // Standard PiP retargets the document's element to the shadow host.
   video.requestPictureInPicture = async () => {
     root.pictureInPictureElement = video;
@@ -192,28 +100,23 @@ test('open shadow media is watched, controlled and returned from automatic PiP',
   assert.equal(await act('pause', 0), true);
   assert.equal(video.paused, true);
   assert.equal(await act('play', 0), true);
-  assert.equal(await run('leave', 1), true);
-  assert.equal(JSON.parse(await runInNewContext(watch, context)).m.i, 1);
-  await run('return', 2);
-  assert.equal(root.pictureInPictureElement, null);
   assert.equal(await act('pip', 0), true);
   assert.equal(root.pictureInPictureElement, video);
+  assert.equal(JSON.parse(await runInNewContext(watch, context)).m.i, 1);
   assert.equal(await act('pip', 0), true);
   assert.equal(root.pictureInPictureElement, null);
 });
 
-test('shadow discovery is bounded by depth, nodes and root count in both scripts', async () => {
+test('shadow discovery is bounded by depth, nodes and root count ', async () => {
   for (const kind of ['depth', 'nodes', 'roots']) {
     const f = insideShadow(kind === 'depth' ? 9 : 1);
     if (kind === 'nodes') f.doc.nodes.unshift(...Array.from({ length: 4096 }, () => ({ localName: 'div' })));
     if (kind === 'roots') f.doc.nodes.unshift(...Array.from({ length: 64 }, () => ({ localName: 'div', shadowRoot: shadow(f.doc) })));
-    assert.equal(await f.run('leave', 1), false, kind);
     assert.equal(await runInNewContext(action, mediaContext(f.doc))('pause', 0), false, kind);
     assert.equal(JSON.parse(await runInNewContext(watch, mediaContext(f.doc))).m, null, kind);
   }
   const f = insideShadow(8);
-  assert.equal(await f.run('leave', 1), true, 'the last admitted depth is usable');
-  assert.equal(await runInNewContext(action, mediaContext(f.doc))('pause', 0), true);
+  assert.equal(await runInNewContext(action, mediaContext(f.doc))('pause', 0), true, 'the last admitted depth is usable');
 });
 
 test('shadow players in same-origin frames work while inaccessible frames stay out of scope', async () => {
@@ -224,31 +127,23 @@ test('shadow players in same-origin frames work while inaccessible frames stay o
     { localName: 'iframe', contentDocument: child.doc },
     { localName: 'div', shadowRoot: null }, // A closed root is not exposed.
   ];
-  assert.equal(await parent.run('leave', 1), true);
-  assert.equal(child.doc.pictureInPictureElement, child.video);
   assert.equal(await runInNewContext(action, mediaContext(parent.doc))('pause', 0), true);
   assert.equal(child.video.paused, true);
   parent.doc.nodes.splice(1, 1);
-  await parent.run('return', 2);
-  assert.equal(await parent.run('leave', 3), false);
   assert.equal(await runInNewContext(action, mediaContext(parent.doc))('pause', 0), false);
 });
 
 
-test('WebKit shadow video keeps automatic ownership and media controls', async () => {
-  const { doc, video, run } = insideShadow();
+test('WebKit shadow video keeps its media controls', async () => {
+  const { doc, video } = insideShadow();
   doc.pictureInPictureEnabled = false;
   video.webkitPresentationMode = 'inline';
   video.webkitSupportsPresentationMode = mode => mode === 'picture-in-picture';
   video.webkitSetPresentationMode = mode => { video.webkitPresentationMode = mode; };
-  assert.equal(await run('leave', 1), true);
-  assert.equal(video.webkitPresentationMode, 'picture-in-picture');
-  assert.equal(JSON.parse(await runInNewContext(watch, mediaContext(doc))).m.i, 1);
-  await run('return', 2);
-  assert.equal(video.webkitPresentationMode, 'inline');
   const act = runInNewContext(action, mediaContext(doc));
   assert.equal(await act('pip', 0), true);
   assert.equal(video.webkitPresentationMode, 'picture-in-picture');
+  assert.equal(JSON.parse(await runInNewContext(watch, mediaContext(doc))).m.i, 1);
   assert.equal(await act('pip', 0), true);
   assert.equal(video.webkitPresentationMode, 'inline');
 });

@@ -313,7 +313,6 @@ pub(crate) struct FakeEngine {
     /// suspended page cannot answer a discard probe.
     suspends_hidden: std::sync::atomic::AtomicBool,
     suspended: Mutex<std::collections::HashSet<ItemId>>,
-    automatic_pip: Mutex<Vec<(Option<ItemId>, bool)>>,
     picker_result: Mutex<Option<zephium_core::blocker::ElementPickerResult>>,
     hold_picker: std::sync::atomic::AtomicBool,
     held_picker: Mutex<Option<zephium_core::blocker::ElementPickerCompletion>>,
@@ -596,13 +595,6 @@ impl Engine for FakeEngine {
                 .collect(),
         ));
     }
-    fn automatic_pip(&self, id: ItemId, background: bool) -> NativeDispatch {
-        self.automatic_pip
-            .lock()
-            .unwrap()
-            .push((Some(id), background));
-        NativeDispatch::Scheduled
-    }
     fn watch_videos(&self, id: Option<ItemId>) {
         self.log(id.map_or("videos none".into(), |id| format!("videos {id}")));
     }
@@ -621,9 +613,6 @@ impl Engine for FakeEngine {
     }
     fn pause_video_window(&self) {
         self.log("video-pause".into());
-    }
-    fn cancel_automatic_pip(&self) {
-        self.automatic_pip.lock().unwrap().push((None, false));
     }
     fn set_focus_gate(&self, gate: Option<zephium_core::time::FocusGate>) {
         self.log(match gate {

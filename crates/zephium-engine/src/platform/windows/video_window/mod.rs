@@ -210,6 +210,8 @@ impl VideoWindow {
             })
             .build_as_child(&Parent(self.inner.glass))
             .map_err(|error| error.to_string())?;
+        // The menu is light or dark with the rest of the browser.
+        crate::color_scheme::apply(&view.webview());
         *self.inner.controller.borrow_mut() = Some(view);
         Ok(())
     }
@@ -218,11 +220,7 @@ impl VideoWindow {
     /// told from others.
     pub(crate) fn settle(&self) -> bool {
         if self.inner.engine.get().is_invalid() {
-            let new: Vec<_> = videos_of(self.inner.browser)
-                .into_iter()
-                .filter(|window| !self.inner.before.contains(window))
-                .collect();
-            if let [window] = new[..] {
+            if let Some(window) = only_new(&videos_of(self.inner.browser), &self.inner.before) {
                 self.inner.adopt(HWND(window as _));
             }
         }
@@ -299,6 +297,8 @@ impl Inner {
         // SAFETY: our own window, shown without taking the keyboard.
         unsafe {
             let _ = ShowWindow(self.glass, SW_SHOWNOACTIVATE);
+            // An engine that ended without a word leaves nothing under ours.
+            SetTimer(Some(self.glass), STILL_THERE, 1000, None);
         }
     }
 
@@ -374,6 +374,8 @@ impl Inner {
         }
     }
 }
+
+const STILL_THERE: usize = 1;
 
 const FALLBACK: Frame = Frame {
     x: 0,
@@ -525,6 +527,12 @@ fn is_video(window: HWND, browser: u32) -> bool {
     }
 }
 
+/// The one window that was not there before; none when there are several.
+fn only_new(now: &[isize], before: &[isize]) -> Option<isize> {
+    let mut new = now.iter().filter(|window| !before.contains(window));
+    new.next().filter(|_| new.next().is_none()).copied()
+}
+
 fn videos_of(browser: u32) -> Vec<isize> {
     unsafe extern "system" fn each(window: HWND, data: LPARAM) -> windows::core::BOOL {
         // SAFETY: `data` is the live local of the call below.
@@ -558,8 +566,8 @@ unsafe extern "system" fn engine_event(
     let engine = inner.engine.get();
     if engine.is_invalid() {
         if (event == EVENT_OBJECT_SHOW || event == EVENT_OBJECT_LOCATIONCHANGE)
-            && !inner.before.contains(&(window.0 as isize))
             && is_video(window, inner.browser)
+            && only_new(&videos_of(inner.browser), &inner.before) == Some(window.0 as isize)
         {
             inner.adopt(window);
         }
@@ -605,6 +613,13 @@ unsafe extern "system" fn window_proc(
     match (message, inner) {
         // No frame of Windows' own: the video goes to the edge.
         (WM_NCCALCSIZE, _) if wparam.0 != 0 => return LRESULT(0),
+        (WM_TIMER, Some(inner)) if wparam.0 == STILL_THERE => {
+            // SAFETY: a query of a handle that may be gone.
+            if !unsafe { IsWindowVisible(inner.engine.get()) }.as_bool() {
+                (inner.say)(Said::Gone);
+            }
+            return LRESULT(0);
+        }
         (WM_NCHITTEST, _) => return LRESULT(HTCLIENT as isize),
         (WM_GETMINMAXINFO, _) => {
             // SAFETY: Windows supplies a MINMAXINFO with this message.
@@ -689,6 +704,62 @@ mod tests {
             "", "to:", "to:NaN", "to:-1", "to:2", "to:inf", "size:", "size:x", "open", "Toggle",
         ] {
             assert!(parse(other).is_none(), "{other}");
+        }
+    }
+
+    #[test]
+    fn the_engines_window_is_taken_only_when_exactly_one_is_new() {
+        assert_eq!(only_new(&[1, 2], &[1]), Some(2));
+        assert_eq!(only_new(&[1, 2, 3], &[1]), None);
+        assert_eq!(only_new(&[1], &[1]), None);
+        assert_eq!(only_new(&[], &[]), None);
+    }
+
+    #[test]
+    fn a_video_window_is_looked_for_only_among_the_engines_own() {
+        unsafe extern "system" fn plain(w: HWND, m: u32, a: WPARAM, b: LPARAM) -> LRESULT {
+            // SAFETY: forwards the original message.
+            unsafe { DefWindowProcW(w, m, a, b) }
+        }
+        // SAFETY: windows of this thread, far off every screen, gone below.
+        let make = |above: WINDOW_EX_STYLE, title| unsafe {
+            CreateWindowExW(
+                above | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                w!("Chrome_WidgetWin_RichTest"),
+                title,
+                WS_POPUP | WS_VISIBLE,
+                -32000,
+                -32000,
+                1,
+                1,
+                None,
+                None,
+                Some(GetModuleHandleW(None).unwrap().into()),
+                None,
+            )
+            .unwrap()
+        };
+        // SAFETY: a window class of this process.
+        unsafe {
+            RegisterClassW(&WNDCLASSW {
+                lpfnWndProc: Some(plain),
+                hInstance: GetModuleHandleW(None).unwrap().into(),
+                lpszClassName: w!("Chrome_WidgetWin_RichTest"),
+                ..Default::default()
+            });
+        }
+        let video = make(WS_EX_TOPMOST, w!("Video"));
+        let others = [
+            make(WS_EX_TOPMOST, w!("")),
+            make(WINDOW_EX_STYLE(0), w!("Page")),
+        ];
+        let mine = std::process::id();
+        assert_eq!(videos_of(mine), [video.0 as isize]);
+        // The same window is nothing to the engine of another profile.
+        assert_eq!(videos_of(mine + 1), [0; 0]);
+        for window in others.into_iter().chain([video]) {
+            // SAFETY: made above, on this thread.
+            unsafe { DestroyWindow(window) }.unwrap();
         }
     }
 

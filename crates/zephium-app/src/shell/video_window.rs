@@ -1,6 +1,9 @@
 //! The video window: which tab's video is in it, whether the page in front
 //! has one to move there, and what the window's own buttons ask for. Opened
-//! by the person it stays until they close it.
+//! by the person it stays until they close it; opened because the tab playing
+//! it went out of sight, it goes back once the tab is seen again.
+
+use std::collections::HashSet;
 
 use super::*;
 use zephium_core::item::TabContent;
@@ -13,6 +16,13 @@ const PLACE: &str = "video-window.place";
 pub(super) struct VideoWindow {
     /// The tab whose video is in the window.
     open: Option<ItemId>,
+    /// The tab asked for last whose window is not there yet.
+    asked: Option<ItemId>,
+    /// Nobody asked for the window: it goes when its tab is seen again.
+    by_itself: bool,
+    /// Tabs on screen after the last command, and windows other programs hide.
+    seen: HashSet<ItemId>,
+    covered: HashSet<WindowId>,
     /// The page looked through for a video, and whether it has one.
     watched: Option<ItemId>,
     offered: bool,
@@ -67,6 +77,98 @@ impl Shell {
         }
     }
 
+    /// Other programs' windows hide this one, or no longer do.
+    pub(super) fn set_current_window_covered(&mut self, covered: bool) {
+        let id = self.current_window_id();
+        if covered {
+            self.video_window.covered.insert(id);
+        } else {
+            self.video_window.covered.remove(&id);
+        }
+    }
+
+    pub(super) fn forget_covered_window(&mut self, id: WindowId) {
+        self.video_window.covered.remove(&id);
+    }
+
+    /// The video a person is watching goes with them when its tab leaves the
+    /// screen, and returns to its page with the tab.
+    pub(super) fn follow_seen_videos(&mut self) {
+        let seen: HashSet<_> = self
+            .windows
+            .iter()
+            .map(|window| window.id)
+            .filter(|id| !self.hidden_windows.contains(id))
+            .filter(|id| !self.video_window.covered.contains(id))
+            .flat_map(|id| self.front_panes(id))
+            .collect();
+        let before = std::mem::replace(&mut self.video_window.seen, seen);
+        if self.video_window.by_itself {
+            let asked = self.video_window.asked;
+            if let Some(id) = self
+                .video_window
+                .open
+                .or(asked)
+                .filter(|id| self.video_window.seen.contains(id))
+            {
+                self.video_window.asked = None;
+                // Asked once; one still on its way out, again when it is there.
+                self.video_window.by_itself = self.video_window.open.is_none();
+                let _ = self.engine.close_video_window(id, false);
+            }
+        }
+        if self.video_window.open.is_some() || self.video_window.asked.is_some() {
+            return;
+        }
+        let left = before
+            .into_iter()
+            .filter(|id| !self.video_window.seen.contains(id))
+            .find(|id| self.video_goes_along(*id));
+        if let Some(id) = left {
+            if self
+                .engine
+                .open_video_window(id, true, self.video_window.place)
+                == NativeDispatch::Scheduled
+            {
+                self.video_window.asked = Some(id);
+                self.video_window.by_itself = true;
+            }
+        }
+    }
+
+    fn video_goes_along(&self, id: ItemId) -> bool {
+        self.tab_preferences.automatic_pip
+            && self.items.tab(id).is_some_and(|tab| {
+                tab.content == TabContent::Web
+                    && tab.has_view()
+                    && tab.audio.shown()
+                    && !tab.audio.muted
+                    && !tab
+                        .url
+                        .as_ref()
+                        .and_then(zephium_core::preferences::video_window_site)
+                        .is_some_and(|site| {
+                            self.tab_preferences.video_window_sites_off.contains(&site)
+                        })
+            })
+    }
+
+    /// The person goes to another profile, or in or out of private browsing:
+    /// no video of the side being left stays over the other.
+    pub(super) fn close_video_of_scope(&mut self) {
+        self.video_window.seen.clear();
+        if let Some(id) = self.video_window.open.or(self.video_window.asked) {
+            let _ = self.engine.close_video_window(id, false);
+        }
+    }
+
+    /// The setting was turned off: a window nobody asked for goes.
+    pub(super) fn close_video_opened_by_itself(&mut self) {
+        if self.video_window.by_itself {
+            self.close_video_of_scope();
+        }
+    }
+
     /// The page has another document: its videos are looked for afresh.
     pub(super) fn renew_video_offer(&self, id: ItemId) {
         if self.video_window.watched == Some(id) {
@@ -87,7 +189,12 @@ impl Shell {
             VideoWindowEvent::Opened if !live => {
                 let _ = self.engine.close_video_window(id, true);
             }
-            VideoWindowEvent::Opened => self.hold_video(Some(id)),
+            VideoWindowEvent::Opened => {
+                self.video_window.asked = None;
+                self.hold_video(Some(id));
+                // Seen again before its window was there.
+                self.follow_seen_videos();
+            }
             VideoWindowEvent::Placed(place) => {
                 self.video_window.place = Some(place);
                 let private = self
@@ -126,6 +233,9 @@ impl Shell {
 
     /// The video is back in its page, or its page is gone.
     pub(super) fn forget_video_window(&mut self, id: ItemId) {
+        if self.video_window.asked == Some(id) {
+            self.video_window.asked = None;
+        }
         if self.video_window.holds(id) {
             self.hold_video(None);
         }
@@ -159,6 +269,23 @@ impl Shell {
         }
     }
 
+    /// The media player's button, for the tab it shows. None where the engine
+    /// has no such window and moves the video by its own means.
+    pub(super) fn move_media_to_window(&mut self, id: ItemId) -> Option<NativeDispatch> {
+        if self.video_window.holds(id) {
+            return Some(self.engine.close_video_window(id, false));
+        }
+        let native = self
+            .engine
+            .open_video_window(id, false, self.video_window.place);
+        if native == NativeDispatch::Unsupported {
+            return None;
+        }
+        self.video_window.asked = None;
+        self.video_window.by_itself = false;
+        Some(native)
+    }
+
     /// The address bar's button: moves the video out, or back to its page.
     pub(super) fn operation_toggle_video_window(&mut self, id: ItemId) -> OperationDisposition {
         if !self.item_in_focused_scope(id) {
@@ -167,6 +294,8 @@ impl Shell {
         let native = match self.video_view(id) {
             Some(zephium_ipc::TabVideoView::Window) => self.engine.close_video_window(id, false),
             Some(zephium_ipc::TabVideoView::Offered) => {
+                self.video_window.asked = None;
+                self.video_window.by_itself = false;
                 self.engine
                     .open_video_window(id, false, self.video_window.place)
             }

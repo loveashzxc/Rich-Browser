@@ -222,6 +222,30 @@ mod tests {
     }
 
     #[test]
+    fn between_screens_of_different_scale_it_is_never_too_small_nor_moved_away() {
+        let main = Screen {
+            work: frame(0, 0, 2560, 1392),
+            scale: 1.0,
+        };
+        // The smallest there is on the main screen, dropped on the other one.
+        let least = settle(frame(2000, 100, 1, 1), WIDE, main);
+        assert_eq!((least.width, least.height), (284, 160));
+        let dropped = settle(
+            Frame {
+                x: 2700,
+                y: 0,
+                ..least
+            },
+            WIDE,
+            SCREEN,
+        );
+        assert_eq!(dropped, frame(2700, 0, 356, 200));
+        // And brought back, it stays as it is.
+        let home = Frame { x: 900, ..dropped };
+        assert_eq!(settle(home, WIDE, main), home);
+    }
+
+    #[test]
     fn every_edge_keeps_the_shape_and_the_opposite_side() {
         for (dx, dy) in [
             (-1, -1),

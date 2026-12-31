@@ -2492,25 +2492,6 @@ impl Engine for WebviewEngine {
         }
     }
 
-    fn automatic_pip(&self, id: ItemId, background: bool) -> NativeDispatch {
-        #[cfg(target_os = "windows")]
-        {
-            self.run_for_active_item(id, move |host| host.automatic_pip(id, background))
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            let _ = (id, background);
-            NativeDispatch::Unsupported
-        }
-    }
-
-    fn cancel_automatic_pip(&self) {
-        #[cfg(target_os = "windows")]
-        let _ = self.run(|| {
-            let _ = host::try_with(|host| host.cancel_automatic_pip());
-        });
-    }
-
     #[cfg(target_os = "windows")]
     fn watch_videos(&self, id: Option<ItemId>) {
         let _ = self.run(move || {

@@ -198,3 +198,149 @@ fn leaving_the_computer_pauses_videos_and_not_music() {
         .unwrap()
         .contains(&"video-pause".to_owned()));
 }
+
+fn calls(engine: &FakeEngine) -> Vec<String> {
+    let mut calls = engine.calls.lock().unwrap();
+    std::mem::take(&mut *calls)
+        .into_iter()
+        .filter(|call| call.starts_with("video-"))
+        .collect()
+}
+
+fn sounding(shell: &mut Shell, id: ItemId) {
+    shell.handle(Command::Engine(EngineEvent::AudioChanged {
+        id,
+        audible: true,
+    }));
+}
+
+fn from(window: zephium_core::ids::WindowId, command: Command) -> Command {
+    Command::FromWindow {
+        window,
+        command: Box::new(command),
+    }
+}
+
+#[test]
+fn a_video_with_sound_follows_the_person_to_another_tab_and_goes_back_by_itself() {
+    let (mut shell, engine, screen, id) = with_video();
+    sounding(&mut shell, id);
+    shell.handle(Command::Open);
+    assert_eq!(calls(&engine), [format!("video-open {id} true None")]);
+    said(&mut shell, id, VideoWindowEvent::Opened);
+    assert_eq!(video(&screen, id), Some(TabVideoView::Window));
+    shell.handle(Command::Open);
+    assert_eq!(calls(&engine), [""; 0]);
+    shell.handle(Command::Activate(id));
+    assert_eq!(calls(&engine), [format!("video-close {id} false")]);
+}
+
+#[test]
+fn a_silent_or_muted_tab_an_excluded_site_and_the_setting_keep_the_video_in_its_page() {
+    let (mut shell, engine, _, id) = with_video();
+    shell.handle(Command::Open);
+    shell.handle(Command::Activate(id));
+    assert_eq!(calls(&engine), [""; 0], "silent");
+    sounding(&mut shell, id);
+    shell.items.set_muted(id, true);
+    shell.handle(Command::Open);
+    assert_eq!(calls(&engine), [""; 0], "muted");
+    shell.items.set_muted(id, false);
+    for (key, value) in [
+        ("tabs.video-window-off", "video.example"),
+        ("tabs.automatic-pip", "false"),
+    ] {
+        shell.handle(Command::Activate(id));
+        shell.operation_set_app_setting(key.into(), value.into());
+        shell.handle(Command::Open);
+        assert_eq!(calls(&engine), [""; 0], "{key}");
+        shell.operation_set_app_setting("tabs.video-window-off".into(), String::new());
+    }
+}
+
+#[test]
+fn a_minimised_or_covered_window_lets_its_video_out_and_a_visible_one_keeps_it() {
+    let (mut shell, engine, _, id) = with_video();
+    sounding(&mut shell, id);
+    // Another program is in use while Rich stays in sight.
+    shell.handle(Command::SetWindowFocused(false));
+    assert_eq!(calls(&engine), [""; 0]);
+    for (away, back) in [
+        (
+            Command::SetWindowVisible(false),
+            Command::SetWindowVisible(true),
+        ),
+        (
+            Command::SetWindowCovered(true),
+            Command::SetWindowCovered(false),
+        ),
+    ] {
+        shell.handle(away);
+        assert_eq!(calls(&engine), [format!("video-open {id} true None")]);
+        said(&mut shell, id, VideoWindowEvent::Opened);
+        shell.handle(back);
+        assert_eq!(calls(&engine), [format!("video-close {id} false")]);
+        said(&mut shell, id, VideoWindowEvent::Closed);
+    }
+}
+
+#[test]
+fn a_person_back_before_the_window_is_out_gets_the_video_in_its_page() {
+    let (mut shell, engine, _, id) = with_video();
+    sounding(&mut shell, id);
+    shell.handle(Command::Open);
+    shell.handle(Command::Activate(id));
+    calls(&engine);
+    said(&mut shell, id, VideoWindowEvent::Opened);
+    assert_eq!(calls(&engine), [format!("video-close {id} false")]);
+}
+
+#[test]
+fn the_one_window_is_not_taken_over_by_the_next_tab_left() {
+    let (mut shell, engine, screen, id) = with_video();
+    said(&mut shell, id, VideoWindowEvent::Opened);
+    shell.handle(Command::Open);
+    let next = active_id(&screen);
+    navigate_and_commit(&mut shell, next, "https://other.example/");
+    sounding(&mut shell, next);
+    shell.handle(Command::Open);
+    assert_eq!(calls(&engine), [""; 0]);
+    // Closed by the person, the next one may come out again.
+    said(&mut shell, id, VideoWindowEvent::Closed);
+    shell.handle(Command::Activate(next));
+    shell.handle(Command::Open);
+    assert_eq!(calls(&engine), [format!("video-open {next} true None")]);
+}
+
+#[test]
+fn each_window_is_looked_at_on_its_own_and_the_return_goes_to_the_right_one() {
+    let (mut shell, engine, screen, id) = with_video();
+    let first = shell.windows.front().unwrap();
+    let (profile, space) = (first.profile, first.space);
+    let second = shell.windows.create(
+        zephium_core::windows::WindowKind::Main,
+        profile,
+        space,
+        zephium_core::geometry::Size::new(900.0, 700.0),
+    );
+    sounding(&mut shell, id);
+    shell.handle(from(second, Command::SetWindowVisible(false)));
+    assert_eq!(calls(&engine), [""; 0]);
+    let home = zephium_core::windows::FIRST_WINDOW;
+    shell.handle(from(home, Command::Open));
+    assert_eq!(calls(&engine), [format!("video-open {id} true None")]);
+    said(&mut shell, id, VideoWindowEvent::Opened);
+    said(&mut shell, id, VideoWindowEvent::Returned);
+    assert_eq!(shell.windows.get(home).unwrap().active, Some(id));
+    assert_ne!(shell.windows.get(second).unwrap().active, Some(id));
+    let _ = screen;
+}
+
+#[test]
+fn going_to_a_private_window_shows_no_video_of_the_other_side() {
+    let (mut shell, engine, _, id) = with_video();
+    sounding(&mut shell, id);
+    said(&mut shell, id, VideoWindowEvent::Opened);
+    shell.close_video_of_scope();
+    assert_eq!(calls(&engine), [format!("video-close {id} false")]);
+}
