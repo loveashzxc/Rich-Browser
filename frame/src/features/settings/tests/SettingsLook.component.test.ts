@@ -76,6 +76,7 @@ test("Settings pages in their final shape, both themes", async () => {
   await shoot("appearance", "appearance");
   const material = screen.container.querySelector<HTMLElement>(".rows .pick select")!;
   expect([material.offsetWidth, material.offsetHeight]).toEqual([228, 32]);
+  expect(getComputedStyle(material.closest(".field")!).borderRadius).toBe("0px");
   native.login = { supported: true, enabled: true, needs_approval: true };
   await shoot("general-approval", "general");
   await screen.unmount();

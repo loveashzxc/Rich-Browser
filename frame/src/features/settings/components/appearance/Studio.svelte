@@ -471,9 +471,11 @@
     margin-bottom: 24px;
   }
 
+  /* Square, so that the line over a row stays straight to its ends. */
   .rows .field {
     min-height: calc(var(--u) + 24px);
     padding: var(--g) 0;
+    border-radius: 0;
   }
 
   .rows .field + .field,

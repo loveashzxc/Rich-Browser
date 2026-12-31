@@ -36,14 +36,14 @@
     padding: 14px 18px;
   }
 
-  /* From the labels to the end of the values' column. */
+  /* From the labels to the end of the values' column. A border, not a filled
+     pixel: between two screen pixels it keeps the thickness of the others. */
   :global(.ui-settings-row) + .ui-settings-row::before {
     content: "";
     position: absolute;
     inset-inline: 15px;
     top: 0;
-    height: 1px;
-    background: var(--color-border);
+    border-top: 1px solid var(--color-border);
   }
 
   /* Keeps the copy beside whatever leads the row. */
