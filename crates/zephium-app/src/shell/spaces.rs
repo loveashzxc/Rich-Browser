@@ -474,7 +474,7 @@ impl Shell {
         if was_active {
             self.items.set_lifecycle(tab, Lifecycle::Inactive);
             self.space_memory.left_at.insert(target, tab);
-            effects.extend(self.take_over(profile, space, at));
+            effects.extend(self.take_over(profile, space, at, None));
         }
         mutation_result(self.commit(effects))
     }

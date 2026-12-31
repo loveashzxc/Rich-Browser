@@ -301,7 +301,7 @@ export const fields = {
     section: "tabs",
     label: m.pref_tabs_close,
     description: m.pref_tabs_close_help,
-    initial: "next",
+    initial: "recent",
     options: [
       { value: "next", label: m.pref_tabs_close_option_1 },
       { value: "previous", label: m.pref_tabs_close_option_2 },

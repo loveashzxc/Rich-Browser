@@ -285,6 +285,8 @@ pub struct Shell {
     search: SearchState,
     tab_preferences: tabs::TabPreferences,
     new_tab_destinations: std::collections::HashMap<ItemId, url::Url>,
+    /// The tab each tab of this run was opened from.
+    opened_from: std::collections::HashMap<ItemId, ItemId>,
     proxy: network::ProxyPreference,
     sign_in_answer: Option<String>,
     presentation: PresentationState,
@@ -609,6 +611,7 @@ impl Shell {
             },
             tab_preferences: tabs::TabPreferences::load(&*store),
             new_tab_destinations: Default::default(),
+            opened_from: Default::default(),
             proxy: network::ProxyPreference::load(&*store),
             sign_in_answer: None,
             presentation: PresentationState::default(),

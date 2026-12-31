@@ -296,6 +296,8 @@ impl Shell {
         self.sources.retain(|id| self.items.tab(id).is_some());
         self.new_tab_destinations
             .retain(|id, _| self.items.tab(*id).is_some());
+        self.opened_from
+            .retain(|id, _| self.items.tab(*id).is_some());
         self.profiles.remove(profile);
         self.forget_profile_roster(profile);
 

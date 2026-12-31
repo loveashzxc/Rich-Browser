@@ -45,7 +45,7 @@ const defaults = {
   "app.background": "true",
   "general.resume": "true",
   "tabs.new-position": "end",
-  "tabs.after-close": "next",
+  "tabs.after-close": "recent",
   "tabs.switch-to-open": "true",
   "tabs.automatic-pip": "true",
   "tabs.video-window-off": "",

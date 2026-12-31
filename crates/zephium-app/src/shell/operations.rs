@@ -336,6 +336,7 @@ impl Shell {
                         OperationReason::ItemLimitReached,
                     );
                 }
+                self.remember_origin(id, self.windows.current().and_then(|window| window.active));
                 let mut effects = self.focus_tab(id);
                 self.apply_new_tab_destination(id, &mut effects);
                 return mutation_result(self.commit(effects));
@@ -698,6 +699,7 @@ impl Shell {
                 OperationReason::ItemLimitReached,
             );
         }
+        self.remember_origin(id, Some(page));
         let roots = self.items.roots(today);
         let next = roots
             .iter()
@@ -885,6 +887,7 @@ impl Shell {
                 OperationReason::ItemLimitReached,
             );
         }
+        self.remember_origin(id, self.windows.current().and_then(|window| window.active));
         let effects = self.items.navigate(id, &input);
         mutation_result(self.commit(effects))
     }

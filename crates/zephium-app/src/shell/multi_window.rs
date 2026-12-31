@@ -797,7 +797,7 @@ impl Shell {
         }
         let effects = match profile.zip(leaving) {
             Some((profile, space)) if shown.is_some() && !closes => {
-                self.take_over(profile, space, at)
+                self.take_over(profile, space, at, None)
             }
             _ => Vec::new(),
         };
