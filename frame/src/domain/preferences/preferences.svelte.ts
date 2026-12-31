@@ -48,6 +48,7 @@ const defaults = {
   "tabs.after-close": "next",
   "tabs.switch-to-open": "true",
   "tabs.automatic-pip": "true",
+  "tabs.video-window-off": "",
   "tabs.auto-folders": "false",
   "tabs.startup": "new-tab",
   "tabs.startup-pages": "",

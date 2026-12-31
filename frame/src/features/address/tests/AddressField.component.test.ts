@@ -14,6 +14,7 @@ const native = vi.hoisted(() => ({
   defaultZoom: "100",
   page: null as string | null,
   edit: vi.fn(async () => true),
+  video: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
   local: vi.fn(async () => ""),
   run: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
   answer: vi.fn(async () => ({ accepted: true, operation_id: null })),
@@ -52,6 +53,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     runCommand: native.run,
     localFile: native.local,
     launcherEdit: native.edit,
+    tabVideoWindow: native.video,
     tabsAnswerPageRequest: native.answer as never,
     settingGet: async (key: string) => (key === "zoom.default" ? native.defaultZoom : null),
   });
@@ -70,6 +72,7 @@ afterEach(() => {
   native.defaultZoom = "100";
   native.page = null;
   native.edit.mockClear();
+  native.video.mockClear();
   native.local.mockClear();
   native.run.mockClear();
 });
@@ -420,4 +423,31 @@ test("address shortcut activates on Space and deactivates on empty Backspace", a
   await userEvent.keyboard("{Backspace}");
   await expect.poll(() => input.value).toBe("");
   expect(screen.container.querySelector("[data-shortcut]")).toBeNull();
+});
+
+test("a page's video goes to the window and back from the address, left of the translator", async () => {
+  const { screen } = await field({}, { video: "offered" });
+  const button = screen.getByRole("button", { name: "Video in a window" });
+  await button.click();
+  await expect.poll(() => native.video.mock.calls).toEqual([[tabs.activeId()]]);
+  const translate = screen.getByRole("button", { name: /translate/iu });
+  await expect.element(translate).toBeInTheDocument();
+  expect(
+    button.element().compareDocumentPosition(translate.element()) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  // What the button says changes with the tab, never with the press.
+  await expect.element(button).toBeInTheDocument();
+});
+
+test("a video already in the window is asked back", async () => {
+  const { screen } = await field({}, { video: "window" });
+  await screen.getByRole("button", { name: "Return the video to the page" }).click();
+  await expect.poll(() => native.video.mock.calls.length).toBe(1);
+});
+
+test("a page without such a video shows no button", async () => {
+  const { screen } = await field();
+  await expect.element(screen.getByRole("button", { name: /translate/iu })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /video/iu }).elements()).toEqual([]);
 });

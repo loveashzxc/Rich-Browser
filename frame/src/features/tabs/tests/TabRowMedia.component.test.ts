@@ -235,3 +235,11 @@ test("the hit area is one fixed box over the favicon, whatever the mark is showi
   expect(stray()).toEqual([]);
   expect(button.getBoundingClientRect().toJSON()).toEqual(resting.toJSON());
 });
+
+test("the tab whose video is in the window says so, and one that could does not", async () => {
+  const out = await row(tabFixture({ video: "window" }));
+  await expect.element(out.getByRole("img", { name: "Video in a window" })).toBeVisible();
+  out.unmount();
+  const offered = await row(tabFixture({ video: "offered" }));
+  expect(offered.getByRole("img", { name: "Video in a window" }).elements()).toEqual([]);
+});

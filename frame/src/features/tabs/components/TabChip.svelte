@@ -14,6 +14,7 @@
   import Icon from "$shared/ui/Icon";
   import CaptureControl from "$shared/ui/CaptureControl";
   import AudioControl from "$shared/ui/AudioControl";
+  import VideoMark from "$shared/ui/VideoMark";
   import { tabs } from "$domain/tabs";
   import { preferences } from "$domain/preferences";
   import SplitGlyph from "$shared/ui/SplitGlyph";
@@ -78,7 +79,7 @@
   const members = $derived(tabs.splitGroup()?.members ?? []);
   // What a tab too narrow for its title keeps beside the site's mark.
   const marks = $derived.by(() => {
-    if (tab.capture) return "capture";
+    if (tab.capture || tab.video === "window") return "capture";
     if (tab.audio) return "audio";
     const always = preferences.value("tabs.close-button") === "always";
     return always && closable && !pinned ? "close" : undefined;
@@ -164,14 +165,17 @@
       onVolume={(percent) => void tabs.setVolume(tab.id, percent)}
     />
   {/if}
-  {#if tab.capture}
+  {#if tab.capture || tab.video === "window"}
     <span class="tab-status" style:margin-inline-end={closable && !pinned ? "26px" : "2px"}>
-      <CaptureControl
-        badge
-        site={tab.url ?? tab.title}
-        capture={tab.capture}
-        onOpen={(x, y) => tabs.openMediaMenu(tab.id, x, y)}
-      />
+      {#if tab.video === "window"}<VideoMark badge={pinned} />{/if}
+      {#if tab.capture}
+        <CaptureControl
+          badge
+          site={tab.url ?? tab.title}
+          capture={tab.capture}
+          onOpen={(x, y) => tabs.openMediaMenu(tab.id, x, y)}
+        />
+      {/if}
     </span>
   {/if}
   {#if closable && !pinned}

@@ -14,6 +14,7 @@
   import { RowDrag } from "$session/row-drag.svelte";
   import DragMark from "$shared/ui/DragMark";
   import AudioControl from "$shared/ui/AudioControl";
+  import VideoMark from "$shared/ui/VideoMark";
   import CaptureControl from "$shared/ui/CaptureControl";
   import SpacePeek from "./SpacePeek.svelte";
   import RailSpaces from "./RailSpaces.svelte";
@@ -297,6 +298,8 @@
                     capture={tab.capture}
                     onOpen={(x, y) => tabs.openMediaMenu(tab.id, x, y)}
                   /></span
+                >{:else if tab.video === "window"}<span class="rail-capture"
+                  ><VideoMark badge /></span
                 >{/if}
               {#if tab.audio}<AudioControl
                   audio={tab.audio}

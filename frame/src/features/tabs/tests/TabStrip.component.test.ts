@@ -1017,3 +1017,25 @@ test("the current tab stays in view when the window narrows", async () => {
     )
     .toBe(true);
 });
+
+test("among tight tabs the one with its video in the window keeps its mark beside the site's", async () => {
+  const film = tabFixture({
+    id: "film",
+    title: "Film",
+    video: "window",
+    audio: { muted: false, can_mute: true, volume: 100, volume_refused: false },
+  });
+  const { container } = await strip(undefined, 14, 900, [film]);
+  const tab = container.querySelector<HTMLElement>('[data-zephium-tab-id="film"]')!;
+  await expect.poll(() => tab.querySelector(".video-mark")).not.toBeNull();
+  const box = tab.getBoundingClientRect();
+  expect(box.width).toBeLessThan(84);
+  const mark = tab.querySelector(".video-mark")!.getBoundingClientRect();
+  const site = tab.querySelector("[data-favicon]")!.getBoundingClientRect();
+  expect(mark.width).toBe(18);
+  expect(site.left).toBeGreaterThanOrEqual(box.left);
+  expect(mark.left).toBeGreaterThanOrEqual(site.right);
+  expect(mark.right).toBeLessThanOrEqual(
+    tab.querySelector(".tab-close")!.getBoundingClientRect().left,
+  );
+});

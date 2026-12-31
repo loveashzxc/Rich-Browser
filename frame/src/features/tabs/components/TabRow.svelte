@@ -14,6 +14,7 @@
   import Icon from "$shared/ui/Icon";
   import CaptureControl from "$shared/ui/CaptureControl";
   import AudioControl from "$shared/ui/AudioControl";
+  import VideoMark from "$shared/ui/VideoMark";
   import { tabs } from "$domain/tabs";
   import SplitGlyph from "$shared/ui/SplitGlyph";
   import SplitSeam from "./SplitSeam.svelte";
@@ -161,13 +162,16 @@
       onVolume={(percent) => void tabs.setVolume(tab.id, percent)}
     />
   {/if}
-  {#if tab.capture}
+  {#if tab.capture || tab.video === "window"}
     <span class="tab-status" style:margin-inline-end={closable ? "28px" : "4px"}>
-      <CaptureControl
-        site={tab.url ?? tab.title}
-        capture={tab.capture}
-        onOpen={(x, y) => tabs.openMediaMenu(tab.id, x, y)}
-      />
+      {#if tab.video === "window"}<VideoMark />{/if}
+      {#if tab.capture}
+        <CaptureControl
+          site={tab.url ?? tab.title}
+          capture={tab.capture}
+          onOpen={(x, y) => tabs.openMediaMenu(tab.id, x, y)}
+        />
+      {/if}
     </span>
   {/if}
   {#if closable}

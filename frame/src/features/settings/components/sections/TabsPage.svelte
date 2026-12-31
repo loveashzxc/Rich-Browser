@@ -3,6 +3,7 @@
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import PreferenceSelect from "../PreferenceSelect.svelte";
   import PreferenceSwitch from "../PreferenceSwitch.svelte";
+  import VideoWindowSites from "../VideoWindowSites.svelte";
 </script>
 
 <SettingsGroup title={m.tabs_group_opening()}
@@ -17,6 +18,7 @@
     preference="tabs.auto-folders"
   /><PreferenceSwitch id="tabs.automatic-pip" preference="tabs.automatic-pip" /></SettingsGroup
 >
+<VideoWindowSites />
 <SettingsGroup title={m.tabs_group_closing()}
   ><PreferenceSelect id="tabs.close" preference="tabs.after-close" /><PreferenceSelect
     id="tabs.close-button"
