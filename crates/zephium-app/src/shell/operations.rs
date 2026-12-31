@@ -11,6 +11,7 @@ impl Shell {
             Command::SetTabMuted { id, muted } => self.operation_set_tab_muted(id, muted),
             Command::SetTabVolume { id, percent } => self.operation_set_tab_volume(id, percent),
             Command::MediaPlayer { id, action } => self.operation_media_player(id, action),
+            Command::ToggleVideoWindow(id) => self.operation_toggle_video_window(id),
             Command::ShowBrowserPage(page) => self.operation_show_browser_page(page),
             Command::WorkPaneShow { target, rect } => self.operation_work_pane_show(target, rect),
             Command::WorkPaneHide => self.operation_work_pane_hide(),
@@ -335,6 +336,7 @@ impl Shell {
                         OperationReason::ItemLimitReached,
                     );
                 }
+                self.remember_origin(id, self.windows.current().and_then(|window| window.active));
                 let mut effects = self.focus_tab(id);
                 self.apply_new_tab_destination(id, &mut effects);
                 return mutation_result(self.commit(effects));
@@ -697,6 +699,7 @@ impl Shell {
                 OperationReason::ItemLimitReached,
             );
         }
+        self.remember_origin(id, Some(page));
         let roots = self.items.roots(today);
         let next = roots
             .iter()
@@ -884,6 +887,7 @@ impl Shell {
                 OperationReason::ItemLimitReached,
             );
         }
+        self.remember_origin(id, self.windows.current().and_then(|window| window.active));
         let effects = self.items.navigate(id, &input);
         mutation_result(self.commit(effects))
     }
@@ -1395,7 +1399,7 @@ impl Shell {
             }
         }
         if key == "tabs.automatic-pip" && value == "false" {
-            self.engine.cancel_automatic_pip();
+            self.close_video_opened_by_itself();
         }
         self.apply_time_setting(&key, &value);
         self.apply_performance_setting(&key, &value);

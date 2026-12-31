@@ -24,6 +24,7 @@ mod history;
 mod history_list;
 mod https_first;
 mod media;
+mod media_places;
 mod multi_window;
 mod network;
 mod operations;
@@ -222,6 +223,7 @@ impl AgentLifecycleOwner {
 mod browser_pages;
 mod kept_sites;
 mod spaces;
+mod video_window;
 mod work_pane;
 
 /// Pages a run may queue for a seat in its page group at once.
@@ -283,6 +285,8 @@ pub struct Shell {
     search: SearchState,
     tab_preferences: tabs::TabPreferences,
     new_tab_destinations: std::collections::HashMap<ItemId, url::Url>,
+    /// The tab each tab of this run was opened from.
+    opened_from: std::collections::HashMap<ItemId, ItemId>,
     proxy: network::ProxyPreference,
     sign_in_answer: Option<String>,
     presentation: PresentationState,
@@ -291,6 +295,8 @@ pub struct Shell {
     audio_quiet: std::collections::HashSet<ItemId>,
     /// What each watched tab's media is doing, for the sidebar's player.
     media: zephium_core::media::MediaPlayers,
+    video_window: video_window::VideoWindow,
+    media_places: media_places::MediaPlaces,
     divider: Option<GrabbedDivider>,
     private: Option<private::PrivateSession>,
     private_projected: (bool, Option<u32>),
@@ -605,12 +611,15 @@ impl Shell {
             },
             tab_preferences: tabs::TabPreferences::load(&*store),
             new_tab_destinations: Default::default(),
+            opened_from: Default::default(),
             proxy: network::ProxyPreference::load(&*store),
             sign_in_answer: None,
             presentation: PresentationState::default(),
             zoom: ZoomState::load(&*store),
             audio_quiet: std::collections::HashSet::new(),
             media: zephium_core::media::MediaPlayers::default(),
+            media_places: Default::default(),
+            video_window: video_window::VideoWindow::load(&*store),
             divider: None,
             private: None,
             private_projected: (false, None),
@@ -754,6 +763,9 @@ impl Shell {
         }
         self.revoke_password_scope();
         self.settle_page_menu();
+        // The tab just left is still the one whose video was offered.
+        self.follow_seen_videos();
+        self.follow_video_offer();
     }
 
     /// What a page reports, or a timer set for it, happens in the window its
@@ -1244,6 +1256,10 @@ impl Shell {
             Command::MediaPlayer { id, action } => {
                 let _ = self.operation_media_player(id, action);
             }
+            Command::ToggleVideoWindow(id) => {
+                let _ = self.operation_toggle_video_window(id);
+            }
+            Command::SetWindowCovered(covered) => self.set_current_window_covered(covered),
             Command::SetWindowVisible(visible) => {
                 if visible {
                     self.background = false;
@@ -1859,6 +1875,9 @@ impl Shell {
                 self.maintain_blocker_statistics();
                 self.flush_visit_titles();
                 self.flush_time(None);
+                if !self.persistence.held {
+                    self.save_media_places();
+                }
                 self.maintain_blocker_catalog();
                 self.drain_blocker_inbox();
                 self.drive_blocker_preference_reconciliations();
@@ -1899,6 +1918,7 @@ impl Shell {
             } => self.on_time_report(profile, report, done),
             Command::SetAppActive(active) => self.set_app_active(active),
             Command::SetSystemAwake(awake) => self.set_system_awake(awake),
+            Command::PauseVideos => self.pause_videos(),
             Command::SetMemoryPressure(pressure) => self.on_memory_pressure(pressure),
             Command::SystemLoadSample {
                 available_percent,

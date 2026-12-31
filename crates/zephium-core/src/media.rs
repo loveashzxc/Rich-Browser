@@ -45,6 +45,32 @@ impl MediaSnapshot {
         self.duration
             .map_or(position, |duration| position.min(duration))
     }
+
+    /// The place to go back to `elapsed` seconds after this report. A live
+    /// stream has none, nor has what is over or has hardly begun.
+    pub fn place_after(&self, elapsed: f64) -> Option<MediaPlace> {
+        let duration = self.duration.filter(|_| !self.ended)?;
+        MediaPlace {
+            seconds: self.position_after(elapsed).floor(),
+            duration: duration.round(),
+        }
+        .checked()
+    }
+}
+
+/// Where a tab's video stood, in whole seconds. The duration tells it from an
+/// advert or another video on the same page.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct MediaPlace {
+    pub seconds: f64,
+    pub duration: f64,
+}
+
+impl MediaPlace {
+    pub fn checked(self) -> Option<Self> {
+        (self.seconds >= 1.0 && self.seconds < self.duration && self.duration <= MAX_DURATION)
+            .then_some(self)
+    }
 }
 
 /// One answer of the page's media watch: the state token it resumes from, and
@@ -163,6 +189,11 @@ impl MediaPlayers {
         self.tabs.get(&id).map(|tab| &tab.snapshot)
     }
 
+    /// The tab's media and when its page reported it.
+    pub fn reported(&self, id: ItemId) -> Option<(&MediaSnapshot, Instant)> {
+        self.tabs.get(&id).map(|tab| (&tab.snapshot, tab.at))
+    }
+
     /// Applies a page's report; `None` means the page has no media it can
     /// control. Returns whether anything changed.
     pub fn observe(&mut self, id: ItemId, media: Option<MediaSnapshot>, now: Instant) -> bool {
@@ -262,6 +293,36 @@ mod tests {
         players
             .shown(|_| true, |id| front.contains(&id))
             .map(|(id, ..)| id)
+    }
+
+    #[test]
+    fn a_place_moves_with_playback_and_only_a_finite_unfinished_video_has_one() {
+        let playing = media("a", true);
+        let place = |seconds| MediaPlace {
+            seconds,
+            duration: 180.0,
+        };
+        assert_eq!(playing.place_after(30.5), Some(place(42.0)));
+        assert_eq!(media("a", false).place_after(30.0), Some(place(12.0)));
+        assert_eq!(playing.place_after(500.0), None, "played to its end");
+        let ended = MediaSnapshot {
+            ended: true,
+            ..media("a", false)
+        };
+        let live = MediaSnapshot {
+            duration: None,
+            ..media("a", true)
+        };
+        let begun = MediaSnapshot {
+            position: 0.4,
+            ..media("a", false)
+        };
+        for none in [ended, live, begun] {
+            assert_eq!(none.place_after(0.0), None);
+        }
+        for (seconds, duration) in [(f64::NAN, 9.0), (-1.0, 9.0), (9.0, 9.0), (5.0, 1e9)] {
+            assert_eq!(MediaPlace { seconds, duration }.checked(), None);
+        }
     }
 
     #[test]

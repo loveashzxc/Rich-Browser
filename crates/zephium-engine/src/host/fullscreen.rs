@@ -27,7 +27,8 @@ impl EngineHost {
         self.sync_stage_fullscreen();
         self.apply_fullscreen_effects(effects);
         if state == NativeFullscreen::Inactive {
-            self.automatic_pip_after_fullscreen(id);
+            #[cfg(target_os = "windows")]
+            self.open_video_after_fullscreen(id);
         }
     }
 

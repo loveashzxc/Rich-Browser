@@ -577,6 +577,7 @@ impl Shell {
                     can_mute: self.engine.can_mute(),
                 }
             });
+        view.video = self.video_view(id);
         if self.crash.presentations.contains(&id) && view.failure.is_none() {
             view.failure = view.url.clone().map(|url| zephium_ipc::TabFailure {
                 url,
@@ -956,5 +957,6 @@ fn tab_view(
         ),
         zoom: None,
         audio: None,
+        video: None,
     }
 }

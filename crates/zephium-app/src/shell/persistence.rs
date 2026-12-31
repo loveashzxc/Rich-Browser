@@ -70,6 +70,9 @@ impl Shell {
 
     pub(super) fn persist(&mut self) {
         self.persistence.persist_first_dirty = None;
+        if self.bootstrapped && !self.persistence.held {
+            self.save_media_places();
+        }
         self.publish_current_session();
     }
 

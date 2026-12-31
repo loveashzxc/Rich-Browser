@@ -40,10 +40,10 @@ pub(super) enum NewTabPosition {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum AfterClose {
-    #[default]
     Next,
     Previous,
     /// The tab used most recently before the closed one.
+    #[default]
     Recent,
 }
 
@@ -81,6 +81,8 @@ pub(super) struct TabPreferences {
     /// Opening an address already open in this space goes to that tab.
     pub(super) switch_to_open: bool,
     pub(super) automatic_pip: bool,
+    /// Sites whose video stays in its page when its tab is left.
+    pub(super) video_window_sites_off: Vec<String>,
     pub(super) auto_site_folders: bool,
     /// Launch puts a new tab in front instead of the one left there.
     pub(super) start_with_new_tab: bool,
@@ -102,6 +104,7 @@ impl Default for TabPreferences {
             after_close: AfterClose::default(),
             switch_to_open: true,
             automatic_pip: true,
+            video_window_sites_off: Vec::new(),
             auto_site_folders: false,
             start_with_new_tab: true,
             start_with_pages: false,
@@ -125,6 +128,7 @@ impl TabPreferences {
             "tabs.after-close",
             "tabs.switch-to-open",
             "tabs.automatic-pip",
+            zephium_core::preferences::VIDEO_WINDOW_SITES,
             "tabs.auto-folders",
             "tabs.startup",
             "tabs.startup-pages",
@@ -152,6 +156,9 @@ impl TabPreferences {
             ("tabs.after-close", "recent") => self.after_close = AfterClose::Recent,
             ("tabs.switch-to-open", value) => self.switch_to_open = value == "true",
             ("tabs.automatic-pip", value) => self.automatic_pip = value == "true",
+            (zephium_core::preferences::VIDEO_WINDOW_SITES, value) => {
+                self.video_window_sites_off = value.lines().map(str::to_owned).collect()
+            }
             ("tabs.auto-folders", value) => self.auto_site_folders = value == "true",
             ("tabs.startup", value) => {
                 self.start_with_new_tab = value == "new-tab";
@@ -256,7 +263,24 @@ impl Shell {
                 self.items.move_tab_to_root(id, today, before);
             }
         }
+        self.remember_origin(id, current);
         Some((id, self.focus_tab(id)))
+    }
+
+    /// Notes the tab `id` was opened from, for when `id` closes.
+    pub(super) fn remember_origin(&mut self, id: ItemId, from: Option<ItemId>) {
+        if let Some(from) = from {
+            self.opened_from.insert(id, from);
+        }
+    }
+
+    /// The tab `id` was opened from, while closing `id` may return to it.
+    fn origin(&self, id: ItemId) -> Option<ItemId> {
+        let from = *self.opened_from.get(&id)?;
+        (self.tab_preferences.after_close == AfterClose::Recent
+            && self.item_in_focused_scope(from)
+            && self.tab_elsewhere(from).is_none())
+        .then_some(from)
     }
 
     /// Moves window focus to `id`: lifecycle bookkeeping plus a lazy view.
@@ -279,17 +303,6 @@ impl Shell {
             return Vec::new();
         };
         let prev = win.active.replace(id).filter(|p| *p != id);
-        let remains_visible = prev.is_some_and(|previous| {
-            win.splits
-                .as_ref()
-                .is_some_and(|tree| tree.contains(previous) && tree.contains(id))
-        });
-        if let Some(previous) =
-            prev.filter(|_| self.tab_preferences.automatic_pip && !remains_visible)
-        {
-            let _ = self.engine.automatic_pip(previous, true);
-        }
-        let _ = self.engine.automatic_pip(id, false);
         let now = unix_millis();
         if let Some(prev) = prev {
             self.items.set_lifecycle(prev, Lifecycle::Inactive);
@@ -358,6 +371,7 @@ impl Shell {
         }
         // A stand-in New Tab leaves nothing worth reopening.
         let stand_in = self.is_new_tab_stand_in(id);
+        let origin = self.origin(id);
         self.forget_removed_tab_state(id);
         self.forget_content_fullscreen(id);
         self.forget_tab_media(id);
@@ -409,7 +423,7 @@ impl Shell {
             self.remember_closed(closed);
         }
         if was_active {
-            fx.extend(self.take_over(profile, space, pos));
+            fx.extend(self.take_over(profile, space, pos, origin));
         }
         // Put back after the successor is chosen, so closing never refocuses
         // and reloads the Essential it just ended.
@@ -592,8 +606,9 @@ impl Shell {
     }
 
     /// The tabs a closed active one may hand the window to: the space's open
-    /// tabs only, so closing never wakes an Essential or a pinned page. The
-    /// private window has no such sections and keeps walking every tab.
+    /// tabs only, so closing never wakes an Essential or a pinned page, other
+    /// than the one the closed tab was opened from. The private window has
+    /// no such sections and keeps walking every tab.
     pub(super) fn successor_pool(&self, profile: ProfileId, space: SpaceId) -> Vec<ItemId> {
         if self.incognito_profile(profile) {
             self.keyboard_tabs(space)
@@ -604,14 +619,16 @@ impl Shell {
 
     /// Which tab takes over from a closed active one, by the person's choice.
     /// `at` is where the closed tab stood in `successor_pool`; a tab outside
-    /// it stood above every open tab.
+    /// it stood above every open tab. `origin` is the tab it was opened from.
     pub(super) fn successor(
         &self,
         profile: ProfileId,
         space: SpaceId,
         at: Option<usize>,
+        origin: Option<ItemId>,
     ) -> Option<ItemId> {
-        let tabs = self.successor_pool(profile, space);
+        let mut tabs = self.successor_pool(profile, space);
+        tabs.extend(origin);
         if tabs.is_empty() {
             return None;
         }
@@ -622,7 +639,14 @@ impl Shell {
             AfterClose::Recent => tabs
                 .iter()
                 .copied()
-                .max_by_key(|id| (self.residency.last_focus.get(id).copied(), *id)),
+                // Until this run has shown a tab, its saved time stands in.
+                .max_by_key(|id| {
+                    (
+                        self.residency.last_focus.get(id).copied(),
+                        self.items.tab(*id).and_then(|tab| tab.last_active_ms),
+                        *id,
+                    )
+                }),
         }
     }
 
@@ -634,8 +658,9 @@ impl Shell {
         profile: ProfileId,
         space: SpaceId,
         at: Option<usize>,
+        origin: Option<ItemId>,
     ) -> Vec<Effect> {
-        if let Some(next) = self.successor(profile, space, at) {
+        if let Some(next) = self.successor(profile, space, at, origin) {
             return self.focus_tab(next);
         }
         if self.incognito_profile(profile) {
@@ -696,13 +721,15 @@ impl Shell {
     }
 
     /// The front tab is the only open tab of its space and still stands in
-    /// for a page: closing it would only swap it for another new tab.
+    /// for a page: closing it would only swap it for another new tab, unless
+    /// it was opened from a pinned page or an Essential to go back to.
     pub(super) fn is_lone_new_tab(&self, id: ItemId) -> bool {
         self.windows.current().is_some_and(|window| {
             window.active == Some(id)
                 && !self.incognito_profile(window.profile)
                 && self.regular_tabs(window.space) == [id]
         }) && self.is_new_tab_stand_in(id)
+            && self.origin(id).is_none()
     }
 
     /// The tab in this space already showing exactly `url`, if any.
@@ -800,6 +827,7 @@ impl Shell {
             self.recent_tabs.forget(item);
             self.tab_previews.forget(item);
             self.new_tab_destinations.remove(&item);
+            self.opened_from.remove(&item);
             self.sources.retain(|held| held != item);
             if let Some(profile) = self.profile_of_item(item) {
                 self.engine.forget_discarded_state(profile, Some(item));
@@ -1128,6 +1156,7 @@ impl Shell {
             let _ = self.items.remove(child);
             return;
         }
+        self.remember_origin(child, Some(source));
         self.record_view_creation(child);
         self.items.clear_blocked_popup(source);
         self.project_tab(source);
@@ -1247,6 +1276,7 @@ impl Shell {
         ) {
             return;
         }
+        self.remember_origin(id, Some(source));
         let mut fx = self.focus_tab(id);
         fx.extend(self.items.navigate(id, url));
         self.commit(fx);
@@ -1298,6 +1328,7 @@ impl Shell {
         if !self.items.insert_tab(id, today) {
             return None;
         }
+        self.remember_origin(id, after);
         let next = after.and_then(|after| {
             let roots = self.items.roots(today);
             let at = roots.iter().position(|root| *root == after)?;

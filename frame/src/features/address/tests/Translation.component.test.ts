@@ -13,6 +13,7 @@ const native = vi.hoisted(() => ({
   finish: (_value: string | null) => {},
   private: false,
   lang: "de",
+  language: "de",
   selected: 0,
   silent: 0,
   show: (_change: { url?: string; loading?: boolean }) => {},
@@ -62,6 +63,8 @@ vi.mock("$shared/ipc/bindings", async () => {
             from: native.job ? "de" : "",
             to: native.job ? "en" : "",
           });
+        case "language":
+          return JSON.stringify(native.language);
         case "quote":
           return String(native.quote);
         case "begin":
@@ -90,7 +93,7 @@ afterEach(async () => {
   localStorage.clear();
   native.show({ url: "https://example.test/", loading: false });
   native.job = "";
-  native.lang = "de";
+  native.lang = native.language = "de";
   native.selected = 0;
   native.silent = 0;
   native.private = false;
@@ -171,6 +174,7 @@ test("selection stays text, filters other tabs and closes on Escape", async () =
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   emitNativeEvent("uiCommand", "translate.selection:tab-1");
   await expect.element(page.getByRole("dialog")).toHaveTextContent("<b>plain text</b>");
+  await expect.element(button("Auto: German")).toBeVisible();
   expect(document.querySelector('[role="dialog"] b')).toBeNull();
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
@@ -281,4 +285,54 @@ test("a page not shown yet is asked again, and one that never answers is left al
   const settled = asked();
   await pause(1500);
   expect(asked()).toBe(settled);
+});
+
+const pressed = (name: string) => page.getByRole("button", { name, exact: true, pressed: true });
+
+test("automatic comes first, and a hand choice lasts for the page it was made on", async () => {
+  await open();
+  await button("Auto German").click();
+  await expect.element(pressed("Auto German")).toBeVisible();
+  const names = [...document.querySelectorAll(".menu button")].map((item) =>
+    item.textContent.replace(/\s+/gu, " ").trim(),
+  );
+  expect(names).toEqual(["Auto German", "French", "German"]);
+  await button("French").click();
+  await expect.element(button("French")).toBeVisible();
+  await button("French").click();
+  await button("Auto German").click();
+  await expect.element(button("Auto German")).toBeVisible();
+  await button("Auto German").click();
+  await button("French").click();
+  native.show({ url: "https://example.test/next" });
+  await marked();
+  await icon().click();
+  await expect.element(button("Auto German")).toBeVisible();
+});
+test("an unclear language is asked for, not guessed", async () => {
+  native.lang = "";
+  await mount();
+  await expect.element(icon()).not.toHaveAccessibleDescription();
+  await icon().click();
+  await expect.element(page.getByRole("dialog")).toHaveTextContent("Choose it");
+  await expect.element(button("Translate")).toBeDisabled();
+  await button("Auto").click();
+  await button("German").click();
+  await expect.element(button("Translate")).toBeEnabled();
+});
+test("a selection is read in its own language, and an unclear one asks first", async () => {
+  native.lang = "en";
+  native.language = "fr";
+  await mount();
+  emitNativeEvent("uiCommand", "translate.selection:tab-1");
+  await expect.element(button("Auto: French")).toBeVisible();
+  await expect.element(page.getByRole("dialog")).toHaveTextContent("<b>plain text</b>");
+  await userEvent.keyboard("{Escape}");
+  native.language = "";
+  native.calls.length = 0;
+  emitNativeEvent("uiCommand", "translate.selection:tab-1");
+  await expect.element(page.getByRole("status")).toHaveTextContent("Choose it");
+  expect(native.calls).not.toContain("selection");
+  await button("German").click();
+  await expect.element(page.getByRole("dialog")).toHaveTextContent("<b>plain text</b>");
 });

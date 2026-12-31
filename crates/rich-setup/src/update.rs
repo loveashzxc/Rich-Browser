@@ -3,7 +3,7 @@ use crate::{
     plan::{is_newer, same_path, Problem},
     product::{PROGRAM, UNINSTALLER, VERSION},
     system::{self, Installed, PrivateFolder},
-    work::open_browser,
+    work::{open_browser, when_free, BUSY_WAIT},
 };
 use std::ffi::OsString;
 use std::fs;
@@ -11,6 +11,7 @@ use std::io;
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 use windows::core::HSTRING;
 use windows::Win32::{
     Foundation::{CloseHandle, GetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, WAIT_OBJECT_0},
@@ -92,7 +93,7 @@ fn clean_exit(pid: u32, program: &Path, timeout: u32) -> bool {
     }
 }
 
-pub fn wait(pid: u32) -> Result<Installed, Problem> {
+pub fn wait(pid: u32, waiting: &dyn Fn()) -> Result<Installed, Problem> {
     let old = system::installed().ok_or(Problem::Damaged)?;
     if !is_newer(VERSION, &old.version) {
         return Err(Problem::NewerInstalled {
@@ -107,7 +108,7 @@ pub fn wait(pid: u32) -> Result<Installed, Problem> {
         return Err(Problem::BrowserOpen { removing: false });
     }
     if !clean {
-        let _ = open_browser(&old.folder);
+        let _ = when_free(BUSY_WAIT, waiting, || open_browser(&old.folder));
         return Err(Problem::UncleanExit);
     }
     if system::installed().as_ref() != Some(&old) {
@@ -159,13 +160,22 @@ fn checked(folder: &Path, name: &str) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+/// Whether every place an update writes to is still an ordinary file or free,
+/// reached through no link.
+pub fn ordinary(folder: &Path) -> io::Result<()> {
+    plain(folder, true)?;
+    FILES
+        .iter()
+        .try_for_each(|name| checked(folder, name).map(drop))
+}
+
 pub struct Backup {
     private: PrivateFolder,
     names: Vec<&'static str>,
 }
 
 impl Backup {
-    pub fn save(folder: &Path) -> io::Result<Self> {
+    pub fn save(folder: &Path, waiting: &dyn Fn()) -> io::Result<Self> {
         let parent = folder
             .parent()
             .ok_or_else(|| io::Error::other("no parent"))?;
@@ -183,57 +193,53 @@ impl Backup {
             if let Some(dir) = to.parent() {
                 fs::create_dir_all(dir)?
             }
-            fs::copy(from, to)?;
+            when_free(BUSY_WAIT, waiting, || fs::copy(&from, &to))?;
             names.push(name);
         }
         Ok(Self { private, names })
     }
 
-    fn restore(&self, folder: &Path) -> io::Result<()> {
+    fn restore(&self, folder: &Path, limit: Duration, waiting: &dyn Fn()) -> io::Result<()> {
         if !plain(folder, true)? {
             fs::create_dir(folder)?
         }
         for name in &self.names {
-            let target = checked(folder, name)?;
-            if let Some(dir) = target.parent() {
-                fs::create_dir_all(dir)?
-            }
             let from = self.private.path().join(name);
-            // SAFETY: both paths are known files on the same volume. Replacing the
-            // entry, rather than truncating, never writes through a hard link.
-            unsafe {
-                MoveFileExW(
-                    &HSTRING::from(from.as_path()),
-                    &HSTRING::from(target.as_path()),
-                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-                )
-            }?;
+            when_free(limit, waiting, || {
+                let target = checked(folder, name)?;
+                if let Some(dir) = target.parent() {
+                    fs::create_dir_all(dir)?
+                }
+                // SAFETY: both paths are known files on the same volume. Replacing the
+                // entry, rather than truncating, never writes through a hard link.
+                unsafe {
+                    MoveFileExW(
+                        &HSTRING::from(from.as_path()),
+                        &HSTRING::from(target.as_path()),
+                        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+                    )
+                }
+                .map_err(system::failed)
+            })?;
         }
         Ok(())
     }
 
-    pub fn rollback(self, folder: &Path) -> io::Result<()> {
-        if let Err(e) = self.restore(folder) {
+    pub fn rollback(self, folder: &Path, waiting: &dyn Fn()) -> io::Result<()> {
+        if let Err(e) = self.restore(folder, BUSY_WAIT, waiting) {
             self.private.hand_over();
             return Err(e);
         }
         Ok(())
     }
 
-    pub fn reopen(self, folder: &Path) -> io::Result<()> {
-        let pid = std::process::id();
-        let name = HSTRING::from(format!(r"Local\RichBrowser-Started-{pid}"));
-        // SAFETY: this worker owns the event through the wait. Keep the backup
-        // whenever a completed browser startup cannot be confirmed.
-        let ready = unsafe { CreateEventW(None, true, false, &name) };
-        let child = Command::new(folder.join(PROGRAM))
-            .current_dir(folder)
-            .env("RICH_UPDATE_PARENT", pid.to_string())
-            .spawn();
-        let started = ready.is_ok_and(|event| unsafe {
-            let signalled = child.is_ok() && WaitForSingleObject(event, 60_000) == WAIT_OBJECT_0;
-            let _ = CloseHandle(event);
-            signalled
+    pub fn reopen(self, folder: &Path, waiting: &dyn Fn()) -> io::Result<()> {
+        let parent = std::process::id().to_string();
+        let started = started(waiting, Duration::from_secs(60), || {
+            Command::new(folder.join(PROGRAM))
+                .current_dir(folder)
+                .env("RICH_UPDATE_PARENT", &parent)
+                .spawn()
         });
         if !started {
             self.private.hand_over();
@@ -241,6 +247,26 @@ impl Backup {
         }
         Ok(())
     }
+}
+
+/// Starts the browser once, however often Windows refuses before that, and
+/// waits for it to say that it is up.
+fn started(
+    waiting: &dyn Fn(),
+    limit: Duration,
+    launch: impl FnMut() -> io::Result<std::process::Child>,
+) -> bool {
+    let name = HSTRING::from(format!(r"Local\RichBrowser-Started-{}", std::process::id()));
+    // SAFETY: this worker owns the event through the wait. Keep the backup
+    // whenever a completed browser startup cannot be confirmed.
+    let ready = unsafe { CreateEventW(None, true, false, &name) };
+    let child = when_free(BUSY_WAIT, waiting, launch);
+    ready.is_ok_and(|event| unsafe {
+        let signalled =
+            child.is_ok() && WaitForSingleObject(event, limit.as_millis() as u32) == WAIT_OBJECT_0;
+        let _ = CloseHandle(event);
+        signalled
+    })
 }
 
 #[cfg(test)]
@@ -369,6 +395,118 @@ mod tests {
             }
         }
     }
+    /// Another program has the file open, sharing nothing but reading.
+    fn held(file: &Path, share: u32, time: Duration) -> std::thread::JoinHandle<()> {
+        use std::os::windows::fs::OpenOptionsExt;
+        let open = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(share)
+            .open(file)
+            .unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(time);
+            drop(open);
+        })
+    }
+    const SECOND: Duration = Duration::from_secs(1);
+
+    #[test]
+    fn a_browser_held_for_a_moment_starts_exactly_once() {
+        use std::cell::Cell;
+        let root = PrivateFolder::create().unwrap();
+        let program = root.path().join(PROGRAM);
+        fs::copy(
+            system::system_folder().unwrap().join("hostname.exe"),
+            &program,
+        )
+        .unwrap();
+        let (tries, runs, told) = (Cell::new(0), Cell::new(0), Cell::new(0));
+        let waiting = || told.set(told.get() + 1);
+        let launch = || {
+            tries.set(tries.get() + 1);
+            let child = Command::new(&program)
+                .stdout(std::process::Stdio::null())
+                .spawn()?;
+            runs.set(runs.get() + 1);
+            Ok(child)
+        };
+        let holder = held(&program, 0, SECOND);
+        let browser = std::thread::spawn(|| {
+            let name = HSTRING::from(format!(r"Local\RichBrowser-Started-{}", std::process::id()));
+            std::thread::sleep(3 * SECOND);
+            // SAFETY: the event belongs to the call under test and is only set.
+            unsafe {
+                let event = OpenEventW(EVENT_MODIFY_STATE, false, &name).unwrap();
+                SetEvent(event).unwrap();
+                let _ = CloseHandle(event);
+            }
+        });
+        assert!(started(&waiting, 10 * SECOND, launch));
+        assert!(tries.get() > 1);
+        assert_eq!((runs.get(), told.get()), (1, 1));
+        holder.join().unwrap();
+        browser.join().unwrap();
+
+        // One that starts but never says so is not started again.
+        runs.set(0);
+        assert!(!started(&waiting, SECOND, launch));
+        assert_eq!(runs.get(), 1);
+
+        // One that is not there is not waited for.
+        fs::remove_file(&program).unwrap();
+        tries.set(0);
+        assert!(!started(&waiting, 10 * SECOND, launch));
+        assert_eq!((tries.get(), told.get()), (1, 1));
+    }
+    #[test]
+    fn a_rollback_waits_for_a_held_file_and_keeps_the_copy_when_it_stays_held() {
+        let root = PrivateFolder::create().unwrap();
+        let folder = root.path().join("Rich");
+        fs::create_dir_all(folder.join("icons")).unwrap();
+        let program = folder.join(PROGRAM);
+        let icon = folder.join("icons/light.ico");
+        let old = || {
+            fs::write(&program, b"version N").unwrap();
+            fs::write(&icon, b"old icon").unwrap();
+        };
+        old();
+        let backup = Backup::save(&folder, &|| ()).unwrap();
+        fs::write(&program, b"unfinished N+1").unwrap();
+        fs::write(&icon, b"new icon").unwrap();
+        let holder = held(&program, 1, SECOND);
+        backup.rollback(&folder, &|| ()).unwrap();
+        holder.join().unwrap();
+        assert_eq!(fs::read(&program).unwrap(), b"version N");
+        assert_eq!(fs::read(&icon).unwrap(), b"old icon");
+
+        let backup = Backup::save(&folder, &|| ()).unwrap();
+        fs::write(&program, b"unfinished N+1").unwrap();
+        let holder = held(&program, 1, 2 * SECOND);
+        let refused = backup.restore(&folder, SECOND, &|| ()).unwrap_err();
+        assert_eq!(refused.raw_os_error(), Some(5));
+        let copy = backup.private.path().join(PROGRAM);
+        assert_eq!(fs::read(copy).unwrap(), b"version N");
+        assert_eq!(fs::read(&program).unwrap(), b"unfinished N+1");
+        holder.join().unwrap();
+    }
+    #[test]
+    fn the_old_program_is_waited_for_and_left_as_it_is() {
+        let root = PrivateFolder::create().unwrap();
+        let program = root.path().join(PROGRAM);
+        fs::write(&program, b"version N").unwrap();
+        let written = || fs::metadata(&program).unwrap().modified().unwrap();
+        let before = written();
+        let holder = held(&program, 7, SECOND);
+        when_free(BUSY_WAIT, &|| (), || system::unused(&program)).unwrap();
+        holder.join().unwrap();
+
+        let holder = held(&program, 7, 2 * SECOND);
+        let refused = when_free(SECOND, &|| (), || system::unused(&program)).unwrap_err();
+        assert_eq!(refused.raw_os_error(), Some(32));
+        holder.join().unwrap();
+        assert_eq!(fs::read(&program).unwrap(), b"version N");
+        assert_eq!(written(), before);
+    }
     #[test]
     fn interrupted_install_restores_program_and_resources_but_not_user_data() {
         let root = PrivateFolder::create().unwrap();
@@ -380,11 +518,11 @@ mod tests {
         fs::write(&program, b"version N").unwrap();
         fs::write(&icon, b"old icon").unwrap();
         fs::write(&user, b"initial").unwrap();
-        let backup = Backup::save(&folder).unwrap();
+        let backup = Backup::save(&folder, &|| ()).unwrap();
         fs::write(&program, b"unfinished N+1").unwrap();
         fs::remove_file(&icon).unwrap();
         fs::write(&user, b"latest").unwrap();
-        backup.rollback(&folder).unwrap();
+        backup.rollback(&folder, &|| ()).unwrap();
         assert_eq!(fs::read(&program).unwrap(), b"version N");
         assert_eq!(fs::read(&icon).unwrap(), b"old icon");
         assert_eq!(fs::read(&user).unwrap(), b"latest");

@@ -1173,6 +1173,13 @@ impl Items {
         Vec::new()
     }
 
+    pub fn tab_ids(&self) -> Vec<ItemId> {
+        self.items
+            .iter()
+            .filter_map(|(id, item)| item.tab().map(|_| *id))
+            .collect()
+    }
+
     pub fn view_ids(&self) -> Vec<ItemId> {
         self.items
             .iter()

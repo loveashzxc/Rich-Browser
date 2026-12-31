@@ -1,0 +1,188 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-rich'; style-src 'nonce-rich'" />
+<style nonce="rich">
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: transparent; }
+  body { color: #fff; font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", sans-serif; user-select: none; cursor: grab; }
+  button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+  svg { display: block; flex: none; }
+  .ui { position: absolute; inset: 0; opacity: 0; transition: opacity 0.15s;
+    background: linear-gradient(#000a, #0003 34%, #0003 58%, #000c); }
+  body.show .ui, .ui:has(:focus-visible) { opacity: 1; }
+  .top, .bot { position: absolute; left: 8px; right: 8px; display: flex; align-items: center; gap: 4px; }
+  .top { top: 7px; }
+  .bot { bottom: 8px; }
+  .top b { flex: 1; min-width: 0; padding-left: 6px; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .g { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: 10px; }
+  .g:hover, .g[aria-expanded="true"] { background: #fff3; }
+  .mid { position: absolute; inset: 0; display: flex; width: max-content; height: 54px; margin: auto; align-items: center; gap: 16px; }
+  .mid button { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 50%; font-size: 11px; font-weight: 600; }
+  .mid button:hover { background: #fff3; }
+  .mid #play { width: 54px; height: 54px; background: #fffffff0; color: #1c1c1f; }
+  .mid #play:hover { background: #fff; }
+  #play svg { width: 22px; height: 22px; }
+  #line { position: absolute; right: 14px; bottom: 41px; left: 14px; width: auto; height: 18px; margin: 0; appearance: none;
+    background: none; cursor: pointer; --at: 0%; }
+  #line::-webkit-slider-runnable-track { height: 4px; border-radius: 4px;
+    background: linear-gradient(to right, #fff var(--at), #fff5 var(--at)); }
+  #line::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; appearance: none; border-radius: 50%; background: #fff; opacity: 0; }
+  #line:hover::-webkit-slider-thumb, #line:focus-visible::-webkit-slider-thumb { opacity: 1; }
+  time { flex: 1; padding-left: 4px; font-variant-numeric: tabular-nums; }
+  body.small time, body.small .top b { visibility: hidden; }
+  #menu { color-scheme: light dark; --panel: light-dark(#fffefd, #2c2c31); --fg: light-dark(#252529, #f2f1f0);
+    --hover: light-dark(#25252914, #f2f1f01a); --line: light-dark(#25252920, #f2f1f022); position: absolute; z-index: 3; top: 42px; right: 8px; display: grid; width: max-content; max-width: calc(100% - 16px);
+    max-height: calc(100% - 50px); overflow: auto; padding: 6px; border-radius: 14px; background: var(--panel);
+    box-shadow: 0 0 0 1px var(--line); color: var(--fg); cursor: default; }
+  #menu button { min-height: 34px; padding: 0 11px; border-radius: 9px; text-align: left; }
+  #menu button:hover { background: var(--hover); }
+  #menu :focus-visible { outline-color: var(--fg); outline-offset: -2px; }
+  i { position: absolute; z-index: 2; }
+  .n, .s { right: 12px; left: 12px; height: 7px; cursor: ns-resize; }
+  .w, .e { top: 12px; bottom: 12px; width: 7px; cursor: ew-resize; }
+  .nw, .ne, .sw, .se { width: 14px; height: 14px; }
+  .n, .nw, .ne { top: 0; }
+  .s, .sw, .se { bottom: 0; }
+  .w, .nw, .sw { left: 0; }
+  .e, .ne, .se { right: 0; }
+  .nw, .se { cursor: nwse-resize; }
+  .ne, .sw { cursor: nesw-resize; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @media (forced-colors: active) { .g, .mid button, #menu { border: 1px solid; background: Canvas; } }
+</style>
+<div class="ui" role="group">
+  <div class="top">
+    <b id="title"></b>
+    <button class="g" id="more" aria-haspopup="menu" aria-expanded="false"></button>
+    <button class="g" id="close"></button>
+  </div>
+  <div class="mid">
+    <button id="back">−10</button>
+    <button id="play"></button>
+    <button id="on">+10</button>
+  </div>
+  <input id="line" type="range" min="0" max="1" step="any" value="0" />
+  <div class="bot">
+    <button class="g" id="mute"></button>
+    <time id="time"></time>
+    <button class="g" id="return"></button>
+  </div>
+</div>
+<div id="menu" role="menu" hidden>
+  <button role="menuitem" id="never"></button>
+  <button role="menuitem" id="settings"></button>
+</div>
+<i class="n"></i><i class="s"></i><i class="w"></i><i class="e"></i><i class="nw"></i><i class="ne"></i><i class="sw"></i><i class="se"></i>
+<script nonce="rich">
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const say = (message) => window.ipc.postMessage(message);
+  const icon = (path, width = 1.35) => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    for (const [key, value] of Object.entries({ width: 16, height: 16, viewBox: "0 0 16 16", "aria-hidden": true,
+      ...(width ? { fill: "none", stroke: "currentColor", "stroke-width": width, "stroke-linecap": "round", "stroke-linejoin": "round" }
+        : { fill: "currentColor" }) })) svg.setAttribute(key, value);
+    svg.append(document.createElementNS("http://www.w3.org/2000/svg", "path"));
+    svg.firstChild.setAttribute("d", path);
+    return svg;
+  };
+  const PLAY = "M5 3v10l8-5Z", PAUSE = "M4 3h3v10H4zM9 3h3v10H9z";
+  const SOUND = "M3 6.300v3.400h2.200L8 12V4L5.200 6.300ZM10.300 6a3 3 0 0 1 0 4M12 4.300a5.300 5.300 0 0 1 0 7.400";
+  const SILENT = "M3 6.300v3.400h2.200L8 12V4L5.200 6.300ZM10.500 6.300l3 3.400m0-3.400-3 3.400";
+  let words = {}, state = { time: 0, end: null, rate: 1 }, at = performance.now(), sliding = false, hovered = false;
+  const name = (id, text) => { $(id).setAttribute("aria-label", text); $(id).title = text; };
+  const clock = (seconds) => {
+    const whole = Math.max(0, Math.floor(seconds)), rest = String(whole % 60).padStart(2, "0");
+    const minutes = Math.floor(whole / 60);
+    return minutes < 60 ? `${minutes}:${rest}` : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}:${rest}`;
+  };
+  const now = () => {
+    const run = state.playing && !state.waiting ? ((performance.now() - at) / 1000) * state.rate : 0;
+    return Math.min(state.time + run, state.end ?? Infinity);
+  };
+  const tick = () => {
+    if (state.end === null) return;
+    const time = sliding ? $("line").value * state.end : now();
+    if (!sliding) $("line").value = time / state.end;
+    $("line").style.setProperty("--at", `${(time / state.end) * 100}%`);
+    $("line").setAttribute("aria-valuetext", clock(time));
+    $("time").textContent = `${clock(time)} / ${clock(state.end)}`;
+  };
+  let timer = 0;
+  const shown = () => {
+    const show = hovered || !$("menu").hidden || document.hasFocus();
+    document.body.classList.toggle("show", show);
+    clearInterval(timer);
+    if (show) { tick(); timer = setInterval(tick, 250); }
+  };
+  const menu = (open, focus) => {
+    $("menu").hidden = !open;
+    $("more").setAttribute("aria-expanded", open);
+    if (focus) (open ? $("never") : $("more")).focus();
+    shown();
+  };
+  window.look = (next) => {
+    words = next;
+    document.documentElement.lang = next.lang;
+    $("menu").style.colorScheme = next.scheme;
+    document.querySelector(".ui").setAttribute("aria-label", next.window);
+    name("more", next.more); name("close", next.close); name("back", next.back); name("on", next.on);
+    name("return", next.return); name("line", next.position);
+    $("never").textContent = next.never; $("settings").textContent = next.settings;
+  };
+  window.show = (next) => {
+    state = next; at = performance.now();
+    $("title").textContent = next.title;
+    $("play").replaceChildren(icon(next.playing ? PAUSE : PLAY, 0));
+    name("play", next.playing ? words.pause : words.play);
+    $("mute").replaceChildren(icon(next.muted ? SILENT : SOUND));
+    name("mute", next.muted ? words.unmute : words.mute);
+    for (const id of ["line", "time", "back", "on"]) $(id).hidden = next.end === null;
+    tick();
+  };
+  $("more").append(icon("M3.500 8h.01M8 8h.01M12.500 8h.01", 2));
+  $("close").append(icon("m4.500 4.500 7 7m0-7-7 7", 1.6));
+  $("return").append(icon("M6.500 4 3 7.500 6.500 11M3.500 7.500H10a3 3 0 0 1 3 3V12", 1.6));
+  for (const [id, message] of Object.entries({ play: "toggle", back: "back", on: "on", mute: "mute", close: "close", return: "return",
+    never: "never", settings: "settings" })) $(id).addEventListener("click", () => { if (id === "never" || id === "settings") menu(false); say(message); });
+  $("more").addEventListener("click", (event) => menu($("menu").hidden, event.detail === 0));
+  $("line").addEventListener("input", () => { sliding = true; tick(); });
+  $("line").addEventListener("change", () => {
+    sliding = false;
+    state.time = $("line").value * state.end; at = performance.now();
+    say(`to:${Number($("line").value).toFixed(5)}`);
+  });
+  addEventListener("pointerdown", (event) => {
+    if (!$("menu").hidden && !event.target.closest("#menu, #more")) menu(false);
+    if (event.button !== 0 || event.target.closest("button, input, #menu")) return;
+    event.preventDefault();
+    say(event.target.localName === "i" ? `size:${event.target.className}` : "move");
+  });
+  addEventListener("keydown", (event) => {
+    const inMenu = !$("menu").hidden;
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key === "Escape" && inMenu) menu(false, true);
+    else if (inMenu && (event.key === "ArrowDown" || event.key === "ArrowUp"))
+      (document.activeElement === $("never") ? $("settings") : $("never")).focus();
+    else if (event.target === $("line")) {
+      const step = { ArrowLeft: "back", ArrowDown: "back", ArrowRight: "on", ArrowUp: "on" }[event.key];
+      if (!step) return;
+      say(step);
+    } else if (event.key === " " && event.target.localName !== "button") say("toggle");
+    else if (event.key === "ArrowLeft") say("back");
+    else if (event.key === "ArrowRight") say("on");
+    else return;
+    event.preventDefault();
+  });
+  document.documentElement.addEventListener("mouseenter", () => { hovered = true; shown(); });
+  document.documentElement.addEventListener("mouseleave", () => { hovered = false; shown(); });
+  addEventListener("focus", shown);
+  addEventListener("blur", () => { if (!$("menu").hidden) menu(false); shown(); });
+  addEventListener("contextmenu", (event) => event.preventDefault());
+  const fit = () => document.body.classList.toggle("small", innerWidth < 340);
+  addEventListener("resize", fit);
+  fit();
+  say("ready");
+</script>

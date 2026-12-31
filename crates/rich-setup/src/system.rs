@@ -46,7 +46,7 @@ const OLD_PUBLISHER: &str = "Rich";
 /// The identity of the Evergreen WebView2 runtime in Edge's updater.
 const WEBVIEW2: &str = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
 
-fn failed(error: windows::core::Error) -> io::Error {
+pub(crate) fn failed(error: windows::core::Error) -> io::Error {
     io::Error::from_raw_os_error(error.code().0 & 0xffff)
 }
 
@@ -306,6 +306,17 @@ pub fn writable(folder: &Path) -> bool {
         let _ = std::fs::remove_dir(folder);
     }
     works
+}
+
+/// Whether nothing else has the file open. It is opened as a replacement needs
+/// it and closed again, unchanged.
+pub fn unused(file: &Path) -> io::Result<()> {
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .share_mode(0)
+        .open(file)
+        .map(drop)
 }
 
 /// Free bytes for this user where `folder` is or will be.

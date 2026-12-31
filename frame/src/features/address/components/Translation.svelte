@@ -20,7 +20,6 @@
   const target = language(locale);
   const names = new Intl.DisplayNames(locale, { type: "language" });
   const name = (code: string) => {
-    if (!code) return m.translate_language();
     const text = names.of(code) ?? code;
     return text.slice(0, 1).toLocaleUpperCase(locale) + text.slice(1);
   };
@@ -31,8 +30,11 @@
   let popup = $state(false);
   let info = $state.raw<Info>();
   let catalog = $state.raw<Catalog>({ sources: [], targets: [] });
-  let from = $state("");
+  // The language chosen for this page by hand, and the one its text is in.
+  let manual = $state("");
+  let found = $state("");
   let to = $state(target);
+  const from = $derived(manual || (found === to ? "" : found));
   let phase = $state<Phase>("offer");
   let list = $state<"sources" | "targets" | null>(null);
   let answer = $state("");
@@ -93,9 +95,9 @@
     anchor = null;
     phase = info?.job ? "done" : "offer";
     current = info?.job ?? "";
-    from = info?.from || detected(info);
+    manual = "";
+    found = info?.from || detected(info);
     to = info?.to || target;
-    if (from === to) from = "";
     options();
   }
   function dismiss() {
@@ -202,22 +204,28 @@
     const source = list === "sources";
     list = null;
     if (!anchor && info?.job) await restore();
-    if (source) from = code;
+    if (source) manual = code;
     else to = code;
     total = 0;
     answer = "";
     copied = false;
     phase = "offer";
     options();
-    if (anchor) void start();
+    if (!anchor) return;
+    if (from) void start();
+    else list = "sources";
   }
   async function selection() {
     if (busy || !info) return;
     const version = revision;
     const rect = await call<Anchor>("anchor", args());
     if (version !== revision || !rect) return;
+    const own = await call<string>("language", args());
+    if (version !== revision) return;
     reset();
     anchor = rect;
+    found = own ?? "";
+    options();
     show();
     phase = "offer";
     if (from) void start();
@@ -272,7 +280,7 @@
       clicks = next.action;
     }
     if (busy || anchor || phase === "error") return true;
-    if (!next.job && next.lang !== previous.lang && from === detected(previous)) adopt(next);
+    if (!next.job && next.lang !== previous.lang && !manual) adopt(next);
     else {
       info = next;
       if (next.job && next.job === current && phase === "done") void processPage("next", revision);
@@ -411,6 +419,12 @@
     aria-hidden="true"><path d={paths[kind]} /></svg
   >
 {/snippet}
+{#snippet automatic()}
+  <span
+    >{m.translate_auto()}
+    {#if found}<small>{names.of(found) ?? found}</small>{/if}</span
+  >
+{/snippet}
 <button
   type="button"
   class="trigger"
@@ -432,8 +446,15 @@
     class:selection={!!anchor && !list && phase !== "download" && !total}
   >
     {#if list}
+      {#if list === "sources"}
+        {#if !found}<p class="note" role="status">{m.translate_unsure()}</p>{/if}
+        <button type="button" aria-pressed={!manual} onclick={() => void choose("")}
+          >{@render automatic()}{#if !manual}{@render glyph("check")}{/if}</button
+        >
+        <hr />
+      {/if}
       {#each codes as code (code)}
-        {@const selected = code === (list === "sources" ? from : to)}
+        {@const selected = code === (list === "sources" ? manual : to)}
         <button type="button" aria-pressed={selected} onclick={() => void choose(code)}
           >{name(code)}{#if selected}{@render glyph("check")}{/if}</button
         >
@@ -442,7 +463,11 @@
       <header>
         <div class="way">
           <button type="button" disabled={busy} onclick={() => (list = "sources")}
-            >{name(from)}</button
+            >{manual
+              ? name(manual)
+              : found
+                ? m.translate_auto_found({ language: names.of(found) ?? found })
+                : m.translate_auto()}</button
           >
           {@render glyph("arrow")}
           <button type="button" disabled={busy} onclick={() => (list = "targets")}
@@ -485,7 +510,9 @@
       </h2>
       <div class="pair">
         <button type="button" class="lang" disabled={busy} onclick={() => (list = "sources")}
-          >{name(from)}{@render glyph("down")}</button
+          >{#if manual}{name(manual)}{:else}{@render automatic()}{/if}{@render glyph(
+            "down",
+          )}</button
         >
         {@render glyph("arrow")}
         <button type="button" class="lang" disabled={busy} onclick={() => (list = "targets")}
@@ -540,7 +567,9 @@
               >{/if}
           </div>
         {/if}
-        {#if phase !== "done"}<p>{m.translate_local()}</p>{/if}
+        {#if phase !== "done"}
+          <p>{manual || found ? m.translate_local() : m.translate_unsure()}</p>
+        {/if}
       {/if}
     {/if}
   </div>
@@ -646,6 +675,22 @@
     background: var(--translation-soft);
     color: var(--translation-text);
     text-align: left;
+  }
+
+  small {
+    color: var(--translation-muted);
+    font-size: inherit;
+  }
+
+  hr {
+    height: 1px;
+    margin: 5px 8px;
+    border: 0;
+    background: var(--translation-hover);
+  }
+
+  .note {
+    padding: 6px 11px 8px;
   }
 
   .act {

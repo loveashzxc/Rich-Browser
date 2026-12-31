@@ -240,6 +240,8 @@ impl EngineHost {
 
         #[cfg(target_os = "windows")]
         self.forget_fullscreen(id);
+        #[cfg(target_os = "windows")]
+        self.forget_videos(id);
         let removed = self.views.remove(&id);
         self.navigation_snapshots.remove(&id);
         self.partitions.remove(&id);

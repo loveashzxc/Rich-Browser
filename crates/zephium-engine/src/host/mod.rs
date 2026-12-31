@@ -2,8 +2,6 @@
 mod agent_context;
 #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
 mod agent_cookie_source;
-#[cfg(target_os = "windows")]
-mod automatic_pip;
 #[cfg(all(feature = "blocker-bench", target_os = "windows"))]
 mod blocker_bench;
 mod blocker_statistics;
@@ -39,6 +37,9 @@ mod generic_styles;
 mod http_auth;
 mod lifecycle;
 mod media;
+#[cfg(target_os = "windows")]
+#[path = "media_hold_windows.rs"]
+mod media_hold;
 mod navigation;
 #[cfg(target_os = "windows")]
 mod page_menu;
@@ -82,6 +83,8 @@ pub(crate) mod work_frames;
 mod work_resource;
 #[cfg(feature = "agentic-browser")]
 pub(crate) use work_resource::visual_store::{FreshNativeStore, FreshStoreLoss};
+#[cfg(target_os = "windows")]
+pub(crate) mod video_window;
 #[cfg(target_os = "windows")]
 mod work_session_presence;
 #[cfg(all(feature = "agentic-browser", target_os = "windows"))]
@@ -162,17 +165,13 @@ struct ObservedView {
     /// The window holding the page: its own prompts need that one in front.
     #[cfg(target_os = "windows")]
     owner_window: Arc<std::sync::atomic::AtomicIsize>,
-    #[cfg(target_os = "windows")]
-    automatic_pip_sequence: Rc<Cell<u64>>,
-    // A tab left while its page was still leaving element fullscreen offers
-    // its video once the page is out.
-    #[cfg(target_os = "windows")]
-    automatic_pip_after_fullscreen: std::cell::RefCell<Option<Rc<dyn Fn() -> bool>>>,
 
     #[cfg(target_os = "windows")]
     audio_observer: Option<crate::platform::imp::AudioObserver>,
     #[cfg(target_os = "windows")]
     volume: Option<crate::platform::imp::PageVolume>,
+    #[cfg(target_os = "windows")]
+    media_hold: Option<media_hold::MediaHold>,
 
     #[cfg(target_os = "windows")]
     _fullscreen_observer: crate::platform::imp::FullscreenObserver,
@@ -655,12 +654,17 @@ pub(crate) struct EngineHost {
 
     #[cfg(target_os = "windows")]
     scriptlets: scriptlets::Scriptlets,
+    /// Views to be made with their media held, and the places to go back to.
+    #[cfg(target_os = "windows")]
+    quiet_views: HashMap<ItemId, Option<zephium_core::media::MediaPlace>>,
     #[cfg(target_os = "windows")]
     windows_extensions: webext_windows::WindowsExtensions,
     // Off-screen views, and the subset the shell's idle policy asked WebView2
     // to suspend.
     #[cfg(target_os = "windows")]
     hidden: std::collections::HashSet<ItemId>,
+    #[cfg(target_os = "windows")]
+    videos: video_window::Videos,
     #[cfg(target_os = "windows")]
     dormant: std::collections::HashSet<ItemId>,
     #[cfg(target_os = "windows")]

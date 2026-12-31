@@ -16,6 +16,13 @@ const SWITCHED_OUT: u8 = 8;
 
 static AWAY: AtomicU8 = AtomicU8::new(0);
 
+/// Whether the person has just left the computer itself. A display that turns
+/// off by itself may still be playing to someone.
+fn leaves(reason: u8, before: u8) -> bool {
+    let gone = ASLEEP | LOCKED | SWITCHED_OUT;
+    reason & gone != 0 && before & gone == 0
+}
+
 fn mark(app: &tauri::AppHandle, reason: u8, away: bool) {
     let before = if away {
         AWAY.fetch_or(reason, Ordering::AcqRel)
@@ -27,6 +34,11 @@ fn mark(app: &tauri::AppHandle, reason: u8, away: bool) {
     } else {
         before & !reason
     };
+    if away && leaves(reason, before) {
+        if let Some(shell) = app.try_state::<Handle>() {
+            shell.dispatch(Command::PauseVideos);
+        }
+    }
     if (before == 0) != (after == 0) {
         if let Some(shell) = app.try_state::<Handle>() {
             let _ = shell.dispatch(Command::SetSystemAwake(after == 0));
@@ -146,3 +158,15 @@ pub use windows_presence::install;
 /// Linux is outside the release; window focus alone governs time there.
 #[cfg(all(unix, not(target_os = "macos")))]
 pub fn install(_app: &tauri::AppHandle, _window: &tauri::WebviewWindow) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn videos_are_paused_once_by_a_lock_or_sleep_and_not_by_a_dark_display() {
+        assert!(leaves(LOCKED, 0) && leaves(ASLEEP, DISPLAY_OFF) && leaves(SWITCHED_OUT, 0));
+        assert!(!leaves(DISPLAY_OFF, 0));
+        assert!(!leaves(ASLEEP, LOCKED));
+    }
+}

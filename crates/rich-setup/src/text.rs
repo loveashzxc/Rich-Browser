@@ -40,6 +40,7 @@ macro_rules! phrases {
 }
 
 phrases! {
+    file_in_use: "Ждём, пока освободится файл…", "Waiting for a file to be free…";
     ready: "Всё готово к установке", "Ready to install";
     ready_to_update: "Всё готово к обновлению", "Ready to update";
     install: "Установить", "Install";
@@ -136,6 +137,12 @@ impl Language {
                 "Браузер закрылся с ошибкой.\nВерсия прежняя, попробуйте обновить ещё раз.",
                 "The update did not start",
                 "The browser closed with an error.\nIts version is unchanged. Try updating again.",
+            ),
+            Problem::ProgramHeld => say(
+                "Обновление не началось",
+                "Файл браузера занят другой программой.\nВерсия прежняя, попробуйте обновить позже.",
+                "The update did not start",
+                "Another program is using the browser's file.\nIts version is unchanged. Try updating later.",
             ),
             Problem::NewerInstalled { version } => say(
                 "Уже стоит более новая версия",

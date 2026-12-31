@@ -460,6 +460,8 @@ pub enum Command {
     SetAppActive(bool),
     /// Whether the machine is awake and unlocked with its display on.
     SetSystemAwake(bool),
+    /// The computer was locked or put to sleep: videos wait.
+    PauseVideos,
     /// Native pressure notifications only; pages cannot choose resource policy.
     SetMemoryPressure(zephium_core::ports::engine::MemoryPressure),
     /// Periodic native system sample for Auto mode: available physical
@@ -684,6 +686,9 @@ pub enum Command {
     /// windows hide native content views so the engine can lower their memory
     /// priority and, after the normal idle grace, suspend them.
     SetWindowVisible(bool),
+    /// Whether windows of other programs hide the window from the person,
+    /// which changes nothing for its pages but where their video plays.
+    SetWindowCovered(bool),
     /// The window is about to hide while the browser stays running: private
     /// tabs close and the page in front may sleep. Unless `keep_capture`, a
     /// live camera or microphone stops this and is reported instead.
@@ -708,6 +713,8 @@ pub enum Command {
         id: ItemId,
         percent: u8,
     },
+    /// Moves the tab's video to the video window, or back to its page.
+    ToggleVideoWindow(ItemId),
     /// Acts on the media of the tab the sidebar's player shows.
     MediaPlayer {
         id: ItemId,

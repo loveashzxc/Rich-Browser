@@ -311,6 +311,23 @@ fn a_tab_of_another_window_is_shown_there_not_pulled_over() {
 }
 
 #[test]
+fn a_tab_opened_from_a_pinned_page_now_shown_elsewhere_returns_to_its_own_window() {
+    let (mut shell, _engine, screen, sent, pinned, other) = two_tabs();
+    pin(&mut shell, pinned);
+    shell.handle(Command::Activate(pinned));
+    shell.handle(Command::Open);
+    let opened_here = active_id(&screen);
+    let second = new_window(&mut shell, &sent);
+    shell.handle(from(second, Command::Activate(pinned)));
+    assert_eq!(active_of(&shell, second), Some(pinned));
+
+    shell.handle(from(FIRST_WINDOW, Command::Close(opened_here)));
+
+    assert_eq!(active_of(&shell, FIRST_WINDOW), Some(other));
+    assert_eq!(active_of(&shell, second), Some(pinned));
+}
+
+#[test]
 fn a_window_that_is_hidden_or_covered_leaves_the_others_as_they_were() {
     let (mut shell, _engine, _screen, sent, ..) = two_tabs();
     let window = new_window(&mut shell, &sent);

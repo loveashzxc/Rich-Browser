@@ -1,45 +1,6 @@
 use super::*;
 
 #[test]
-fn automatic_pip_follows_tab_selection_and_respects_split_visibility_and_preference() {
-    let (mut shell, engine, screen) = setup();
-    shell.handle(Command::Bootstrap);
-    let first = active_id(&screen);
-    shell.handle(Command::Open);
-    let second = active_id(&screen);
-    engine.automatic_pip.lock().unwrap().clear();
-    shell.handle(Command::Activate(first));
-    assert_eq!(
-        *engine.automatic_pip.lock().unwrap(),
-        vec![(Some(second), true), (Some(first), false)]
-    );
-    engine.automatic_pip.lock().unwrap().clear();
-    shell.windows.current_mut().unwrap().splits = Some(Pane::Branch {
-        axis: zephium_core::split::Axis::Row,
-        ratio: 0.5,
-        a: Box::new(Pane::leaf(first)),
-        b: Box::new(Pane::leaf(second)),
-    });
-    shell.focus_tab(second);
-    assert_eq!(
-        *engine.automatic_pip.lock().unwrap(),
-        vec![(Some(second), false)]
-    );
-    shell.operation_set_app_setting("tabs.automatic-pip".into(), "false".into());
-    assert_eq!(
-        engine.automatic_pip.lock().unwrap().last(),
-        Some(&(None, false))
-    );
-    engine.automatic_pip.lock().unwrap().clear();
-    shell.windows.current_mut().unwrap().splits = None;
-    shell.focus_tab(first);
-    assert_eq!(
-        *engine.automatic_pip.lock().unwrap(),
-        vec![(Some(first), false)]
-    );
-}
-
-#[test]
 fn automatic_site_folders_start_off_and_group_only_on_first_presentation() {
     let (mut shell, _engine, screen) = setup();
     shell.handle(Command::Bootstrap);
@@ -1135,6 +1096,160 @@ fn closing_the_last_open_tab_opens_a_new_tab_in_the_same_space() {
 }
 
 #[test]
+fn a_closed_new_tab_returns_to_the_tab_it_was_opened_from() {
+    let (mut shell, _engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "first.example");
+    let middle = open_page(&mut shell, &screen, "middle.example");
+    let last = open_page(&mut shell, &screen, "last.example");
+
+    // From the middle of the list, several in a row unwind one by one.
+    shell.handle(Command::Activate(middle));
+    shell.handle(Command::Open);
+    let one = active_id(&screen);
+    shell.handle(Command::Open);
+    let two = active_id(&screen);
+    shell.handle(Command::Close(two));
+    assert_eq!(active_id(&screen), one);
+    shell.handle(Command::Close(one));
+    assert_eq!(active_id(&screen), middle);
+
+    // A link's tab, too; a tab looked at since is the one gone back to.
+    shell.open_linked_tab(middle, "https://linked.example/");
+    let linked = active_id(&screen);
+    shell.handle(Command::Close(linked));
+    assert_eq!(active_id(&screen), middle);
+    shell.handle(Command::Open);
+    let blank = active_id(&screen);
+    shell.handle(Command::Activate(last));
+    shell.handle(Command::Activate(blank));
+    shell.handle(Command::Close(blank));
+    assert_eq!(active_id(&screen), last);
+
+    // The tab it came from is gone: the one used before it is next.
+    shell.handle(Command::Activate(first));
+    shell.handle(Command::Activate(middle));
+    shell.handle(Command::Open);
+    let orphan = active_id(&screen);
+    shell.handle(Command::Close(middle));
+    shell.handle(Command::Close(orphan));
+    assert_eq!(active_id(&screen), first);
+}
+
+#[test]
+fn a_tab_opened_from_a_pinned_page_or_an_essential_returns_to_it() {
+    for essential in [false, true] {
+        for alone in [false, true] {
+            let (mut shell, _engine, screen) = setup();
+            shell.handle(Command::Bootstrap);
+            let (profile, space) = focused_scope(&shell);
+            let kept = active_id(&screen);
+            navigate_and_commit(&mut shell, kept, "kept.example");
+            if !alone {
+                open_page(&mut shell, &screen, "other.example");
+                shell.handle(Command::Activate(kept));
+            }
+            if essential {
+                make_essential(&mut shell, kept);
+            } else {
+                pin(&mut shell, kept);
+            }
+
+            shell.handle(Command::Open);
+            let blank = active_id(&screen);
+            assert_ne!(blank, kept);
+            shell.handle(Command::Close(blank));
+            assert_eq!(active_id(&screen), kept, "{essential} {alone}");
+            assert!(shell.items.tab(blank).is_none());
+
+            // Links left behind it, looked at one after another.
+            let links = ["https://one.example/", "https://two.example/"].map(|url| {
+                shell
+                    .open_background_tab(profile, space, Some(kept), url)
+                    .unwrap()
+            });
+            for link in links {
+                shell.handle(Command::Activate(link));
+                shell.handle(Command::Close(link));
+                assert_eq!(active_id(&screen), kept, "{essential} {alone}");
+            }
+        }
+    }
+}
+
+#[test]
+fn after_a_restart_closing_goes_to_the_tab_last_used_before_it() {
+    let (mut shell, _engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "first.example");
+    open_page(&mut shell, &screen, "second.example");
+    let front = open_page(&mut shell, &screen, "front.example");
+    // What a restart leaves: the saved times and nothing of this run.
+    shell.residency.last_focus.clear();
+    shell.opened_from.clear();
+    shell.items.set_last_active(first, unix_millis_later());
+
+    shell.handle(Command::Close(front));
+    assert_eq!(active_id(&screen), first);
+}
+
+fn unix_millis_later() -> u64 {
+    super::super::tabs::unix_millis().unwrap() + 60_000
+}
+
+#[test]
+fn a_chosen_neighbour_is_still_what_closing_goes_to() {
+    let (mut shell, _engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "first.example");
+    let last = open_page(&mut shell, &screen, "last.example");
+    let pinned = open_page(&mut shell, &screen, "pinned.example");
+    pin(&mut shell, pinned);
+    for (preference, neighbour) in [("next", last), ("previous", last)] {
+        shell.operation_set_app_setting("tabs.after-close".into(), preference.into());
+        for from in [first, pinned] {
+            shell.handle(Command::Activate(from));
+            shell.handle(Command::Open);
+            let blank = active_id(&screen);
+            shell.handle(Command::Close(blank));
+            assert_eq!(active_id(&screen), neighbour, "{preference}");
+        }
+    }
+}
+
+#[test]
+fn a_folder_tab_and_a_private_tab_return_to_their_opener() {
+    let (mut shell, _engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let (_, space) = focused_scope(&shell);
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "first.example");
+    let second = open_page(&mut shell, &screen, "second.example");
+    open_page(&mut shell, &screen, "last.example");
+    let folder = ItemId::generate();
+    assert!(shell.items.group_tabs(folder, "Folder", &[first, second]));
+    shell.handle(Command::Activate(first));
+    shell.handle(Command::Open);
+    let blank = active_id(&screen);
+    shell.handle(Command::Close(blank));
+    assert_eq!(active_id(&screen), first);
+    assert!(today_of(&shell, space).contains(&folder));
+
+    shell.operation_enter_private();
+    let private = active_id(&screen);
+    navigate_and_commit(&mut shell, private, "private.example");
+    open_page(&mut shell, &screen, "other.example");
+    shell.handle(Command::Activate(private));
+    shell.handle(Command::Open);
+    let blank = active_id(&screen);
+    shell.handle(Command::Close(blank));
+    assert_eq!(active_id(&screen), private);
+}
+
+#[test]
 fn closing_never_hands_the_window_to_an_essential_or_a_pinned_tab() {
     for preference in ["next", "previous", "recent"] {
         let (mut shell, _engine, screen) = setup();
@@ -1147,6 +1262,7 @@ fn closing_never_hands_the_window_to_an_essential_or_a_pinned_tab() {
         make_essential(&mut shell, essential);
         let pinned = open_page(&mut shell, &screen, "pinned.example");
         pin(&mut shell, pinned);
+        shell.handle(Command::Activate(first));
         let last = open_page(&mut shell, &screen, "last.example");
 
         shell.handle(Command::Close(last));
@@ -1175,6 +1291,7 @@ fn previously_active_mode_does_not_loop_back_through_the_essentials() {
     navigate_and_commit(&mut shell, home, "home.example");
     let essential = open_page(&mut shell, &screen, "mail.example");
     make_essential(&mut shell, essential);
+    shell.handle(Command::Activate(home));
     let a = open_page(&mut shell, &screen, "a.example");
     let b = open_page(&mut shell, &screen, "b.example");
     shell.handle(Command::Activate(essential));
@@ -1197,6 +1314,7 @@ fn previously_active_mode_does_not_loop_back_through_the_essentials() {
 fn closing_the_front_essential_or_pinned_tab_follows_the_open_tabs() {
     let (mut shell, _engine, screen) = setup();
     shell.handle(Command::Bootstrap);
+    shell.operation_set_app_setting("tabs.after-close".into(), "next".into());
     let (_, space) = focused_scope(&shell);
     let first = active_id(&screen);
     navigate_and_commit(&mut shell, first, "first.example");
@@ -1304,6 +1422,7 @@ fn the_only_tab_whose_first_page_failed_closes_into_a_new_tab() {
 fn the_only_new_tab_is_kept_beside_essentials_but_a_typed_one_is_replaced() {
     let (mut shell, _engine, screen) = setup();
     shell.handle(Command::Bootstrap);
+    shell.operation_set_app_setting("tabs.after-close".into(), "next".into());
     let (_, space) = focused_scope(&shell);
     let essential = active_id(&screen);
     navigate_and_commit(&mut shell, essential, "essential.example");

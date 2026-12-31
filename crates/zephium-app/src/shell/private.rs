@@ -272,7 +272,7 @@ impl Shell {
             crate::diagnostic!("private: content policy compilation was not admitted");
         }
         if let Some(active) = regular.active {
-            self.engine.cancel_automatic_pip();
+            self.close_video_of_scope();
             self.items.set_lifecycle(active, Lifecycle::Inactive);
         }
         if let Some(win) = self.windows.current_mut() {
@@ -304,7 +304,7 @@ impl Shell {
     /// Shows whichever scope the window is not showing, keeping the other's
     /// tabs, focus and splits as they were.
     pub(super) fn swap_private_scope(&mut self) -> Vec<Effect> {
-        self.engine.cancel_automatic_pip();
+        self.close_video_of_scope();
         let Some(session) = self.private.as_mut() else {
             return Vec::new();
         };
@@ -362,6 +362,7 @@ impl Shell {
                 effects.extend(self.focus_tab(active));
             }
         }
+        self.video_window.private_off.clear();
         self.cancel_page_permission_for_profile(session.profile);
         self.apply_profile_tombstone(session.profile);
         self.engine.erase_profile_data(

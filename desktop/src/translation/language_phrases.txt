@@ -1,0 +1,103 @@
+af|Goeie môre|Waar is die stasie?|Ek wil graag 'n koppie koffie hê.|Die regering het gister aangekondig dat die nuwe skole volgende jaar gebou sal word.
+ar|صباح الخير|أين تقع المحطة؟|أريد أن أشرب فنجانا من القهوة.|أعلنت الحكومة أمس أن المدارس الجديدة سوف تبنى خلال العام المقبل.
+az|Sabahınız xeyir|Stansiya haradadır?|Mən bir fincan qəhvə içmək istəyirəm.|Hökumət dünən elan etdi ki, yeni məktəblər gələn il tikiləcək.
+be|Добрай раніцы|Дзе знаходзіцца вакзал?|Я хацеў бы выпіць кубак кавы.|Урад учора абвясціў, што новыя школы будуць пабудаваныя ў наступным годзе.
+bg|Добро утро|Къде се намира гарата?|Бих искал да изпия чаша кафе.|Правителството обяви вчера, че новите училища ще бъдат построени през следващата година.
+bn|সুপ্রভাত|স্টেশন কোথায়?|আমি এক কাপ কফি খেতে চাই।|সরকার গতকাল ঘোষণা করেছে যে নতুন স্কুলগুলো আগামী বছর নির্মাণ করা হবে।
+bs|Dobro jutro svima|Gdje se nalazi stanica?|Želio bih popiti šoljicu kahve.|Vlada je jučer saopćila da će nove škole biti izgrađene sljedeće godine u općini.
+ca|Bon dia|On és l'estació?|Voldria prendre una tassa de cafè.|El govern va anunciar ahir que les noves escoles es construiran l'any que ve.
+cs|Dobré ráno|Kde je nádraží?|Chtěl bych si dát šálek kávy.|Vláda včera oznámila, že nové školy budou postaveny v příštím roce.
+da|Godmorgen alle sammen|Hvor ligger stationen?|Jeg vil gerne have en kop kaffe.|Regeringen meddelte i går, at de nye skoler vil blive bygget næste år.
+de|Guten Morgen|Wo ist der Bahnhof?|Ich möchte gerne eine Tasse Kaffee trinken.|Die Regierung gab gestern bekannt, dass die neuen Schulen im nächsten Jahr gebaut werden.
+el|Καλημέρα|Πού είναι ο σταθμός;|Θα ήθελα να πιω ένα φλιτζάνι καφέ.|Η κυβέρνηση ανακοίνωσε χθες ότι τα νέα σχολεία θα κατασκευαστούν του χρόνου.
+en|Good morning|Where is the station?|I would like to drink a cup of coffee.|The government announced yesterday that the new schools will be built next year.
+es|Buenos días|¿Dónde está la estación?|Me gustaría tomar una taza de café.|El gobierno anunció ayer que las nuevas escuelas se construirán el próximo año.
+et|Tere hommikust|Kus asub raudteejaam?|Ma sooviksin juua tassi kohvi.|Valitsus teatas eile, et uued koolid ehitatakse järgmisel aastal.
+eu|Egun on guztioi|Non dago geltokia?|Kafe katilu bat hartu nahi nuke.|Gobernuak atzo iragarri zuen eskola berriak datorren urtean eraikiko direla.
+fa|صبح بخیر|ایستگاه کجاست؟|می‌خواهم یک فنجان قهوه بنوشم.|دولت دیروز اعلام کرد که مدرسه‌های جدید سال آینده ساخته خواهند شد.
+fi|Hyvää huomenta|Missä asema on?|Haluaisin juoda kupin kahvia.|Hallitus ilmoitti eilen, että uudet koulut rakennetaan ensi vuonna.
+fr|Bonjour à tous|Où se trouve la gare ?|Je voudrais boire une tasse de café.|Le gouvernement a annoncé hier que les nouvelles écoles seront construites l'année prochaine.
+gl|Bos días a todos|Onde está a estación?|Gustaríame tomar unha cunca de café.|O goberno anunciou onte que as novas escolas se construirán o próximo ano.
+gu|સુપ્રભાત|સ્ટેશન ક્યાં છે?|મારે એક કપ કોફી પીવી છે.|સરકારે ગઈકાલે જાહેરાત કરી કે નવી શાળાઓ આવતા વર્ષે બાંધવામાં આવશે.
+he|בוקר טוב|איפה נמצאת התחנה?|אני רוצה לשתות כוס קפה.|הממשלה הודיעה אתמול כי בתי הספר החדשים ייבנו בשנה הבאה.
+hi|सुप्रभात|स्टेशन कहाँ है?|मैं एक कप कॉफ़ी पीना चाहता हूँ।|सरकार ने कल घोषणा की कि नए स्कूल अगले साल बनाए जाएंगे।
+hr|Dobro jutro svima|Gdje se nalazi kolodvor?|Želio bih popiti šalicu kave.|Vlada je jučer objavila da će nove škole biti izgrađene sljedeće godine u tom kraju.
+hu|Jó reggelt|Hol van az állomás?|Szeretnék inni egy csésze kávét.|A kormány tegnap bejelentette, hogy az új iskolák jövőre épülnek meg.
+id|Selamat pagi semuanya|Di mana letak stasiun?|Saya ingin minum secangkir kopi.|Pemerintah mengumumkan kemarin bahwa sekolah-sekolah baru akan dibangun tahun depan.
+is|Góðan daginn|Hvar er lestarstöðin?|Mig langar að fá kaffibolla.|Ríkisstjórnin tilkynnti í gær að nýju skólarnir verði byggðir á næsta ári.
+it|Buongiorno a tutti|Dove si trova la stazione?|Vorrei bere una tazza di caffè.|Il governo ha annunciato ieri che le nuove scuole saranno costruite l'anno prossimo.
+ja|おはようございます|駅はどこですか。|コーヒーを一杯飲みたいです。|政府は昨日、新しい学校が来年建設されると発表しました。
+kn|ಶುಭೋದಯ|ನಿಲ್ದಾಣ ಎಲ್ಲಿದೆ?|ನಾನು ಒಂದು ಕಪ್ ಕಾಫಿ ಕುಡಿಯಲು ಬಯಸುತ್ತೇನೆ.|ಹೊಸ ಶಾಲೆಗಳನ್ನು ಮುಂದಿನ ವರ್ಷ ನಿರ್ಮಿಸಲಾಗುವುದು ಎಂದು ಸರ್ಕಾರ ನಿನ್ನೆ ಘೋಷಿಸಿತು.
+ko|좋은 아침입니다|역이 어디에 있습니까?|커피 한 잔 마시고 싶습니다.|정부는 어제 새로운 학교들이 내년에 지어질 것이라고 발표했습니다.
+lt|Labas rytas|Kur yra stotis?|Norėčiau išgerti puodelį kavos.|Vyriausybė vakar pranešė, kad naujos mokyklos bus pastatytos kitais metais.
+lv|Labrīt visiem|Kur atrodas stacija?|Es vēlētos izdzert tasi kafijas.|Valdība vakar paziņoja, ka jaunās skolas tiks uzceltas nākamgad.
+ml|സുപ്രഭാതം|സ്റ്റേഷൻ എവിടെയാണ്?|എനിക്ക് ഒരു കപ്പ് കാപ്പി കുടിക്കണം.|പുതിയ സ്കൂളുകൾ അടുത്ത വർഷം നിർമ്മിക്കുമെന്ന് സർക്കാർ ഇന്നലെ പ്രഖ്യാപിച്ചു.
+mr|शुभ सकाळ|स्टेशन कुठे आहे?|मला एक कप कॉफी प्यायची आहे.|सरकारने काल जाहीर केले की नवीन शाळा पुढच्या वर्षी बांधल्या जातील.
+ms|Selamat pagi semua|Di manakah stesen itu?|Saya mahu minum secawan kopi.|Kerajaan mengumumkan semalam bahawa sekolah-sekolah baharu akan dibina tahun hadapan.
+mt|Bonġu lil kulħadd|Fejn qiegħda l-istazzjon?|Nixtieq nixrob kikkra kafè.|Il-gvern ħabbar ilbieraħ li l-iskejjel il-ġodda se jinbnew is-sena d-dieħla.
+nb|God morgen alle sammen|Hvor er stasjonen?|Jeg vil gjerne ha en kopp kaffe.|Regjeringen kunngjorde i går at de nye skolene skal bygges neste år.
+nl|Goedemorgen allemaal|Waar is het station?|Ik wil graag een kopje koffie drinken.|De regering heeft gisteren aangekondigd dat de nieuwe scholen volgend jaar worden gebouwd.
+nn|God morgon alle saman|Kvar er stasjonen?|Eg vil gjerne ha ein kopp kaffi.|Regjeringa kunngjorde i går at dei nye skulane skal byggjast neste år.
+pl|Dzień dobry|Gdzie jest dworzec?|Chciałbym napić się filiżanki kawy.|Rząd ogłosił wczoraj, że nowe szkoły zostaną wybudowane w przyszłym roku.
+pt|Bom dia a todos|Onde fica a estação?|Eu gostaria de tomar uma xícara de café.|O governo anunciou ontem que as novas escolas serão construídas no próximo ano.
+ro|Bună dimineața|Unde se află gara?|Aș dori să beau o ceașcă de cafea.|Guvernul a anunțat ieri că noile școli vor fi construite anul viitor.
+ru|Доброе утро|Где находится вокзал?|Я хотел бы выпить чашку кофе.|Правительство вчера объявило, что новые школы будут построены в следующем году.
+sk|Dobré ráno všetkým|Kde je stanica?|Chcel by som si dať šálku kávy.|Vláda včera oznámila, že nové školy budú postavené v budúcom roku.
+sl|Dobro jutro vsem|Kje je železniška postaja?|Rad bi spil skodelico kave.|Vlada je včeraj sporočila, da bodo nove šole zgrajene prihodnje leto.
+sq|Mirëmëngjes të gjithëve|Ku ndodhet stacioni?|Do të doja të pija një filxhan kafe.|Qeveria njoftoi dje se shkollat e reja do të ndërtohen vitin e ardhshëm.
+sr|Добро јутро свима|Где се налази станица?|Желео бих да попијем шољу кафе.|Влада је јуче саопштила да ће нове школе бити изграђене следеће године.
+sv|God morgon allihopa|Var ligger stationen?|Jag skulle vilja ha en kopp kaffe.|Regeringen meddelade i går att de nya skolorna ska byggas nästa år.
+ta|காலை வணக்கம்|நிலையம் எங்கே உள்ளது?|எனக்கு ஒரு கோப்பை காபி வேண்டும்.|புதிய பள்ளிகள் அடுத்த ஆண்டு கட்டப்படும் என்று அரசு நேற்று அறிவித்தது.
+te|శుభోదయం|స్టేషన్ ఎక్కడ ఉంది?|నాకు ఒక కప్పు కాఫీ తాగాలని ఉంది.|కొత్త పాఠశాలలను వచ్చే ఏడాది నిర్మిస్తామని ప్రభుత్వం నిన్న ప్రకటించింది.
+th|สวัสดีตอนเช้า|สถานีอยู่ที่ไหน|ฉันอยากดื่มกาแฟหนึ่งแก้ว|รัฐบาลประกาศเมื่อวานนี้ว่าโรงเรียนใหม่จะถูกสร้างขึ้นในปีหน้า
+tl|Magandang umaga|Nasaan ang istasyon?|Gusto kong uminom ng isang tasang kape.|Inihayag ng pamahalaan kahapon na itatayo ang mga bagong paaralan sa susunod na taon.
+tr|Günaydın herkese|İstasyon nerede?|Bir fincan kahve içmek istiyorum.|Hükümet dün yeni okulların gelecek yıl inşa edileceğini duyurdu.
+ug|خەيرلىك ئەتىگەن|ۋوگزال قەيەردە؟|مەن بىر ئىستاكان قەھۋە ئىچمەكچى.|ھۆكۈمەت تۈنۈگۈن يېڭى مەكتەپلەرنىڭ كېلەر يىلى سېلىنىدىغانلىقىنى ئېلان قىلدى.
+uk|Доброго ранку|Де знаходиться вокзал?|Я хотів би випити чашку кави.|Уряд учора оголосив, що нові школи будуть збудовані наступного року.
+ur|صبح بخیر سب کو|اسٹیشن کہاں ہے؟|میں ایک کپ کافی پینا چاہتا ہوں۔|حکومت نے کل اعلان کیا کہ نئے اسکول اگلے سال تعمیر کیے جائیں گے۔
+vi|Chào buổi sáng|Nhà ga ở đâu?|Tôi muốn uống một tách cà phê.|Chính phủ hôm qua thông báo rằng các trường học mới sẽ được xây dựng vào năm tới.
+zh-Hans|早上好|车站在哪里？|我想喝一杯咖啡。|政府昨天宣布，新学校将于明年建成。
+zh-Hant|早安|車站在哪裡？|我想喝一杯咖啡，謝謝您們。|政府昨天宣布，新學校將於明年建成。
+cs|Děkuji vám za pomoc|Kolik to stojí?|Zítra bude v horách sněžit a silnice budou kluzké.|Městská knihovna otevřela novou dětskou čítárnu, kam se vejde šedesát lidí.
+sk|Ďakujem vám za pomoc|Koľko to stojí?|Zajtra bude v horách snežiť a cesty budú klzké.|Mestská knižnica otvorila novú detskú čitáreň, kam sa zmestí šesťdesiat ľudí.
+uk|Дякую вам за допомогу|Скільки це коштує?|Завтра в горах падатиме сніг, і дороги будуть слизькими.|Міська бібліотека відкрила нову дитячу читальню на шістдесят місць.
+ru|Спасибо вам за помощь|Сколько это стоит?|Завтра в горах пойдёт снег, и дороги станут скользкими.|Городская библиотека открыла новый детский читальный зал на шестьдесят мест.
+be|Дзякуй вам за дапамогу|Колькі гэта каштуе?|Заўтра ў гарах будзе ісці снег, і дарогі стануць слізкімі.|Гарадская бібліятэка адкрыла новую дзіцячую чытальню на шэсцьдзясят месцаў.
+bg|Благодаря ви за помощта|Колко струва това?|Утре в планините ще вали сняг и пътищата ще бъдат хлъзгави.|Градската библиотека откри нова детска читалня с шестдесет места.
+sr|Хвала вам на помоћи|Колико ово кошта?|Сутра ће у планинама падати снег и путеви ће бити клизави.|Градска библиотека отворила је нову дечју читаоницу са шездесет места.
+da|Tak for hjælpen|Hvor meget koster det?|I morgen falder der sne i bjergene, og vejene bliver glatte.|Byens bibliotek har åbnet en ny læsesal for børn med tres pladser.
+nb|Takk for hjelpen|Hvor mye koster det?|I morgen snør det i fjellet, og veiene blir glatte.|Byens bibliotek har åpnet en ny lesesal for barn med seksti plasser.
+nn|Takk for hjelpa|Kor mykje kostar det?|I morgon snør det i fjellet, og vegane blir glatte.|Biblioteket i byen har opna ein ny lesesal for barn med seksti plassar.
+sv|Tack för hjälpen|Hur mycket kostar det?|I morgon snöar det i fjällen och vägarna blir hala.|Stadens bibliotek har öppnat en ny läsesal för barn med sextio platser.
+es|Gracias por su ayuda|¿Cuánto cuesta esto?|Mañana nevará en las montañas y las carreteras estarán resbaladizas.|La biblioteca municipal abrió una nueva sala de lectura infantil con sesenta plazas.
+pt|Obrigado pela sua ajuda|Quanto custa isto?|Amanhã vai nevar nas montanhas e as estradas ficarão escorregadias.|A biblioteca municipal abriu uma nova sala de leitura infantil com sessenta lugares.
+gl|Grazas pola súa axuda|Canto custa isto?|Mañá nevará nas montañas e as estradas estarán esvaradías.|A biblioteca municipal abriu unha nova sala de lectura infantil con sesenta prazas.
+ca|Gràcies per la seva ajuda|Quant costa això?|Demà nevarà a les muntanyes i les carreteres estaran relliscoses.|La biblioteca municipal ha obert una nova sala de lectura infantil amb seixanta places.
+it|Grazie per il suo aiuto|Quanto costa questo?|Domani nevicherà in montagna e le strade saranno scivolose.|La biblioteca comunale ha aperto una nuova sala di lettura per bambini con sessanta posti.
+fr|Merci pour votre aide|Combien ça coûte ?|Demain il neigera en montagne et les routes seront glissantes.|La bibliothèque municipale a ouvert une nouvelle salle de lecture pour enfants de soixante places.
+nl|Bedankt voor uw hulp|Hoeveel kost dit?|Morgen gaat het sneeuwen in de bergen en worden de wegen glad.|De stadsbibliotheek heeft een nieuwe leeszaal voor kinderen geopend met zestig plaatsen.
+af|Dankie vir jou hulp|Hoeveel kos dit?|Môre gaan dit in die berge sneeu en die paaie sal glad wees.|Die stadsbiblioteek het 'n nuwe leeskamer vir kinders met sestig plekke oopgemaak.
+de|Danke für Ihre Hilfe|Wie viel kostet das?|Morgen schneit es in den Bergen und die Straßen werden glatt.|Die Stadtbibliothek hat einen neuen Lesesaal für Kinder mit sechzig Plätzen eröffnet.
+en|Thank you for your help|How much does this cost?|Tomorrow it will snow in the mountains and the roads will be slippery.|The city library has opened a new reading room for children with sixty seats.
+id|Terima kasih atas bantuan Anda|Berapa harganya?|Besok akan turun salju di pegunungan dan jalan akan licin.|Perpustakaan kota membuka ruang baca anak yang baru dengan enam puluh kursi.
+ms|Terima kasih atas bantuan anda|Berapakah harganya?|Esok salji akan turun di kawasan pergunungan dan jalan raya akan menjadi licin.|Perpustakaan bandar telah membuka bilik bacaan kanak-kanak yang baharu dengan enam puluh tempat duduk.
+az|Köməyiniz üçün təşəkkür edirəm|Bu neçəyədir?|Sabah dağlarda qar yağacaq və yollar sürüşkən olacaq.|Şəhər kitabxanası altmış yerlik yeni uşaq oxu zalı açdı.
+tr|Yardımınız için teşekkürler|Bu ne kadar?|Yarın dağlara kar yağacak ve yollar kaygan olacak.|Şehir kütüphanesi altmış kişilik yeni bir çocuk okuma salonu açtı.
+hr|Hvala vam na pomoći|Koliko ovo košta?|Sutra će u planinama padati snijeg i ceste će biti skliske.|Gradska knjižnica otvorila je novu dječju čitaonicu sa šezdeset mjesta.
+bs|Hvala vam na pomoći|Koliko ovo košta?|Sutra će u planinama padati snijeg i putevi će biti klizavi.|Gradska biblioteka otvorila je novu dječiju čitaonicu sa šezdeset mjesta.
+sl|Hvala vam za pomoč|Koliko to stane?|Jutri bo v gorah snežilo in ceste bodo spolzke.|Mestna knjižnica je odprla novo otroško čitalnico s šestdesetimi sedeži.
+fa|از کمک شما متشکرم|این چند است؟|فردا در کوه‌ها برف می‌بارد و جاده‌ها لغزنده می‌شوند.|کتابخانه شهر یک سالن مطالعه تازه برای کودکان باز کرد.
+ur|آپ کی مدد کا شکریہ|یہ کتنے کا ہے؟|کل پہاڑوں پر برف پڑے گی اور سڑکیں پھسلن والی ہوں گی۔|شہر کی لائبریری نے بچوں کے لیے ساٹھ نشستوں والا نیا کمرہ کھولا ہے۔
+hi|आपकी मदद के लिए धन्यवाद|यह कितने का है?|कल पहाड़ों पर बर्फ़ गिरेगी और सड़कें फिसलन भरी होंगी।|शहर के पुस्तकालय ने बच्चों के लिए साठ सीटों वाला नया वाचनालय खोला है।
+mr|तुमच्या मदतीबद्दल धन्यवाद|याची किंमत किती आहे?|उद्या डोंगरांवर बर्फ पडेल आणि रस्ते निसरडे होतील.|शहराच्या ग्रंथालयाने मुलांसाठी साठ आसनांची नवीन वाचनखोली सुरू केली आहे.
+zh-Hans|谢谢您的帮助|这个多少钱？|明天山区会下雪，道路会很滑。|市图书馆新开了一间可容纳六十人的儿童阅览室。
+zh-Hant|謝謝您的幫助|這個多少錢？|明天山區會下雪，道路會很滑。|市圖書館新開了一間可容納六十人的兒童閱覽室。
+ja|ご協力ありがとうございます|これはいくらですか|明日は山で雪が降り、道が滑りやすくなります。|市立図書館は六十席の新しい児童閲覧室を開きました。
+et|Aitäh abi eest|Kui palju see maksab?|Homme sajab mägedes lund ja teed on libedad.|Linnaraamatukogu avas uue kuuekümne kohaga laste lugemissaali.
+fi|Kiitos avustanne|Paljonko tämä maksaa?|Huomenna vuorilla sataa lunta ja tiet ovat liukkaita.|Kaupunginkirjasto avasi lapsille uuden kuusikymmentäpaikkaisen lukusalin.
+lt|Ačiū už pagalbą|Kiek tai kainuoja?|Rytoj kalnuose snigs, o keliai bus slidūs.|Miesto biblioteka atidarė naują vaikų skaityklą su šešiasdešimt vietų.
+lv|Paldies par palīdzību|Cik tas maksā?|Rīt kalnos snigs un ceļi būs slideni.|Pilsētas bibliotēka atklāja jaunu bērnu lasītavu ar sešdesmit vietām.
+sq|Faleminderit për ndihmën|Sa kushton kjo?|Nesër do të bjerë borë në male dhe rrugët do të jenë të rrëshqitshme.|Biblioteka e qytetit hapi një sallë të re leximi për fëmijë me gjashtëdhjetë vende.
+eu|Eskerrik asko laguntzagatik|Zenbat balio du honek?|Bihar elurra egingo du mendietan eta errepideak labainkor egongo dira.|Udal liburutegiak haurrentzako irakurgela berria ireki du hirurogei lekurekin.
+mt|Grazzi tal-għajnuna|Kemm jiswa dan?|Għada se tinżel is-silġ fuq il-muntanji u t-toroq ikunu jiżolqu.|Il-librerija tal-belt fetħet kamra ġdida tal-qari għat-tfal b'sittin post.
+is|Takk fyrir hjálpina|Hvað kostar þetta?|Á morgun mun snjóa á fjöllum og vegirnir verða hálir.|Borgarbókasafnið hefur opnað nýjan lestrarsal fyrir börn með sextíu sætum.

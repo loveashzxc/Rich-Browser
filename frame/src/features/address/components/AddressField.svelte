@@ -626,9 +626,9 @@
         onclick={() => find.hide()}
       />
     {:else if !compact}
-      {#if sitePage && /^https?:/.test(activeUrl)}
-        {#await import("./Translation.svelte") then loaded}
-          <loaded.default />
+      {#if sitePage || tabs.activeTab()?.video}
+        {#await import("./PageTools.svelte") then loaded}
+          <loaded.default url={sitePage && activeUrl} />
         {/await}
       {/if}
       {#if StoreButton && listedId !== null}

@@ -237,6 +237,8 @@ impl EngineHost {
     /// of each profile, the waiting one included, is enough to change them.
     pub(crate) fn apply_color_scheme(&self) {
         #[cfg(target_os = "windows")]
+        self.dress_open_video();
+        #[cfg(target_os = "windows")]
         for view in self
             .views
             .values()

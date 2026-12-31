@@ -634,7 +634,7 @@ impl Shell {
     }
 
     /// The tab in front of `window`, or the panes of the split it is in.
-    fn front_panes(&self, window: WindowId) -> Vec<ItemId> {
+    pub(super) fn front_panes(&self, window: WindowId) -> Vec<ItemId> {
         let Some(window) = self.windows.get(window) else {
             return Vec::new();
         };
@@ -797,7 +797,7 @@ impl Shell {
         }
         let effects = match profile.zip(leaving) {
             Some((profile, space)) if shown.is_some() && !closes => {
-                self.take_over(profile, space, at)
+                self.take_over(profile, space, at, None)
             }
             _ => Vec::new(),
         };
@@ -1128,6 +1128,7 @@ impl Shell {
 
     fn forget_window(&mut self, id: WindowId) {
         self.hidden_windows.remove(&id);
+        self.forget_covered_window(id);
         self.modal_windows.remove(&id);
         self.browser_page.remove(&id);
         self.window_frames.remove(&id);

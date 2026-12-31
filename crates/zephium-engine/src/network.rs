@@ -21,11 +21,13 @@ pub(crate) fn current() -> Option<ProxyServer> {
         .clone()
 }
 
-/// WebView2's browser arguments for a new environment. An environment keeps
+/// WebView2's browser arguments for a new environment. Without its aligned
+/// picture-in-picture look the engine shows the video alone, with no caption
+/// or dimming under the browser's own controls. An environment keeps
 /// them for as long as its browser process runs.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn browser_arguments() -> String {
-    let mut arguments = String::from("--disable-features=msWebOOUI,msPdfOOUI");
+    let mut arguments = String::from("--disable-features=msWebOOUI,msPdfOOUI,msEdgePipAlignedUI");
     if let Some(proxy) = current() {
         arguments.push(' ');
         arguments.push_str(&proxy.browser_argument());
@@ -49,12 +51,12 @@ mod tests {
         set(None);
         assert_eq!(
             browser_arguments(),
-            "--disable-features=msWebOOUI,msPdfOOUI"
+            "--disable-features=msWebOOUI,msPdfOOUI,msEdgePipAlignedUI"
         );
         set(from_settings("socks5", "127.0.0.1:9050"));
         assert_eq!(
             browser_arguments(),
-            "--disable-features=msWebOOUI,msPdfOOUI --proxy-server=socks5://127.0.0.1:9050"
+            "--disable-features=msWebOOUI,msPdfOOUI,msEdgePipAlignedUI --proxy-server=socks5://127.0.0.1:9050"
         );
         set(None);
         assert_eq!(current(), None);

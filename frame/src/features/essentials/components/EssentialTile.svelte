@@ -8,6 +8,7 @@
   import { favicons } from "$domain/favicons";
   import CaptureControl from "$shared/ui/CaptureControl";
   import AudioControl from "$shared/ui/AudioControl";
+  import VideoMark from "$shared/ui/VideoMark";
   import { tabs } from "$domain/tabs";
 
   let {
@@ -115,6 +116,8 @@
         capture={tab.capture}
       />
     </span>
+  {:else if tab.video === "window"}
+    <span class="capture-badge"><VideoMark badge /></span>
   {/if}
   {#if open}
     <button

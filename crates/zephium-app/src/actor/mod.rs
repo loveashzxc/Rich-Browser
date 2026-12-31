@@ -1350,6 +1350,7 @@ fn tracked_operation_command(command: &Command) -> bool {
             | Command::SetTabMuted { .. }
             | Command::SetTabVolume { .. }
             | Command::MediaPlayer { .. }
+            | Command::ToggleVideoWindow(_)
             | Command::OpenUrl { .. }
             | Command::OpenLink { .. }
             | Command::SetAppSetting { .. }

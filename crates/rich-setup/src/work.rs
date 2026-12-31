@@ -30,6 +30,8 @@ pub enum Event {
     Committed,
     /// Thousandths of the unpacking and copying that are on the disk.
     Copied(u16),
+    /// Something else still has a file open, and it is tried again.
+    Waiting,
     Finished(Result<(), Problem>),
     Cancelled,
 }
@@ -145,18 +147,20 @@ pub fn install(install: &Install, cancel: &Cancel, tell: impl Fn(Event)) {
 }
 
 pub fn update(pid: u32, tell: impl Fn(Event)) {
+    let waiting = || tell(Event::Waiting);
     let result = (|| {
-        let old = crate::update::wait(pid)?;
+        let old = crate::update::wait(pid, &waiting)?;
         let install = Install {
             folder: old.folder.clone(),
             desktop: false,
             update: true,
             webview_missing: false,
         };
-        let saved = match crate::update::Backup::save(&install.folder) {
+        let open_old = || when_free(BUSY_WAIT, &waiting, || open_browser(&install.folder));
+        let saved = match crate::update::Backup::save(&install.folder, &waiting) {
             Ok(saved) => saved,
             Err(error) => {
-                let _ = open_browser(&install.folder);
+                let _ = open_old();
                 return Err(stopped(&error, false).into());
             }
         };
@@ -172,19 +176,19 @@ pub fn update(pid: u32, tell: impl Fn(Event)) {
             if !system::browser_open(&install.folder) {
                 if notified.get() {
                     saved
-                        .rollback(&install.folder)
+                        .rollback(&install.folder, &waiting)
                         .map_err(|e| stopped(&e, false))?;
                     let restored = system::restore_version(&old);
-                    let _ = open_browser(&install.folder);
+                    let _ = open_old();
                     restored.map_err(|e| stopped(&e, false))?;
                     return Err(error);
                 }
-                let _ = open_browser(&install.folder);
+                let _ = open_old();
             }
             return Err(error);
         }
         saved
-            .reopen(&install.folder)
+            .reopen(&install.folder, &waiting)
             .map_err(|e| Stop::Problem(stopped(&e, false)))
     })();
     finish(result, &tell);
@@ -209,6 +213,7 @@ fn run_install(
     automatic: bool,
 ) -> Result<(), Stop> {
     let failed = |error: io::Error| stopped(&error, false);
+    let waiting = || tell(Event::Waiting);
     let mut own = own_file().map_err(failed)?;
     let payload = Payload::find(&mut own)
         .ok()
@@ -228,7 +233,7 @@ fn run_install(
     // A file open for writing cannot be run, so it is checked through the
     // handle that keeps it unchanged until NSIS has ended.
     drop(target);
-    let mut held = private.hold(NAME).map_err(failed)?;
+    let mut held = when_free(BUSY_WAIT, &waiting, || private.hold(NAME)).map_err(failed)?;
     if !payload.verify(&mut held).map_err(failed)? {
         return Err(Problem::Damaged.into());
     }
@@ -240,25 +245,54 @@ fn run_install(
     let size = || std::fs::metadata(&program).ok().map(|file| file.len());
     let mut progress = Progress::new(size());
     if automatic
-        && (!system::installed().is_some_and(|old| {
+        && !system::installed().is_some_and(|old| {
             same_path(&old.folder, &install.folder) && is_newer(VERSION, &old.version)
-        }) || system::browser_open(&install.folder))
+        })
     {
         return Err(Problem::BrowserOpen { removing: false }.into());
     }
-    tell(Event::Committed);
-    let code = run(
-        &private.path().join(NAME),
-        &install_arguments(install),
-        private.path(),
-        || {
-            let unpacked = system::folder_size(private.path()).saturating_sub(payload.length);
-            if let Some(copied) = progress.observe(unpacked, size(), payload.program) {
-                tell(Event::Copied(copied));
+    let mut committed = false;
+    let mut shown = 0;
+    let code = persistently(
+        automatic,
+        NSIS_WAIT,
+        NSIS_PAUSE,
+        &waiting,
+        |limit| {
+            if !automatic {
+                return Ok(());
             }
+            if system::browser_open(&install.folder) {
+                return Err(Problem::BrowserOpen { removing: false });
+            }
+            crate::update::ordinary(&install.folder).map_err(failed)?;
+            released(&program, limit, &waiting)
         },
-    )
-    .map_err(failed)?;
+        || {
+            if !std::mem::replace(&mut committed, true) {
+                tell(Event::Committed);
+            }
+            run(
+                &private.path().join(NAME),
+                &install_arguments(install),
+                private.path(),
+                &waiting,
+                || {
+                    let unpacked =
+                        system::folder_size(private.path()).saturating_sub(payload.length);
+                    // An attempt that starts over does not move the bar back.
+                    if let Some(copied) = progress
+                        .observe(unpacked, size(), payload.program)
+                        .filter(|copied| *copied >= shown)
+                    {
+                        shown = copied;
+                        tell(Event::Copied(copied));
+                    }
+                },
+            )
+            .map_err(failed)
+        },
+    )?;
     let recorded = system::installed().is_some_and(|installed| {
         installed.version == VERSION && same_path(&installed.folder, &install.folder)
     });
@@ -278,20 +312,67 @@ fn run_install(
     .into())
 }
 
+const NSIS_TRIES: u32 = 5;
+/// For the pauses and waits between the attempts, not for the attempts.
+const NSIS_WAIT: Duration = Duration::from_secs(30);
+const NSIS_PAUSE: Duration = Duration::from_secs(1);
+/// What NSIS ends with when it stops itself, as over a file that is in use.
+const NSIS_STOPPED: Option<i32> = Some(2);
+
+/// Runs NSIS, in an update again while it stops itself: something can open
+/// the program in the moment between `ready` and the write. NSIS goes over
+/// what a stopped attempt left, so nothing is put back in between.
+fn persistently(
+    automatic: bool,
+    mut left: Duration,
+    pause: Duration,
+    waiting: &dyn Fn(),
+    mut ready: impl FnMut(Duration) -> Result<(), Problem>,
+    mut attempt: impl FnMut() -> Result<Option<i32>, Problem>,
+) -> Result<Option<i32>, Problem> {
+    let mut tries = 0;
+    loop {
+        let asked = std::time::Instant::now();
+        ready(left)?;
+        left = left.saturating_sub(asked.elapsed());
+        let code = attempt()?;
+        tries += 1;
+        if !automatic || code != NSIS_STOPPED || tries == NSIS_TRIES || left < pause {
+            return Ok(code);
+        }
+        waiting();
+        std::thread::sleep(pause);
+        left -= pause;
+    }
+}
+
+/// Waits until nothing else has the program open. One that a stopped attempt
+/// left missing is in nobody's hands.
+fn released(program: &Path, limit: Duration, waiting: &dyn Fn()) -> Result<(), Problem> {
+    match when_free(limit.min(BUSY_WAIT), waiting, || system::unused(program)) {
+        Err(error) if held_elsewhere(&error) => Err(Problem::ProgramHeld),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(stopped(&error, false)),
+        _ => Ok(()),
+    }
+}
+
 fn run(
     program: &Path,
     arguments: &str,
     folder: &Path,
+    waiting: &dyn Fn(),
     mut meanwhile: impl FnMut(),
 ) -> io::Result<Option<i32>> {
-    let mut child = Command::new(program)
-        .raw_arg(arguments)
-        .current_dir(folder)
-        // What NSIS unpacks for itself stays private as well, and can be
-        // measured.
-        .env("TEMP", folder)
-        .env("TMP", folder)
-        .spawn()?;
+    let mut child = when_free(BUSY_WAIT, waiting, || {
+        Command::new(program)
+            .raw_arg(arguments)
+            .current_dir(folder)
+            // What NSIS unpacks for itself stays private as well, and can be
+            // measured.
+            .env("TEMP", folder)
+            .env("TMP", folder)
+            .spawn()
+    })?;
     loop {
         if let Some(status) = child.try_wait()? {
             return Ok(status.code());
@@ -327,7 +408,13 @@ fn run_remove(folder: &Path, data: bool, tell: &impl Fn(Event)) -> Result<(), St
     // Windows can hold a freshly written program for a moment, and the
     // uninstaller then stops without saying why.
     let code = patiently(REMOVE_WAIT, REMOVE_PAUSE, || {
-        let code = run(&copy, &arguments, private.path(), || {})?;
+        let code = run(
+            &copy,
+            &arguments,
+            private.path(),
+            &|| tell(Event::Waiting),
+            || {},
+        )?;
         let done = (code == Some(0) && removed()) || system::browser_open(folder);
         Ok((done, code))
     })
@@ -369,6 +456,33 @@ fn patiently<T>(
         }
         std::thread::sleep(pause);
     }
+}
+
+pub const BUSY_WAIT: Duration = Duration::from_secs(20);
+const BUSY_PAUSE: Duration = Duration::from_millis(200);
+
+/// Access denied, a sharing violation or a lock: what Windows answers while
+/// something else, such as a virus scanner, has a fresh file open.
+fn held_elsewhere(error: &io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(5 | 32 | 33))
+}
+
+/// Repeats `attempt` while its file is held elsewhere. Any other error comes
+/// back at once, and the first refusal is told to `waiting`.
+pub fn when_free<T>(
+    limit: Duration,
+    waiting: &dyn Fn(),
+    mut attempt: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
+    let mut told = false;
+    patiently(limit, BUSY_PAUSE, || {
+        let said = attempt();
+        let held = said.as_ref().is_err_and(held_elsewhere);
+        if held && !std::mem::replace(&mut told, true) {
+            waiting();
+        }
+        Ok((!held, said))
+    })?
 }
 
 /// Only the folder Windows has on record is ever removed.
@@ -456,5 +570,151 @@ mod tests {
             Err(io::Error::other("cannot start"))
         });
         assert!(refused.is_err());
+    }
+
+    const SHORT: Duration = Duration::from_millis(1);
+
+    fn attempts(automatic: bool, codes: &[i32]) -> (Option<i32>, usize) {
+        let mut ran = 0;
+        let code = persistently(
+            automatic,
+            NSIS_WAIT,
+            SHORT,
+            &|| (),
+            |_| Ok(()),
+            || {
+                ran += 1;
+                Ok(codes.get(ran - 1).or(codes.last()).copied())
+            },
+        );
+        (code.ok().flatten(), ran)
+    }
+
+    #[test]
+    fn only_an_update_that_nsis_stopped_is_tried_again() {
+        assert_eq!(attempts(true, &[2, 0]), (Some(0), 2));
+        assert_eq!(attempts(true, &[2]), (Some(2), NSIS_TRIES as usize));
+        for code in [0, 1, 3, -1] {
+            assert_eq!(attempts(true, &[code, 0]), (Some(code), 1));
+        }
+        assert_eq!(attempts(false, &[2, 0]), (Some(2), 1));
+    }
+
+    #[test]
+    fn the_waits_between_attempts_have_one_limit_and_a_refusal_ends_them() {
+        let mut ran = 0;
+        let mut allowed = Vec::new();
+        let code = persistently(
+            true,
+            Duration::from_millis(100),
+            Duration::from_millis(40),
+            &|| (),
+            |left| {
+                allowed.push(left);
+                Ok(())
+            },
+            || {
+                ran += 1;
+                Ok(Some(2))
+            },
+        );
+        assert_eq!(code.ok().flatten(), Some(2));
+        assert_eq!(ran, 3);
+        assert!(allowed.is_sorted_by(|before, after| before > after));
+
+        let mut looks = 0;
+        let mut ran = 0;
+        let refused = persistently(
+            true,
+            NSIS_WAIT,
+            SHORT,
+            &|| (),
+            |_| {
+                looks += 1;
+                match looks {
+                    1 => Ok(()),
+                    _ => Err(Problem::BrowserOpen { removing: false }),
+                }
+            },
+            || {
+                ran += 1;
+                Ok(Some(2))
+            },
+        );
+        assert!(matches!(refused, Err(Problem::BrowserOpen { .. })));
+        assert_eq!(ran, 1);
+    }
+
+    /// Writes as NSIS does: straight over the file, and with code 2 if that is
+    /// refused.
+    fn write_over(program: &Path, bytes: &[u8]) -> Option<i32> {
+        Some(std::fs::write(program, bytes).map_or(2, |()| 0))
+    }
+
+    #[test]
+    fn a_program_opened_just_before_the_write_is_written_by_a_later_attempt() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = PrivateFolder::create().unwrap();
+        let program = root.path().join(PROGRAM);
+        std::fs::write(&program, b"version N").unwrap();
+        let (mut codes, mut holder) = (Vec::new(), None);
+        let code = persistently(
+            true,
+            NSIS_WAIT,
+            Duration::from_millis(100),
+            &|| (),
+            |limit| released(&program, limit, &|| ()),
+            || {
+                // It was free a moment ago; now a service reads it.
+                holder.get_or_insert_with(|| {
+                    let open = std::fs::OpenOptions::new()
+                        .read(true)
+                        .share_mode(1)
+                        .open(&program)
+                        .unwrap();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_secs(1));
+                        drop(open);
+                    })
+                });
+                codes.push(write_over(&program, b"version N+1"));
+                Ok(*codes.last().unwrap())
+            },
+        );
+        assert_eq!(code.ok().flatten(), Some(0));
+        assert_eq!(codes, [Some(2), Some(0)]);
+        assert_eq!(std::fs::read(&program).unwrap(), b"version N+1");
+        holder.unwrap().join().unwrap();
+
+        std::fs::remove_file(&program).unwrap();
+        assert!(released(&program, SHORT, &|| ()).is_ok());
+    }
+
+    #[test]
+    fn failed_attempts_leave_the_copy_for_one_rollback() {
+        let root = PrivateFolder::create().unwrap();
+        let folder = root.path().join("Rich");
+        let program = folder.join(PROGRAM);
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(&program, b"version N").unwrap();
+        let saved = crate::update::Backup::save(&folder, &|| ()).unwrap();
+        let mut ran = 0;
+        let code = persistently(
+            true,
+            NSIS_WAIT,
+            SHORT,
+            &|| (),
+            |limit| released(&program, limit, &|| ()),
+            || {
+                ran += 1;
+                write_over(&program, format!("part {ran}").as_bytes());
+                Ok(Some(2))
+            },
+        );
+        assert_eq!((code.ok().flatten(), ran), (Some(2), NSIS_TRIES));
+        assert_eq!(std::fs::read(&program).unwrap(), b"part 5");
+        // It takes the copy with it, so there cannot be a second one.
+        saved.rollback(&folder, &|| ()).unwrap();
+        assert_eq!(std::fs::read(&program).unwrap(), b"version N");
     }
 }

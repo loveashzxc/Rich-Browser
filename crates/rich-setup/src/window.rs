@@ -1062,8 +1062,14 @@ impl App {
                     }
                 }
             }
+            Event::Waiting => {
+                self.progress.set(None);
+                self.start_waiting();
+                self.repaint(TRACK);
+                self.set_status(self.language.get().file_in_use());
+            }
             Event::Copied(part) => {
-                self.progress.set(Some(part));
+                let waited = self.progress.replace(Some(part)).is_none();
                 self.stop_waiting();
                 if let Some(track) = self.child(TRACK) {
                     // SAFETY: the control is alive.
@@ -1074,6 +1080,8 @@ impl App {
                 self.repaint(TRACK);
                 if part >= 1000 {
                     self.set_status(self.language.get().shortcuts());
+                } else if waited {
+                    self.set_status(self.language.get().copying());
                 }
             }
             Event::Cancelled => {
@@ -1555,6 +1563,7 @@ pub fn pictures(into: &Path, dpi: Option<u32>) -> Result<()> {
         ("4-done", Screen::Done),
         ("5-browser-open", Screen::Failed(open)),
         ("5-unclean", Screen::Failed(Problem::UncleanExit)),
+        ("5-held", Screen::Failed(Problem::ProgramHeld)),
         ("5-newer", Screen::Failed(newer)),
         ("5-space", Screen::Failed(space)),
         ("5-webview", Screen::Failed(Problem::NoWebView)),

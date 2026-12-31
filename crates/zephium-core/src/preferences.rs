@@ -39,6 +39,7 @@ pub const KEYS: &[&str] = &[
     "tabs.after-close",
     "tabs.switch-to-open",
     "tabs.automatic-pip",
+    VIDEO_WINDOW_SITES,
     "tabs.auto-folders",
     "tabs.startup",
     "tabs.startup-pages",
@@ -108,6 +109,19 @@ pub fn startup_pages(value: &str) -> Vec<String> {
     }
     pages.truncate(MAX_STARTUP_PAGES);
     pages
+}
+
+/// The sites whose video does not move to its window by itself, one host a
+/// line.
+pub const VIDEO_WINDOW_SITES: &str = "tabs.video-window-off";
+pub const MAX_VIDEO_WINDOW_SITES: usize = 200;
+
+/// How a page's site is named in [`VIDEO_WINDOW_SITES`].
+pub fn video_window_site(url: &url::Url) -> Option<String> {
+    let host = url
+        .host_str()
+        .filter(|_| matches!(url.scheme(), "http" | "https"))?;
+    Some(host.strip_prefix("www.").unwrap_or(host).to_owned())
 }
 
 /// The home page a stored value names, if it is a web address.
@@ -304,6 +318,19 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "tabs.after-close" => matches!(value, "next" | "previous" | "recent"),
         // A new tab in front at launch; everything restored stays in the sidebar.
         "tabs.startup" => matches!(value, "continue" | "new-tab" | "pages"),
+        VIDEO_WINDOW_SITES => {
+            let sites: Vec<&str> = value.split('\n').collect();
+            value.is_empty()
+                || sites.len() <= MAX_VIDEO_WINDOW_SITES
+                    && sites.iter().enumerate().all(|(index, site)| {
+                        !sites[..index].contains(site)
+                            && url::Url::parse(&format!("https://{site}/"))
+                                .ok()
+                                .and_then(|url| video_window_site(&url))
+                                .as_deref()
+                                == Some(site)
+                    })
+        }
         // One web address per line, at most ten, none repeated.
         "tabs.startup-pages" => {
             let lines: Vec<&str> = value.lines().collect();
@@ -906,6 +933,30 @@ mod tests {
         );
         assert!(carried(&[("ai.enabled", "true")]).is_empty());
         assert!(carried(&[]).is_empty());
+    }
+
+    #[test]
+    fn sites_without_a_video_window_are_a_short_list_of_distinct_hosts() {
+        for allowed in ["", "youtube.com", "youtube.com\n192.168.0.1\nlocalhost"] {
+            assert!(value_allowed(VIDEO_WINDOW_SITES, allowed), "{allowed:?}");
+        }
+        for refused in [
+            "www.youtube.com",
+            "YouTube.com",
+            "youtube.com/watch",
+            "https://youtube.com",
+            "a@youtube.com",
+            "youtube.com:443",
+            "youtube.com\n",
+            "youtube.com\nyoutube.com",
+        ] {
+            assert!(!value_allowed(VIDEO_WINDOW_SITES, refused), "{refused:?}");
+        }
+        let full: Vec<String> = (0..=MAX_VIDEO_WINDOW_SITES)
+            .map(|n| format!("site{n}.example"))
+            .collect();
+        assert!(!value_allowed(VIDEO_WINDOW_SITES, &full.join("\n")));
+        assert!(value_allowed(VIDEO_WINDOW_SITES, &full[1..].join("\n")));
     }
 
     #[test]
