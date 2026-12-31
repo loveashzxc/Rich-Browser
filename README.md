@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-1.7/hero-dark.webp" />
-  <img src="docs/images/readme-1.7/hero-light.webp" alt="Rich Browser, спокойный браузер для Windows. Новая вкладка в тёмной и светлой теме" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-1.7.3/cover-dark.webp" />
+  <img src="docs/images/readme-1.7.3/cover-light.webp" alt="Rich Browser, спокойный браузер для Windows. Новая вкладка со своим фоном" width="100%" />
 </picture>
 
 <br />
@@ -70,7 +70,36 @@
 
 ## Что умеет Rich
 
-<img src="docs/images/readme-1.4/palettes.png" alt="Пять палитр Rich Browser в светлой и тёмной теме" width="100%" />
+<table>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-1.7.3/tabs-dark.webp" />
+        <img src="docs/images/readme-1.7.3/tabs-light.webp" alt="Вкладки сверху или сбоку, папка «Работа»" width="100%" />
+      </picture>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-1.7.3/translate-dark.webp" />
+        <img src="docs/images/readme-1.7.3/translate-light.webp" alt="Окно перевода страницы с английского на русский" width="100%" />
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-1.7.3/search-dark.webp" />
+        <img src="docs/images/readme-1.7.3/search-light.webp" alt="Поиск с новой вкладки с подсказками" width="100%" />
+      </picture>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-1.7.3/appearance-dark.webp" />
+        <img src="docs/images/readme-1.7.3/appearance-light.webp" alt="Выбор цвета окна, палитры и темы" width="100%" />
+      </picture>
+    </td>
+  </tr>
+</table>
 
 | Раздел | Что есть |
 |---|---|
