@@ -127,6 +127,8 @@ pub(crate) struct PageVideo {
     changed: Box<dyn Fn()>,
 }
 
+type Answered = Box<dyn FnOnce(Vec<(Spot, Option<Found>)>)>;
+
 struct Survey {
     document: Option<NavigationEpoch>,
     left: Cell<usize>,
@@ -134,7 +136,7 @@ struct Survey {
     spots: RefCell<Vec<(Spot, Option<Found>)>>,
     seen: RefCell<Vec<String>>,
     outside: Cell<bool>,
-    done: RefCell<Option<Box<dyn FnOnce(Vec<(Spot, Option<Found>)>)>>>,
+    done: RefCell<Option<Answered>>,
 }
 
 impl PageVideo {

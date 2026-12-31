@@ -54,9 +54,10 @@ pub(crate) fn left(window: isize, shell: Handle) {
                 if !live || turn_now(window) != mine {
                     return;
                 }
+                // Minimised or in the tray it is known to be out of sight, and
+                // it comes back with the focus.
                 let Some(share) = in_sight(HWND(window as _)) else {
-                    last = false;
-                    continue;
+                    return;
                 };
                 let covered = share < IN_SIGHT;
                 // Twice in a row, so that a window passing by changes nothing.
