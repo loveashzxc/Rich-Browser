@@ -332,6 +332,8 @@ fn extension_navigation_controls_require_a_resident_tab_and_never_wake_a_discard
         )));
 
     assert!(shell.items.mark_view_discarded(tab));
+    // The page being looked through for a video is let go of first.
+    shell.handle(Command::SetWindowVisible(true));
     let native_calls_before = engine.calls().len();
     shell.handle(Command::Engine(request(
         profile,
