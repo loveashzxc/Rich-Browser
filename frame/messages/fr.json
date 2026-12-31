@@ -1,4 +1,5 @@
 {
+  "folio_hint_empty": "Choisissez une couleur ou ajoutez la vôtre avec « + »",
   "document_open": "Ouvrir un fichier",
   "native_open_local_file": "Ouvrir un fichier",
   "document_error": "Impossible d’ouvrir ce fichier",

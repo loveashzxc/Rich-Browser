@@ -163,3 +163,29 @@ test("Studio: presets, HEX, points, intensity, drag-vs-click, Escape, write coun
   await result.unmount();
   folio.preview(null);
 }, 90000);
+
+test("Studio's miniature wears the window's colours, and says how to begin", async () => {
+  await render(Editor, { onclose: () => {} });
+  await page.getByRole("button", { name: "Neutral", exact: true }).click();
+  await expect.element(page.getByText("Choose a color or add your own with “+”")).toBeVisible();
+  const mini = document.querySelector(".mini")!;
+  for (const theme of ["dark", "light"]) {
+    document.documentElement.dataset.theme = theme;
+    const probe = document.createElement("i");
+    probe.style.color = "var(--color-page)";
+    document.body.append(probe);
+    expect(getComputedStyle(mini, "::before").backgroundColor).toBe(getComputedStyle(probe).color);
+    probe.remove();
+  }
+
+  await page.getByRole("button", { name: "Lagoon", exact: true }).click();
+  await expect.element(page.getByText("Drag a point or click to choose a color")).toBeVisible();
+  // A point stands over the miniature's field and still takes the pointer.
+  const [dot] = dots();
+  const field = document.querySelector(".mini-field")!.getBoundingClientRect();
+  dot!.style.left = "50%";
+  dot!.style.top = "58.5%";
+  expect(document.elementFromPoint(field.x + field.width / 2, field.y + field.height / 2)).toBe(
+    dot,
+  );
+});

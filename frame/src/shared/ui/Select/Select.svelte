@@ -124,17 +124,16 @@
       <svg
         class="chevron"
         aria-hidden="true"
-        viewBox="0 0 12 16"
-        width="11"
-        height="14"
+        viewBox="0 0 10 6"
+        width="10"
+        height="6"
         fill="none"
         stroke="currentColor"
         stroke-width="1.6"
         stroke-linecap="round"
         stroke-linejoin="round"
       >
-        <path d="M3 6.5L6 3.5l3 3" />
-        <path d="M3 9.5l3 3 3-3" />
+        <path d="m1 1 4 4 4-4" />
       </svg>
     </Select.Trigger>
     <Select.Portal>
@@ -180,6 +179,7 @@
 <style>
   .field {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
     min-width: 0;
   }
@@ -215,9 +215,6 @@
     white-space: nowrap;
   }
 
-  /* Two chevrons, because this one picks from a set rather than opening a
-     list of commands — the platform's own distinction, and the fastest way to
-     tell the two apart without reading either. */
   .chevron {
     flex: none;
     color: var(--color-muted);

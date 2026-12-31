@@ -36,13 +36,11 @@
     padding: 14px 18px;
   }
 
-  /* Inset at the label, flush at the card's edge. A divider inset on both
-     sides floats inside the card and breaks it into stacked tiles; held to
-     the edge on one side it reads as one card with rows in it. */
+  /* From the labels to the end of the values' column. */
   :global(.ui-settings-row) + .ui-settings-row::before {
     content: "";
     position: absolute;
-    inset-inline: 16px 0;
+    inset-inline: 15px;
     top: 0;
     height: 1px;
     background: var(--color-border);
@@ -73,5 +71,33 @@
   .ui-settings-control {
     flex: none;
     max-width: 58%;
+  }
+
+  /* Every value stands in one column, whatever it says. */
+  .ui-settings-control :global(.ui-select) {
+    inline-size: 228px;
+    max-inline-size: 100%;
+    block-size: 32px;
+    padding-inline: 12px;
+    border-radius: var(--radius-panel-field);
+    background: var(--color-fill-hover);
+    font-size: 12.5px;
+  }
+
+  /* With no room beside the words, the value goes under them. */
+  @container settings-group (width < 480px) {
+    .ui-settings-row:has(:global(.ui-select)) {
+      flex-wrap: wrap;
+      gap: 8px 24px;
+    }
+
+    .ui-settings-row:has(:global(.ui-select)) .ui-settings-copy {
+      flex: 1 0 60%;
+    }
+
+    .ui-settings-row:has(:global(.ui-select)) .ui-settings-control {
+      flex: 0 1 100%;
+      max-width: 100%;
+    }
   }
 </style>

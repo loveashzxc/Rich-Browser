@@ -183,6 +183,7 @@
   "folio_wide": "Широкая",
   "folio_float": "Компактная",
   "folio_address": "Адресная строка",
+  "folio_hint_empty": "Выберите цвет или добавьте свой кнопкой «+»",
   "folio_position": "Расположение поиска",
   "folio_upper": "Сверху",
   "folio_center": "По центру",

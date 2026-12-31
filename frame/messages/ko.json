@@ -1,4 +1,5 @@
 {
+  "folio_hint_empty": "색을 고르거나 ‘+’ 버튼으로 직접 추가하세요",
   "document_open": "파일 열기",
   "native_open_local_file": "파일 열기",
   "document_error": "파일을 열 수 없습니다",

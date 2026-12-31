@@ -184,6 +184,7 @@
   "folio_wide": "Wide",
   "folio_float": "Compact",
   "folio_address": "Address bar",
+  "folio_hint_empty": "Choose a color or add your own with “+”",
   "folio_position": "Search position",
   "folio_upper": "Top",
   "folio_center": "Center",
