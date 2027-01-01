@@ -114,6 +114,7 @@
 
   --color-text: #f2f1f0;
   --color-label-secondary: rgb(242 241 240 / 0.88);
+  --color-drawing: #ff9e7c;
   --color-muted: rgb(242 241 240 / 0.66);
   --color-faint: rgb(242 241 240 / 0.54);
 
@@ -807,6 +808,7 @@
 
   --color-text: #252529;
   --color-label-secondary: rgb(37 37 41 / 0.76);
+  --color-drawing: #a94229;
   --color-muted: rgb(37 37 41 / 0.66);
   --color-faint: rgb(37 37 41 / 0.54);
 

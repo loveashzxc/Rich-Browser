@@ -1,15 +1,26 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import Drawing, { type DrawingName } from "$shared/ui/Drawing";
   let {
     title,
     description,
     icon,
+    drawing,
     action,
-  }: { title: string; description: string; icon?: Snippet; action?: Snippet } = $props();
+  }: {
+    title: string;
+    description: string;
+    icon?: Snippet;
+    /** Shown in place of the icon where nothing has been added yet. */
+    drawing?: DrawingName | false;
+    action?: Snippet;
+  } = $props();
 </script>
 
 <div class="ui-empty">
-  {#if icon}<div class="icon">{@render icon()}</div>{/if}
+  {#if drawing}<Drawing name={drawing} />{:else if icon}<div class="icon">
+      {@render icon()}
+    </div>{/if}
   <h3>{title}</h3>
   <p>{description}</p>
   {#if action}{@render action()}{/if}

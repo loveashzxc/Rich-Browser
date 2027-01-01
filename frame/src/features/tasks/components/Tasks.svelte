@@ -173,6 +173,7 @@
               : listId
                 ? m.task_list_help()
                 : m.task_empty_help()}
+        drawing={!session.trash && !searching && "tasks"}
       >
         {#snippet icon()}<Icon
             icon={session.trash ? Delete02Icon : CheckListIcon}

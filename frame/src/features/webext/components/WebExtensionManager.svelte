@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { ArrowLeft02Icon, PuzzleIcon } from "@hugeicons/core-free-icons";
+  import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
   import { onMount } from "svelte";
   import { surface as browser } from "$domain/surface";
   import { webext } from "$domain/webext";
   import { commands } from "$shared/ipc/bindings";
   import { IS_WINDOWS } from "$shared/platform";
   import EmptyState from "$shared/ui/EmptyState";
-  import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
   import Menu from "$shared/ui/Menu";
   import * as m from "$shared/i18n/messages";
@@ -58,9 +57,11 @@
 
     {#if extensions.length === 0}
       <div class="empty">
-        <EmptyState title={m.webext_empty_title()} description={m.webext_empty_help()}>
-          {#snippet icon()}<Icon icon={PuzzleIcon} size={28} />{/snippet}
-        </EmptyState>
+        <EmptyState
+          title={m.webext_empty_title()}
+          description={m.webext_empty_help()}
+          drawing="extensions"
+        />
       </div>
     {:else}
       <h2 class="heading">

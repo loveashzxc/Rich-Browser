@@ -28,6 +28,7 @@
     DownloadState,
     DownloadView,
   } from "$shared/ipc/bindings";
+  import Drawing from "$shared/ui/Drawing";
   import SearchField from "$shared/ui/SearchField";
   import SegmentedControl from "$shared/ui/SegmentedControl";
   import Button from "$shared/ui/Button";
@@ -372,7 +373,10 @@
   {#if !session.entries.length && !session.error}
     {#if !ready || session.loading}<p class="loading" role="status">{m.download_loading()}</p>
     {:else if filter}<p class="loading" role="status">{m.download_search_empty()}</p>
-    {:else}<p class="empty">{m.download_empty_title()}</p>{/if}
+    {:else}<div class="empty">
+        <Drawing name="downloads" />
+        <p>{m.download_empty_title()}</p>
+      </div>{/if}
   {/if}
   {#each days as group, index (group.label)}
     <div class="day">
@@ -642,11 +646,17 @@
   }
 
   .empty {
-    margin: 0;
-    padding: 40px 24px;
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    padding: 24px;
     color: var(--color-muted);
     font-size: var(--text-body);
     text-align: center;
+  }
+
+  .empty p {
+    margin: 0;
   }
 
   .loading {

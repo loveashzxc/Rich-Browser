@@ -9,6 +9,7 @@
   } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
   import { settle } from "$domain/operations";
+  import Drawing from "$shared/ui/Drawing";
   import Button from "$shared/ui/Button";
 
   let { tab, failure }: { tab: TabView; failure: TabFailure } = $props();
@@ -113,6 +114,7 @@
   </div>
 {:else}
   <div class="failed-page" role="alert">
+    {#if failure.reason === "host_not_found"}<Drawing name="not-found" size={120} />{/if}
     <h1>
       {failure.reason === "restart_required"
         ? m.navigation_error_restart_required_title()

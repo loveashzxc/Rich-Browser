@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { NoteSession } from "$domain/notes";
+  import Drawing from "$shared/ui/Drawing";
   import Icon from "$shared/ui/Icon";
   import { Delete02Icon, Note01Icon, Search01Icon } from "@hugeicons/core-free-icons";
   import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
@@ -62,7 +63,7 @@
             <h3>{m.note_trash_empty()}</h3>
             <p>{m.note_trash_hint()}</p>
           {:else}
-            <span class="empty-icon"><Icon icon={Note01Icon} size={22} /></span>
+            <Drawing name="notes" />
             <h3>{m.note_empty_title()}</h3>
             <p>{m.note_empty_body()}</p>
           {/if}
@@ -164,6 +165,10 @@
     border-radius: var(--radius-control);
     background: var(--color-fill);
     color: var(--color-muted);
+  }
+
+  .notes-empty :global(.drawing) {
+    margin-block-end: 8px;
   }
 
   .notes-empty h3 {
