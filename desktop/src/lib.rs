@@ -2930,6 +2930,7 @@ fn tabs_bootstrap(caller: WebviewWindow, shell: crate::caller::CallerShell) {
         return;
     }
     shell.dispatch(Command::Bootstrap);
+    local_files::name_restored(caller.app_handle(), &shell);
 }
 
 static BLOCKER_STATS_QUERY_IN_FLIGHT: AtomicBool = AtomicBool::new(false);

@@ -371,7 +371,7 @@ pub struct Shell {
     bootstrapped: bool,
     pending_external: Vec<String>,
     /// Files that launched the browser, opened once its window exists.
-    pending_documents: Vec<(ItemId, crate::DocumentScope)>,
+    pending_documents: Vec<(ItemId, String, crate::DocumentScope)>,
     /// The page each window is searching.
     find_targets: std::collections::BTreeMap<WindowId, ItemId>,
     native_openers: std::collections::HashMap<ItemId, NativeOpener>,
@@ -1189,6 +1189,7 @@ impl Shell {
             Command::HistoryList { id, done } => self.history_list(id, done),
             Command::PageSource { id, done } => self.page_source(id, done),
             Command::LocalDocument { id, create, done } => self.local_document(id, create, done),
+            Command::NameDocuments(names) => self.name_documents(names),
             Command::SplitWith { other, axis } => {
                 let _ = self.operation_split(other, axis);
             }

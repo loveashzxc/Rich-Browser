@@ -112,6 +112,41 @@ fn restore(root: &Path, scope: (ProfileId, bool), id: ItemId) -> Option<String> 
     candidate(&path)?;
     Some(path)
 }
+/// The last part of a path: all of it that a tab may show.
+fn name_of(path: &str) -> &str {
+    path.rsplit(['\\', '/']).next().unwrap_or(path)
+}
+/// The names of the files restored tabs show, read from the records that open
+/// them again. Nothing is opened and nothing more is kept.
+fn recorded_names(root: &Path) -> Vec<(ProfileId, ItemId, String)> {
+    let Ok(records) = std::fs::read_dir(root.join("local-documents")) else {
+        return Vec::new();
+    };
+    records
+        .take(zephium_core::session::MAX_SESSION_ITEMS)
+        .filter_map(|record| {
+            let record = record.ok()?.file_name();
+            // Both ids are the same length and hold no dash of their own.
+            let (profile, id) = record.to_str()?.split_once('-')?;
+            let (profile, id) = (ProfileId::parse(profile)?, ItemId::parse(id)?);
+            let path = restore(root, (profile, false), id)?;
+            Some((profile, id, name_of(&path).to_owned()))
+        })
+        .collect()
+}
+/// Names the file tabs of the session that has just been restored.
+pub(super) fn name_restored(app: &tauri::AppHandle, shell: &Handle) {
+    let Ok(root) = app.path().app_local_data_dir() else {
+        return;
+    };
+    let shell = shell.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let names = recorded_names(&root);
+        if !names.is_empty() {
+            shell.dispatch(Command::NameDocuments(names));
+        }
+    });
+}
 pub(super) fn handles(input: &str) -> bool {
     (input.starts_with(r"\\")
         || input.starts_with("//")
@@ -131,7 +166,7 @@ pub(super) fn open(app: &tauri::AppHandle, shell: &Handle, path: String) -> bool
     let local = root.clone();
     let sent = shell.dispatch(Command::LocalDocument {
         id,
-        create: true,
+        create: Some(name_of(&path).to_owned()),
         done: lifetime(
             DocumentScope::new(move |result| match result {
                 None => forget(id),
@@ -160,7 +195,7 @@ async fn active(
     let (tx, rx) = tokio::sync::oneshot::channel();
     if !shell.dispatch(Command::LocalDocument {
         id,
-        create: false,
+        create: None,
         done: lifetime(
             DocumentScope::new(move |scope| {
                 let _ = tx.send(scope);
@@ -423,6 +458,33 @@ mod tests {
         assert!(handles(r"D:\Пример.html"));
         assert!(handles(r"\\host\file.png"));
         assert!(candidate(r"\\host\file.png").is_none());
+    }
+    #[test]
+    fn restored_tabs_are_named_from_the_records_that_open_them() {
+        let folder = tempfile::tempdir().unwrap();
+        assert!(recorded_names(folder.path()).is_empty());
+        let profile = ProfileId::generate();
+        let (first, second) = (ItemId::generate(), ItemId::generate());
+        for (id, path) in [
+            (first, r"D:\Макеты\Смета.html"),
+            (second, "D:/pictures/a.b.png"),
+        ] {
+            remember(id, path.to_owned());
+            save(folder.path(), profile, id, path);
+        }
+        let records = folder.path().join("local-documents");
+        std::fs::write(records.join("not-a-record"), r"D:\x.html").unwrap();
+        let stray = format!("{profile}-{}", ItemId::generate());
+        std::fs::write(records.join(stray), r"\\host\x.html").unwrap();
+        let mut names = recorded_names(folder.path());
+        names.sort_by_key(|(_, id, _)| *id != first);
+        assert_eq!(
+            names,
+            [
+                (profile, first, "Смета.html".to_owned()),
+                (profile, second, "a.b.png".to_owned()),
+            ]
+        );
     }
     #[test]
     fn private_and_foreign_tabs_cannot_restore_an_ordinary_local_path() {

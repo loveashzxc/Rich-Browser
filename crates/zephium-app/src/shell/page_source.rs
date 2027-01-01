@@ -167,21 +167,27 @@ impl Shell {
     }
 
     fn open_source_tab(&mut self, title: &str, document: Arc<PageSource>) -> OperationDisposition {
-        self.open_document_tab(ItemId::generate(), Some((title, document)))
+        self.open_document_tab(ItemId::generate(), title, Some(document))
     }
 
-    pub(super) fn local_document(&mut self, id: ItemId, create: bool, done: crate::DocumentScope) {
-        // A launch hands its file over before the session has a window, and
-        // a refusal here would drop the file without a word.
-        if create
-            && !self.bootstrapped
-            && self.pending_documents.len() < zephium_core::navigation::MAX_EXTERNAL_TARGETS
-        {
-            self.pending_documents.push((id, done));
-            return;
-        }
-        if create && self.items.tab(id).is_none() {
-            let _ = self.open_document_tab(id, None);
+    pub(super) fn local_document(
+        &mut self,
+        id: ItemId,
+        create: Option<String>,
+        done: crate::DocumentScope,
+    ) {
+        if let Some(name) = create {
+            // A launch hands its file over before the session has a window, and
+            // a refusal here would drop the file without a word.
+            if !self.bootstrapped
+                && self.pending_documents.len() < zephium_core::navigation::MAX_EXTERNAL_TARGETS
+            {
+                self.pending_documents.push((id, name, done));
+                return;
+            }
+            if self.items.tab(id).is_none() {
+                let _ = self.open_document_tab(id, &name, None);
+            }
         }
         let scope = self
             .windows
@@ -207,10 +213,24 @@ impl Shell {
         done.finish(scope);
     }
 
+    /// Names restored file tabs. Only for showing: nothing here is saved.
+    pub(super) fn name_documents(&mut self, names: Vec<(ProfileId, ItemId, String)>) {
+        let mut changed = false;
+        for (profile, id, name) in names {
+            if self.profile_of_item(id) == Some(profile) {
+                changed |= self.items.set_document_name(id, &name);
+            }
+        }
+        if changed {
+            self.project_items();
+        }
+    }
+
     fn open_document_tab(
         &mut self,
         id: ItemId,
-        source: Option<(&str, Arc<PageSource>)>,
+        name: &str,
+        source: Option<Arc<PageSource>>,
     ) -> OperationDisposition {
         let Some((profile, space)) = self
             .windows
@@ -229,14 +249,14 @@ impl Shell {
             space,
             section: SpaceSection::Today,
         };
-        let inserted = if let Some((title, _)) = &source {
-            self.items.insert_source_tab(id, placement, title)
+        let inserted = if source.is_some() {
+            self.items.insert_source_tab(id, placement, name)
         } else {
             self.items.insert_browser_tab(
                 id,
                 placement,
                 zephium_core::item::BrowserOwnedTab::LocalFile,
-            )
+            ) && self.items.set_document_name(id, name)
         };
         if !inserted {
             return operation_result(
@@ -244,7 +264,7 @@ impl Shell {
                 OperationReason::ItemLimitReached,
             );
         }
-        if let Some((_, document)) = source {
+        if let Some(document) = source {
             let items = &self.items;
             self.sources
                 .keep(id, document, |held| held == id || items.tab(held).is_some());

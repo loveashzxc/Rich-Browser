@@ -1294,6 +1294,22 @@ impl Items {
         true
     }
 
+    /// Shows a local file's name in place of its tab's marker title.
+    pub fn set_document_name(&mut self, id: ItemId, name: &str) -> bool {
+        let Some(tab) = self
+            .tab_mut(id)
+            .filter(|tab| tab.content == TabContent::BrowserOwned(BrowserOwnedTab::LocalFile))
+        else {
+            return false;
+        };
+        let name = Some(sanitize_page_title(name).into_boxed_str());
+        if tab.document_name == name {
+            return false;
+        }
+        tab.document_name = name;
+        true
+    }
+
     /// A tab's personal name is independent of every later page title event.
     pub fn set_custom_tab_title(&mut self, id: ItemId, title: Option<&str>) -> bool {
         let Some(tab) = self

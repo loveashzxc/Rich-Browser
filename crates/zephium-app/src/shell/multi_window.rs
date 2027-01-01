@@ -71,12 +71,15 @@ impl Shell {
             .map(|window| (window, self.listed_tabs(window.id)))
             .map(|(window, listed)| WindowEntry {
                 id: window.id,
-                title: window
-                    .active
-                    .and_then(|id| self.items.tab(id))
-                    .map_or_else(String::new, |tab| {
-                        tab.custom_title.as_deref().unwrap_or(&tab.title).to_owned()
-                    }),
+                title: window.active.and_then(|id| self.items.tab(id)).map_or_else(
+                    String::new,
+                    |tab| {
+                        tab.custom_title
+                            .as_deref()
+                            .unwrap_or(tab.shown_title())
+                            .to_owned()
+                    },
+                ),
                 profile: window.profile,
                 private: self.private_window() == Some(window.id),
                 tabs: listed.len()

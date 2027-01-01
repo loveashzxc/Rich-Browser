@@ -439,7 +439,11 @@ impl Shell {
                 .iter()
                 .filter_map(|id| self.items.tab(*id).map(|t| (*id, t)))
                 .filter(|(_, t)| {
-                    match_quality(q, &t.title, t.url.as_ref().map_or("", |url| url.as_str())) > 0
+                    match_quality(
+                        q,
+                        t.shown_title(),
+                        t.url.as_ref().map_or("", |url| url.as_str()),
+                    ) > 0
                 })
                 .take(4)
                 .collect();
@@ -724,7 +728,7 @@ fn tab_result(id: ItemId, tab: &TabState, icon: Option<zephium_ipc::IconRef>) ->
         .unwrap_or_default();
     SearchResult {
         kind: "tab".into(),
-        title: tab.title.clone(),
+        title: tab.shown_title().to_owned(),
         detail,
         icon,
         action: SearchAction::ActivateTab { id: id.to_string() },

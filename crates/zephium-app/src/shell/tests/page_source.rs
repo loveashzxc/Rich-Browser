@@ -28,7 +28,7 @@ fn restored_local_file_stays_in_its_viewer_without_external_links() {
     let doc = ItemId::generate();
     shell.handle(Command::LocalDocument {
         id: doc,
-        create: true,
+        create: Some("test.html".into()),
         done: crate::DocumentScope::new(|scope| assert!(scope.is_some())),
     });
     shell.persist();
@@ -61,7 +61,7 @@ fn a_document_that_launched_the_browser_waits_for_its_window() {
         let send = send.clone();
         shell.handle(Command::LocalDocument {
             id,
-            create: true,
+            create: Some("test.html".into()),
             done: crate::DocumentScope::new(move |scope| {
                 let _ = send.send((id, scope.is_some()));
             }),
@@ -145,7 +145,7 @@ fn closing_one_document_shows_the_document_that_takes_its_place() {
         let id = ItemId::generate();
         shell.handle(Command::LocalDocument {
             id,
-            create: true,
+            create: Some("test.html".into()),
             done: crate::DocumentScope::new(|scope| assert!(scope.is_some())),
         });
         id
@@ -177,7 +177,7 @@ fn a_document_opened_while_another_closes_is_shown() {
         let id = ItemId::generate();
         shell.handle(Command::LocalDocument {
             id,
-            create: true,
+            create: Some("test.html".into()),
             done: crate::DocumentScope::new(|scope| assert!(scope.is_some())),
         });
         id
@@ -206,7 +206,7 @@ fn closing_a_document_retires_its_bookmark_only_once() {
         let closed = tx.clone();
         shell.handle(Command::LocalDocument {
             id: doc,
-            create,
+            create: create.then(|| "test.html".into()),
             done: crate::DocumentScope::new(|scope| assert!(scope.is_some()))
                 .on_close(move |_, private| closed.send(private).unwrap()),
         });
@@ -222,7 +222,7 @@ fn local_documents_are_scoped_to_the_active_tab_and_have_no_web_address() {
     let (mut shell, _, screen) = setup();
     shell.handle(Command::Bootstrap);
     let web = active_id(&screen);
-    let ask = |shell: &mut Shell, id, create| {
+    let ask = |shell: &mut Shell, id, create: Option<String>| {
         let (send, recv) = std::sync::mpsc::channel();
         shell.handle(Command::LocalDocument {
             id,
@@ -233,14 +233,14 @@ fn local_documents_are_scoped_to_the_active_tab_and_have_no_web_address() {
         });
         recv.recv().unwrap()
     };
-    assert!(ask(&mut shell, web, false).is_none());
+    assert!(ask(&mut shell, web, None).is_none());
     let first = ItemId::generate();
-    assert!(ask(&mut shell, first, true).is_some());
+    assert!(ask(&mut shell, first, Some("test.html".into())).is_some());
     assert_eq!(active_id(&screen), first);
     assert!(shell.items.tab(first).unwrap().url.is_none());
     assert!(source_of(&mut shell, first).is_none());
-    assert!(ask(&mut shell, ItemId::generate(), true).is_some());
-    assert!(ask(&mut shell, first, false).is_none());
+    assert!(ask(&mut shell, ItemId::generate(), Some("test.html".into())).is_some());
+    assert!(ask(&mut shell, first, None).is_none());
     let result = shell.handle_operation(Command::ShowBrowserPage(Some(
         crate::BrowserPage::LocalFile,
     )));
@@ -599,4 +599,57 @@ fn removing_a_profile_releases_only_its_source_documents() {
         kept.upgrade().is_some(),
         "another profile keeps its document"
     );
+}
+
+#[test]
+fn file_tabs_show_their_names_and_save_none_of_them() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _, _) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let open = |shell: &mut Shell, name: &str| {
+        let id = ItemId::generate();
+        shell.handle(Command::LocalDocument {
+            id,
+            create: Some(name.into()),
+            done: crate::DocumentScope::new(|scope| assert!(scope.is_some())),
+        });
+        id
+    };
+    let shown = |shell: &Shell, id: ItemId| {
+        let tab = shell.items.tab(id).unwrap();
+        shell.generic_tab_view(id, tab, None).title
+    };
+    let plan = open(&mut shell, "Смета-тайная.html");
+    let photo = open(&mut shell, "gpj.\u{202e}secret-photo.png");
+    assert_eq!(shown(&shell, plan), "Смета-тайная.html");
+    assert_eq!(shown(&shell, photo), "gpj.secret-photo.png");
+    assert!(shell
+        .announced_windows
+        .borrow()
+        .iter()
+        .any(|window| window.title == "gpj.secret-photo.png"));
+
+    let profile = shell.windows.current().unwrap().profile;
+    let metadata = shell.tab_metadata(profile, &[plan, photo]);
+    assert!(metadata.iter().all(|tab| tab.title == "📄"));
+
+    shell.handle(Command::Close(photo));
+    shell.persist();
+    let saved = store.saved.lock().unwrap().clone().unwrap();
+    // The account's copy is made from this same state.
+    let kept = serde_json::to_string(&saved).unwrap();
+    assert!(kept.contains("local_file"));
+    assert!(!kept.contains("тайная") && !kept.contains("secret"));
+    drop(shell);
+
+    // A tab of an earlier run is named before anyone opens it, by the desktop's
+    // own record of its path, and only where that record belongs.
+    let (mut restored, _, _) = setup_with(store);
+    restored.handle(Command::Bootstrap);
+    assert_eq!(shown(&restored, plan), "📄");
+    let name = |profile| Command::NameDocuments(vec![(profile, plan, "Смета-тайная.html".into())]);
+    restored.handle(name(ProfileId::generate()));
+    assert_eq!(shown(&restored, plan), "📄");
+    restored.handle(name(profile));
+    assert_eq!(shown(&restored, plan), "Смета-тайная.html");
 }

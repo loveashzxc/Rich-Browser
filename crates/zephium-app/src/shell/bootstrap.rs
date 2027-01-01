@@ -373,8 +373,8 @@ impl Shell {
         self.apply_deferred_web_extensions();
         let waiting = std::mem::take(&mut self.pending_external);
         self.open_external(waiting);
-        for (id, done) in std::mem::take(&mut self.pending_documents) {
-            self.local_document(id, true, done);
+        for (id, name, done) in std::mem::take(&mut self.pending_documents) {
+            self.local_document(id, Some(name), done);
         }
         if pages {
             self.media_places.launching = true;

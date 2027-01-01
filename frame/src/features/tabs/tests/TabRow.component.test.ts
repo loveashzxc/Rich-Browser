@@ -69,8 +69,7 @@ test("close buttons show on hover by default and on every row when chosen", asyn
   host.remove();
 });
 
-function renderRow(closable: boolean) {
-  const tab = tabFixture({ title: "Docs" });
+function renderRow(closable: boolean, tab = tabFixture({ title: "Docs" })) {
   const props = {
     tab,
     active: false,
@@ -199,3 +198,10 @@ test.each([undefined, "red", "orange", "yellow", "green", "blue", "purple"])(
     }
   },
 );
+
+test("a cut file name can be read on hover", async () => {
+  const file = tabFixture({ title: "report.html", content: "local_file" });
+  const { screen } = renderRow(true, file);
+  const row = (await screen).getByRole("button", { name: "report.html", exact: true });
+  await expect.element(row).toHaveAttribute("title", "report.html");
+});

@@ -126,7 +126,9 @@
       ? tabs.closesSplitByClick(tab.id)
         ? m.tab_split_alt_separate()
         : m.tab_split_alt_click()
-      : undefined}
+      : tab.content === "local_file"
+        ? name
+        : undefined}
     aria-current={active ? "page" : undefined}
     aria-pressed={multiSelecting ? selected : undefined}
     aria-label={splitMark ? [name, m.tab_split_group()].join(" — ") : name}
