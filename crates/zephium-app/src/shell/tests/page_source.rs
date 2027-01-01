@@ -161,6 +161,42 @@ fn closing_one_document_shows_the_document_that_takes_its_place() {
 }
 
 #[test]
+fn a_document_opened_while_another_closes_is_shown() {
+    let (mut shell, _, _) = setup();
+    shell.handle(Command::Bootstrap);
+    let chrome = Arc::new(AsyncChrome::default());
+    shell.chrome = chrome.clone();
+    let frame = Arc::new(Mutex::new(None));
+    let shown = frame.clone();
+    shell.emit_port = Box::new(move |projection| {
+        if let Projection::UiCommand(id) = projection {
+            *shown.lock().unwrap() = Some(id);
+        }
+    });
+    let open = |shell: &mut Shell| {
+        let id = ItemId::generate();
+        shell.handle(Command::LocalDocument {
+            id,
+            create: true,
+            done: crate::DocumentScope::new(|scope| assert!(scope.is_some())),
+        });
+        id
+    };
+    open(&mut shell);
+    for applied in [true, false] {
+        let closing = open(&mut shell);
+        shell.handle(Command::Close(closing));
+        let next = open(&mut shell);
+        // The frame drops its page only now, after it was told of the new one.
+        let (revision, _) = chrome.complete_browser_return(applied);
+        *frame.lock().unwrap() = None;
+        shell.handle(Command::BrowserChromeRestored { revision, applied });
+        assert_eq!(shell.windows.current().unwrap().active, Some(next));
+        assert_eq!(frame.lock().unwrap().as_deref(), Some("browser.local_file"));
+    }
+}
+
+#[test]
 fn closing_a_document_retires_its_bookmark_only_once() {
     let (mut shell, _engine, screen) = setup();
     shell.handle(Command::Bootstrap);

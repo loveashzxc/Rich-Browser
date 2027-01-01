@@ -354,6 +354,8 @@ pub struct Shell {
     /// The page menu chrome shows: its tab and the engine's request.
     page_menu: Option<(ItemId, u32)>,
     browser_return: Option<browser_pages::PendingBrowserReturn>,
+    /// A return given up after the chrome was asked for it.
+    browser_return_dropped: Option<(u64, WindowId)>,
     work_pane: Option<work_pane::WorkPane>,
     work_pane_generation: u32,
     preview: Option<preview::Preview>,
@@ -650,6 +652,7 @@ impl Shell {
             modal_windows: Default::default(),
             page_menu: None,
             browser_return: None,
+            browser_return_dropped: None,
             work_pane: None,
             work_pane_generation: 0,
             preview: None,

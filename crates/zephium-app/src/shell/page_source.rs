@@ -250,8 +250,7 @@ impl Shell {
                 .keep(id, document, |held| held == id || items.tab(held).is_some());
         }
         self.close_window_page();
-        self.browser_return = None;
-        self.browser_after_return = None;
+        self.drop_browser_return();
         let effects = self.focus_tab(id);
         let native = self.commit(effects);
         if native.rejected {
