@@ -8,7 +8,6 @@
   import * as m from "$shared/i18n/messages";
   import FileGlyph from "./FileGlyph.svelte";
   import { TransferRate, transferLine } from "../lib/transfer";
-  import { downloadReason } from "../lib/errors";
 
   let {
     profile,
@@ -66,6 +65,11 @@
       current?.state === "held" ||
       (current?.state === "paused" && current.error !== null),
   );
+  // The words for every way a transfer can fail come when one has.
+  let errors = $state.raw<typeof import("../lib/errors") | null>(null);
+  $effect(() => {
+    if (problem && !errors) void import("../lib/errors").then((module) => (errors = module));
+  });
   let rate = $derived.by(() => {
     rates.retain(active);
     return current?.state === "receiving"
@@ -95,9 +99,9 @@
         return current.insecure ? m.download_held_insecure_prompt() : m.download_held_prompt();
       case "paused":
         if (!current.error) return m.download_user_paused();
-        return downloadReason(current.error, true);
+        return errors?.downloadReason(current.error, true) ?? "";
       default:
-        return downloadReason(current.error, false);
+        return errors?.downloadReason(current.error, false) ?? "";
     }
   });
   let finishedKey = $derived(
