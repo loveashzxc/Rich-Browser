@@ -281,10 +281,11 @@ impl Shell {
         }
         // A new tab or startup list leaves restored tabs in place. A link
         // that launched the browser is its own new tab, and a stand-in left
-        // in front can already serve as the new tab.
-        let pages = self.tab_preferences.opens_pages() && self.pending_external.is_empty();
+        // in front can already serve as the new tab. A file counts as a link.
+        let launched = !self.pending_external.is_empty() || !self.pending_documents.is_empty();
+        let pages = self.tab_preferences.opens_pages() && !launched;
         let mut start_fresh = (self.tab_preferences.start_with_new_tab || pages)
-            && self.pending_external.is_empty()
+            && !launched
             && (self.tab_preferences.new_page.is_some()
                 || active_item
                     .is_none_or(|id| self.items.tab(id).is_some_and(|tab| tab.url.is_some())));
@@ -342,7 +343,7 @@ impl Shell {
         match restored {
             Some(item) => fx.extend(self.focus_tab(item)),
             None => {
-                let opened = if !pages && self.pending_external.is_empty() {
+                let opened = if !pages && !launched {
                     self.open_new_tab_with_id()
                 } else {
                     self.open_tab_with_id()
@@ -372,6 +373,9 @@ impl Shell {
         self.apply_deferred_web_extensions();
         let waiting = std::mem::take(&mut self.pending_external);
         self.open_external(waiting);
+        for (id, done) in std::mem::take(&mut self.pending_documents) {
+            self.local_document(id, true, done);
+        }
         if pages {
             self.media_places.launching = true;
             self.open_startup_pages();

@@ -53,6 +53,54 @@ fn restored_local_file_stays_in_its_viewer_without_external_links() {
 }
 
 #[test]
+fn a_document_that_launched_the_browser_waits_for_its_window() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _, screen) = setup_with(store.clone());
+    let (send, recv) = std::sync::mpsc::channel();
+    let launch = |shell: &mut Shell, id| {
+        let send = send.clone();
+        shell.handle(Command::LocalDocument {
+            id,
+            create: true,
+            done: crate::DocumentScope::new(move |scope| {
+                let _ = send.send((id, scope.is_some()));
+            }),
+        });
+    };
+    let (first, second) = (ItemId::generate(), ItemId::generate());
+    launch(&mut shell, first);
+    launch(&mut shell, second);
+    assert!(recv.try_recv().is_err(), "a launch document was refused");
+    shell.handle(Command::Bootstrap);
+    assert_eq!(recv.try_recv(), Ok((first, true)));
+    assert_eq!(recv.try_recv(), Ok((second, true)));
+    assert_eq!(active_id(&screen), second);
+    assert!(shell.items.tab(first).is_some());
+    shell.persist();
+    drop(shell);
+
+    // Restored tabs, "start with a new tab" included, leave it in front.
+    let (mut restored, _, screen) = setup_with(store);
+    restored.tab_preferences.start_with_new_tab = true;
+    let third = ItemId::generate();
+    launch(&mut restored, third);
+    for _ in 1..zephium_core::navigation::MAX_EXTERNAL_TARGETS {
+        launch(&mut restored, ItemId::generate());
+    }
+    assert!(recv.try_recv().is_err());
+    let late = ItemId::generate();
+    launch(&mut restored, late);
+    assert_eq!(recv.try_recv(), Ok((late, false)), "the wait is bounded");
+    restored.handle(Command::Bootstrap);
+    assert_eq!(recv.try_recv(), Ok((third, true)));
+    assert_eq!(
+        restored.active_browser_page(),
+        Some(crate::BrowserPage::LocalFile)
+    );
+    assert_ne!(active_id(&screen), second);
+}
+
+#[test]
 fn closing_a_document_retires_its_bookmark_only_once() {
     let (mut shell, _engine, screen) = setup();
     shell.handle(Command::Bootstrap);

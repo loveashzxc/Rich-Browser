@@ -171,6 +171,15 @@ impl Shell {
     }
 
     pub(super) fn local_document(&mut self, id: ItemId, create: bool, done: crate::DocumentScope) {
+        // A launch hands its file over before the session has a window, and
+        // a refusal here would drop the file without a word.
+        if create
+            && !self.bootstrapped
+            && self.pending_documents.len() < zephium_core::navigation::MAX_EXTERNAL_TARGETS
+        {
+            self.pending_documents.push((id, done));
+            return;
+        }
         if create && self.items.tab(id).is_none() {
             let _ = self.open_document_tab(id, None);
         }

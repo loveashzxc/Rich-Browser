@@ -368,6 +368,8 @@ pub struct Shell {
     crash: CrashState,
     bootstrapped: bool,
     pending_external: Vec<String>,
+    /// Files that launched the browser, opened once its window exists.
+    pending_documents: Vec<(ItemId, crate::DocumentScope)>,
     /// The page each window is searching.
     find_targets: std::collections::BTreeMap<WindowId, ItemId>,
     native_openers: std::collections::HashMap<ItemId, NativeOpener>,
@@ -660,6 +662,7 @@ impl Shell {
             crash: CrashState::default(),
             bootstrapped: false,
             pending_external: Vec::new(),
+            pending_documents: Vec::new(),
             find_targets: Default::default(),
             native_openers: std::collections::HashMap::new(),
             #[cfg(debug_assertions)]
