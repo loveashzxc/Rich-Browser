@@ -100,6 +100,66 @@ fn a_document_that_launched_the_browser_waits_for_its_window() {
     assert_ne!(active_id(&screen), second);
 }
 
+/// The page the chrome shows, as the frame keeps it: a restored Browse chrome
+/// drops the page, and only a later command brings one back.
+#[derive(Clone, Default)]
+struct Frame(Arc<Mutex<Option<String>>>);
+impl GeometryChrome for Frame {
+    fn position(&self, _: ChromeFrame) -> bool {
+        true
+    }
+}
+impl PresentationChrome for Frame {
+    fn restore_browser_chrome(
+        &self,
+        _: zephium_core::ids::WindowId,
+        _: u64,
+        _: ItemsState,
+        _: ChromePresentationCallback,
+    ) -> ChromePresentationDispatch {
+        *self.0.lock().unwrap() = None;
+        ChromePresentationDispatch::Applied
+    }
+    fn apply_tab_for_presentation(
+        &self,
+        _: ChromePresentation,
+        _: ChromePresentationCallback,
+    ) -> ChromePresentationDispatch {
+        ChromePresentationDispatch::Applied
+    }
+}
+
+#[test]
+fn closing_one_document_shows_the_document_that_takes_its_place() {
+    let (mut shell, _, _) = setup();
+    shell.handle(Command::Bootstrap);
+    let frame = Frame::default();
+    let (shown, page) = (frame.clone(), || frame.0.lock().unwrap().clone());
+    shell.chrome = Arc::new(frame.clone());
+    shell.emit_port = Box::new(move |projection| {
+        if let Projection::UiCommand(id) = projection {
+            *shown.0.lock().unwrap() = Some(id).filter(|id| id != "browser.return");
+        }
+    });
+    let open = |shell: &mut Shell| {
+        let id = ItemId::generate();
+        shell.handle(Command::LocalDocument {
+            id,
+            create: true,
+            done: crate::DocumentScope::new(|scope| assert!(scope.is_some())),
+        });
+        id
+    };
+    let first = open(&mut shell);
+    let second = open(&mut shell);
+    assert_eq!(page().as_deref(), Some("browser.local_file"));
+    shell.handle(Command::Close(second));
+    assert_eq!(shell.windows.current().unwrap().active, Some(first));
+    assert_eq!(page().as_deref(), Some("browser.local_file"));
+    open(&mut shell);
+    assert_eq!(page().as_deref(), Some("browser.local_file"));
+}
+
 #[test]
 fn closing_a_document_retires_its_bookmark_only_once() {
     let (mut shell, _engine, screen) = setup();

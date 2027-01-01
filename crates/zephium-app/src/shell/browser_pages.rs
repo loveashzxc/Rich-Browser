@@ -411,6 +411,9 @@ impl Shell {
         }
         let previous = self.browser_page.clone();
         self.close_window_page();
+        // The chrome dropped its page with the return. The tab that comes next
+        // may be another page of the same kind, which has to be named again.
+        self.browser_page_projected = None;
         // The page the browser page covered comes back into view rather
         // than reappearing in a single frame.
         if let Some(window) = self.windows.current().map(|window| window.id) {
