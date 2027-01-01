@@ -139,19 +139,19 @@ impl Ledger {
     }
     /// A report of something the page's own policy stopped before it was asked for.
     pub fn report(&mut self, body: &[u8]) {
-        if !self.spend() {
+        if let Ok(report) = serde_json::from_slice::<serde_json::Value>(body) {
+            if let Some(address) = report["csp-report"]["blocked-uri"].as_str() {
+                self.blocked(address);
+            }
+        }
+    }
+    /// Something that is never opened, like a page inside the page: only its name
+    /// and the reason are kept.
+    pub fn blocked(&mut self, address: &str) {
+        let web = address.starts_with("https://") || address.starts_with("http://");
+        if !web || self.automatic(address) || !self.spend() {
             return;
         }
-        let Ok(report) = serde_json::from_slice::<serde_json::Value>(body) else {
-            return;
-        };
-        let Some(address) = report["csp-report"]["blocked-uri"]
-            .as_str()
-            .filter(|uri| uri.starts_with("https://") || uri.starts_with("http://"))
-            .filter(|uri| !self.automatic(uri))
-        else {
-            return;
-        };
         let (name, reason) = match neighbour(&self.base, address) {
             Ok(file) => (file.path, Refusal::Kind),
             Err(refused) => refused,
@@ -298,6 +298,9 @@ mod tests {
         ] {
             page.report(report(uri).as_bytes());
         }
+        for frame in ["about:blank", "data:text/html,x", &at("next.html")] {
+            page.blocked(frame);
+        }
         page.report(b"{");
         page.report(b"[]");
         assert_eq!(page.view().wanted, ["a.js"]);
@@ -306,6 +309,7 @@ mod tests {
             [
                 ("data.json".into(), Refusal::Kind),
                 ("https://cdn.example/x.js".into(), Refusal::Internet),
+                ("next.html".into(), Refusal::Kind),
                 ("up.css".into(), Refusal::Outside),
             ]
         );

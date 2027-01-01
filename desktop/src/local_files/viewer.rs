@@ -709,10 +709,17 @@ fn create<H: Host>(
             })),
             &mut token,
         )?;
+        let (within, told) = (page.clone(), host.clone());
         core.add_FrameNavigationStarting(
-            &NavigationStartingEventHandler::create(Box::new(|_, args| {
+            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
                 if let Some(a) = args {
-                    a.SetCancel(true)?
+                    a.SetCancel(true)?;
+                    if let Some(page) = &within {
+                        let mut raw = PWSTR::null();
+                        a.Uri(&mut raw)?;
+                        page.ledger.borrow_mut().blocked(&take_pwstr(raw));
+                        page.tell(&told);
+                    }
                 }
                 Ok(())
             })),
