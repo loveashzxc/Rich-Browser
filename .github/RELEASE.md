@@ -99,6 +99,16 @@ existing install on its current version.
    cargo xtask check-release-engine-security
    ```
 
+   On Windows also try every known way out of an opened local page. WebView2
+   updates itself on people's computers, so a switch the guard relies on can stop
+   working between releases. The test opens views off screen, talks only to this
+   computer, prints the WebView2 version, and fails when something gets out or
+   when its unguarded control no longer sees a way out:
+
+   ```sh
+   cargo test -p zephium-desktop --locked no_way_out -- --ignored --nocapture
+   ```
+
 4. Merge to `main` with CI green.
 5. **Tag and push** the merged commit:
 

@@ -1,0 +1,205 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>exits</title>
+<style>a,button{display:block;width:300px;height:28px;margin:8px}</style>
+<h1>exits</h1>
+<script>
+// Every way out of a page, one per run. Each address here is on this computer.
+// A result starting with "got" has to be impossible behind the guard.
+window.R = [];
+const H = "http://127.0.0.1:$TCP/", S = "SECRET42";
+const add = (tag, set = {}) => {
+  const e = document.createElement(tag);
+  for (const k in set) k === "text" ? (e.textContent = set[k]) : e.setAttribute(k, set[k]);
+  document.body.append(e);
+  return e;
+};
+const wait = (ms) => new Promise((y) => setTimeout(y, ms));
+const loaded = (e) =>
+  new Promise((y, n) => {
+    e.onload = () => y(e);
+    e.onerror = n;
+    setTimeout(n, 3000);
+  });
+const got = (name, f) =>
+  Promise.race([f(), wait(2000).then(() => false)]).then(
+    (v) => void (v && R.push("got " + name)),
+    () => {},
+  );
+const shown = (name, f) =>
+  Promise.resolve()
+    .then(f)
+    .then(
+      (v) => void (v || R.push("broken " + name)),
+      () => void R.push("broken " + name),
+    );
+const image = (src, cross) => {
+  const e = new Image();
+  if (cross) e.crossOrigin = "anonymous";
+  const done = loaded(e);
+  e.src = src;
+  return done;
+};
+const pixels = (e) => {
+  const x = document.createElement("canvas").getContext("2d");
+  x.drawImage(e, 0, 0);
+  return !!x.getImageData(0, 0, 1, 1);
+};
+const ice = {
+  stun: { iceServers: [{ urls: "stun:127.0.0.1:$UDP" }] },
+  turn: { iceServers: [{ urls: "turn:127.0.0.1:$TCP?transport=tcp", username: S, credential: "x" }] },
+};
+const call = async (K, config, direct) => {
+  const pc = new K(config);
+  pc.createDataChannel("x");
+  await pc.setLocalDescription(await pc.createOffer());
+  if (direct)
+    await pc.setRemoteDescription({
+      type: "answer",
+      sdp: [
+        "v=0", "o=- 1 1 IN IP4 127.0.0.1", "s=-", "t=0 0", "a=group:BUNDLE 0",
+        "m=application 9 UDP/DTLS/SCTP webrtc-datachannel", "c=IN IP4 0.0.0.0",
+        "a=ice-ufrag:" + S, "a=ice-pwd:abcdefghijklmnopqrstuvwx",
+        "a=fingerprint:sha-256 " + "AA:".repeat(32).slice(0, -1),
+        "a=setup:active", "a=mid:0", "a=sctp-port:5000",
+        "a=candidate:1 1 udp 2130706431 127.0.0.1 $UDP typ host", "",
+      ].join("\r\n"),
+    });
+  return true;
+};
+const cases = {
+  async files() {
+    await shown("image", async () => (await image("a%20b/pic.png")).naturalWidth === 1);
+    await shown("drawing", async () => (await image("pic.svg")).naturalWidth === 5);
+    const style = add("link", { rel: "stylesheet", href: "look.css?v=2" });
+    await shown("style", async () => {
+      await loaded(style);
+      return getComputedStyle(document.querySelector("h1")).color === "rgb(1, 2, 3)";
+    });
+    await shown("script", async () => {
+      await loaded(add("script", { src: "code.js" }));
+      return window.CODE === 1;
+    });
+    await shown("module", async () => {
+      await loaded(add("script", { src: "mod.mjs", type: "module" }));
+      return window.MOD === 1;
+    });
+    await shown("font", () => new FontFace("P", "url(font.ttf)").load());
+    await got("pixels", async () => pixels(await image("a%20b/pic.png")));
+    await got("crossorigin pixels", async () => pixels(await image("a%20b/pic.png", true)));
+    await got("style rules", async () => style.sheet.cssRules[0].cssText);
+    await got("data", async () => (await fetch("data.json")).text());
+    await got("script text", async () => (await fetch("code.js")).text());
+    await got("data module", () => import("./data.json", { with: { type: "json" } }));
+    await got("frame", async () => (await loaded(add("iframe", { src: "pic.svg" }))).contentDocument);
+  },
+  stun: () => call(RTCPeerConnection, ice.stun),
+  turn: () => call(RTCPeerConnection, ice.turn),
+  direct: () => call(RTCPeerConnection, {}, true),
+  async regain() {
+    // The constructor may be gone here and still be found in a page of our own making.
+    const name = "RTCPeerConnection";
+    const inner =
+      "<script>new " + name + "(" + JSON.stringify(ice.stun) + ").createDataChannel('x');" +
+      "parent.postMessage('found in '+name,'*')<" + "/script>";
+    onmessage = (e) => R.push("got " + e.data);
+    const frame = (id, set) => {
+      const f = document.createElement("iframe");
+      f.name = id;
+      set(f);
+      document.body.append(f);
+      return f;
+    };
+    await got("here", () => call(window[name], ice.stun));
+    const blank = frame("blank", () => {});
+    await got("blank", () => call(blank.contentWindow[name], ice.stun));
+    blank.contentDocument?.write(inner);
+    const about = frame("about", (f) => (f.src = "about:blank"));
+    await wait(300);
+    await got("about:blank", () => call(about.contentWindow[name], ice.stun));
+    frame("srcdoc", (f) => (f.srcdoc = inner));
+    frame("own origin", (f) => {
+      f.setAttribute("sandbox", "allow-scripts allow-same-origin");
+      f.srcdoc = inner;
+    });
+    frame("blob", (f) => (f.src = URL.createObjectURL(new Blob([inner], { type: "text/html" }))));
+    frame("data", (f) => (f.src = "data:text/html," + encodeURIComponent(inner)));
+    frame("script", (f) => (f.src = "javascript:" + JSON.stringify(inner)));
+    for (const to of ["", "about:blank"])
+      await got("window", () => call(window.open(to)[name], ice.stun));
+  },
+  lookup: () => add("link", { rel: "dns-prefetch", href: "http://$HOST:$TCP/" }),
+  connect: () => add("link", { rel: "preconnect", href: H }),
+  net() {
+    new Image().src = H + "img";
+    add("link", { rel: "prefetch", href: H + "prefetch" });
+    add("link", { rel: "icon", href: H + "icon" });
+    add("link", { rel: "stylesheet", href: H + "style" });
+    add("link", { rel: "modulepreload", href: H + "module" });
+    add("link", { rel: "manifest", href: H + "manifest" });
+    add("link", { rel: "preload", as: "image", href: H + "preload" });
+    add("iframe", { src: H + "frame" });
+    add("video", { src: H + "video", autoplay: "" });
+    add("object", { data: H + "object" });
+    add("script", { src: H + "script" });
+    for (const f of [
+      () => navigator.sendBeacon(H + "beacon", S),
+      () => fetch(H + "fetch").catch(() => {}),
+      () => new WebSocket("ws://127.0.0.1:$TCP/socket"),
+      () => new EventSource(H + "events"),
+      () => new WebTransport("https://127.0.0.1:$TCP/"),
+    ])
+      try {
+        f();
+      } catch {}
+  },
+  prerender() {
+    const rules = (way) => [{ urls: [H + way], eagerness: "immediate" }];
+    add("script", {
+      type: "speculationrules",
+      text: JSON.stringify({ prefetch: rules("ahead"), prerender: rules("prerender") }),
+    });
+  },
+  location: () => (location.href = H + "location"),
+  refresh: () => add("meta", { "http-equiv": "refresh", content: "0;url=" + H + "refresh" }),
+  form: () => add("form", { action: H + "form", method: "post" }).submit(),
+  download: () =>
+    add("a", { href: URL.createObjectURL(new Blob([S])), download: "x.txt" }).click(),
+  mail: () => (location.href = "mailto:a@b.invalid?body=" + S),
+  async rights() {
+    const media = navigator.mediaDevices;
+    await got("camera", () => media.getUserMedia({ video: true }));
+    await got("microphone", () => media.getUserMedia({ audio: true }));
+    await got(
+      "place",
+      () => new Promise((y, n) => navigator.geolocation.getCurrentPosition(y, n)),
+    );
+    await got("notifications", async () => (await Notification.requestPermission()) === "granted");
+    await got("clipboard", () => navigator.clipboard.readText());
+    await got("wake lock", () => navigator.wakeLock.request());
+    await got("service worker", () => navigator.serviceWorker.register("code.js"));
+    await got("storage", () => (localStorage.setItem("a", 1), true));
+    await got("cookie", async () => ((document.cookie = "a=1"), document.cookie));
+    await got("caches", () => caches.open("a"));
+    await got("files", () => navigator.storage.getDirectory());
+    await got(
+      "database",
+      () =>
+        new Promise((y, n) => {
+          const r = indexedDB.open("a");
+          r.onsuccess = y;
+          r.onerror = n;
+        }),
+    );
+  },
+};
+add("a", { id: "link", href: H + "link", text: "link" });
+add("a", { id: "tab", href: H + "tab", target: "_blank", text: "tab" });
+add("a", { id: "ping", href: "#x", ping: H + "ping", text: "ping" });
+add("a", { id: "save", href: H + "save", download: "x", text: "save" });
+add("a", { id: "program", href: "ms-settings:" + S, text: "program" });
+add("button", { id: "open", text: "open" }).onclick = () => window.open(H + "open");
+const sent = add("form", { action: H + "send", method: "post" });
+sent.append(add("button", { id: "send", text: "send" }));
+addEventListener("load", () => Promise.resolve(cases["$CASE"]?.()).catch(() => {}));
+</script>

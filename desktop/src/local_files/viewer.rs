@@ -909,6 +909,9 @@ pub(super) fn present(
 }
 
 #[cfg(test)]
+#[path = "exits.rs"]
+mod exits;
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test]
