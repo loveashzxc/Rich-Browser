@@ -58,6 +58,7 @@
   <EmptyState
     title={query.trim() ? m.history_no_matches() : m.browser_history_empty()}
     description={query.trim() ? m.history_no_matches_help() : m.history_empty_help()}
+    drawing={!query.trim() && "history"}
   >
     {#snippet icon()}<Icon icon={Clock01Icon} size={22} />{/snippet}
   </EmptyState>

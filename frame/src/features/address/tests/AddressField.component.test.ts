@@ -442,7 +442,13 @@ test("a page's video goes to the window and back from the address, left of the t
 
 test("a video already in the window is asked back", async () => {
   const { screen } = await field({}, { video: "window" });
-  await screen.getByRole("button", { name: "Return the video to the page" }).click();
+  const back = screen.getByRole("button", { name: "Return the video to the page" });
+  await expect.element(back).toBeInTheDocument();
+  // The mark is a whole number of pixels, on the soft plate while it is out.
+  const mark = back.element().querySelector("svg")!.getBoundingClientRect();
+  expect([mark.width, mark.height]).toEqual([16, 13]);
+  expect(back.element().getAttribute("aria-pressed")).toBe("true");
+  await back.click();
   await expect.poll(() => native.video.mock.calls.length).toBe(1);
 });
 

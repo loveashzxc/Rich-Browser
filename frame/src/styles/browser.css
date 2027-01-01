@@ -743,7 +743,6 @@
 /* On a card the thumb has to stand off white, so it is raised, not lifted. */
 .settings-page {
   --segment-thumb: var(--segment-thumb-card);
-  --shadow-segment-thumb: var(--shadow-segment-thumb-card);
 }
 .dock-sites[data-over="true"] {
   background: var(--color-fill-hover);

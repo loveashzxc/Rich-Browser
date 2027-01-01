@@ -1,5 +1,5 @@
 import "$styles/global.css";
-import { test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import type { LoginItemStatus } from "$shared/ipc/bindings";
@@ -49,15 +49,34 @@ test("Settings pages in their final shape, both themes", async () => {
   await settle();
   await shoot("general", "general");
   await shoot("tabs", "tabs");
+  const values = () => [...screen.container.querySelectorAll<HTMLElement>(".ui-select")];
+  const edges = values().map((value) => {
+    const { left, width, height } = value.getBoundingClientRect();
+    return `${left} ${width} ${height}`;
+  });
+  expect(edges.length).toBeGreaterThan(3);
+  expect(new Set(edges).size).toBe(1);
+  expect(edges[0]).toMatch(/ 228 32$/u);
   await shoot("newtab-empty", "newtab");
   await screen.getByRole("textbox", { name: "New tab URL" }).fill("https://example.com/start");
   await shoot("newtab-filled", "newtab");
   await page.viewport(740, 720);
   await shoot("newtab-narrow", "newtab");
+  await page.viewport(480, 720);
+  await shoot("tabs-narrow", "tabs");
+  for (const value of values()) {
+    const words = value.closest(".ui-settings-row")!.querySelector(".ui-settings-copy")!;
+    const [above, below] = [words.getBoundingClientRect(), value.getBoundingClientRect()];
+    expect(below.top).toBeGreaterThanOrEqual(above.bottom);
+    expect(below.right).toBeLessThanOrEqual(480);
+  }
   await page.viewport(1280, 860);
   await shoot("focus", "focus");
   await shoot("about", "about");
   await shoot("appearance", "appearance");
+  const material = screen.container.querySelector<HTMLElement>(".rows .pick select")!;
+  expect([material.offsetWidth, material.offsetHeight]).toEqual([228, 32]);
+  expect(getComputedStyle(material.closest(".field")!).borderRadius).toBe("0px");
   native.login = { supported: true, enabled: true, needs_approval: true };
   await shoot("general-approval", "general");
   await screen.unmount();

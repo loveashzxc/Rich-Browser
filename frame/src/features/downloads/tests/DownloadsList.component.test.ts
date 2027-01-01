@@ -8,6 +8,7 @@ import type {
   DownloadView,
 } from "$shared/ipc/bindings";
 import * as rowMenu from "$session/row-menu.svelte";
+import "$styles/global.css";
 import { applyLanguage } from "$shared/lib/locale.svelte";
 import DownloadsList from "../components/DownloadsList.svelte";
 
@@ -954,4 +955,59 @@ test("an empty list says one line", async () => {
   await expect.element(screen.getByText("No downloads yet")).toBeVisible();
   expect(list.querySelector(".tools + *")?.textContent?.trim()).toBe("No downloads yet");
   await screen.unmount();
+});
+
+test("a failure is said whole on lines of its own, clear of the menu", async () => {
+  await applyLanguage("ru");
+  const entry = (id: string, filename: string, error: DownloadError): DownloadView => ({
+    id: `0000000000000000000000003${id}`,
+    revision: "00000001",
+    created_at: String(Math.floor(Date.now() / 1000)),
+    filename,
+    file_kind: "file",
+    source: "https://example.com/",
+    state: "failed",
+    received: "0",
+    total: "10",
+    error,
+    insecure: false,
+    can_toggle_transfer: false,
+  });
+  native.call.mockImplementation(async (_profile: string, call: DownloadCall) => ({
+    kind: call.kind === "list" ? "page" : "updates",
+    entries: [
+      entry("1", "Таблица расходов.xlsx", "connection_lost"),
+      entry("2", `${"Очень длинное имя файла ".repeat(6)}.xlsx`, "file_too_large"),
+    ],
+    next: null,
+    removed: [],
+    supported: true,
+    cleanup: { running: false, error: null },
+  }));
+  document.body.style.cssText = "margin:0;width:336px";
+  const screen = await render(DownloadsList, { profile: "00000000000000000000000030" });
+  try {
+    await expect.element(screen.getByText("Соединение потеряно")).toBeVisible();
+    const rows = [...screen.container.querySelectorAll<HTMLElement>("li")];
+    const box = (row: Element, selector: string) =>
+      row.querySelector(selector)!.getBoundingClientRect();
+    // Two lines, and a third for the longer reason.
+    expect(rows.map((row) => Math.round(box(row, ".line").height)).toSorted()).toEqual([32, 48]);
+    for (const row of rows) {
+      const line = row.querySelector<HTMLElement>(".line")!;
+      expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+      expect(line.scrollHeight).toBeLessThanOrEqual(line.clientHeight);
+      expect(
+        box(row, ".icon-button[aria-haspopup]").left - box(row, ".name").right,
+      ).toBeGreaterThan(11.9);
+      expect(row.getBoundingClientRect().right).toBeLessThanOrEqual(336);
+    }
+    await screen.getByRole("button", { name: "Действия" }).last().click();
+    await expect.element(screen.getByRole("menu")).toBeVisible();
+    expect(box(screen.container, ".ui-search").height).toBe(35);
+  } finally {
+    document.body.style.cssText = "";
+    await screen.unmount();
+    await applyLanguage("en");
+  }
 });

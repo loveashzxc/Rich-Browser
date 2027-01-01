@@ -12,7 +12,7 @@
 
 <a href="https://github.com/loveashzxc/Rich-Browser/releases/latest"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20%D0%B4%D0%BB%D1%8F%20Windows-ad3f26?style=for-the-badge" alt="Скачать для Windows" height="38" /></a>
 
-<sub>Windows 10 и 11, x64 · один файл, 19 МБ · бесплатно</sub>
+<sub>Windows 10 и 11, x64 · один файл, 24 МБ · бесплатно</sub>
 
 <a href="#что-умеет-rich">Возможности</a> · <a href="#что-нового">Что нового</a> · <a href="#установка">Установка</a> · <a href="CHANGELOG.md">Все версии</a> · <a href="https://richbrowser.github.io/">Сайт</a>
 
@@ -72,6 +72,22 @@
 Интерфейс переведён на 13 языков.
 
 ## Что нового
+
+### 1.9: свои страницы и фоны
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-1.9/cover-dark.webp" />
+  <img src="docs/images/readme-1.9/cover-light.webp" alt="Своя HTML-страница с картинкой открыта в Rich" width="100%" />
+</picture>
+
+- **Свои HTML-страницы открываются целиком,** с картинками и стилями из соседних файлов. Rich сначала спросит разрешение.
+- **Имя файла видно на вкладке.**
+- **12 готовых фонов** для новой вкладки, для светлой и тёмной темы.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-1.9/backgrounds-dark.webp" />
+  <img src="docs/images/readme-1.9/backgrounds-light.webp" alt="Новая вкладка с одним из двенадцати готовых фонов" width="100%" />
+</picture>
 
 ### 1.8: видео в окошке
 

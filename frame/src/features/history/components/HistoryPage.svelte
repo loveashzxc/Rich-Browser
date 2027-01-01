@@ -148,6 +148,7 @@
             : session.view === "all"
               ? m.history_empty_help()
               : m.history_day_empty_help()}
+          drawing={!query.trim() && session.view === "all" && "history"}
         >
           {#snippet icon()}<Icon icon={Clock01Icon} size={28} />{/snippet}
         </EmptyState>

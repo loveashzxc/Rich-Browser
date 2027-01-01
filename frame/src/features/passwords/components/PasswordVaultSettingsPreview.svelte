@@ -10,6 +10,7 @@
     Upload04Icon,
     ViewIcon,
   } from "@hugeicons/core-free-icons";
+  import Drawing from "$shared/ui/Drawing";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import KeyHint from "$shared/ui/KeyHint";
@@ -198,7 +199,10 @@
           </button>
         </div>
         {#if visible.length === 0}
-          <p class="muted" role="status">{labels.empty}</p>
+          <div class="nothing">
+            {#if entries.length === 0}<Drawing name="passwords" />{/if}
+            <p class="muted" role="status">{labels.empty}</p>
+          </div>
         {:else}
           <ul class="entries">
             {#each visible as item (item.id)}
@@ -360,6 +364,14 @@
 
   .muted {
     line-height: 1.4;
+  }
+
+  .nothing {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    padding: 24px;
+    text-align: center;
   }
 
   .search {

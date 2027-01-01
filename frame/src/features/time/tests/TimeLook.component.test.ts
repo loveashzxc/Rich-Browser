@@ -1,11 +1,12 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import type { FocusStatus, SiteTimeView, TimeCall } from "$shared/ipc/bindings";
 import { preferences } from "$domain/preferences";
 import { focus } from "$domain/time";
+import { applyLanguage } from "$shared/lib/locale.svelte";
 import TimeLook from "./TimeLook.svelte";
 
 const native = vi.hoisted(() => ({
@@ -132,6 +133,18 @@ const running: FocusStatus = {
   ],
 };
 
+test("the length of a focus names its minutes in the reader's language", async () => {
+  await applyLanguage("ru");
+  try {
+    const screen = await setup("panel");
+    await expect
+      .element(screen.getByRole("button", { name: "Длительность" }))
+      .toHaveTextContent(/^25\s*мин$/u);
+  } finally {
+    await applyLanguage("en");
+  }
+});
+
 test("the sidebar shows the day, focus and where the time went", async () => {
   const screen = await setup("panel");
   await expect.element(screen.getByText("github.com")).toBeVisible();
@@ -193,4 +206,20 @@ test.each([
     block: "start",
     behavior: os || app ? "instant" : "smooth",
   });
+});
+
+test("starting a focus is the one bright key, and the length stays within reach", async () => {
+  const screen = await setup("panel");
+  const start = screen.getByRole("button", { name: "Start focus" });
+  await expect.element(start).toBeVisible();
+  const box = start.element().getBoundingClientRect();
+  expect([box.width, box.height]).toEqual([188, 32]);
+  const probe = document.createElement("i");
+  probe.style.color = "var(--color-accent)";
+  document.body.append(probe);
+  expect(getComputedStyle(start.element()).backgroundColor).toBe(getComputedStyle(probe).color);
+  probe.remove();
+  await userEvent.click(screen.getByRole("button", { name: "Length" }));
+  await expect.element(page.getByRole("menuitemcheckbox", { name: "45 min" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
 });

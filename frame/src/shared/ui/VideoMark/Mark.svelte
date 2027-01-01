@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { PictureInPictureOnIcon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
-  import Icon from "$shared/ui/Icon";
+  import Glyph from "./Glyph.svelte";
 
   let {
     badge = false,
@@ -19,7 +18,7 @@
   title={m.video_window()}
   aria-label={m.video_window()}
 >
-  <Icon icon={PictureInPictureOnIcon} size={badge ? 10 : 14} />
+  <Glyph width={badge ? 10 : 13} />
 </span>
 
 <style>

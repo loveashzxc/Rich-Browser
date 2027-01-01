@@ -73,9 +73,12 @@ impl Shell {
                 id: window.id,
                 title: window
                     .active
-                    .and_then(|id| self.items.tab(id))
-                    .map_or_else(String::new, |tab| {
-                        tab.custom_title.as_deref().unwrap_or(&tab.title).to_owned()
+                    .and_then(|id| Some((id, self.items.tab(id)?)))
+                    .map_or_else(String::new, |(id, tab)| {
+                        tab.custom_title
+                            .as_deref()
+                            .unwrap_or(self.shown_title(id, tab))
+                            .to_owned()
                     }),
                 profile: window.profile,
                 private: self.private_window() == Some(window.id),

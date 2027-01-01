@@ -422,6 +422,7 @@
           : addKeys
             ? m.bookmarks_empty_help({ keys: addKeys })
             : m.bookmarks_empty_help_menu()}
+      drawing={!session.searching && session.folder === null && "bookmarks"}
     >
       {#snippet icon()}<Icon icon={Bookmark02Icon} size={22} />{/snippet}
     </EmptyState>

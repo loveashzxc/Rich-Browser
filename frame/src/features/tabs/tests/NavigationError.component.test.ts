@@ -166,7 +166,9 @@ test("an address that does not exist is said plainly, with its name", async () =
     .toHaveTextContent("There is no site at rich-no-such-site.invalid.");
   const button = page.getByRole("button").element() as HTMLElement;
   expect(button.offsetHeight).toBe(34);
-  expect(page.getByRole("alert").element().querySelector("svg")).toBeNull();
+  const drawing = page.getByRole("alert").element().querySelector("svg")!;
+  expect(drawing.getBoundingClientRect().width).toBe(120);
+  expect(drawing.getAttribute("aria-hidden")).toBe("true");
 });
 
 test("a long address wraps inside a narrow page", async () => {
@@ -182,4 +184,5 @@ test("another reason keeps its own title and explanation", async () => {
   show({ url: "https://example.com/", reason: "timed_out" });
   await expect.element(page.getByRole("heading", { name: "Can't open example.com" })).toBeVisible();
   await expect.element(page.getByRole("alert")).toHaveTextContent("took too long to answer");
+  expect(page.getByRole("alert").element().querySelector("svg")).toBeNull();
 });

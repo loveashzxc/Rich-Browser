@@ -24,6 +24,7 @@ const native = vi.hoisted(() => ({
   settings: {} as Record<string, string>,
   newTabSave: null as Promise<void> | null,
   profile: "00000000000000000000000901",
+  kind: "default",
   import: vi.fn(),
   media: vi.fn(),
 }));
@@ -31,7 +32,7 @@ const native = vi.hoisted(() => ({
 // The new tab is drawn here as on macOS; NewTabMaterial covers Windows' caption band.
 vi.mock("$shared/platform", () => ({ IS_MAC: true, IS_WINDOWS: false }));
 vi.mock("$domain/tabs", () => ({
-  tabs: { profile: () => ({ id: native.profile, kind: "default", name: "Alex" }) },
+  tabs: { profile: () => ({ id: native.profile, kind: native.kind, name: "Alex" }) },
 }));
 vi.mock("$domain/resources", async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -111,8 +112,7 @@ async function tab() {
   return screen;
 }
 async function chooseImage(screen: Awaited<ReturnType<typeof settingsScreen>>) {
-  await screen.getByRole("button", { name: "Background", exact: true }).click();
-  await page.getByRole("option", { name: "Your own image", exact: true }).click();
+  await screen.getByRole("radio", { name: "Your own image", exact: true }).click();
 }
 
 const settled = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
@@ -131,8 +131,12 @@ const GONE = [
 test("New Tab's settings offer what the page draws and nothing else, in the page and in search", async () => {
   await preferences.init();
   const settings = await settingsScreen();
-  for (const name of ["Background", "Search position"])
-    await expect.element(settings.getByRole("button", { name, exact: true })).toBeVisible();
+  await expect
+    .element(settings.getByRole("button", { name: "Search position", exact: true }))
+    .toBeVisible();
+  await expect
+    .element(settings.getByRole("radiogroup", { name: "Background", exact: true }))
+    .toBeVisible();
   await expect.element(settings.getByRole("textbox", { name: "New tab URL" })).toBeVisible();
   const words = () => settings.container.textContent ?? "";
   for (const name of [...GONE, "Content", "Figures"]) expect(words()).not.toContain(name);
@@ -196,8 +200,9 @@ test("a custom background uses one sized local image, makes and loads no sky, an
   const ntp = await tab();
   const settings = await settingsScreen();
   await expect.poll(() => ntp.container.querySelector("img")?.naturalWidth ?? 0).toBeGreaterThan(0);
-  expect(native.media).toHaveBeenCalledTimes(1);
-  expect(native.media.mock.calls[0]).toEqual([native.profile, digest, 2400]);
+  // The settings beside the page show the same image small, on their own card.
+  const onPage = () => native.media.mock.calls.filter(([, , width]) => width !== 320);
+  expect(onPage()).toEqual([[native.profile, digest, 2400]]);
   expect([...ntp.container.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([
     PIXEL,
   ]);
@@ -214,7 +219,7 @@ test("a custom background uses one sized local image, makes and loads no sky, an
   await settings.getByRole("switch", { name: "Dim", exact: true }).click();
   await expect.poll(() => ntp.container.querySelector(".dim")).not.toBeNull();
   expect(ntp.container.querySelector("img")).toBe(image);
-  expect(native.media).toHaveBeenCalledTimes(1);
+  expect(onPage()).toHaveLength(1);
   await settings.getByRole("button", { name: "Reset to default", exact: true }).click();
   await expect.poll(() => ntp.container.querySelector("img")).toBeNull();
   expect(preferences.value("ui.newtab-image")).toBe("");
@@ -316,4 +321,117 @@ test("settings follow the existing dark and light surfaces", async () => {
       .elementLocator(settings.container)
       .screenshot({ path: `../../../../../target/newtab/customization-${theme}.png` });
   }
+});
+
+/** The address of the picture the page shows, or null on its own ground. */
+const shown = (ntp: Awaited<ReturnType<typeof tab>>) =>
+  ntp.container
+    .querySelector("img")
+    ?.getAttribute("src")
+    ?.match(/([a-z]+-(?:light|dark))/)?.[1] ?? null;
+const theme = (value: "light" | "dark") => (document.documentElement.dataset.theme = value);
+
+test("a ready background is offered for the theme that is on, and follows it when it has a pair", async () => {
+  theme("light");
+  await preferences.init();
+  const ntp = await tab();
+  const settings = await settingsScreen();
+  const names = () =>
+    [...settings.container.querySelectorAll('[data-setting="ntp.background"] [role=radio]')].map(
+      (card) => card.textContent?.trim(),
+    );
+  await expect.poll(() => names().length).toBe(11);
+  expect(names()).toContain("Marble");
+  expect(names()).not.toContain("Eclipse");
+  expect(shown(ntp)).toBeNull();
+  await settings.getByRole("radio", { name: "Paper layers", exact: true }).click();
+  await expect.poll(() => shown(ntp)).toBe("paper-light");
+  // The browser's own picture is not measured, softened or dimmed.
+  const newtab = ntp.container.querySelector<HTMLElement>(".newtab")!;
+  expect(newtab.dataset.ink).toBeUndefined();
+  expect(ntp.container.querySelector(".veil, .dim")).toBeNull();
+  expect(native.media).not.toHaveBeenCalledWith(expect.anything(), "paper-light", 2400);
+  theme("dark");
+  await expect.poll(() => shown(ntp)).toBe("paper-dark");
+  await expect.poll(() => names().length).toBe(9);
+  expect(names()).toContain("Eclipse");
+  expect(names()).not.toContain("Marble");
+});
+
+test("a one-theme background waits for its theme, is remembered, and says so", async () => {
+  theme("light");
+  native.settings = { "ui.newtab-background": "marble-light" };
+  await preferences.init();
+  const ntp = await tab();
+  const settings = await settingsScreen();
+  await expect.poll(() => shown(ntp)).toBe("marble-light");
+  expect(settings.container.querySelector(".waiting")).toBeNull();
+  theme("dark");
+  await expect.poll(() => shown(ntp)).toBeNull();
+  expect(ntp.container.querySelector(".newtab.wall")).toBeNull();
+  expect(preferences.value("ui.newtab-background")).toBe("marble-light");
+  await expect
+    .poll(() => settings.container.querySelector(".waiting")?.textContent?.trim())
+    .toContain("“Marble” appears when Rich Browser is light.");
+  expect(settings.container.querySelector("[aria-checked=true][role=radio]")).toBeNull();
+  theme("light");
+  await expect.poll(() => shown(ntp)).toBe("marble-light");
+});
+
+test("the private note takes the full ink over a picture", async () => {
+  native.kind = "incognito";
+  onTestFinished(() => void (native.kind = "default"));
+  theme("light");
+  native.settings = { "ui.newtab-background": "plaster-light" };
+  await preferences.init();
+  const ntp = await tab();
+  await expect.poll(() => shown(ntp)).toBe("plaster-light");
+  const note = ntp.container.querySelector<HTMLElement>(".note")!;
+  const probe = document.body.appendChild(document.createElement("i"));
+  probe.style.color = "var(--color-text)";
+  expect(getComputedStyle(note).color).toBe(getComputedStyle(probe).color);
+  probe.remove();
+});
+
+test("a person's image survives a ready background, and both ways back work", async () => {
+  theme("dark");
+  native.media.mockReturnValue(PIXEL);
+  native.settings = { "ui.newtab-background": "image", "ui.newtab-image": digest };
+  await preferences.init();
+  const ntp = await tab();
+  const settings = await settingsScreen();
+  const src = () => ntp.container.querySelector("img")?.getAttribute("src");
+  await expect.poll(src).toBe(PIXEL);
+  await settings.getByRole("radio", { name: "Contour lines", exact: true }).click();
+  await expect.poll(() => shown(ntp)).toBe("relief-dark");
+  expect(preferences.value("ui.newtab-image")).toBe(digest);
+  expect(settings.container.textContent).not.toContain("Choose image…");
+  // The kept image comes back without asking for a file again.
+  await settings.getByRole("radio", { name: "Your own image", exact: true }).click();
+  await expect.poll(src).toBe(PIXEL);
+  expect(native.import).not.toHaveBeenCalled();
+  await settings.getByRole("radio", { name: "Rich Browser background", exact: true }).click();
+  await expect.poll(src).toBeUndefined();
+});
+
+test("a ready background that does not load leaves the ordinary page, and arrows only move the focus", async () => {
+  theme("light");
+  native.settings = { "ui.newtab-background": "fan-light" };
+  await preferences.init();
+  const ntp = await tab();
+  await expect.poll(() => shown(ntp)).toBe("fan-light");
+  ntp.container.querySelector("img")!.dispatchEvent(new Event("error"));
+  await expect.poll(() => newTabImage()).toBeNull();
+  await expect.poll(() => ntp.container.querySelector(".newtab.wall")).toBeNull();
+  expect(preferences.value("ui.newtab-background")).toBe("fan-light");
+  const settings = await settingsScreen();
+  const fan = settings.getByRole("radio", { name: "Paper fan", exact: true });
+  await expect.element(fan).toBeVisible();
+  (fan.element() as HTMLElement).focus();
+  fan.element().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  expect(document.activeElement?.textContent?.trim()).toBe("Watercolor");
+  expect(preferences.value("ui.newtab-background")).toBe("fan-light");
+  // Choosing it again tries the file again.
+  await fan.click();
+  await expect.poll(() => newTabImage()?.digest).toBe("fan-light");
 });

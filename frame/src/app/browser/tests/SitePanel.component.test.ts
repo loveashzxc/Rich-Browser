@@ -193,7 +193,7 @@ test("a page at its default zoom with no decisions has just the site, blocking a
     .toBeVisible();
 });
 
-test("the panel is as wide as the field, with two groups divided and every row on one line", async () => {
+test("the panel is a narrow list at the end of the field, with two groups divided and every row on one line", async () => {
   const screen = await shell({ zoom: 125 });
   await screen.getByRole("button", { name: "Site information" }).click();
   const panel = screen.getByRole("group", { name: "Site information" });
@@ -205,8 +205,9 @@ test("the panel is as wide as the field, with two groups divided and every row o
     .getBoundingClientRect();
   // Opening scales the panel up from a hair under, so wait for it to settle.
   await expect
-    .poll(() => Math.abs(panel.element().getBoundingClientRect().left - field.left))
+    .poll(() => Math.abs(panel.element().getBoundingClientRect().width - 360))
     .toBeLessThanOrEqual(1);
+  expect(field.width).toBeGreaterThan(400);
   expect(Math.abs(panel.element().getBoundingClientRect().right - field.right)).toBeLessThanOrEqual(
     1,
   );

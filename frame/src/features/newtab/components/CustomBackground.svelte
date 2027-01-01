@@ -6,8 +6,10 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { mediaUrl } from "$domain/resources";
+  import { backgroundUrl } from "$shared/backgrounds";
 
   let {
+    ready,
     profile,
     digest,
     width,
@@ -15,6 +17,8 @@
     dim,
     onfailure,
   }: {
+    /** One of the browser's own pictures, named by `digest`. */
+    ready: boolean;
     profile: string;
     digest: string;
     width: number;
@@ -27,11 +31,13 @@
   // physical pixels the picture covers, up to the pipeline's largest thumbnail
   // (larger asks serve the original): 2560 px decodes to about 15 MB at 16:9.
   const src = untrack(() =>
-    mediaUrl(
-      profile,
-      digest,
-      Math.min(2560, Math.max(1, Math.ceil(Math.max(width, height) * window.devicePixelRatio))),
-    ),
+    ready
+      ? backgroundUrl(digest)
+      : mediaUrl(
+          profile,
+          digest,
+          Math.min(2560, Math.max(1, Math.ceil(Math.max(width, height) * window.devicePixelRatio))),
+        ),
   );
 </script>
 

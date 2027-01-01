@@ -354,6 +354,8 @@ pub struct Shell {
     /// The page menu chrome shows: its tab and the engine's request.
     page_menu: Option<(ItemId, u32)>,
     browser_return: Option<browser_pages::PendingBrowserReturn>,
+    /// A return given up after the chrome was asked for it.
+    browser_return_dropped: Option<(u64, WindowId)>,
     work_pane: Option<work_pane::WorkPane>,
     work_pane_generation: u32,
     preview: Option<preview::Preview>,
@@ -368,6 +370,8 @@ pub struct Shell {
     crash: CrashState,
     bootstrapped: bool,
     pending_external: Vec<String>,
+    /// Files that launched the browser, opened once its window exists.
+    pending_documents: Vec<(ItemId, String, crate::DocumentScope)>,
     /// The page each window is searching.
     find_targets: std::collections::BTreeMap<WindowId, ItemId>,
     native_openers: std::collections::HashMap<ItemId, NativeOpener>,
@@ -648,6 +652,7 @@ impl Shell {
             modal_windows: Default::default(),
             page_menu: None,
             browser_return: None,
+            browser_return_dropped: None,
             work_pane: None,
             work_pane_generation: 0,
             preview: None,
@@ -660,6 +665,7 @@ impl Shell {
             crash: CrashState::default(),
             bootstrapped: false,
             pending_external: Vec::new(),
+            pending_documents: Vec::new(),
             find_targets: Default::default(),
             native_openers: std::collections::HashMap::new(),
             #[cfg(debug_assertions)]
@@ -1183,6 +1189,7 @@ impl Shell {
             Command::HistoryList { id, done } => self.history_list(id, done),
             Command::PageSource { id, done } => self.page_source(id, done),
             Command::LocalDocument { id, create, done } => self.local_document(id, create, done),
+            Command::NameDocuments(names) => self.name_documents(names),
             Command::SplitWith { other, axis } => {
                 let _ = self.operation_split(other, axis);
             }

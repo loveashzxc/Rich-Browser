@@ -2190,6 +2190,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             history_menu::history_menu_popup,
             page_source::page_source,
             local_files::local_file,
+            local_files::local_file_access,
             translation::translate,
             resource_close_ready,
             tab_drop,
@@ -2217,6 +2218,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             ResourceChanged,
             notes::NotesChanged,
             DownloadsChanged,
+            local_files::LocalFileChanged,
             NoteOpenRequested,
             TabChanged,
             ExtensionActionsChanged,
@@ -2928,6 +2930,7 @@ fn tabs_bootstrap(caller: WebviewWindow, shell: crate::caller::CallerShell) {
         return;
     }
     shell.dispatch(Command::Bootstrap);
+    local_files::name_restored(caller.app_handle(), &shell);
 }
 
 static BLOCKER_STATS_QUERY_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
@@ -3548,6 +3551,12 @@ fn tabs_reload(
     if !authorize(&caller, CallerPolicy::Main, "tabs_reload") {
         return rejected_operation();
     }
+    #[cfg(windows)]
+    if ItemId::parse(&id)
+        .is_some_and(|id| local_files::reload(caller.app_handle(), caller.label(), Some(id)))
+    {
+        return accepted_ui_operation();
+    }
     dispatch_with_id(caller.app_handle(), &shell, &id, Command::Reload)
 }
 
@@ -4082,6 +4091,11 @@ fn chrome_modal(caller: WebviewWindow, shell: crate::caller::CallerShell, open: 
     {
         return;
     }
+    #[cfg(windows)]
+    if local_files::cover(caller.label(), local_files::Cover::Dialog, open) && open {
+        // The keyboard was in the document, which just left the screen.
+        let _ = AsRef::<tauri::Webview>::as_ref(&caller).set_focus();
+    }
     shell.dispatch(Command::SetChromeModal(open));
 }
 
@@ -4440,6 +4454,12 @@ fn execute_command_or(
             )
             .await;
         });
+        return accepted_ui_operation();
+    }
+    #[cfg(windows)]
+    if id.starts_with("nav.reload")
+        && local_files::reload(app, &secondary_windows::front_label(app), None)
+    {
         return accepted_ui_operation();
     }
     if id == "tab.close" && tab_switcher::close_selected(app) {
@@ -7142,7 +7162,11 @@ fn panel_overlay_set(
         return;
     }
     #[cfg(windows)]
-    local_files::cover(caller.label(), false, cut != OverlayCut::Closed);
+    local_files::cover(
+        caller.label(),
+        local_files::Cover::Panel,
+        cut != OverlayCut::Closed,
+    );
     let Some(shell) = crate::caller::shell_for(&caller, caller.label()) else {
         return;
     };
@@ -7185,7 +7209,11 @@ fn menu_overlay_set(
     };
     chrome_menu::raised(cut != OverlayCut::Closed);
     #[cfg(windows)]
-    local_files::cover(caller.label(), true, cut != OverlayCut::Closed);
+    local_files::cover(
+        caller.label(),
+        local_files::Cover::Menu,
+        cut != OverlayCut::Closed,
+    );
     let rect = (cut != OverlayCut::Closed)
         .then(|| Rect::new(x, y, width, height))
         .filter(overlay_rect_valid);

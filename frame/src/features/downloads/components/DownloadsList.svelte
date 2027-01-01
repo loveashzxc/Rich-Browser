@@ -28,6 +28,7 @@
     DownloadState,
     DownloadView,
   } from "$shared/ipc/bindings";
+  import Drawing from "$shared/ui/Drawing";
   import SearchField from "$shared/ui/SearchField";
   import SegmentedControl from "$shared/ui/SegmentedControl";
   import Button from "$shared/ui/Button";
@@ -372,7 +373,10 @@
   {#if !session.entries.length && !session.error}
     {#if !ready || session.loading}<p class="loading" role="status">{m.download_loading()}</p>
     {:else if filter}<p class="loading" role="status">{m.download_search_empty()}</p>
-    {:else}<p class="empty">{m.download_empty_title()}</p>{/if}
+    {:else}<div class="empty">
+        <Drawing name="downloads" />
+        <p>{m.download_empty_title()}</p>
+      </div>{/if}
   {/if}
   {#each days as group, index (group.label)}
     <div class="day">
@@ -410,13 +414,13 @@
             </button>{:else}<div class="body">
               <FileGlyph kind={entry.file_kind} alert={problem} />
               <span class="copy"
-                >{@render name(entry)}<span class="line"
+                >{@render name(entry)}<span class="line" class:whole={problem}
                   ><span
                     title={entry.error
                       ? downloadDetail(entry.error, entry.state === "paused")
                       : undefined}>{line(entry)}</span
                   >{#if !entry.can_retry && entry.error !== "blocked" && (entry.state === "failed" || entry.state === "interrupted")}<span
-                      >{` · ${m.download_restart_on_site()}`}</span
+                      >{m.download_restart_on_site()}</span
                     >{/if}</span
                 >
                 {#if entry.state === "receiving" || entry.state === "pending"}<span
@@ -602,6 +606,21 @@
     flex: 1 1 220px;
   }
 
+  .find :global(.ui-search) {
+    min-height: 35px;
+    border-radius: var(--radius-panel-field);
+    background: var(--color-fill-hover);
+    color: var(--color-muted);
+  }
+
+  .find :global(.ui-search input) {
+    font-size: 13px;
+  }
+
+  .find :global(.ui-search input::placeholder) {
+    color: var(--color-muted);
+  }
+
   /* A narrow panel gives the kinds a second row: none is cut or scrolled away. */
   .kinds {
     min-width: 0;
@@ -627,11 +646,17 @@
   }
 
   .empty {
-    margin: 0;
-    padding: 40px 24px;
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    padding: 24px;
     color: var(--color-muted);
     font-size: var(--text-body);
     text-align: center;
+  }
+
+  .empty p {
+    margin: 0;
   }
 
   .loading {
@@ -744,8 +769,8 @@
     display: flex;
     min-width: 0;
     color: var(--color-text);
-    font-size: var(--text-label);
-    font-weight: 500;
+    font-size: calc(var(--text-label) + 0.5px);
+    font-weight: 600;
     white-space: nowrap;
   }
 
@@ -767,13 +792,26 @@
     text-overflow: ellipsis;
   }
 
-  li:is(
-      [data-state="cancelled"],
-      [data-state="failed"],
-      [data-state="interrupted"],
-      [data-state="deleted"]
-    )
-    .name {
+  /* What went wrong is said in full, then what to do about it on a line of
+     its own; a longer reason makes the row taller. */
+  .whole {
+    overflow: visible;
+    font-size: var(--text-label);
+    line-height: 16px;
+    white-space: normal;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+
+  .whole > span {
+    display: block;
+  }
+
+  .whole > span::first-letter {
+    text-transform: uppercase;
+  }
+
+  li:is([data-state="cancelled"], [data-state="deleted"]) .name {
     color: var(--color-muted);
   }
 
@@ -840,17 +878,11 @@
   }
 
   /* A held row carries its warning in full: the reason wraps instead of
-     truncating, and Keep/Delete take their own line under the text,
+     truncating, as every reason does, and Keep/Delete take their own line under the text,
      aligned with it like the choice under the question in DownloadStatus.
      Ordinary rows keep the single 62px line. */
   li[data-state="held"] .body {
     align-items: flex-start;
-  }
-
-  li[data-state="held"] .line {
-    overflow: visible;
-    white-space: normal;
-    text-overflow: clip;
   }
 
   li[data-state="held"] .row-actions {

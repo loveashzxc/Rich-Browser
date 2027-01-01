@@ -3,6 +3,7 @@
   import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { noteSession } from "$domain/notes";
+  import Drawing from "$shared/ui/Drawing";
   import Icon from "$shared/ui/Icon";
   import Menu, { type MenuEntry } from "$shared/ui/Menu";
   import SearchField from "$shared/ui/SearchField";
@@ -219,7 +220,7 @@
             <span>{m.note_empty_search_body()}</span>
           {:else if session.trash}<strong>{m.note_trash_empty()}</strong>
             <span>{m.note_trash_hint()}</span>
-          {:else}<strong>{m.note_empty_title()}</strong>
+          {:else}<Drawing name="notes" /><strong>{m.note_empty_title()}</strong>
             <span>{m.note_empty_body()}</span>{/if}
         </div>
       {:else}
@@ -398,6 +399,10 @@
     color: var(--color-muted);
     font-size: var(--text-body);
     line-height: 19px;
+  }
+
+  .column-empty :global(.drawing) {
+    margin-block-end: 8px;
   }
 
   .column-empty strong {

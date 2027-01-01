@@ -105,9 +105,7 @@
      so it lifts the way the platform's does: in dark the row's own plate, in
      light a frosted white capsule. */
   --segment-thumb: var(--color-raised);
-  --shadow-segment-thumb: var(--row-rim);
   --segment-thumb-card: var(--color-raised);
-  --shadow-segment-thumb-card: var(--row-rim);
 
   /* The scroll thumb, which is the whole scrollbar: there is no track, no
      buttons and no gutter shading anywhere in this product. */
@@ -116,6 +114,7 @@
 
   --color-text: #f2f1f0;
   --color-label-secondary: rgb(242 241 240 / 0.88);
+  --color-drawing: #ff9e7c;
   --color-muted: rgb(242 241 240 / 0.66);
   --color-faint: rgb(242 241 240 / 0.54);
 
@@ -399,9 +398,7 @@
   --translation-on-accent: light-dark(#fff, #2a120a);
   --translation-shadow: 0 16px 42px #0003, 0 0 0 1px var(--translation-line);
   --radius-translation-action: 11px;
-  --radius-translation-icon: 10px;
   --radius-translation-menu: 14px;
-  --radius-translation-row: 9px;
   --radius-translation-loading: 6px;
   --radius-settings-rows: 15px; /* a group of rows in Settings and Studio */
   --radius-settings-live: 14px; /* Studio's live preview */
@@ -410,6 +407,8 @@
   --radius-studio-window: 11px; /* the preview's window */
   --radius-studio-glass: 7px; /* the glass panes drawn inside a preview */
   --radius-studio-chip: 6px; /* a tab or label drawn inside a preview */
+  --radius-panel-field: 10px; /* a field, key or badge standing on a floating panel or the band */
+  --radius-panel-row: 9px; /* a row in a floating panel's list */
   --radius-panel: 22px; /* a floating sheet */
   --radius-capsule: 999px; /* only what is genuinely a pill, a disc or a hairline cap */
 
@@ -441,7 +440,6 @@
   --shadow-field: none;
   --shadow-field-focus: inset 0 0 0 1px var(--color-field-ring);
   --shadow-raise: inset 0 0 0 1px rgb(255 255 255 / 0.05), inset 0 1px 0 0 rgb(255 255 255 / 0.06);
-  --shadow-track: inset 0 1px 2px rgb(0 0 0 / 0.22), inset 0 0 0 1px rgb(0 0 0 / 0.08);
 
   /* The thumb is the one moving part that genuinely sits above its track, and
      it sits barely above it: a switch is a flat control, so the drop only has
@@ -804,14 +802,13 @@
   /* Lifts are the dark theme's recipe read for light: a breath of white on
      the material with its edge catching the light, never a white plate. */
   --segment-thumb: var(--color-raised);
-  --shadow-segment-thumb: 0 0 0 0.5px rgb(37 37 41 / 0.05), 0 1px 2px rgb(37 37 41 / 0.05);
   --segment-thumb-card: var(--color-raised);
-  --shadow-segment-thumb-card: 0 0 0 0.5px rgb(37 37 41 / 0.08), 0 1px 3px rgb(37 37 41 / 0.1);
   --scroll-thumb: rgb(37 37 41 / 0.2);
   --scroll-thumb-hover: rgb(37 37 41 / 0.34);
 
   --color-text: #252529;
   --color-label-secondary: rgb(37 37 41 / 0.76);
+  --color-drawing: #a94229;
   --color-muted: rgb(37 37 41 / 0.66);
   --color-faint: rgb(37 37 41 / 0.54);
 
@@ -910,7 +907,6 @@
   --shadow-field: none;
   --shadow-field-focus: inset 0 0 0 1px var(--color-field-ring);
   --shadow-raise: inset 0 0 0 1px rgb(24 24 27 / 0.07), inset 0 -1px 0 0 rgb(24 24 27 / 0.05);
-  --shadow-track: inset 0 1px 2px rgb(24 24 27 / 0.1), inset 0 0 0 1px rgb(24 24 27 / 0.04);
   --shadow-switch-track: inset 0 0 0 1px rgb(37 37 41 / 0.12);
   --shadow-thumb: 0 1px 3px rgb(0 0 0 / 0.2);
   --shadow-thumb-grab: 0 2px 6px rgb(24 24 27 / 0.22), 0 0 0 0.5px rgb(24 24 27 / 0.1);

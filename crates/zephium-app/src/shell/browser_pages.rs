@@ -150,8 +150,7 @@ impl Shell {
             id
         };
         self.close_window_page();
-        self.browser_return = None;
-        self.browser_after_return = None;
+        self.drop_browser_return();
         let effects = self.focus_tab(id);
         let native = self.commit(effects);
         if native.rejected {
@@ -273,8 +272,7 @@ impl Shell {
             }
             return self.request_browser_return();
         }
-        self.browser_return = None;
-        self.browser_after_return = None;
+        self.drop_browser_return();
         let previous = self.browser_page.clone();
         match page {
             Some(page) => self.browser_page.insert(window, page),
@@ -356,7 +354,26 @@ impl Shell {
         )
     }
 
+    /// Another page comes up instead. The chrome was already asked to drop its
+    /// page, so its answer has to be followed by the new page's name.
+    pub(super) fn drop_browser_return(&mut self) {
+        if let Some(pending) = self.browser_return.take() {
+            self.browser_return_dropped = Some((pending.revision, pending.window));
+        }
+        self.browser_after_return = None;
+    }
+
     pub(super) fn browser_chrome_restored(&mut self, revision: u64, applied: bool) {
+        if let Some((_, window)) = self
+            .browser_return_dropped
+            .take_if(|(dropped, _)| *dropped == revision)
+        {
+            if let Some(acting) = self.windows.act_for(window) {
+                self.project_browser_page();
+                self.windows.restore(acting);
+            }
+            return;
+        }
         // The answer comes without a window; it is the one that asked.
         let acting = self
             .browser_return
@@ -411,6 +428,9 @@ impl Shell {
         }
         let previous = self.browser_page.clone();
         self.close_window_page();
+        // The chrome dropped its page with the return. The tab that comes next
+        // may be another page of the same kind, which has to be named again.
+        self.browser_page_projected = None;
         // The page the browser page covered comes back into view rather
         // than reappearing in a single frame.
         if let Some(window) = self.windows.current().map(|window| window.id) {

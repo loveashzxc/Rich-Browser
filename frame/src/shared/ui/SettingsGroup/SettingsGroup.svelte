@@ -35,6 +35,7 @@
   /* No outline: the card now steps a real distance off the page, and a
      hairline on top of a luminance step reads as weight rather than edge. */
   .ui-settings-group {
+    container: settings-group / inline-size;
     overflow: hidden;
     border-radius: var(--radius-card);
     background: var(--color-surface);

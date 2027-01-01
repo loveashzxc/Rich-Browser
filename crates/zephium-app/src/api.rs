@@ -422,9 +422,12 @@ pub enum Command {
     /// Trusted desktop document intent. Web pages, extensions and Work never send it.
     LocalDocument {
         id: ItemId,
-        create: bool,
+        /// Opens a new tab, shown under this file name.
+        create: Option<String>,
         done: DocumentScope,
     },
+    /// File names of restored tabs, as the desktop's own records have them.
+    NameDocuments(Vec<(ProfileId, ItemId, String)>),
     /// What the Back and Forward buttons of a tab can reach, for their menu.
     HistoryList {
         id: ItemId,

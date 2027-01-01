@@ -703,6 +703,20 @@ export const commands = {
 	truncated: boolean,
 } | null>("page_source", { id }),
 	localFile: (action: LocalFileAction) => __TAURI_INVOKE<string | null>("local_file", { action }),
+	/**
+	 *  The strip over a page and the question about its links. Names no path and no
+	 *  address: the page's own view holds both, and only its window may answer.
+	 */
+	localFileAccess: (action: LocalFileAccessAction) => __TAURI_INVOKE<{
+	folder: string,
+	scope: Scope,
+	granted: boolean,
+	wanted: string[],
+	missed: LocalFileMiss[],
+	/**  The page asked for more than is kept here. */
+	more: boolean,
+	link: LocalFileLink | null,
+} | null>("local_file_access", { action }),
 	translate: (request: string) => __TAURI_INVOKE<string | null>("translate", { request }),
 	resourceCloseReady: (token: string, success: boolean) => __TAURI_INVOKE<boolean>("resource_close_ready", { token, success }),
 	tabDrop: (id: string, x: number | null, y: number | null) => __TAURI_INVOKE<OperationAdmission>("tab_drop", { id, x, y }),
@@ -737,6 +751,7 @@ export const events = {
 	focusChanged: makeEvent<FocusChanged>("focus-changed"),
 	itemsChanged: makeEvent<ItemsChanged_Deserialize>("items-changed"),
 	layoutChanged: makeEvent<LayoutChanged>("layout-changed"),
+	localFileChanged: makeEvent<LocalFileChanged>("local-file-changed"),
 	mediaPlayerChanged: makeEvent<MediaPlayerChanged>("media-player-changed"),
 	noteOpenRequested: makeEvent<NoteOpenRequested>("note-open-requested"),
 	notesChanged: makeEvent<NotesChanged>("notes-changed"),
@@ -1843,7 +1858,37 @@ export type LayoutState = {
 	preview: PreviewLayout | null,
 };
 
+/**  What the strip over the page says. */
+export type LocalFileAccess = {
+	folder: string,
+	scope: Scope,
+	granted: boolean,
+	wanted: string[],
+	missed: LocalFileMiss[],
+	/**  The page asked for more than is kept here. */
+	more: boolean,
+	link: LocalFileLink | null,
+};
+
+export type LocalFileAccessAction = { kind: "show"; id: string } | { kind: "allow"; id: string } | { kind: "link"; id: string; open: boolean };
+
 export type LocalFileAction = { kind: "pick" } | { kind: "open"; path: string } | { kind: "present"; id: string; area: [number, number, number, number] } | { kind: "resize"; id: string; area: [number, number, number, number] } | { kind: "hide"; id: string };
+
+/**  The document in a tab changed what it lacks, or has to be presented again. */
+export type LocalFileChanged = {
+	id: string,
+	reopen: boolean,
+};
+
+export type LocalFileLink = {
+	site: string,
+	address: string,
+};
+
+export type LocalFileMiss = {
+	name: string,
+	reason: Refusal,
+};
 
 export type LoginItemStatus = {
 	/**  False where this build cannot register, such as an unbundled binary. */
@@ -2458,6 +2503,11 @@ export type ProfilesView = {
 	profiles: ProfileEntryView[],
 };
 
+/**  Why a page went without something it asked for. */
+export type Refusal = "missing" | "kind" | "outside" | "link" | "cloud" | "large" | "limit" | "internet" | "unlisted" |
+/**  A page inside the page, or a move to a file beside it. */
+"page";
+
 /**  Why a recorded shortcut was not taken. */
 export type Rejection = "invalid" |
 /**  Shift alone does not make a key global; it would type a capital. */
@@ -2785,6 +2835,15 @@ export type RuntimeStatus = {
 };
 
 export type RuntimeStatusChanged = RuntimeStatus;
+
+/**  How much one permission may open, by where the page lies. */
+export type Scope =
+/**  The page has a folder of its own. */
+"folder" |
+/**  Downloads, the desktop: other people's files lie beside the page. */
+"listed" |
+/**  A whole drive or the person's own folder: nothing is offered. */
+"never";
 
 export type SearchAction = { type: "OpenNote"; id: string } | { type: "ActivateTab"; id: string } | { type: "OpenUrl"; url: string } | { type: "RunCommand"; id: string };
 

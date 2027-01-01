@@ -249,11 +249,13 @@
   {/snippet}
   {#snippet material()}
     <label class="field" data-setting="appearance.material"
-      >{panel ? m.settings_material() : m.folio_material()}<select
-        value={preferences.value("ui.material")}
-        onchange={(e) => set("ui.material", e.currentTarget.value)}
-        >{#each materials as item (item.value)}<option value={item.value}>{item.label}</option
-          >{/each}</select
+      >{panel ? m.settings_material() : m.folio_material()}<span class="pick"
+        ><select
+          value={preferences.value("ui.material")}
+          onchange={(e) => set("ui.material", e.currentTarget.value)}
+          >{#each materials as item (item.value)}<option value={item.value}>{item.label}</option
+            >{/each}</select
+        ><svg viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4" /></svg></span
       ></label
     >
   {/snippet}
@@ -268,7 +270,17 @@
       "appearance.density",
     )}{/snippet}
   {#if panel}
-    <div class="mini" bind:this={mini} style:background-image={folio.wash(c)}>
+    <div
+      class="mini"
+      class:washed={c.colors.length > 0}
+      bind:this={mini}
+      style:background-image={folio.wash(c)}
+    >
+      <span class="mini-field" aria-hidden="true"
+        ><svg viewBox="0 0 10 10"
+          ><path d="M6.6 6.6 9 9M7.5 4.2a3.3 3.3 0 1 1-6.600 0 3.3 3.3 0 0 1 6.600 0Z" /></svg
+        ><svg viewBox="0 0 10 10"><path d="m3.500 1.500 3.500 3.500-3.500 3.500" /></svg></span
+      >
       {#each c.colors as color, i (i)}
         <button
           type="button"
@@ -307,7 +319,7 @@
         ></button>
       {/each}
     </div>
-    <small>{m.folio_hint()}</small>
+    <small class="hint">{c.colors.length ? m.folio_hint() : m.folio_hint_empty()}</small>
     {#if editing && c.colors[selected]}
       {#await import("$shared/ui/ColorWell/ColorPicker.svelte") then loaded}
         <loaded.default
@@ -346,7 +358,7 @@
     <div class="field stacked">{m.folio_density()}{@render density()}</div>
     <div class="field">
       <button type="button" disabled={importing} onclick={wallpaper}>{m.folio_wall()}</button>
-      {#if preferences.value("ui.newtab-background") === "image"}<button
+      {#if preferences.value("ui.newtab-background") !== "sky"}<button
           type="button"
           aria-label={m.ntp_reset()}
           onclick={() => set("ui.newtab-background", "sky")}>×</button
@@ -459,9 +471,11 @@
     margin-bottom: 24px;
   }
 
+  /* Square, so that the line over a row stays straight to its ends. */
   .rows .field {
     min-height: calc(var(--u) + 24px);
     padding: var(--g) 0;
+    border-radius: 0;
   }
 
   .rows .field + .field,
@@ -501,6 +515,49 @@
   select:focus-visible,
   input:focus-visible {
     outline: 2px solid var(--color-accent);
+  }
+
+  /* As every other choice in Settings: one width, one arrow. */
+  .pick {
+    display: grid;
+    align-items: center;
+    max-inline-size: 100%;
+  }
+
+  .pick > * {
+    grid-area: 1 / 1;
+  }
+
+  .pick select {
+    appearance: none;
+    padding-inline-end: 32px;
+    text-overflow: ellipsis;
+  }
+
+  .pick svg {
+    justify-self: end;
+    inline-size: 10px;
+    block-size: 6px;
+    margin-inline-end: 12px;
+    fill: none;
+    stroke: var(--color-muted);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.5;
+    pointer-events: none;
+  }
+
+  .rows .pick {
+    inline-size: 228px;
+  }
+
+  .rows .pick select {
+    inline-size: 100%;
+    block-size: 32px;
+    padding-block: 0;
+    border-radius: var(--radius-panel-field);
+    background: var(--color-fill-hover);
+    font-size: 12.5px;
   }
 
   .palette button {
@@ -595,13 +652,18 @@
     box-shadow: inset 0 0 0 1px var(--color-border);
   }
 
+  .hint {
+    font-size: 12.5px;
+  }
+
+  /* The window in small, in its own colours: the frame, the page in it and
+     the field on the page. Points stand over all of it. */
   .mini::before,
   .mini::after {
     content: "";
     position: absolute;
     inset: 23% 4% 6%;
-    /* stylelint-disable-next-line declaration-property-value-disallowed-list -- fixed preview glass, theme-independent by job. */
-    background: #ffffff38;
+    background: var(--color-page);
     border-radius: var(--radius-studio-glass);
     pointer-events: none;
   }
@@ -610,9 +672,41 @@
     inset: 7% auto auto 5%;
     width: 32%;
     height: 10%;
-    /* stylelint-disable-next-line declaration-property-value-disallowed-list -- fixed preview glass, theme-independent by job. */
-    background: #ffffff65;
+    background: var(--color-fill-hover);
     border-radius: var(--radius-studio-chip);
+  }
+
+  /* The colours being placed have to show through the page. */
+  .mini.washed::before {
+    background: color-mix(in srgb, var(--color-page) 62%, transparent);
+  }
+
+  .mini-field {
+    position: absolute;
+    inset: 58.5% auto auto 50%;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    inline-size: 174px;
+    max-inline-size: 80%;
+    block-size: 22px;
+    padding-inline: 8px;
+    border-radius: var(--radius-studio-glass);
+    background: var(--color-surface);
+    box-shadow: inset 0 0 0 1px var(--color-border);
+    color: var(--color-muted);
+    pointer-events: none;
+    translate: -50% -50%;
+  }
+
+  .mini-field svg {
+    inline-size: 10px;
+    block-size: 10px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-linecap: round;
   }
 
   .mini .dot {

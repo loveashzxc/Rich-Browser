@@ -24,6 +24,7 @@ import type {
   ItemsChanged,
   KeymapChanged,
   LayoutChanged,
+  LocalFileChanged,
   MediaPlayerChanged,
   OperationProcessed,
   PagePasswordField,
@@ -105,6 +106,7 @@ export const nativeEventNames = {
   swipeScroll: "zephium:swipe",
   profilesChanged: "zephium:profiles",
   accountChanged: "zephium:account-changed",
+  localFileChanged: "zephium:local-file-changed",
 } as const;
 
 export const events = {
@@ -125,6 +127,7 @@ export const events = {
   resourceChanged: scopedEvent<ResourceChanged>(nativeEventNames.resourceChanged),
   notesChanged: scopedEvent<NoteChanges>(nativeEventNames.notesChanged),
   downloadsChanged: scopedEvent<DownloadsChanged>(nativeEventNames.downloadsChanged),
+  localFileChanged: scopedEvent<LocalFileChanged>(nativeEventNames.localFileChanged),
   panelState: scopedEvent<PanelState>(nativeEventNames.panelState),
   browserCredentialCapabilityChanged: scopedEvent<BrowserCredentialCapabilityChanged>(
     nativeEventNames.browserCredentialCapabilityChanged,

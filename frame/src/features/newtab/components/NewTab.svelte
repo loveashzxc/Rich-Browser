@@ -33,6 +33,9 @@
   let incognito = $derived(tabs.profile()?.kind === "incognito");
 
   let picture = $derived(newTabImage());
+  // The browser's own pictures are calm behind the mark, so it stays as quiet
+  // as on the plain page; only a picture of the person's own is measured.
+  let own = $derived(!!picture && !picture.ready);
   let background = $derived.by(() => {
     const selected = picture;
     return selected
@@ -96,7 +99,17 @@
   $effect(() => {
     const selected = picture;
     const loading = background;
-    if (!selected || !loading || !page || !mark || !caption || width <= 0 || height <= 0) return;
+    if (
+      !selected ||
+      selected.ready ||
+      !loading ||
+      !page ||
+      !mark ||
+      !caption ||
+      width <= 0 ||
+      height <= 0
+    )
+      return;
     const dim = preferences.value("ui.newtab-dim") === "true";
     // Read again when the theme, the field's place or the colours move.
     void [light, upper, shift];
@@ -151,15 +164,15 @@
   class:canvas
   data-upper={upper}
   bind:this={page}
-  data-ink={picture ? ink.tone : undefined}
-  data-shadow={picture && ink.shadow ? "" : undefined}
-  data-contrast={picture ? `${ink.mark.toFixed(2)} ${ink.caption.toFixed(2)}` : undefined}
+  data-ink={own ? ink.tone : undefined}
+  data-shadow={own && ink.shadow ? "" : undefined}
+  data-contrast={own ? `${ink.mark.toFixed(2)} ${ink.caption.toFixed(2)}` : undefined}
   aria-label={m.new_tab()}
   bind:clientWidth={width}
   bind:clientHeight={height}
   style:--newtab-brand={tint.brand}
-  style:--newtab-letter={picture ? INKS[ink.tone] : tint.letter}
-  style:--newtab-caption={picture ? INKS[ink.tone] : tint.caption}
+  style:--newtab-letter={own ? INKS[ink.tone] : tint.letter}
+  style:--newtab-caption={own ? INKS[ink.tone] : tint.caption}
   style:--newtab-control={tint.control}
   style:--newtab-wash={tint.wash}
   style:--newtab-amount={tint.amount}
@@ -171,11 +184,12 @@
         {@const selected = picture}
         {#await background then loaded}
           {#if loaded}<loaded.default
+              ready={picture.ready}
               profile={picture.profile}
               digest={picture.digest}
               {width}
               {height}
-              dim={preferences.value("ui.newtab-dim") === "true"}
+              dim={own && preferences.value("ui.newtab-dim") === "true"}
               onfailure={() => {
                 imageFailed(selected.key);
               }}
@@ -183,7 +197,7 @@
         {/await}
       {/key}
     </div>
-    {#if preferences.value("ui.newtab-dim") !== "true"}<div
+    {#if own && preferences.value("ui.newtab-dim") !== "true"}<div
         class="veil"
         aria-hidden="true"
       ></div>{/if}
@@ -406,6 +420,10 @@
     scale: 0.95;
   }
 
+  .newtab.wall .tune:not(:hover) {
+    background: color-mix(in srgb, var(--color-raised) 90%, transparent);
+  }
+
   .note {
     position: absolute;
     z-index: 3;
@@ -418,6 +436,11 @@
     line-height: 1.5;
     text-align: center;
     translate: var(--newtab-shift) 0;
+  }
+
+  /* Over a picture the sheet's faint ink is too weak for a line that must be read. */
+  .newtab.wall .note {
+    color: var(--color-text);
   }
 
   @container (inline-size <= 900px) {

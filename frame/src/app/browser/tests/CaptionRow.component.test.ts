@@ -206,3 +206,39 @@ test("the drag room gives way only when the row cannot hold it", async () => {
   expect(room.width).toBeGreaterThanOrEqual(24);
   expect(document.elementFromPoint(room.left + 12, room.top + room.height / 2)).toBe(grip);
 });
+
+for (const layout of ["vertical", "horizontal"] as const) {
+  test(`a private window says so for as long as it is open, tabs ${layout}`, async () => {
+    await applyLanguage("ru");
+    await page.viewport(1366, 768);
+    const container = await shell(layout, "incognito");
+    const label = page.getByText("Приватное окно", { exact: true });
+    await expect.element(label).toBeVisible();
+    const plate = container.querySelector<HTMLElement>(".private-window")!;
+    const list = named(container, "Открытые вкладки");
+    expect(plate.closest("button")).toBeNull();
+    expect(plate.hasAttribute("data-tauri-drag-region")).toBe(true);
+    expect(plate.offsetHeight).toBe(28);
+    expect(Math.abs(plate.offsetWidth - 152)).toBeLessThanOrEqual(6);
+    expect(plate.getBoundingClientRect().right).toBeLessThanOrEqual(
+      list.getBoundingClientRect().left,
+    );
+    expect(Math.abs(middle(plate).y - middle(list).y)).toBeLessThanOrEqual(0.5);
+    for (const theme of ["dark", "light"] as const) {
+      document.documentElement.dataset.theme = theme;
+      await settle();
+      await shot(`private-${layout}-${theme}`);
+    }
+
+    await page.viewport(700, 600);
+    expect(plate.offsetWidth).toBe(32);
+    expect(plate.textContent).toContain("Приватное окно");
+    expect(middle(list).right).toBeLessThanOrEqual(700 - CAPTION);
+  });
+}
+
+test("an ordinary window carries no private label", async () => {
+  const container = await shell("horizontal");
+  await settle();
+  expect(container.querySelector(".private-window")).toBeNull();
+});
