@@ -551,6 +551,45 @@ impl Bench {
     }
 }
 
+/// What an ordinary page does on its first lines. Where one of these throws, the
+/// person sees a white page.
+const ORDINARY: &str = r#"<!doctype html><script>
+window.R = [];
+for (const name of ["sessionStorage", "localStorage"]) {
+  const s = window[name];
+  s.setItem("a", 1);
+  s.theme = "dark";
+  const kept = s.getItem("a") === "1" && s.theme === "dark" && "theme" in s &&
+    s.length === 2 && s.key(0) === "a" && s.key(2) === null &&
+    Object.keys(s).join() === "a,theme" && s.getItem("toString") === null;
+  delete s.theme;
+  s.removeItem("a");
+  const empty = s.length === 0 && s.a === undefined;
+  s.setItem("length", "x");
+  const sound = s.length === 1 && s.getItem("length") === "x";
+  s.clear();
+  if (kept && empty && sound && s.length === 0) R.push(name);
+}
+</script><script>
+const picture = new Image();
+const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="5" height="5"/>';
+picture.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+picture.decode().then(() => R.push("picture"));
+</script>"#;
+
+#[test]
+#[ignore = "opens two WebView2 views off screen; run alone before a release"]
+fn an_ordinary_page_starts() {
+    let mut bench = bench();
+    bench.page = ORDINARY.into();
+    let all = ["localStorage", "picture", "sessionStorage"].map(String::from);
+    let seen = [Asked, Granted].map(|state| {
+        let way = way("ordinary", &[], &[]);
+        bench.run(&way, Some(state), Duration::from_secs(3))
+    });
+    assert_eq!(seen, [(); 2].map(|()| BTreeSet::from(all.clone())));
+}
+
 /// Whether the browser dealt with this computer's name at all, by its own log. What
 /// stands before the events is the command line, where the control names it.
 fn looked_up(log: &Path, host: &str) -> bool {

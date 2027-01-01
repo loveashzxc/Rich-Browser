@@ -33,9 +33,19 @@ const NO_WEBRTC: &str =
     Object.defineProperty(window,n,{value:undefined,writable:false,configurable:false})";
 /// Only a page with files beside it has something to carry out in a drag.
 const NO_DRAG: &str = "window.addEventListener('dragstart',e=>e.preventDefault(),true)";
+/// Without an origin the page's storage throws, and a page that reads it on its
+/// first line stays white. This stand-in is empty, ends with the page and reaches
+/// nothing outside it.
+const MEMORY: &str = "for(const n of ['localStorage','sessionStorage']){\
+    const d=Object.create(null),has=k=>Object.hasOwn(d,k),api={\
+    getItem:k=>has(k)?d[k]:null,setItem(k,v){d[k]=`${v}`},removeItem(k){delete d[k]},\
+    clear(){for(const k of Object.keys(d))delete d[k]},key:i=>Object.keys(d)[i]??null,\
+    get length(){return Object.keys(d).length}};\
+    Object.defineProperty(window,n,{configurable:true,enumerable:true,value:new Proxy(d,{\
+    get:(_,k)=>k in api?api[k]:d[k],set:(_,k,v)=>(d[k]=`${v}`,true)})})}";
 pub(super) fn scripts(granted: bool) -> &'static [&'static str] {
     if granted {
-        &[NO_WEBRTC, NO_DRAG]
+        &[NO_WEBRTC, NO_DRAG, MEMORY]
     } else {
         &[NO_WEBRTC]
     }
@@ -50,9 +60,10 @@ pub(super) fn headers(mime: &str, site: &str, base: &str, granted: bool) -> Stri
         } else {
             ""
         };
+        // `blob:` is a picture the page made itself: it holds what the page already has.
         format!(
             "default-src 'none'; script-src 'unsafe-inline' {base}; \
-             style-src 'unsafe-inline' {base}; img-src data: {base}; font-src data: {base}; \
+             style-src 'unsafe-inline' {base}; img-src data: blob: {base}; font-src data: {base}; \
              connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; \
              manifest-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; \
              report-uri {site}/report{sandbox}"

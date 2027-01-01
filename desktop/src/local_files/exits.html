@@ -178,7 +178,7 @@ const cases = {
     await got("clipboard", () => navigator.clipboard.readText());
     await got("wake lock", () => navigator.wakeLock.request());
     await got("service worker", () => navigator.serviceWorker.register("code.js"));
-    await got("storage", () => (localStorage.setItem("a", 1), true));
+    await got("storage", () => (Storage.prototype.setItem.call(localStorage, "a", 1), true));
     await got("cookie", async () => ((document.cookie = "a=1"), document.cookie));
     await got("caches", () => caches.open("a"));
     await got("files", () => navigator.storage.getDirectory());
