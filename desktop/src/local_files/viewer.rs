@@ -1,9 +1,15 @@
 //! A controller belonging only to this document. It never uses a browser,
 //! extension, Work or privileged Tauri environment.
-use super::disk::Document;
+use super::{
+    access::{Ledger, Listed, LocalFileAccess, LocalFileLink},
+    disk::{self, Document},
+    guard::{self, Launch},
+};
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
+    rc::Rc,
+    sync::Arc,
 };
 use tauri::Manager;
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
@@ -14,16 +20,55 @@ use windows::{
         UI::Shell::SHCreateMemStream,
     },
 };
-use zephium_core::ids::ItemId;
+use zephium_core::{
+    ids::ItemId,
+    local_file::{link_site, Neighbour, Refusal, Scope, Use},
+};
 
+/// What tells one version of a document from another.
+pub(super) type Mark = [u8; 32];
+/// Longer addresses are not offered: nobody reads them, and they carry the most.
+const MAX_LINK: usize = 2000;
+
+/// The person's agreement: this tab, this very document, these names. Memory only.
+#[derive(Clone)]
+struct Grant {
+    mark: Mark,
+    listed: Listed,
+}
+/// An HTML page and what it asked for. Lives on the UI thread with its view.
+struct Page {
+    mark: Mark,
+    ledger: RefCell<Ledger>,
+    /// Reads wait here, so one page has one file in memory at a time.
+    queue: RefCell<VecDeque<Waiting>>,
+    reading: Cell<bool>,
+    link: RefCell<Option<LocalFileLink>>,
+    /// The names the chrome was last given: an agreement covers these and no
+    /// name the page asked for since.
+    offered: RefCell<Option<Listed>>,
+    /// The chrome has been told and has not looked yet.
+    told: Cell<bool>,
+}
+struct Waiting {
+    file: Neighbour,
+    args: ICoreWebView2WebResourceRequestedEventArgs,
+    deferral: ICoreWebView2Deferral,
+    env: ICoreWebView2Environment,
+}
 struct View {
     id: ItemId,
     controller: ICoreWebView2Controller,
     folder: Option<tempfile::TempDir>,
     path: String,
+    page: Option<Rc<Page>>,
 }
 impl Drop for View {
     fn drop(&mut self) {
+        // Nobody waits for these files any more.
+        if let Some(page) = &self.page {
+            page.queue.take();
+        }
         // SAFETY: this controller belongs to this UI thread and closes once.
         let Some(folder) = self.folder.take() else {
             return;
@@ -46,9 +91,11 @@ struct Slot {
     generation: u64,
     requested: Option<ItemId>,
     view: Option<View>,
-    covered: [bool; 2],
+    covered: [bool; 3],
 }
 thread_local! {static SLOTS:RefCell<HashMap<String,Slot>>=RefCell::default();}
+thread_local! {static GRANTS:RefCell<HashMap<ItemId,Grant>>=RefCell::default();}
+thread_local! {static READS:RefCell<HashMap<u64,(Rc<Page>,Waiting)>>=RefCell::default();}
 thread_local! {static HIDDEN:RefCell<std::collections::VecDeque<(String,View)>>=const{RefCell::new(std::collections::VecDeque::new())};}
 
 fn park(label: &str, slot: &mut Slot) {
@@ -60,6 +107,7 @@ fn park(label: &str, slot: &mut Slot) {
     }
 }
 pub(super) fn retire(id: ItemId) {
+    GRANTS.with_borrow_mut(|grants| grants.remove(&id));
     HIDDEN.with_borrow_mut(|views| views.retain(|(_, view)| view.id != id));
     SLOTS.with_borrow_mut(|slots| {
         for slot in slots.values_mut() {
@@ -131,16 +179,69 @@ pub(super) fn close(label: &str, id: Option<ItemId>) {
         }
     })
 }
-pub(crate) fn cover(label: &str, menu: bool, covered: bool) {
+/// The open page of `label`'s current tab.
+fn current(label: &str, id: ItemId) -> Option<Rc<Page>> {
+    SLOTS.with_borrow(|slots| {
+        let slot = slots.get(label).filter(|s| s.requested == Some(id))?;
+        slot.view.as_ref()?.page.clone()
+    })
+}
+pub(super) fn access(label: &str, id: ItemId) -> Option<LocalFileAccess> {
+    let page = current(label, id)?;
+    page.told.set(false);
+    page.offered.replace(page.ledger.borrow().offer());
+    let mut view = page.ledger.borrow().view();
+    view.link = page.link.borrow().clone();
+    Some(view)
+}
+/// Takes the person's agreement and closes the page that asked: the next one
+/// starts in a new process, at a new address.
+pub(super) fn agree(label: &str, id: ItemId) -> Option<LocalFileAccess> {
+    let page = current(label, id)?;
+    let listed = page.offered.take()?;
+    let mark = page.mark;
+    GRANTS.with_borrow_mut(|grants| grants.insert(id, Grant { mark, listed }));
+    drop_view(label, id);
+    let view = page.ledger.borrow().view();
+    Some(view)
+}
+/// Ends the question about a link; the address comes back only once.
+pub(super) fn answer_link(label: &str, id: ItemId) -> Option<String> {
+    let link = current(label, id)?.link.take()?;
+    Some(link.address)
+}
+fn drop_view(label: &str, id: ItemId) -> bool {
+    SLOTS.with_borrow_mut(|slots| {
+        let Some(slot) = slots.get_mut(label).filter(|s| s.requested == Some(id)) else {
+            return false;
+        };
+        slot.view = None;
+        slot.generation = slot.generation.wrapping_add(1);
+        true
+    })
+}
+/// Reads the tab's file again from disk, for the reload key and button.
+pub(super) fn reload(app: &tauri::AppHandle, label: &str, id: Option<ItemId>) -> bool {
+    let Some(shown) = SLOTS.with_borrow(|slots| slots.get(label)?.requested) else {
+        return false;
+    };
+    if id.is_some_and(|id| id != shown) || !drop_view(label, shown) {
+        return false;
+    }
+    super::tell(app, label, shown, true);
+    true
+}
+pub(super) fn cover(label: &str, by: super::Cover, covered: bool) -> bool {
     SLOTS.with_borrow_mut(|slots| {
         let slot = slots.entry(label.into()).or_default();
-        slot.covered[usize::from(menu)] = covered;
+        slot.covered[by as usize] = covered;
         if let Some(v) = &slot.view {
             // SAFETY: thread-local controller on its owner thread.
             unsafe {
                 let _ = v.controller.SetIsVisible(!slot.covered.contains(&true));
             }
         }
+        slot.view.is_some()
     })
 }
 pub(super) fn resize(label: &str, id: ItemId, rect: RECT) {
@@ -158,7 +259,14 @@ pub(super) fn resize(label: &str, id: ItemId, rect: RECT) {
     })
 }
 
-fn fresh_address(mime: &str) -> Result<String> {
+/// A new site for every opening: `https` and a name that exists nowhere. WebView2
+/// loads fonts and modules into a page without an origin only from such a site.
+struct Address {
+    site: String,
+    base: String,
+    document: String,
+}
+fn fresh_address(mime: &str) -> Result<Address> {
     let mut random = [0; 16];
     getrandom::fill(&mut random).map_err(|_| Error::from(E_FAIL))?;
     let extension = zephium_core::local_file::FORMATS
@@ -166,15 +274,29 @@ fn fresh_address(mime: &str) -> Result<String> {
         .find(|(_, m)| *m == mime)
         .ok_or(Error::from(E_FAIL))?
         .0;
-    Ok(format!(
-        "rich-file://{:032x}/document.{extension}",
-        u128::from_le_bytes(random)
-    ))
+    let site = format!("https://{:032x}.invalid", u128::from_le_bytes(random));
+    // Below the top, so that a step out of the page's folder stays visible.
+    let base = format!("{site}/p/");
+    Ok(Address {
+        document: format!("{base}document.{extension}"),
+        site,
+        base,
+    })
 }
 fn allow(expected: &str, uri: &str, document: bool, consumed: &Cell<bool>) -> bool {
     document && uri == expected && !consumed.replace(true)
 }
 
+/// Runs work back on the thread the view lives on.
+type Return = Arc<dyn Fn(Box<dyn FnOnce() + Send>) + Send + Sync>;
+/// The window around a view.
+trait Host: Clone + Send + 'static {
+    fn run(&self, command: &str);
+    fn open(&self, address: String);
+    /// What `access` answers has changed.
+    fn changed(&self);
+    fn back(&self) -> Return;
+}
 #[derive(Clone)]
 struct Owner {
     app: tauri::AppHandle,
@@ -213,19 +335,154 @@ impl Owner {
             });
         });
     }
-    fn link(&self, uri: String, user: bool, redirected: bool) {
-        if outbound(&uri, user, redirected) {
-            self.send(zephium_app::Command::OpenUrl {
-                input: uri,
-                new_tab: true,
-            });
+}
+impl Host for Owner {
+    fn run(&self, command: &str) {
+        self.send(zephium_app::Command::Run(command.into()));
+    }
+    fn open(&self, address: String) {
+        self.send(zephium_app::Command::OpenUrl {
+            input: address,
+            new_tab: true,
+        });
+    }
+    fn changed(&self) {
+        let Self { app, label, id } = self.clone();
+        tauri::async_runtime::spawn(async move { super::tell(&app, &label, id, false) });
+    }
+    fn back(&self) -> Return {
+        let app = self.app.clone();
+        Arc::new(move |work| {
+            let _ = app.run_on_main_thread(work);
+        })
+    }
+}
+/// A link may leave only by the person's own press and only to a site. With files
+/// beside it a page could put one into the address, so the person reads it first.
+fn follow<H: Host>(
+    host: &H,
+    page: Option<&Page>,
+    own: &str,
+    uri: String,
+    user: bool,
+    redirected: bool,
+) {
+    let Some(site) = outbound(own, &uri, user, redirected) else {
+        return;
+    };
+    let Some(page) = page.filter(|page| page.ledger.borrow().granted()) else {
+        return host.open(uri);
+    };
+    let mut link = page.link.borrow_mut();
+    if link.is_none() && uri.len() <= MAX_LINK {
+        *link = Some(LocalFileLink { site, address: uri });
+        drop(link);
+        page.tell(host);
+    }
+}
+fn outbound(own: &str, uri: &str, user: bool, redirected: bool) -> Option<String> {
+    (user && !redirected).then(|| link_site(own, uri))?
+}
+impl Page {
+    fn tell<H: Host>(&self, host: &H) {
+        if !self.told.replace(true) {
+            host.changed();
         }
     }
 }
-fn outbound(uri: &str, user: bool, redirected: bool) -> bool {
-    user && !redirected
-        && (uri.starts_with("https://") || uri.starts_with("http://"))
-        && zephium_core::navigation::is_allowed_str(uri)
+/// Starts the next read, off this thread. Its answer comes back by number, since
+/// WebView2's objects stay here.
+fn read_next<H: Host>(host: &H, page: &Rc<Page>) {
+    if page.reading.get() {
+        return;
+    }
+    let Some(waiting) = page.queue.borrow_mut().pop_front() else {
+        return;
+    };
+    page.reading.set(true);
+    let (folder, left) = {
+        let ledger = page.ledger.borrow();
+        (ledger.folder().to_owned(), ledger.left())
+    };
+    thread_local! {static NEXT:Cell<u64>=const{Cell::new(0)};}
+    let ticket = NEXT.replace(NEXT.get().wrapping_add(1));
+    let file = waiting.file.clone();
+    READS.with_borrow_mut(|reads| reads.insert(ticket, (page.clone(), waiting)));
+    let (back, host) = (host.back(), host.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let read = disk::beside(&folder, &file, left);
+        back(Box::new(move || finish(&host, ticket, read)));
+    });
+}
+fn finish<H: Host>(host: &H, ticket: u64, read: std::result::Result<Vec<u8>, Refusal>) {
+    let Some((page, waiting)) = READS.with_borrow_mut(|reads| reads.remove(&ticket)) else {
+        return;
+    };
+    page.reading.set(false);
+    let data = page.ledger.borrow_mut().settle(&waiting.file.path, read);
+    if data.is_none() {
+        page.tell(host);
+    }
+    // SAFETY: the request and its deferral belong to this thread; a view closed
+    // meanwhile only makes these calls fail, and the deferral still ends once.
+    unsafe {
+        if let Some(data) = data {
+            let _ = beside(&waiting.env, &waiting.file, &data)
+                .and_then(|response| waiting.args.SetResponse(&response));
+        }
+        let _ = waiting.deferral.Complete();
+    }
+    read_next(host, &page);
+}
+/// The answer with a file beside the page. Only a font or a module script needs
+/// leave to cross into a page without an origin, and only under its own kind.
+unsafe fn beside(
+    env: &ICoreWebView2Environment,
+    file: &Neighbour,
+    data: &[u8],
+) -> Result<ICoreWebView2WebResourceResponse> {
+    let open = matches!(file.usage, Use::Font | Use::Script);
+    let headers = format!(
+        "Content-Type: {}\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n\
+         Referrer-Policy: no-referrer{}",
+        file.mime,
+        if open {
+            "\r\nAccess-Control-Allow-Origin: *"
+        } else {
+            ""
+        }
+    );
+    let stream = SHCreateMemStream(Some(data)).ok_or(Error::from(E_FAIL))?;
+    env.CreateWebResourceResponse(&stream, 200, w!("OK"), &HSTRING::from(headers))
+}
+fn requested(context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> Option<Use> {
+    match context {
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET => Some(Use::Style),
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT => Some(Use::Script),
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => Some(Use::Image),
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT => Some(Use::Font),
+        _ => None,
+    }
+}
+/// The text of a policy report, cut where no real one reaches.
+unsafe fn body(request: &ICoreWebView2WebResourceRequest) -> Option<Vec<u8>> {
+    let content = request.Content().ok()?;
+    let mut data = vec![0; 16 * 1024];
+    let mut filled = 0;
+    while filled < data.len() {
+        let mut read = 0;
+        let rest = &mut data[filled..];
+        content
+            .Read(rest.as_mut_ptr().cast(), rest.len() as u32, Some(&mut read))
+            .ok()
+            .ok()?;
+        if read == 0 {
+            break;
+        }
+        filled += read as usize;
+    }
+    data.truncate(filled);
+    Some(data)
 }
 fn accelerator(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static str> {
     if alt {
@@ -249,20 +506,38 @@ fn accelerator(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static 
         (0x09, true, true) => "tab.previous",
         (0x4c, true, false) => "url.focus",
         (0x4f, true, false) => "document.open",
+        (0x52, true, false) | (0x74, false, false) => "nav.reload",
         (0x7a, false, false) => "window.fullscreen",
         _ => return None,
     })
 }
-fn create(hwnd: HWND, owner: Owner, folder: tempfile::TempDir, document: Document) -> Result<View> {
+/// A document on its way into a view.
+pub(super) struct Opening {
+    pub folder: tempfile::TempDir,
+    pub document: Document,
+    pub mark: Mark,
+    pub scope: Scope,
+}
+fn create<H: Host>(
+    hwnd: HWND,
+    id: ItemId,
+    host: H,
+    opening: Opening,
+    listed: Option<Listed>,
+    launch: &Launch,
+) -> Result<View> {
+    let Opening {
+        folder,
+        document,
+        mark,
+        scope,
+    } = opening;
     // SAFETY: the window is owned by this UI thread, each callback holds its
     // resources, and no document navigation is admitted until all gates exist.
     unsafe {
         let options = CoreWebView2EnvironmentOptions::default();
         options.set_are_browser_extensions_enabled(false);
-        let scheme = CoreWebView2CustomSchemeRegistration::new("rich-file".into());
-        scheme.set_has_authority_component(true);
-        scheme.set_treat_as_secure(true);
-        options.set_scheme_registrations(vec![Some(scheme.into())]);
+        options.set_additional_browser_arguments(launch.arguments.into());
         let options: ICoreWebView2EnvironmentOptions = options.into();
         let data = HSTRING::from(folder.path());
         let (tx, rx) = std::sync::mpsc::channel();
@@ -296,11 +571,34 @@ fn create(hwnd: HWND, owner: Owner, folder: tempfile::TempDir, document: Documen
         .map_err(|_| Error::from(E_FAIL))?;
         let controller = rx.recv().ok().flatten().ok_or(Error::from(E_POINTER))?;
 
+        let address = fresh_address(document.mime)?;
+        let page = (document.mime == "text/html").then(|| {
+            let folder = document
+                .path
+                .rsplit_once('\\')
+                .map_or("", |(folder, _)| folder);
+            Rc::new(Page {
+                mark,
+                ledger: RefCell::new(Ledger::new(
+                    address.base.clone(),
+                    folder.to_owned(),
+                    scope,
+                    listed,
+                )),
+                queue: RefCell::default(),
+                reading: Cell::new(false),
+                link: RefCell::default(),
+                offered: RefCell::default(),
+                told: Cell::new(false),
+            })
+        });
+        let granted = page.as_ref().is_some_and(|p| p.ledger.borrow().granted());
         let view = View {
-            id: owner.id,
+            id,
             controller,
             folder: Some(folder),
             path: document.path,
+            page: page.clone(),
         };
         view.controller.SetIsVisible(false)?;
         view.controller
@@ -313,6 +611,8 @@ fn create(hwnd: HWND, owner: Owner, folder: tempfile::TempDir, document: Documen
         settings.SetAreDevToolsEnabled(false)?;
         settings.SetAreDefaultContextMenusEnabled(false)?;
         settings.SetAreDefaultScriptDialogsEnabled(false)?;
+        // It would show the made-up address under every link.
+        settings.SetIsStatusBarEnabled(false)?;
         let forms = settings.cast::<ICoreWebView2Settings4>()?;
         forms.SetIsPasswordAutosaveEnabled(false)?;
         forms.SetIsGeneralAutofillEnabled(false)?;
@@ -326,12 +626,23 @@ fn create(hwnd: HWND, owner: Owner, folder: tempfile::TempDir, document: Documen
                     | COREWEBVIEW2_PDF_TOOLBAR_ITEMS_SAVE_AS
                     | COREWEBVIEW2_PDF_TOOLBAR_ITEMS_PRINT,
             )?;
-        let url = fresh_address(document.mime)?;
-        let navigation = url.clone();
-        let resource = url.clone();
+        for script in guard::scripts(granted) {
+            let core = core.clone();
+            let script = HSTRING::from(*script);
+            AddScriptToExecuteOnDocumentCreatedCompletedHandler::wait_for_async_operation(
+                Box::new(move |handler| {
+                    core.AddScriptToExecuteOnDocumentCreated(&script, &handler)
+                        .map_err(webview2_com::Error::WindowsError)
+                }),
+                Box::new(|code, _| code),
+            )
+            .map_err(|_| Error::from(E_FAIL))?;
+        }
+        let navigation = address.document.clone();
+        let resource = address.document.clone();
         let mut token = 0;
         let navigated = Cell::new(false);
-        let keys = owner.clone();
+        let keys = host.clone();
         view.controller.add_AcceleratorKeyPressed(
             &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
                 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -351,7 +662,7 @@ fn create(hwnd: HWND, owner: Owner, folder: tempfile::TempDir, document: Documen
                 let (ctrl, shift, alt) = (down(VK_CONTROL.0), down(VK_SHIFT.0), down(VK_MENU.0));
                 if let Some(command) = accelerator(key, ctrl, shift, alt) {
                     a.SetHandled(true)?;
-                    keys.send(zephium_app::Command::Run(command.into()));
+                    keys.run(command);
                 } else if ctrl
                     && !alt
                     && !shift
@@ -364,7 +675,7 @@ fn create(hwnd: HWND, owner: Owner, folder: tempfile::TempDir, document: Documen
             })),
             &mut token,
         )?;
-        let links = owner.clone();
+        let (links, from, own) = (host.clone(), page.clone(), address.site.clone());
         core.add_NavigationStarting(
             &NavigationStartingEventHandler::create(Box::new(move |_, args| {
                 if let Some(a) = args {
@@ -384,7 +695,14 @@ fn create(hwnd: HWND, owner: Owner, folder: tempfile::TempDir, document: Documen
                     } else {
                         let mut user = windows::core::BOOL::default();
                         a.IsUserInitiated(&mut user)?;
-                        links.link(uri, user.as_bool(), redirected.as_bool());
+                        follow(
+                            &links,
+                            from.as_deref(),
+                            &own,
+                            uri,
+                            user.as_bool(),
+                            redirected.as_bool(),
+                        );
                     }
                 }
                 Ok(())
@@ -400,6 +718,7 @@ fn create(hwnd: HWND, owner: Owner, folder: tempfile::TempDir, document: Documen
             })),
             &mut token,
         )?;
+        let (links, from, own) = (host.clone(), page.clone(), address.site.clone());
         core.add_NewWindowRequested(
             &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
                 if let Some(a) = args {
@@ -408,7 +727,14 @@ fn create(hwnd: HWND, owner: Owner, folder: tempfile::TempDir, document: Documen
                     let mut user = windows::core::BOOL::default();
                     a.IsUserInitiated(&mut user)?;
                     a.Uri(&mut raw)?;
-                    owner.link(take_pwstr(raw), user.as_bool(), false);
+                    follow(
+                        &links,
+                        from.as_deref(),
+                        &own,
+                        take_pwstr(raw),
+                        user.as_bool(),
+                        false,
+                    );
                 }
                 Ok(())
             })),
@@ -433,6 +759,16 @@ fn create(hwnd: HWND, owner: Owner, folder: tempfile::TempDir, document: Documen
             })),
             &mut token,
         )?;
+        core.cast::<ICoreWebView2_18>()?
+            .add_LaunchingExternalUriScheme(
+                &LaunchingExternalUriSchemeEventHandler::create(Box::new(|_, args| {
+                    if let Some(a) = args {
+                        a.SetCancel(true)?
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
         core.cast::<ICoreWebView2_22>()?
             .AddWebResourceRequestedFilterWithRequestSourceKinds(
                 w!("*"),
@@ -441,7 +777,13 @@ fn create(hwnd: HWND, owner: Owner, folder: tempfile::TempDir, document: Documen
             )?;
         let bytes = RefCell::new(Some(document.data));
         let served = Cell::new(false);
-        let headers=HSTRING::from(format!("Content-Type: {}\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",document.mime));
+        let headers = HSTRING::from(guard::headers(
+            document.mime,
+            &address.site,
+            &address.base,
+            granted,
+        ));
+        let report = format!("{}/report", address.site);
         core.add_WebResourceRequested(
             &WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
                 if let Some(a) = args {
@@ -470,13 +812,32 @@ fn create(hwnd: HWND, owner: Owner, folder: tempfile::TempDir, document: Documen
                             w!("OK"),
                             &headers,
                         )?)?;
+                    } else if let Some(page) = &page {
+                        if uri == report {
+                            if let Some(text) = body(&a.Request()?) {
+                                page.ledger.borrow_mut().report(&text);
+                                page.tell(&host);
+                            }
+                        } else if let Some(usage) = requested(context) {
+                            let file = page.ledger.borrow_mut().ask(&uri, usage);
+                            page.tell(&host);
+                            if let Some(file) = file {
+                                page.queue.borrow_mut().push_back(Waiting {
+                                    file,
+                                    deferral: a.GetDeferral()?,
+                                    args: a,
+                                    env: env.clone(),
+                                });
+                                read_next(&host, page);
+                            }
+                        }
                     }
                 }
                 Ok(())
             })),
             &mut token,
         )?;
-        core.Navigate(&HSTRING::from(url))?;
+        core.Navigate(&HSTRING::from(address.document))?;
         Ok(view)
     }
 }
@@ -485,8 +846,7 @@ pub(super) fn present(
     window: &tauri::WebviewWindow,
     id: ItemId,
     epoch: u64,
-    folder: tempfile::TempDir,
-    document: Document,
+    opening: Opening,
     rect: RECT,
 ) -> bool {
     let label = window.label();
@@ -514,7 +874,14 @@ pub(super) fn present(
         label: label.into(),
         id,
     };
-    let Ok(view) = create(hwnd, owner, folder, document) else {
+    // An agreement is about the document the person saw. A changed one asks again.
+    let listed = GRANTS.with_borrow_mut(|grants| {
+        if grants.get(&id).is_some_and(|g| g.mark != opening.mark) {
+            grants.remove(&id);
+        }
+        grants.get(&id).map(|grant| grant.listed.clone())
+    });
+    let Ok(view) = create(hwnd, id, owner, opening, listed, &guard::LAUNCH) else {
         return false;
     };
     // Environment creation pumps messages. The tab might already be closed.
@@ -546,23 +913,20 @@ mod tests {
     use super::*;
     #[test]
     fn local_links_need_a_direct_human_http_gesture() {
-        assert!(outbound("https://example.org/", true, false));
-        assert!(!outbound("https://example.org/", false, false));
-        assert!(!outbound("https://example.org/", true, true));
-        for uri in [
-            "file:///D:/file",
-            "rich-file://id/a",
-            "mailto:a@b",
-            "https://u:p@example.org/",
-            "javascript:alert(1)",
-            "about:blank",
-        ] {
-            assert!(!outbound(uri, true, false));
-        }
+        let own = "https://ab.invalid";
+        let to = "https://example.org/";
+        assert_eq!(
+            outbound(own, to, true, false).as_deref(),
+            Some("example.org")
+        );
+        assert!(outbound(own, to, false, false).is_none());
+        assert!(outbound(own, to, true, true).is_none());
+        assert!(outbound(own, "https://ab.invalid/p/next.html", true, false).is_none());
     }
     #[test]
     fn local_accelerators_leave_copy_find_and_scroll_to_the_view() {
-        for key in [0x54, 0x57, 9, 0x4c, 0x4f] {
+        assert_eq!(accelerator(0x74, false, false, false), Some("nav.reload"));
+        for key in [0x54, 0x57, 9, 0x4c, 0x4f, 0x52] {
             assert!(accelerator(key, true, false, false).is_some());
         }
         assert_eq!(
@@ -580,8 +944,8 @@ mod tests {
     }
     #[test]
     fn only_the_first_main_document_of_the_right_controller_gets_the_bytes() {
-        let a = fresh_address("application/pdf").unwrap();
-        let b = fresh_address("application/pdf").unwrap();
+        let a = fresh_address("application/pdf").unwrap().document;
+        let b = fresh_address("application/pdf").unwrap().document;
         let once = Cell::new(false);
         assert_ne!(a, b);
         for bad in [
