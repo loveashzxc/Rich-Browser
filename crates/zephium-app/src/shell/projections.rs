@@ -566,7 +566,13 @@ impl Shell {
         tab: &TabState,
         icon: Option<zephium_ipc::IconRef>,
     ) -> TabView {
-        let mut view = tab_view(id, tab, icon, self.next_projection_revision());
+        let mut view = tab_view(
+            id,
+            tab,
+            self.shown_title(id, tab),
+            icon,
+            self.next_projection_revision(),
+        );
         view.zoom = self.zoom_view(id, tab);
         view.audio =
             (tab.audio.muted || tab.audio.volume() < 100 || tab.audio.shown()).then(|| {
@@ -792,13 +798,14 @@ fn failed_pane_title(tab: &TabState) -> Option<String> {
 fn tab_view(
     id: ItemId,
     tab: &TabState,
+    title: &str,
     icon: Option<zephium_ipc::IconRef>,
     revision: u128,
 ) -> TabView {
     TabView {
         id: id.to_string(),
         projection_revision: format!("{revision:032x}"),
-        title: failed_pane_title(tab).unwrap_or_else(|| tab.shown_title().to_owned()),
+        title: failed_pane_title(tab).unwrap_or_else(|| title.to_owned()),
         custom_title: tab.custom_title.as_deref().map(str::to_owned),
         url: tab.url.as_ref().map(ToString::to_string),
         content: match tab.content {

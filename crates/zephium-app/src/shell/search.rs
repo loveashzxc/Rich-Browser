@@ -428,6 +428,7 @@ impl Shell {
                             tab_result(
                                 *id,
                                 t,
+                                self.shown_title(*id, t),
                                 self.icon_ref(self.search_surface(), t, Some(profile)),
                             )
                         })
@@ -438,10 +439,10 @@ impl Shell {
             let matched: Vec<(ItemId, &TabState)> = tabs
                 .iter()
                 .filter_map(|id| self.items.tab(*id).map(|t| (*id, t)))
-                .filter(|(_, t)| {
+                .filter(|(id, t)| {
                     match_quality(
                         q,
-                        t.shown_title(),
+                        self.shown_title(*id, t),
                         t.url.as_ref().map_or("", |url| url.as_str()),
                     ) > 0
                 })
@@ -455,6 +456,7 @@ impl Shell {
                 tab_result(
                     *id,
                     t,
+                    self.shown_title(*id, t),
                     self.icon_ref(self.search_surface(), t, Some(profile)),
                 )
             }));
@@ -720,7 +722,12 @@ impl Shell {
     }
 }
 
-fn tab_result(id: ItemId, tab: &TabState, icon: Option<zephium_ipc::IconRef>) -> SearchResult {
+fn tab_result(
+    id: ItemId,
+    tab: &TabState,
+    title: &str,
+    icon: Option<zephium_ipc::IconRef>,
+) -> SearchResult {
     let detail = tab
         .url
         .as_ref()
@@ -728,7 +735,7 @@ fn tab_result(id: ItemId, tab: &TabState, icon: Option<zephium_ipc::IconRef>) ->
         .unwrap_or_default();
     SearchResult {
         kind: "tab".into(),
-        title: tab.shown_title().to_owned(),
+        title: title.to_owned(),
         detail,
         icon,
         action: SearchAction::ActivateTab { id: id.to_string() },

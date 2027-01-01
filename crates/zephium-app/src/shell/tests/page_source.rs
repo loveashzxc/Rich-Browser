@@ -634,6 +634,7 @@ fn file_tabs_show_their_names_and_save_none_of_them() {
     assert!(metadata.iter().all(|tab| tab.title == "📄"));
 
     shell.handle(Command::Close(photo));
+    assert_eq!(shell.sources.names.len(), 1, "a closed tab keeps no name");
     shell.persist();
     let saved = store.saved.lock().unwrap().clone().unwrap();
     // The account's copy is made from this same state.

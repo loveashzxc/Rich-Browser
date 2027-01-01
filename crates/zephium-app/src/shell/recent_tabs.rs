@@ -324,7 +324,7 @@ impl Shell {
                 let tab = self.items.tab(*id)?;
                 Some(TabSwitcherEntry {
                     tab_id: id.to_string(),
-                    title: tab.shown_title().to_owned(),
+                    title: self.shown_title(*id, tab).to_owned(),
                     url_host: tab
                         .url
                         .as_ref()

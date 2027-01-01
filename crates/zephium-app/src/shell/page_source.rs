@@ -23,11 +23,15 @@ pub(super) struct SourceState {
     // Explicit tab/profile removal retires the native bookmark. Dropping
     // the shell at shutdown leaves open ordinary tabs available to restore.
     local: std::collections::HashMap<ItemId, (ProfileId, bool, crate::api::RetireDocument)>,
+    /// File names shown on tabs. In memory only: whatever is saved, recorded
+    /// or handed on takes the tab's own title, the opaque marker.
+    pub(super) names: std::collections::HashMap<ItemId, Box<str>>,
 }
 
 impl SourceState {
     pub(super) fn retain(&mut self, tabs: impl Fn(ItemId) -> bool) {
         self.documents.retain(|(id, _)| tabs(*id));
+        self.names.retain(|id, _| tabs(*id));
         self.local.retain(|id, (profile, private, retire)| {
             let keep = tabs(*id);
             if !keep {
@@ -213,12 +217,24 @@ impl Shell {
         done.finish(scope);
     }
 
+    /// What the person sees as a tab's title. Never to be saved.
+    pub(super) fn shown_title<'a>(&'a self, id: ItemId, tab: &'a TabState) -> &'a str {
+        self.sources.names.get(&id).map_or(&tab.title, |name| name)
+    }
+
     /// Names restored file tabs. Only for showing: nothing here is saved.
     pub(super) fn name_documents(&mut self, names: Vec<(ProfileId, ItemId, String)>) {
         let mut changed = false;
         for (profile, id, name) in names {
-            if self.profile_of_item(id) == Some(profile) {
-                changed |= self.items.set_document_name(id, &name);
+            let is_document = self.items.tab(id).is_some_and(|tab| {
+                tab.content
+                    == zephium_core::item::TabContent::BrowserOwned(
+                        zephium_core::item::BrowserOwnedTab::LocalFile,
+                    )
+            });
+            if is_document && self.profile_of_item(id) == Some(profile) {
+                let name = zephium_core::item::sanitize_page_title(&name).into_boxed_str();
+                changed |= self.sources.names.insert(id, name.clone()) != Some(name);
             }
         }
         if changed {
@@ -256,13 +272,17 @@ impl Shell {
                 id,
                 placement,
                 zephium_core::item::BrowserOwnedTab::LocalFile,
-            ) && self.items.set_document_name(id, name)
+            )
         };
         if !inserted {
             return operation_result(
                 OperationOutcome::Rejected,
                 OperationReason::ItemLimitReached,
             );
+        }
+        if source.is_none() {
+            let name = zephium_core::item::sanitize_page_title(name);
+            self.sources.names.insert(id, name.into_boxed_str());
         }
         if let Some(document) = source {
             let items = &self.items;
@@ -276,6 +296,7 @@ impl Shell {
         if native.rejected {
             let _ = self.items.remove(id);
             self.sources.documents.retain(|(held, _)| *held != id);
+            self.sources.names.remove(&id);
             if let Some(window) = self.windows.current_mut() {
                 window.active = previous_active;
             }

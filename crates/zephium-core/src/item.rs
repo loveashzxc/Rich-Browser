@@ -133,9 +133,6 @@ pub struct TabState {
     pub title: String,
     /// A personal label in chrome; it never replaces the page title.
     pub custom_title: Option<Box<str>>,
-    /// The name of the local file this tab shows. Runtime only: whatever is
-    /// saved, recorded or handed on takes `title`, the opaque marker.
-    pub(crate) document_name: Option<Box<str>>,
     pub url: Option<Url>,
     pub loading: bool,
     /// Something the page asked for that waits on the person. Runtime only,
@@ -208,17 +205,11 @@ pub struct NavigationFailure {
 }
 
 impl TabState {
-    /// What the person sees as the title. Never to be saved.
-    pub fn shown_title(&self) -> &str {
-        self.document_name.as_deref().unwrap_or(&self.title)
-    }
-
     pub(crate) fn new() -> Self {
         Self {
             content: TabContent::Web,
             title: "New Tab".into(),
             custom_title: None,
-            document_name: None,
             url: None,
             loading: false,
             page_request: None,

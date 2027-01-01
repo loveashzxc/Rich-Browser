@@ -144,7 +144,7 @@ impl Shell {
                             .map(|tab| {
                                 tab.custom_title
                                     .as_deref()
-                                    .unwrap_or(tab.shown_title())
+                                    .unwrap_or(self.shown_title(*id, tab))
                                     .to_lowercase()
                             })
                             .unwrap_or_default()
