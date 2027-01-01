@@ -8,7 +8,6 @@
   import Button from "$shared/ui/Button";
   import * as m from "$shared/i18n/messages";
   import { preferences } from "$domain/preferences";
-  import Select from "$shared/ui/Select";
   import Switch from "$shared/ui/Switch";
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
@@ -99,23 +98,11 @@
   {#key destinationReset}<NewTabPageRow {resetting} />{/key}
 </SettingsGroup>
 
-<SettingsGroup title={m.ntp_background()}>
-  <SettingsRow
-    settingId="ntp.background"
-    title={m.ntp_background()}
-    description={m.ntp_background_help()}
-  >
-    <Select
-      label={m.ntp_background()}
-      labelHidden
-      bind:value={() => preferences.value("ui.newtab-background"), chooseBackground}
-      disabled={busy}
-      options={[
-        { value: "sky", label: m.ntp_sky() },
-        { value: "image", label: m.ntp_own_image() },
-      ]}
-    />
-  </SettingsRow>
+<SettingsGroup title={m.ntp_background()} description={m.ntp_background_help()}>
+  <!-- With its names and thumbnails, only for whoever opens this page. -->
+  {#await import("../BackgroundPicker.svelte") then { default: BackgroundPicker }}
+    <BackgroundPicker {busy} onchoose={chooseBackground} />
+  {/await}
   {#if ownImage}
     <SettingsRow title={m.ntp_own_image()}>
       <Button size="compact" disabled={busy} onclick={() => void importImage()}

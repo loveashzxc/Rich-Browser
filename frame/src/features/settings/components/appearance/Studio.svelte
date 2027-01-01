@@ -358,7 +358,7 @@
     <div class="field stacked">{m.folio_density()}{@render density()}</div>
     <div class="field">
       <button type="button" disabled={importing} onclick={wallpaper}>{m.folio_wall()}</button>
-      {#if preferences.value("ui.newtab-background") === "image"}<button
+      {#if preferences.value("ui.newtab-background") !== "sky"}<button
           type="button"
           aria-label={m.ntp_reset()}
           onclick={() => set("ui.newtab-background", "sky")}>×</button
