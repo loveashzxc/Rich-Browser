@@ -420,6 +420,10 @@
     scale: 0.95;
   }
 
+  .newtab.wall .tune:not(:hover) {
+    background: color-mix(in srgb, var(--color-raised) 90%, transparent);
+  }
+
   .note {
     position: absolute;
     z-index: 3;
@@ -432,6 +436,11 @@
     line-height: 1.5;
     text-align: center;
     translate: var(--newtab-shift) 0;
+  }
+
+  /* Over a picture the sheet's faint ink is too weak for a line that must be read. */
+  .newtab.wall .note {
+    color: var(--color-text);
   }
 
   @container (inline-size <= 900px) {

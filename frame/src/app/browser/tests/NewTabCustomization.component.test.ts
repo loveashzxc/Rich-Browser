@@ -24,6 +24,7 @@ const native = vi.hoisted(() => ({
   settings: {} as Record<string, string>,
   newTabSave: null as Promise<void> | null,
   profile: "00000000000000000000000901",
+  kind: "default",
   import: vi.fn(),
   media: vi.fn(),
 }));
@@ -31,7 +32,7 @@ const native = vi.hoisted(() => ({
 // The new tab is drawn here as on macOS; NewTabMaterial covers Windows' caption band.
 vi.mock("$shared/platform", () => ({ IS_MAC: true, IS_WINDOWS: false }));
 vi.mock("$domain/tabs", () => ({
-  tabs: { profile: () => ({ id: native.profile, kind: "default", name: "Alex" }) },
+  tabs: { profile: () => ({ id: native.profile, kind: native.kind, name: "Alex" }) },
 }));
 vi.mock("$domain/resources", async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -375,6 +376,21 @@ test("a one-theme background waits for its theme, is remembered, and says so", a
   expect(settings.container.querySelector("[aria-checked=true][role=radio]")).toBeNull();
   theme("light");
   await expect.poll(() => shown(ntp)).toBe("marble-light");
+});
+
+test("the private note takes the full ink over a picture", async () => {
+  native.kind = "incognito";
+  onTestFinished(() => void (native.kind = "default"));
+  theme("light");
+  native.settings = { "ui.newtab-background": "plaster-light" };
+  await preferences.init();
+  const ntp = await tab();
+  await expect.poll(() => shown(ntp)).toBe("plaster-light");
+  const note = ntp.container.querySelector<HTMLElement>(".note")!;
+  const probe = document.body.appendChild(document.createElement("i"));
+  probe.style.color = "var(--color-text)";
+  expect(getComputedStyle(note).color).toBe(getComputedStyle(probe).color);
+  probe.remove();
 });
 
 test("a person's image survives a ready background, and both ways back work", async () => {
