@@ -141,22 +141,27 @@ impl Ledger {
     pub fn report(&mut self, body: &[u8]) {
         if let Ok(report) = serde_json::from_slice::<serde_json::Value>(body) {
             if let Some(address) = report["csp-report"]["blocked-uri"].as_str() {
-                self.blocked(address);
+                self.refuse(address, Refusal::Kind);
             }
         }
     }
-    /// Something that is never opened, like a page inside the page: only its name
-    /// and the reason are kept.
+    /// A page inside the page, or a move to a file beside it: never opened.
     pub fn blocked(&mut self, address: &str) {
+        self.refuse(address, Refusal::Page);
+    }
+    /// Only the name and the reason are kept.
+    fn refuse(&mut self, address: &str, refusal: Refusal) {
         let web = address.starts_with("https://") || address.starts_with("http://");
         if !web || self.automatic(address) || !self.spend() {
             return;
         }
         let (name, reason) = match neighbour(&self.base, address) {
-            Ok(file) => (file.path, Refusal::Kind),
+            Ok(Neighbour { path, .. }) | Err((path, Refusal::Kind)) => (path, refusal),
             Err(refused) => refused,
         };
-        if !self.names.contains_key(&name_key(&name)) {
+        // What the person is still asked about stays in the question.
+        if refusal == Refusal::Page && self.granted() || !self.names.contains_key(&name_key(&name))
+        {
             self.note(&name, Some(reason));
         }
     }
@@ -279,6 +284,28 @@ mod tests {
         );
     }
     #[test]
+    fn a_move_to_a_file_beside_the_page_is_named() {
+        let mut page = ledger(Scope::Folder, None);
+        page.ask(&at("a.png"), Use::Image);
+        page.blocked(&at("a.png"));
+        assert_eq!(page.view().wanted, ["a.png"], "still to be agreed to");
+        let mut page = ledger(Scope::Folder, Some(&[]));
+        assert!(page.ask(&at("a.png"), Use::Image).is_some());
+        page.blocked(&at("a.png"));
+        page.blocked(&at("next.html#part"));
+        page.blocked("https://ab.invalid/up.html");
+        assert_eq!(
+            missed(&page),
+            [
+                ("a.png".into(), Refusal::Page),
+                ("next.html".into(), Refusal::Page),
+                ("up.html".into(), Refusal::Outside),
+            ]
+        );
+        assert!(page.ask(&at("a.png"), Use::Image).is_some());
+        assert!(missed(&page).iter().all(|(name, _)| name != "a.png"));
+    }
+    #[test]
     fn a_report_only_adds_a_reason() {
         let mut page = ledger(Scope::Folder, None);
         page.ask(&at("a.js"), Use::Script);
@@ -309,7 +336,7 @@ mod tests {
             [
                 ("data.json".into(), Refusal::Kind),
                 ("https://cdn.example/x.js".into(), Refusal::Internet),
-                ("next.html".into(), Refusal::Kind),
+                ("next.html".into(), Refusal::Page),
                 ("up.css".into(), Refusal::Outside),
             ]
         );

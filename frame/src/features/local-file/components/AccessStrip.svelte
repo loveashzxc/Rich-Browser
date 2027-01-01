@@ -20,6 +20,7 @@
     limit: m.document_miss_limit,
     internet: m.document_miss_internet,
     unlisted: m.document_miss_unlisted,
+    page: m.document_miss_page,
   };
   const asking = $derived(!access.granted && access.wanted.length > 0);
   const offered = $derived(asking && access.scope !== "never");

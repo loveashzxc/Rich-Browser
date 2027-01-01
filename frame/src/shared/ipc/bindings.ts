@@ -2504,7 +2504,9 @@ export type ProfilesView = {
 };
 
 /**  Why a page went without something it asked for. */
-export type Refusal = "missing" | "kind" | "outside" | "link" | "cloud" | "large" | "limit" | "internet" | "unlisted";
+export type Refusal = "missing" | "kind" | "outside" | "link" | "cloud" | "large" | "limit" | "internet" | "unlisted" |
+/**  A page inside the page, or a move to a file beside it. */
+"page";
 
 /**  Why a recorded shortcut was not taken. */
 export type Rejection = "invalid" |

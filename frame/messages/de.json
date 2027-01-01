@@ -21,6 +21,7 @@
   "document_miss_limit": "Grenze für eine Seite überschritten",
   "document_miss_internet": "Braucht das Internet, das für lokale Dateien gesperrt ist",
   "document_miss_unlisted": "Stand nicht in der Liste, die du erlaubt hast",
+  "document_miss_page": "Hier öffnet sich nur die Seite selbst. Öffne diese Datei separat",
   "document_link_title": "Diese Website öffnen?",
   "document_link_note": "Die Seite kann Daten aus ihren Dateien in diese Adresse gesetzt haben. Prüfe sie vor dem Öffnen.",
   "document_link_open": "Öffnen",

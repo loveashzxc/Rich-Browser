@@ -21,6 +21,7 @@
   "document_miss_limit": "1 ページの上限を超えました",
   "document_miss_internet": "インターネットが必要ですが、ローカルファイルでは使えません",
   "document_miss_unlisted": "許可した一覧にありませんでした",
+  "document_miss_page": "ここで開くのはこのページだけです。このファイルは別に開いてください",
   "document_link_title": "このサイトを開きますか？",
   "document_link_note": "ページが自分のファイルのデータをこのアドレスに入れた可能性があります。開く前に確認してください。",
   "document_link_open": "開く",

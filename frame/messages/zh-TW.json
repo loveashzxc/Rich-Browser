@@ -21,6 +21,7 @@
   "document_miss_limit": "超出單一頁面的上限",
   "document_miss_internet": "需要網際網路，本機檔案無法使用",
   "document_miss_unlisted": "不在您允許的清單中",
+  "document_miss_page": "這裡只開啟頁面本身，請另外開啟此檔案",
   "document_link_title": "開啟此網站？",
   "document_link_note": "頁面可能已將其檔案中的資料放入此網址。開啟前請檢查。",
   "document_link_open": "開啟",

@@ -21,6 +21,7 @@
   "document_miss_limit": "超出单个页面的上限",
   "document_miss_internet": "需要互联网，本地文件无法使用",
   "document_miss_unlisted": "不在您允许的列表中",
+  "document_miss_page": "这里只打开页面本身，请单独打开此文件",
   "document_link_title": "打开此网站？",
   "document_link_note": "页面可能已将其文件中的数据放入此地址。打开前请检查。",
   "document_link_open": "打开",

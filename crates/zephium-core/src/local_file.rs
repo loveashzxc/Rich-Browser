@@ -111,6 +111,8 @@ pub enum Refusal {
     Limit,
     Internet,
     Unlisted,
+    /// A page inside the page, or a move to a file beside it.
+    Page,
 }
 
 /// One file below the page's folder, named as Windows names it.

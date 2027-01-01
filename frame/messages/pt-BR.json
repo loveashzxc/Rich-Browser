@@ -21,6 +21,7 @@
   "document_miss_limit": "Acima do limite para uma página",
   "document_miss_internet": "Precisa de internet, que fica fechada para arquivos locais",
   "document_miss_unlisted": "Não estava na lista que você permitiu",
+  "document_miss_page": "Aqui só a própria página é aberta. Abra este arquivo separadamente",
   "document_link_title": "Abrir este site?",
   "document_link_note": "A página pode ter colocado dados dos arquivos dela neste endereço. Confira antes de abrir.",
   "document_link_open": "Abrir",

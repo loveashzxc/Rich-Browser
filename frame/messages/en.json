@@ -20,6 +20,7 @@
   "document_miss_limit": "Over the limit for one page",
   "document_miss_internet": "Needs the internet, which is off for local files",
   "document_miss_unlisted": "Wasn’t in the list you allowed",
+  "document_miss_page": "Only the page itself opens here. Open this file separately",
   "document_link_title": "Open this site?",
   "document_link_note": "The page may have put data from its files into this address. Check it before you open it.",
   "document_link_open": "Open",

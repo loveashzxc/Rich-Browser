@@ -368,6 +368,11 @@ fn follow<H: Host>(
     redirected: bool,
 ) {
     let Some(site) = outbound(own, &uri, user, redirected) else {
+        // A press that leads nowhere is answered with the reason.
+        if let Some(page) = page.filter(|_| user && !redirected) {
+            page.ledger.borrow_mut().blocked(&uri);
+            page.tell(host);
+        }
         return;
     };
     let Some(page) = page.filter(|page| page.ledger.borrow().granted()) else {
@@ -932,6 +937,51 @@ mod tests {
         assert!(outbound(own, to, false, false).is_none());
         assert!(outbound(own, to, true, true).is_none());
         assert!(outbound(own, "https://ab.invalid/p/next.html", true, false).is_none());
+    }
+    #[derive(Clone, Default)]
+    struct Told(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+    impl Host for Told {
+        fn run(&self, _: &str) {}
+        fn open(&self, _: String) {
+            unreachable!()
+        }
+        fn changed(&self) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        fn back(&self) -> Return {
+            unreachable!()
+        }
+    }
+    #[test]
+    fn a_press_on_a_link_to_a_file_beside_the_page_is_answered() {
+        let own = "https://ab.invalid";
+        let base = format!("{own}/p/");
+        let page = Page {
+            mark: [0; 32],
+            ledger: RefCell::new(Ledger::new(
+                base.clone(),
+                r"D:\a".into(),
+                Scope::Folder,
+                Some(Listed::default()),
+            )),
+            queue: RefCell::default(),
+            reading: Cell::new(false),
+            link: RefCell::default(),
+            offered: RefCell::default(),
+            told: Cell::new(false),
+        };
+        let host = Told::default();
+        let press = |user| {
+            let uri = format!("{base}next.html");
+            follow(&host, Some(&page), own, uri, user, false);
+            serde_json::to_value(page.ledger.borrow().view()).unwrap()["missed"].clone()
+        };
+        assert_eq!(press(false), serde_json::json!([]));
+        assert_eq!(
+            press(true),
+            serde_json::json!([{"name": "next.html", "reason": "page"}])
+        );
+        assert_eq!(host.0.load(std::sync::atomic::Ordering::Relaxed), 1);
     }
     #[test]
     fn local_accelerators_leave_copy_find_and_scroll_to_the_view() {

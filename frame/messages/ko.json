@@ -21,6 +21,7 @@
   "document_miss_limit": "한 페이지의 한도를 넘었습니다",
   "document_miss_internet": "인터넷이 필요하지만 로컬 파일에는 막혀 있습니다",
   "document_miss_unlisted": "허용한 목록에 없었습니다",
+  "document_miss_page": "여기서는 이 페이지만 열립니다. 이 파일은 따로 여세요",
   "document_link_title": "이 사이트를 열까요?",
   "document_link_note": "페이지가 자기 파일의 데이터를 이 주소에 넣었을 수 있습니다. 열기 전에 확인하세요.",
   "document_link_open": "열기",

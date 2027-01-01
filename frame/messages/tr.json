@@ -21,6 +21,7 @@
   "document_miss_limit": "Bir sayfa için sınır aşıldı",
   "document_miss_internet": "İnternet gerekiyor; yerel dosyalar için kapalı",
   "document_miss_unlisted": "İzin verdiğiniz listede yoktu",
+  "document_miss_page": "Burada yalnızca sayfanın kendisi açılır. Bu dosyayı ayrıca açın",
   "document_link_title": "Bu site açılsın mı?",
   "document_link_note": "Sayfa bu adrese kendi dosyalarından veri koymuş olabilir. Açmadan önce kontrol edin.",
   "document_link_open": "Aç",
